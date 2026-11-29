@@ -94,6 +94,23 @@ export function isSepaySupportedBank(bankCode?: string | null): boolean {
   return SEPAY_SUPPORTED_BANK_CODES.has(normalized);
 }
 
+export function resolveBankDisplayName(bankCode?: string | null, bankName?: string | null): string {
+  const normalizedCode = (bankCode ?? '').trim().toUpperCase();
+  const canonicalCode = normalizedCode === 'CTG' ? 'ICB' : normalizedCode;
+  const matched = canonicalCode
+    ? VIETQR_BANKS.find((b) => b.code.toUpperCase() === canonicalCode)
+    : undefined;
+  const trimmedName = (bankName ?? '').trim();
+  if (trimmedName) {
+    // Nếu DB cũ lỡ lưu BankName trùng nguyên mã viết tắt (vd "TPB", "MB", "VCB", "CTG"), ưu tiên hiển thị tên đẹp ("TPBank", "MBBank", "Vietcombank", "VietinBank")
+    if (matched && (trimmedName.toUpperCase() === matched.code.toUpperCase() || trimmedName.toUpperCase() === normalizedCode)) {
+      return matched.shortName;
+    }
+    return trimmedName;
+  }
+  return matched?.shortName || (bankCode ?? '').trim() || 'Ngân hàng';
+}
+
 export function sanitizeBankAccountNumber(value: string): string {
   return value.replace(/\s+/g, '');
 }

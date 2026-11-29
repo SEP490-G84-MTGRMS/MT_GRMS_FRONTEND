@@ -1,7 +1,94 @@
 import type { FC } from 'react';
-import { Tag, ShoppingBag, Trash2 } from 'lucide-react';
+import { AlertTriangle, Tag, ShoppingBag, Trash2 } from 'lucide-react';
 import type { CartItem } from '../types/pos.types';
 import { formatPosStockByUnit } from '../api/posOrderApi';
+
+export interface CartStockViolation {
+  requestedBase: number;
+  availableBase: number;
+  maxUnitsForLine: number;
+  unitLabel: string;
+  message: string;
+}
+
+export function resolveCartItemConversionRate(item: CartItem): number {
+  const matchedUnit = item.product.unitPrices?.find(
+    (u) => (item.unitId && u.unitId === item.unitId) || u.unitName === item.unit
+  );
+  if (Number(matchedUnit?.conversionRate) > 0) {
+    return Number(matchedUnit!.conversionRate);
+  }
+  if (
+    item.unit.trim().toLowerCase() === (item.product.stockDisplayUnit || '').trim().toLowerCase() &&
+    Number(item.product.purchaseToStockRate) > 1
+  ) {
+    return Number(item.product.purchaseToStockRate);
+  }
+  return 1;
+}
+
+export function getCartStockViolations(cart: CartItem[]): Record<string, CartStockViolation> {
+  const violations: Record<string, CartStockViolation> = {};
+  const productTotalBase = new Map<string, number>();
+  const batchTotalBase = new Map<string, number>();
+
+  for (const item of cart) {
+    if (item.packageId) continue;
+    const rate = resolveCartItemConversionRate(item);
+    const reqBase = Math.max(0, Number(item.quantity) || 0) * rate;
+    productTotalBase.set(item.product.id, (productTotalBase.get(item.product.id) ?? 0) + reqBase);
+    if (item.batchId) {
+      const bKey = `${item.product.id}::${item.batchId}`;
+      batchTotalBase.set(bKey, (batchTotalBase.get(bKey) ?? 0) + reqBase);
+    }
+  }
+
+  for (const item of cart) {
+    if (item.packageId) continue;
+    const rate = resolveCartItemConversionRate(item);
+    const lineReqBase = Math.max(0, Number(item.quantity) || 0) * rate;
+    const matchedUnit = item.product.unitPrices?.find(
+      (u) => (item.unitId && u.unitId === item.unitId) || u.unitName === item.unit
+    );
+    const unitLabel = (matchedUnit?.unitName || item.unit || item.product.baseUnit || '').trim();
+
+    const prodAvail = Math.max(0, Number(item.product.quantityOnHand) || 0);
+    const prodUsed = productTotalBase.get(item.product.id) ?? lineReqBase;
+    const otherProdBase = Math.max(0, prodUsed - lineReqBase);
+    const prodExceeds = prodUsed > prodAvail + 1e-6;
+
+    const hasBatchLimit = Boolean(item.batchId && item.availableQty != null);
+    const batchAvail = hasBatchLimit ? Math.max(0, Number(item.availableQty) || 0) : Infinity;
+    const bKey = item.batchId ? `${item.product.id}::${item.batchId}` : '';
+    const batchUsed = hasBatchLimit ? (batchTotalBase.get(bKey) ?? lineReqBase) : 0;
+    const otherBatchBase = hasBatchLimit ? Math.max(0, batchUsed - lineReqBase) : 0;
+    const batchExceeds = hasBatchLimit && batchUsed > batchAvail + 1e-6;
+
+    if (!prodExceeds && !batchExceeds) continue;
+
+    const remainingProdForLine = Math.max(0, prodAvail - otherProdBase);
+    const remainingBatchForLine = hasBatchLimit ? Math.max(0, batchAvail - otherBatchBase) : Infinity;
+    const remainingForLine = Math.min(remainingProdForLine, remainingBatchForLine);
+    const maxUnitsForLine = Math.max(0, Math.floor((remainingForLine + 1e-6) / rate));
+    const availableBase = batchExceeds && (!prodExceeds || batchAvail <= prodAvail) ? batchAvail : prodAvail;
+    const requestedBase = batchExceeds && (!prodExceeds || batchAvail <= prodAvail) ? batchUsed : prodUsed;
+
+    const stockText = formatPosStockByUnit(availableBase, unitLabel, rate, item.product.baseUnit);
+    const message = maxUnitsForLine > 0
+      ? `Không đủ tồn kho cho "${item.product.name}" (còn ${stockText}, tối đa ${maxUnitsForLine} ${unitLabel})`
+      : `Không đủ tồn kho cho "${item.product.name}" (còn ${stockText})`;
+
+    violations[item.id] = {
+      requestedBase,
+      availableBase,
+      maxUnitsForLine,
+      unitLabel,
+      message,
+    };
+  }
+
+  return violations;
+}
 
 interface Props {
   cart: CartItem[];
@@ -15,6 +102,7 @@ interface Props {
   orderNote: string;
   onOrderNoteChange: (note: string) => void;
   appliedPromotions?: string[];
+  stockViolations?: Record<string, CartStockViolation>;
 }
 
 export const PosCartTable: FC<Props> = ({
@@ -26,6 +114,7 @@ export const PosCartTable: FC<Props> = ({
   orderNote,
   onOrderNoteChange,
   appliedPromotions = [],
+  stockViolations = {},
 }) => {
   const totalQuantity = cart.reduce((sum, item) => sum + item.quantity, 0);
   const totalItemAmount = cart.reduce((sum, item) => sum + item.totalAmount, 0);
@@ -56,7 +145,6 @@ export const PosCartTable: FC<Props> = ({
             {cart.length > 0 ? (
               cart.map((item, index) => {
                 const discountPerUnit = Math.max(0, item.unitPrice - item.actualPrice);
-                const lineDiscount = discountPerUnit * item.quantity;
                 const hasFefoDiscount = Boolean((item.fefoDiscountPercent || 0) > 0);
                 const baseAvailableQty =
                   item.batchId && item.availableQty != null ? item.availableQty : item.product.quantityOnHand;
@@ -77,9 +165,14 @@ export const PosCartTable: FC<Props> = ({
                   selectedUnitRate,
                   item.product.baseUnit
                 );
+                const stockViolation = stockViolations[item.id];
 
                 return (
-                  <tr key={item.id} className="pos-cart-row">
+                  <tr
+                    key={item.id}
+                    className="pos-cart-row"
+                    style={stockViolation ? { backgroundColor: '#fef2f2' } : undefined}
+                  >
                     <td style={{ textAlign: 'center' }}>{index + 1}</td>
                     <td style={{ textAlign: 'center' }}>
                       <button
@@ -93,16 +186,23 @@ export const PosCartTable: FC<Props> = ({
                       </button>
                     </td>
                     <td>
-                      <b style={{ color: 'var(--blue-primary)', fontFamily: 'var(--font-mono)' }}>
+                      <span style={{ color: 'var(--blue-primary)', fontWeight: 600, fontSize: 13 }}>
                         {item.product.sku}
-                      </b>
+                      </span>
                     </td>
                     <td>
                       <div style={{ fontWeight: 600, color: '#0f172a' }}>{item.product.name}</div>
-                      <div style={{ fontSize: 11, color: '#16a34a', marginTop: 2, display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-                        <span>
-                          &#10003; {item.batchId ? 'Tồn lô:' : 'Tồn khả dụng:'} {stockLabel}
-                        </span>
+                      <div style={{ fontSize: 11.5, color: stockViolation ? '#dc2626' : '#64748b', marginTop: 2, display: 'flex', gap: 5, alignItems: 'center', flexWrap: 'wrap', fontWeight: stockViolation ? 600 : 400 }}>
+                        {stockViolation ? (
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                            <AlertTriangle size={12} />
+                            Vượt tồn kho (còn {stockLabel})
+                          </span>
+                        ) : (
+                          <span>
+                            {item.batchId ? 'Tồn lô:' : 'Tồn khả dụng:'} {stockLabel}
+                          </span>
+                        )}
                       </div>
                       {item.batchId && item.batchCode ? (
                         <div style={{ marginTop: 4, display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', fontSize: 11 }}>
@@ -166,7 +266,9 @@ export const PosCartTable: FC<Props> = ({
                           if (Number.isFinite(val)) onUpdateQuantity(item.id, val);
                         }}
                         className="pos-qty-input"
-                          disabled={Boolean(item.packageId)}
+                        disabled={Boolean(item.packageId)}
+                        style={stockViolation ? { borderColor: '#dc2626', backgroundColor: '#ffffff', color: '#dc2626', fontWeight: 700 } : undefined}
+                        title={stockViolation ? stockViolation.message : undefined}
                       />
                     </td>
                     <td style={{ textAlign: 'right' }}>
@@ -184,7 +286,6 @@ export const PosCartTable: FC<Props> = ({
                     </td>
                     <td style={{ textAlign: 'right', fontWeight: 700, color: '#0f172a' }}>
                       <div>{item.totalAmount.toLocaleString('vi-VN')} đ</div>
-                      {lineDiscount > 0 && <div style={{ fontSize: 10.5, color: '#16a34a', fontWeight: 600 }}>Tiết kiệm {lineDiscount.toLocaleString('vi-VN')} đ</div>}
                     </td>
 
                   </tr>

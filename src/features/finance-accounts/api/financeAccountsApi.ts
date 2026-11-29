@@ -19,6 +19,10 @@ export interface FinanceAccountItem {
   sepayConnectionStatus: SepayConnectionStatus;
   sepayLastVerifiedAtUtc?: string | null;
   sepayLastError?: string | null;
+  accountNumber?: string | null;
+  hasTransactions?: boolean;
+  canEditIdentity?: boolean;
+  canDelete?: boolean;
 }
 
 export interface SaveFinanceAccountPayload {
@@ -114,6 +118,13 @@ export const financeAccountsApi = {
     const response = await financeHttpClient.post<ApiResponse<FinanceAccountItem>>('/finance-accounts', payload);
     return response.data.data;
   },
+  async update(id: string, payload: SaveFinanceAccountPayload): Promise<FinanceAccountItem> {
+    const response = await financeHttpClient.put<ApiResponse<FinanceAccountItem>>(`/finance-accounts/${id}`, payload);
+    return response.data.data;
+  },
+  async remove(id: string): Promise<void> {
+    await financeHttpClient.delete(`/finance-accounts/${id}`);
+  },
   async setStatus(id: string, isActive: boolean): Promise<void> {
     await financeHttpClient.patch(`/finance-accounts/${id}/status`, { isActive });
   },
@@ -126,5 +137,9 @@ export const financeAccountsApi = {
   },
   async resumeSepay(id: string): Promise<void> {
     await financeHttpClient.post(`/finance-accounts/${id}/sepay/resume`);
+  },
+  async verifySepay(id: string): Promise<SepayConnectionResult> {
+    const response = await financeHttpClient.post<ApiResponse<SepayConnectionResult>>(`/finance-accounts/${id}/sepay/verify`);
+    return response.data.data;
   },
 };
