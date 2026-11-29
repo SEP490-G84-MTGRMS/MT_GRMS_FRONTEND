@@ -283,7 +283,7 @@ export const CustomerManagementPage: FC = () => {
         <div>
           <h1 className="so-list-title">
             <Users size={22} color="var(--blue-primary, #0f766e)" />
-            <span>Quản Lý Khách Hàng &amp; Công Nợ</span>
+            <span>Quản Lý Khách Hàng &amp; Nợ Khách</span>
             <span className="so-list-filter-badge">{processedCustomers.length} khách hàng</span>
             {isLoading && (
               <Loader2 size={16} className="animate-spin" style={{ color: 'var(--blue-primary, #0f766e)' }} />
