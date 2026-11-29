@@ -8,7 +8,6 @@ import {
   Eye,
   EyeOff,
   ArrowRight,
-  AlertCircle,
   Loader2,
 } from "lucide-react";
 import { authService } from "../../features/auth/authService";
@@ -66,7 +65,7 @@ export const LoginPage: FC = () => {
 
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [sessionExpiredNotice] = useState<string | null>(
+  const [sessionExpiredNotice, setSessionExpiredNotice] = useState<string | null>(
     isSessionExpired
       ? "Phiên làm việc đã hết hạn. Vui lòng đăng nhập lại để tiếp tục."
       : null,
@@ -307,35 +306,6 @@ export const LoginPage: FC = () => {
           </Link>
         </div>
 
-        {/* Thông báo phiên hết hạn màu vàng hổ phách nếu được chuyển hướng về */}
-        {sessionExpiredNotice && !errorMessage && (
-          <div
-            className="auth-alert auth-alert-warning"
-            role="status"
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "8px",
-              padding: "10px 14px",
-              backgroundColor: "#FFFBEB",
-              border: "1px solid #FCD34D",
-              borderRadius: "10px",
-              color: "#D97706",
-              fontSize: "13.5px",
-              fontWeight: 600,
-              margin: "6px 0 8px 0",
-              lineHeight: 1.4,
-            }}
-          >
-            <AlertCircle
-              size={17}
-              strokeWidth={2.2}
-              style={{ flexShrink: 0, color: "#D97706" }}
-            />
-            <span style={{ color: "#D97706" }}>{sessionExpiredNotice}</span>
-          </div>
-        )}
-
         {/* Nút chính: ĐĂNG NHẬP VÀO HỆ THỐNG full pill */}
         <button
           type="submit"
@@ -360,9 +330,14 @@ export const LoginPage: FC = () => {
         toast={
           errorMessage
             ? { id: "login-error", type: "error", message: errorMessage }
-            : null
+            : sessionExpiredNotice
+              ? { id: "session-expired", type: "warning", message: sessionExpiredNotice }
+              : null
         }
-        onClose={() => setErrorMessage(null)}
+        onClose={() => {
+          if (errorMessage) setErrorMessage(null);
+          else setSessionExpiredNotice(null);
+        }}
       />
 
       <LoginOtpModal
