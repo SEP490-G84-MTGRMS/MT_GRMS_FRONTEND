@@ -257,6 +257,12 @@ describe('SupplierPayablesTab (Phase 1 + Phase 2 live AP flow)', () => {
 
     fireEvent.click(screen.getByTestId('btn-open-ap-payment'));
     expect(screen.getByTestId('supplier-ap-payment-modal')).toBeDefined();
+    expect(screen.getByTestId('ap-payment-vietqr-panel')).toBeDefined();
+
+    // Wait for cash accounts to finish loading
+    await waitFor(() => {
+      expect((screen.getByTestId('select-ap-payment-source') as HTMLSelectElement).disabled).toBe(false);
+    });
 
     // Try overpaying -> submit button disabled and warning shown
     const amountWrap = screen.getByTestId('ap-payment-amount-wrap');
@@ -269,6 +275,9 @@ describe('SupplierPayablesTab (Phase 1 + Phase 2 live AP flow)', () => {
     // Enter valid partial payment 5,000,000 via CASH
     fireEvent.change(amountInput, { target: { value: '5000000' } });
     fireEvent.click(screen.getByTestId('btn-ap-method-cash'));
+    await waitFor(() => {
+      expect((screen.getByTestId('btn-ap-payment-submit') as HTMLButtonElement).disabled).toBe(false);
+    });
     fireEvent.change(screen.getByTestId('input-ap-payment-ref'), { target: { value: 'PC-100' } });
     fireEvent.change(screen.getByTestId('input-ap-payment-desc'), { target: { value: 'Thanh toán đợt 1' } });
     fireEvent.click(screen.getByTestId('btn-ap-payment-submit'));

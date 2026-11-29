@@ -158,7 +158,9 @@ export const SupplierPayablesTab: FC<Props> = ({
       const created = await supplierApi.recordAPTransaction(supplier.id, command);
       setIsPaymentModalOpen(false);
       onNotify?.(
-        `Đã thanh toán ${fmt(created.amount)} (${created.docNo}) cho NCC ${supplier.name}.`,
+        `Đã thanh toán ${fmt(created.amount)} (${created.docNo}) cho NCC ${supplier.name}${
+          supplier.email ? ` và gửi email thông báo tới ${supplier.email}` : ''
+        }.`,
         'success'
       );
 

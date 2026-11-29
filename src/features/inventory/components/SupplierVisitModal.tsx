@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import type { FC, ChangeEvent, CSSProperties } from 'react';
 import {
   X,
@@ -7,8 +7,8 @@ import {
   Upload,
   Printer,
   CheckCircle2,
-  AlertTriangle,
   AlertCircle,
+  AlertTriangle,
   RefreshCw,
   Plus,
   Edit3,
@@ -19,9 +19,13 @@ import {
   supplierVisitApi,
   type SupplierVisitSupplierOption,
   type SupplierVisitScope,
+  type SupplierVisitRestockCandidate,
+  type SupplierVisitNearExpiryBatch,
   type SupplierVisitPreviewResult,
+  type SupplierVisitPreviewRow,
   type SupplierVisitLineInput,
   type ConfirmSupplierVisitResult,
+  type SupplierVisitUnitOption,
 } from '../api/supplierVisitApi';
 
 interface SupplierVisitModalProps {
@@ -35,9 +39,205 @@ interface SupplierVisitModalProps {
 
 const formatVnd = (n: number) => `${Math.round(n || 0).toLocaleString('vi-VN')}đ`;
 
+const normalizeRate = (rate?: number) => (Number(rate) > 0 ? Number(rate) : 1);
+
+const qtyToDisplay = (baseQty: number, rate?: number) => {
+  const r = normalizeRate(rate);
+  return Math.round(((Number(baseQty) || 0) / r) * 1000) / 1000;
+};
+
+const qtyToBase = (displayQty: number, rate?: number) => {
+  const r = normalizeRate(rate);
+  return Math.round((Number(displayQty) || 0) * r * 1000) / 1000;
+};
+
+const priceToDisplay = (basePrice: number, rate?: number) => {
+  const r = normalizeRate(rate);
+  return Math.round((Number(basePrice) || 0) * r);
+};
+
+const priceToBase = (displayPrice: number, rate?: number) => {
+  const r = normalizeRate(rate);
+  return Math.round(((Number(displayPrice) || 0) / r) * 100) / 100;
+};
+
+const resolveUnitOptions = (
+  baseUnit: string,
+  unitOptions?: SupplierVisitUnitOption[] | null
+): SupplierVisitUnitOption[] => {
+  if (unitOptions && unitOptions.length > 0) return unitOptions;
+  return [{ unitName: baseUnit || 'Cái', conversionRate: 1, isBaseUnit: true }];
+};
+
+const resolveDefaultUnit = (
+  baseUnit: string,
+  unitOptions?: SupplierVisitUnitOption[] | null
+): SupplierVisitUnitOption => {
+  const options = resolveUnitOptions(baseUnit, unitOptions);
+  return options.find((u) => u.isBaseUnit) || options[0];
+};
+
 const toDateInputVal = (iso?: string | null): string => {
   if (!iso) return '';
   return iso.slice(0, 10);
+};
+
+const getTodayVnDateStr = (): string => {
+  const vnNow = new Date(Date.now() + 7 * 60 * 60 * 1000);
+  return vnNow.toISOString().slice(0, 10);
+};
+
+const sanitizeNonNegativeNumber = (raw: string): number => {
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || parsed <= 0) return 0;
+  return parsed;
+};
+
+const toBaseApiLines = (lines: SupplierVisitLineInput[]): SupplierVisitLineInput[] =>
+  lines.map((line, index) => {
+    const restockQty = Math.max(0, Math.round((Number(line.restockQty) || 0) * 1000) / 1000);
+    const exchangeReceivedQty = Math.max(
+      0,
+      Math.round((Number(line.exchangeReceivedQty) || 0) * 1000) / 1000
+    );
+    const receivedExpiryDate = line.newExpiryDate || line.exchangeNewExpiryDate || null;
+    return {
+      rowNumber: line.rowNumber > 0 ? line.rowNumber : index + 1,
+      lineType: line.lineType,
+      productId: line.productId ?? null,
+      productCode: line.productCode,
+      branchStockId: line.branchStockId ?? null,
+      oldBatchCode: line.oldBatchCode ?? null,
+      restockQty,
+      importUnitPrice: Math.max(0, Math.round((Number(line.importUnitPrice) || 0) * 100) / 100),
+      newExpiryDate: restockQty > 0 ? receivedExpiryDate : null,
+      returnQty: Math.max(0, Math.round((Number(line.returnQty) || 0) * 1000) / 1000),
+      exchangeReceivedQty,
+      exchangeNewExpiryDate: exchangeReceivedQty > 0 ? receivedExpiryDate : null,
+      exchangeFeeOrDiff: Math.round((Number(line.exchangeFeeOrDiff) || 0) * 100) / 100,
+      note: line.note ?? '',
+    };
+  });
+
+interface RowDiagnostics {
+  level: 'ERROR' | 'WARNING' | 'OK' | 'IDLE';
+  errors: string[];
+  warnings: string[];
+}
+
+const evaluateRowDiagnostics = (
+  row: SupplierVisitPreviewRow,
+  edit: SupplierVisitLineInput,
+  productMeta: SupplierVisitRestockCandidate | undefined,
+  cumulativeReturnByStock: Map<string, number>,
+  todayVn: string,
+  useServerMessages: boolean
+): RowDiagnostics => {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+  const addError = (msg: string) => {
+    if (msg && !errors.includes(msg)) errors.push(msg);
+  };
+  const addWarning = (msg: string) => {
+    if (msg && !warnings.includes(msg) && !errors.includes(msg)) warnings.push(msg);
+  };
+
+  const restockQty = Number(edit.restockQty) || 0;
+  const importUnitPrice = Number(edit.importUnitPrice) || 0;
+  const returnQty = Number(edit.returnQty) || 0;
+  const exchangeReceivedQty = Number(edit.exchangeReceivedQty) || 0;
+  const exchangeFeeOrDiff = Number(edit.exchangeFeeOrDiff) || 0;
+  const receivedExp = toDateInputVal(edit.newExpiryDate || edit.exchangeNewExpiryDate);
+  const oldExp = toDateInputVal(row.oldExpiryDate);
+
+  if (restockQty < 0 || importUnitPrice < 0 || returnQty < 0 || exchangeReceivedQty < 0) {
+    addError('Số lượng và đơn giá nhập không được phép âm.');
+  }
+
+  if (row.hasBatches && (restockQty > 0 || exchangeReceivedQty > 0) && receivedExp) {
+    if (receivedExp <= todayVn) {
+      addError('HSD hàng nhận phải lớn hơn ngày hôm nay.');
+    } else if (exchangeReceivedQty > 0 && oldExp && receivedExp <= oldExp) {
+      addWarning('HSD hàng nhận không xa hơn HSD lô cũ — vui lòng kiểm tra lại.');
+    }
+  }
+
+  if (restockQty > 0) {
+    if (row.agreedUnitPrice > 0 && importUnitPrice > row.agreedUnitPrice + 0.01) {
+      addWarning(
+        `Đơn giá nhập (${formatVnd(importUnitPrice)}/${row.baseUnit}) cao hơn giá sỉ thỏa thuận (${formatVnd(row.agreedUnitPrice)}).`
+      );
+    }
+
+    if (productMeta && productMeta.maxStock > 0) {
+      const projected = productMeta.availableQty + restockQty;
+      if (projected > productMeta.maxStock) {
+        addWarning(
+          `Tổng tồn sau nhập (${Math.round(projected * 1000) / 1000} ${row.baseUnit}) vượt tồn tối đa (${productMeta.maxStock} ${row.baseUnit}).`
+        );
+      }
+    }
+  }
+
+  if (returnQty > 0) {
+    if (row.maxReturnableQty <= 0) {
+      addError('Sản phẩm chưa có tồn khả dụng của NCC để thu hồi.');
+    } else {
+      const stockKey = edit.branchStockId || row.branchStockId || '';
+      const totalReturnForStock = stockKey
+        ? cumulativeReturnByStock.get(stockKey) ?? returnQty
+        : returnQty;
+      if (totalReturnForStock > row.maxReturnableQty + 0.0001) {
+        addError(
+          `SL thu hồi (${Math.round(totalReturnForStock * 1000) / 1000} ${row.baseUnit}) vượt tồn khả dụng của lô (${row.maxReturnableQty} ${row.baseUnit}).`
+        );
+      }
+    }
+  }
+
+  if (exchangeReceivedQty > 0 && returnQty <= 0) {
+    addError('Không thể nhập SL đổi bù khi SL thu hồi = 0.');
+  }
+
+  if (returnQty > 0 && exchangeReceivedQty === 0 && exchangeFeeOrDiff === 0) {
+    addWarning('Thu hồi lô cũ không đổi bù nhưng NCC bù CH = 0đ — kiểm tra nếu cần trừ nợ/hoàn tiền.');
+  }
+
+  if (useServerMessages && row.messages.length > 0) {
+    const ignored = new Set([
+      'Hợp lệ — sẵn sàng xác nhận.',
+      'Dòng trống (SL = 0) — sẽ được bỏ qua khi xác nhận.',
+      'Sản phẩm quản lý theo lô bắt buộc phải nhập HSD lô mới.',
+      'Sản phẩm quản lý theo lô bắt buộc phải nhập HSD cho lô hàng đổi bù.',
+    ]);
+    const isClientCoveredTopic = (msg: string) => {
+      const m = msg.toLowerCase();
+      return (
+        m.includes('hsd') ||
+        m.includes('giá sỉ thỏa thuận') ||
+        m.includes('tồn tối đa') ||
+        m.includes('vượt quá tồn khả dụng') ||
+        m.includes('sl thu hồi lô cũ = 0') ||
+        m.includes('chênh lệch tiền = 0')
+      );
+    };
+    for (const msg of row.messages) {
+      if (!msg || ignored.has(msg)) continue;
+      if (row.level === 'ERROR') {
+        if (!isClientCoveredTopic(msg) || errors.length === 0) addError(msg);
+      } else if (row.level === 'WARNING') {
+        if (!isClientCoveredTopic(msg) || warnings.length === 0) addWarning(msg);
+      }
+    }
+  }
+
+  const isActive =
+    restockQty > 0 || returnQty > 0 || exchangeReceivedQty > 0 || exchangeFeeOrDiff !== 0;
+
+  const level: RowDiagnostics['level'] =
+    errors.length > 0 ? 'ERROR' : warnings.length > 0 ? 'WARNING' : isActive ? 'OK' : 'IDLE';
+
+  return { level, errors, warnings };
 };
 
 const escapeHtml = (str: string) =>
@@ -69,10 +269,11 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
   branchName,
   onSuccess,
 }) => {
-  const [step, setStep] = useState<'SCOPE' | 'PREVIEW' | 'DONE'>('SCOPE');
+  const [step, setStep] = useState<'SCOPE' | 'PREVIEW' | 'PAYMENT' | 'DONE'>('SCOPE');
   const [selectedSupplierId, setSelectedSupplierId] = useState<string>('');
   const [scope, setScope] = useState<SupplierVisitScope | null>(null);
   const [isLoadingScope, setIsLoadingScope] = useState(false);
+  const [scopeReloadNonce, setScopeReloadNonce] = useState(0);
 
   const [selectedRestockIds, setSelectedRestockIds] = useState<Set<string>>(new Set());
   const [selectedBatchIds, setSelectedBatchIds] = useState<Set<string>>(new Set());
@@ -81,8 +282,10 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
 
   const [editableLines, setEditableLines] = useState<SupplierVisitLineInput[]>([]);
   const [preview, setPreview] = useState<SupplierVisitPreviewResult | null>(null);
+  const [isPreviewDirty, setIsPreviewDirty] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [errorBanner, setErrorBanner] = useState<string>('');
+  const [toastMessage, setToastMessage] = useState<string>('');
 
   const [paymentMethod, setPaymentMethod] = useState<'AP' | 'CASH' | 'BANK'>('AP');
   const [referenceNo, setReferenceNo] = useState('');
@@ -91,68 +294,207 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
   const [idempotencyKey, setIdempotencyKey] = useState('');
   const [doneResult, setDoneResult] = useState<ConfirmSupplierVisitResult | null>(null);
 
+  const wasOpenRef = useRef(false);
+  const scopeRequestIdRef = useRef(0);
+  const toastTimerRef = useRef<number | null>(null);
+  const suppliersRef = useRef(suppliers);
+  suppliersRef.current = suppliers;
+
+  const showModalToast = (msg: string) => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+    setToastMessage(msg);
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastMessage('');
+      toastTimerRef.current = null;
+    }, 4000);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
+  // 1. Chỉ reset trạng thái phiên làm việc khi popup chuyển trạng thái mở/đóng, tránh bị reset bởi prop suppliers đổi reference
+  useEffect(() => {
+    if (!isOpen) {
+      wasOpenRef.current = false;
+      scopeRequestIdRef.current += 1;
+      setIsLoadingScope(false);
+      setIsProcessing(false);
+      setToastMessage('');
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = null;
+      }
+      return;
+    }
+
+    if (!wasOpenRef.current) {
+      wasOpenRef.current = true;
+      setStep('SCOPE');
+      setPreview(null);
+      setEditableLines([]);
+      setIsPreviewDirty(false);
+      setErrorBanner('');
+      setToastMessage('');
+      setDoneResult(null);
+      setPaymentMethod('AP');
+      setReferenceNo('');
+      setAttachmentUrl('');
+      setVisitNote('');
+      setShowOtherProducts(false);
+      setShowOtherBatches(false);
+      setIsProcessing(false);
+      setIdempotencyKey(`${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+
+      const currentSuppliers = suppliersRef.current;
+      setSelectedSupplierId((prev) => {
+        if (currentSuppliers.length === 0) return '';
+        return currentSuppliers.some((s) => s.id === prev) ? prev : currentSuppliers[0].id;
+      });
+    }
+  }, [isOpen]);
+
+  // 2. Đồng bộ chọn NCC mặc định nếu danh sách suppliers tải về muộn hơn lúc mở popup (không làm mất bước đang thao tác)
   useEffect(() => {
     if (!isOpen) return;
-    setStep('SCOPE');
-    setScope(null);
-    setPreview(null);
-    setEditableLines([]);
-    setErrorBanner('');
-    setDoneResult(null);
-    setPaymentMethod('AP');
-    setReferenceNo('');
-    setAttachmentUrl('');
-    setVisitNote('');
-    setShowOtherProducts(false);
-    setShowOtherBatches(false);
-    setIdempotencyKey(`${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
-
-    if (suppliers.length > 0 && !selectedSupplierId) {
-      setSelectedSupplierId(suppliers[0].id);
+    if (suppliers.length === 0) {
+      setSelectedSupplierId('');
+      return;
     }
+    setSelectedSupplierId((prev) =>
+      prev && suppliers.some((s) => s.id === prev) ? prev : suppliers[0].id
+    );
   }, [isOpen, suppliers]);
 
+  // 3. Tải phạm vi sản phẩm & lô của NCC có chống race condition bằng request ID tuần tự
   useEffect(() => {
-    if (!isOpen || !selectedSupplierId) return;
-    let cancelled = false;
+    if (!isOpen) return;
+    if (!selectedSupplierId) {
+      scopeRequestIdRef.current += 1;
+      setScope(null);
+      setSelectedRestockIds(new Set());
+      setSelectedBatchIds(new Set());
+      setIsLoadingScope(false);
+      return;
+    }
+
+    const requestId = ++scopeRequestIdRef.current;
+    setIsLoadingScope(true);
+    setErrorBanner('');
 
     (async () => {
-      setIsLoadingScope(true);
-      setErrorBanner('');
       try {
         const data = await supplierVisitApi.getScope(selectedSupplierId, branchId);
-        if (cancelled) return;
+        if (scopeRequestIdRef.current !== requestId) return;
         setScope(data);
-        setSelectedRestockIds(new Set(data.lowStockItems.map((x) => x.productId)));
-        setSelectedBatchIds(new Set(data.nearExpiryBatches.map((x) => x.branchStockId)));
+        const initialBatchIds = new Set(data.nearExpiryBatches.map((x) => x.branchStockId));
+        const initialBatchProductIds = new Set(data.nearExpiryBatches.map((x) => x.productId));
+        setSelectedBatchIds(initialBatchIds);
+        setSelectedRestockIds(
+          new Set(
+            data.lowStockItems
+              .filter((x) => !initialBatchProductIds.has(x.productId))
+              .map((x) => x.productId)
+          )
+        );
       } catch (err: any) {
-        if (!cancelled) {
-          setScope(null);
-          setErrorBanner(err?.message || 'Không tải được dữ liệu nhà cung cấp.');
-        }
+        if (scopeRequestIdRef.current !== requestId) return;
+        setScope(null);
+        setSelectedRestockIds(new Set());
+        setSelectedBatchIds(new Set());
+        setErrorBanner(err?.message || 'Không tải được dữ liệu nhà cung cấp.');
       } finally {
-        if (!cancelled) setIsLoadingScope(false);
+        if (scopeRequestIdRef.current === requestId) {
+          setIsLoadingScope(false);
+        }
       }
     })();
 
     return () => {
-      cancelled = true;
+      if (scopeRequestIdRef.current === requestId) {
+        scopeRequestIdRef.current += 1;
+      }
     };
-  }, [isOpen, selectedSupplierId, branchId]);
+  }, [isOpen, selectedSupplierId, branchId, scopeReloadNonce]);
 
-  const allRestockPool = useMemo(() => {
-    if (!scope) return [];
-    return showOtherProducts
-      ? [...scope.lowStockItems, ...scope.otherSupplierProducts]
-      : scope.lowStockItems;
-  }, [scope, showOtherProducts]);
+  const productMetaById = useMemo(() => {
+    const map = new Map<string, SupplierVisitRestockCandidate>();
+    if (!scope) return map;
+    for (const item of [...scope.lowStockItems, ...scope.otherSupplierProducts]) {
+      map.set(item.productId, item);
+    }
+    return map;
+  }, [scope]);
 
+  const allScopeBatchesById = useMemo(() => {
+    const map = new Map<string, SupplierVisitNearExpiryBatch>();
+    if (!scope) return map;
+    for (const b of [...scope.nearExpiryBatches, ...(scope.otherReturnableBatches || [])]) {
+      map.set(b.branchStockId, b);
+    }
+    return map;
+  }, [scope]);
+
+  // Bảng B: danh sách lô cận hạn / đổi trả đang hiển thị
   const allBatchPool = useMemo(() => {
     if (!scope) return [];
     return showOtherBatches
       ? [...scope.nearExpiryBatches, ...(scope.otherReturnableBatches || [])]
       : scope.nearExpiryBatches;
   }, [scope, showOtherBatches]);
+
+  const visibleSelectedBatchIds = useMemo(() => {
+    const visibleIds = new Set(allBatchPool.map((b) => b.branchStockId));
+    return new Set(Array.from(selectedBatchIds).filter((id) => visibleIds.has(id)));
+  }, [allBatchPool, selectedBatchIds]);
+
+  // Tập productId đã xuất hiện ở bảng B -> tuyệt đối không hiển thị thêm dòng riêng ở bảng A
+  const tableBProductIds = useMemo(() => {
+    const ids = new Set<string>();
+    allBatchPool.forEach((b) => ids.add(b.productId));
+    visibleSelectedBatchIds.forEach((sid) => {
+      const b = allScopeBatchesById.get(sid);
+      if (b) ids.add(b.productId);
+    });
+    return ids;
+  }, [allBatchPool, visibleSelectedBatchIds, allScopeBatchesById]);
+
+  const filteredLowStockItems = useMemo(
+    () => (scope ? scope.lowStockItems.filter((item) => !tableBProductIds.has(item.productId)) : []),
+    [scope, tableBProductIds]
+  );
+
+  const filteredOtherProducts = useMemo(
+    () =>
+      scope
+        ? scope.otherSupplierProducts.filter((item) => !tableBProductIds.has(item.productId))
+        : [],
+    [scope, tableBProductIds]
+  );
+
+  const allRestockPool = useMemo(
+    () =>
+      showOtherProducts
+        ? [...filteredLowStockItems, ...filteredOtherProducts]
+        : filteredLowStockItems,
+    [showOtherProducts, filteredLowStockItems, filteredOtherProducts]
+  );
+
+  const visibleSelectedRestockIds = useMemo(() => {
+    const visibleIds = new Set(allRestockPool.map((item) => item.productId));
+    return new Set(
+      Array.from(selectedRestockIds).filter(
+        (id) => visibleIds.has(id) && !tableBProductIds.has(id)
+      )
+    );
+  }, [allRestockPool, selectedRestockIds, tableBProductIds]);
 
   // Tính toán tổng tiền trực tiếp theo thời gian thực khi người dùng gõ trên bảng
   const liveFinancials = useMemo(() => {
@@ -178,6 +520,7 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
   if (!isOpen) return null;
 
   const toggleRestock = (productId: string) => {
+    if (tableBProductIds.has(productId)) return;
     setSelectedRestockIds((prev) => {
       const next = new Set(prev);
       if (next.has(productId)) next.delete(productId);
@@ -197,49 +540,22 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
 
   const buildInitialLinesFromSelection = (): SupplierVisitLineInput[] => {
     if (!scope) return [];
-    const productLookup = new Map(
-      [...scope.lowStockItems, ...scope.otherSupplierProducts].map((p) => [p.productId, p])
-    );
-    const batchLookup = new Map(
-      [...scope.nearExpiryBatches, ...(scope.otherReturnableBatches || [])].map((b) => [
-        b.branchStockId,
-        b,
-      ])
-    );
 
-    const lines: SupplierVisitLineInput[] = [];
-    let rowNo = 1;
+    // 1. Thu thập trước tập productId của Flow B (đổi/trả) để loại bỏ hoàn toàn duplicate từ Flow A
+    const exchangeLines: SupplierVisitLineInput[] = [];
+    const exchangeProductIds = new Set<string>();
+    const seenBatchIds = new Set<string>();
 
-    selectedRestockIds.forEach((pid) => {
-      const p = productLookup.get(pid);
-      if (!p) return;
-      const defaultStockId =
-        p.defaultReturnBranchStockId && !selectedBatchIds.has(p.defaultReturnBranchStockId)
-          ? p.defaultReturnBranchStockId
-          : undefined;
-      lines.push({
-        rowNumber: rowNo++,
-        lineType: 'RESTOCK',
-        productId: p.productId,
-        productCode: p.productCode,
-        branchStockId: defaultStockId,
-        oldBatchCode: defaultStockId ? p.defaultReturnBatchCode ?? undefined : undefined,
-        restockQty: p.suggestedRestockQty,
-        importUnitPrice: p.agreedUnitPrice,
-        newExpiryDate: null,
-        returnQty: 0,
-        exchangeReceivedQty: 0,
-        exchangeNewExpiryDate: null,
-        exchangeFeeOrDiff: 0,
-        note: '',
-      });
-    });
-
-    selectedBatchIds.forEach((sid) => {
-      const b = batchLookup.get(sid);
+    visibleSelectedBatchIds.forEach((sid) => {
+      if (seenBatchIds.has(sid)) return;
+      const b = allScopeBatchesById.get(sid);
       if (!b) return;
-      lines.push({
-        rowNumber: rowNo++,
+      seenBatchIds.add(sid);
+      exchangeProductIds.add(b.productId);
+      const unitOptions = resolveUnitOptions(b.baseUnit, b.unitOptions);
+      const defaultUnit = resolveDefaultUnit(b.baseUnit, unitOptions);
+      exchangeLines.push({
+        rowNumber: 0,
         lineType: 'EXCHANGE',
         productId: b.productId,
         productCode: b.productCode,
@@ -253,10 +569,54 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
         exchangeNewExpiryDate: null,
         exchangeFeeOrDiff: 0,
         note: 'Đổi/trả tại quầy',
+        unitOptions,
+        selectedUnitName: defaultUnit.unitName,
+        selectedConversionRate: defaultUnit.conversionRate,
       });
     });
 
-    return lines;
+    // 2. Xây Flow A (nhập bổ sung), loại mọi productId đã có ở Flow B hoặc đã xuất hiện trong bảng B
+    const restockLines: SupplierVisitLineInput[] = [];
+    const seenRestockProductIds = new Set<string>();
+
+    visibleSelectedRestockIds.forEach((pid) => {
+      if (exchangeProductIds.has(pid) || tableBProductIds.has(pid) || seenRestockProductIds.has(pid)) {
+        return;
+      }
+      const p = productMetaById.get(pid);
+      if (!p) return;
+      seenRestockProductIds.add(pid);
+      const defaultStockId =
+        p.defaultReturnBranchStockId && !visibleSelectedBatchIds.has(p.defaultReturnBranchStockId)
+          ? p.defaultReturnBranchStockId
+          : undefined;
+      const unitOptions = resolveUnitOptions(p.baseUnit, p.unitOptions);
+      const defaultUnit = resolveDefaultUnit(p.baseUnit, unitOptions);
+      restockLines.push({
+        rowNumber: 0,
+        lineType: 'RESTOCK',
+        productId: p.productId,
+        productCode: p.productCode,
+        branchStockId: defaultStockId,
+        oldBatchCode: defaultStockId ? p.defaultReturnBatchCode ?? undefined : undefined,
+        restockQty: p.suggestedRestockQty,
+        importUnitPrice: p.agreedUnitPrice,
+        newExpiryDate: null,
+        returnQty: 0,
+        exchangeReceivedQty: 0,
+        exchangeNewExpiryDate: null,
+        exchangeFeeOrDiff: 0,
+        note: '',
+        unitOptions,
+        selectedUnitName: defaultUnit.unitName,
+        selectedConversionRate: defaultUnit.conversionRate,
+      });
+    });
+
+    return [...restockLines, ...exchangeLines].map((line, index) => ({
+      ...line,
+      rowNumber: index + 1,
+    }));
   };
 
   const printPaperWorksheet = (rowsToPrint: {
@@ -322,11 +682,11 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
         <th>Giá tham chiếu</th>
         <th>SL nhập thêm</th>
         <th>Đơn giá nhập</th>
-        <th>HSD lô mới</th>
         <th>SL thu hồi</th>
         <th>SL đổi bù</th>
-        <th>HSD đổi bù</th>
-        <th>Phụ thu/Bù (+/-)</th>
+        <th>HSD hàng nhận</th>
+        <th>CH bù NCC</th>
+        <th>NCC bù CH</th>
       </tr>
     </thead>
     <tbody>
@@ -345,10 +705,10 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
           <td class="right">${r.refPrice > 0 ? r.refPrice.toLocaleString('vi-VN') : '—'}</td>
           <td class="write-cell right">${r.suggestRestock > 0 ? `<span class="muted">(Gợi ý: ${r.suggestRestock})</span>` : ''}</td>
           <td class="write-cell right"></td>
-          <td class="write-cell center"></td>
           <td class="write-cell right"></td>
           <td class="write-cell right"></td>
           <td class="write-cell center"></td>
+          <td class="write-cell right"></td>
           <td class="write-cell right"></td>
         </tr>`
         )
@@ -396,36 +756,46 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
 
   const handlePrintAndOpenEntry = async () => {
     if (!scope) return;
-    if (selectedRestockIds.size === 0 && selectedBatchIds.size === 0) {
+    const lines = buildInitialLinesFromSelection();
+    if (lines.length === 0) {
       setErrorBanner('Vui lòng tick chọn ít nhất 1 sản phẩm hoặc 1 lô hàng để in phiếu giấy A4.');
       return;
     }
 
-    const lines = buildInitialLinesFromSelection();
     setIsProcessing(true);
     setErrorBanner('');
     try {
       const res = await supplierVisitApi.previewLines({
         supplierId: selectedSupplierId,
         branchId,
-        lines,
+        lines: toBaseApiLines(lines),
       });
       setEditableLines(lines);
       setPreview(res);
+      setIsPreviewDirty(false);
       setStep('PREVIEW');
 
+      const shownSuggestByProduct = new Set<string>();
       printPaperWorksheet(
-        res.rows.map((r) => ({
-          sku: r.productCode,
-          name: r.productName,
-          unit: r.baseUnit,
-          batchInfo: r.oldBatchCode
-            ? `Lô: ${r.oldBatchCode}${r.oldExpiryDate ? ` • HSD: ${toDateInputVal(r.oldExpiryDate)}` : ''}`
-            : '',
-          maxReturn: r.maxReturnableQty,
-          refPrice: r.agreedUnitPrice,
-          suggestRestock: r.restockQty,
-        }))
+        res.rows.map((r) => {
+          const meta = r.productId ? productMetaById.get(r.productId) : undefined;
+          let suggestRestock = r.restockQty;
+          if (suggestRestock <= 0 && meta?.isLowStock && r.productId && !shownSuggestByProduct.has(r.productId)) {
+            suggestRestock = meta.suggestedRestockQty;
+            shownSuggestByProduct.add(r.productId);
+          }
+          return {
+            sku: r.productCode,
+            name: r.productName,
+            unit: r.baseUnit,
+            batchInfo: r.oldBatchCode
+              ? `Lô: ${r.oldBatchCode}${r.oldExpiryDate ? ` • HSD: ${toDateInputVal(r.oldExpiryDate)}` : ''}`
+              : '',
+            maxReturn: r.maxReturnableQty,
+            refPrice: r.agreedUnitPrice,
+            suggestRestock,
+          };
+        })
       );
     } catch (err: any) {
       setErrorBanner(err?.message || 'Không khởi tạo được phiếu in.');
@@ -436,9 +806,16 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
 
   const handleReprintFromPreview = () => {
     if (!preview) return;
+    const shownSuggestByProduct = new Set<string>();
     printPaperWorksheet(
       preview.rows.map((r, idx) => {
         const edit = editableLines[idx];
+        const meta = r.productId ? productMetaById.get(r.productId) : undefined;
+        let suggestRestock = edit ? edit.restockQty : r.restockQty;
+        if (suggestRestock <= 0 && meta?.isLowStock && r.productId && !shownSuggestByProduct.has(r.productId)) {
+          suggestRestock = meta.suggestedRestockQty;
+          shownSuggestByProduct.add(r.productId);
+        }
         return {
           sku: r.productCode,
           name: r.productName,
@@ -448,7 +825,7 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
             : '',
           maxReturn: r.maxReturnableQty,
           refPrice: r.agreedUnitPrice,
-          suggestRestock: edit ? edit.restockQty : r.restockQty,
+          suggestRestock,
         };
       })
     );
@@ -456,7 +833,17 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
 
   const handleExportExcel = async () => {
     if (!selectedSupplierId) return;
-    if (selectedRestockIds.size === 0 && selectedBatchIds.size === 0) {
+    const exchangeBatchIds = Array.from(visibleSelectedBatchIds);
+    const exchangeProductIds = new Set(
+      exchangeBatchIds
+        .map((sid) => allScopeBatchesById.get(sid)?.productId)
+        .filter(Boolean) as string[]
+    );
+    const restockProductIds = Array.from(visibleSelectedRestockIds).filter(
+      (pid) => !exchangeProductIds.has(pid) && !tableBProductIds.has(pid)
+    );
+
+    if (restockProductIds.length === 0 && exchangeBatchIds.length === 0) {
       setErrorBanner('Vui lòng tick chọn ít nhất 1 sản phẩm cần nhập thêm hoặc 1 lô cận hạn để xuất Excel.');
       return;
     }
@@ -467,8 +854,8 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
       const { blob, fileName } = await supplierVisitApi.exportExcel({
         supplierId: selectedSupplierId,
         branchId,
-        restockProductIds: Array.from(selectedRestockIds),
-        exchangeBranchStockIds: Array.from(selectedBatchIds),
+        restockProductIds,
+        exchangeBranchStockIds: exchangeBatchIds,
       });
 
       const url = URL.createObjectURL(blob);
@@ -488,22 +875,23 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
 
   const handleOpenManualEntry = async () => {
     if (!scope) return;
-    if (selectedRestockIds.size === 0 && selectedBatchIds.size === 0) {
+    const lines = buildInitialLinesFromSelection();
+    if (lines.length === 0) {
       setErrorBanner('Vui lòng tick chọn ít nhất 1 dòng sản phẩm hoặc lô hàng.');
       return;
     }
 
-    const lines = buildInitialLinesFromSelection();
     setIsProcessing(true);
     setErrorBanner('');
     try {
       const res = await supplierVisitApi.previewLines({
         supplierId: selectedSupplierId,
         branchId,
-        lines,
+        lines: toBaseApiLines(lines),
       });
       setEditableLines(lines);
       setPreview(res);
+      setIsPreviewDirty(false);
       setStep('PREVIEW');
     } catch (err: any) {
       setErrorBanner(err?.message || 'Không khởi tạo được bảng nhập liệu.');
@@ -523,23 +911,31 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
       const res = await supplierVisitApi.importPreview(selectedSupplierId, file, branchId);
       setPreview(res);
       setEditableLines(
-        res.rows.map((r) => ({
-          rowNumber: r.rowNumber,
-          lineType: r.lineType === 'EXCHANGE' ? 'EXCHANGE' : 'RESTOCK',
-          productId: r.productId ?? undefined,
-          productCode: r.productCode,
-          branchStockId: r.branchStockId ?? undefined,
-          oldBatchCode: r.oldBatchCode ?? undefined,
-          restockQty: r.restockQty,
-          importUnitPrice: r.importUnitPrice,
-          newExpiryDate: r.newExpiryDate ?? null,
-          returnQty: r.returnQty,
-          exchangeReceivedQty: r.exchangeReceivedQty,
-          exchangeNewExpiryDate: r.exchangeNewExpiryDate ?? null,
-          exchangeFeeOrDiff: r.exchangeFeeOrDiff,
-          note: r.note ?? '',
-        }))
+        res.rows.map((r) => {
+          const unitOptions = resolveUnitOptions(r.baseUnit, r.unitOptions);
+          const defaultUnit = resolveDefaultUnit(r.baseUnit, unitOptions);
+          return {
+            rowNumber: r.rowNumber,
+            lineType: r.lineType === 'EXCHANGE' ? 'EXCHANGE' : 'RESTOCK',
+            productId: r.productId ?? undefined,
+            productCode: r.productCode,
+            branchStockId: r.branchStockId ?? undefined,
+            oldBatchCode: r.oldBatchCode ?? undefined,
+            restockQty: r.restockQty,
+            importUnitPrice: r.importUnitPrice,
+            newExpiryDate: r.newExpiryDate ?? null,
+            returnQty: r.returnQty,
+            exchangeReceivedQty: r.exchangeReceivedQty,
+            exchangeNewExpiryDate: r.exchangeNewExpiryDate ?? null,
+            exchangeFeeOrDiff: r.exchangeFeeOrDiff,
+            note: r.note ?? '',
+            unitOptions,
+            selectedUnitName: defaultUnit.unitName,
+            selectedConversionRate: defaultUnit.conversionRate,
+          };
+        })
       );
+      setIsPreviewDirty(false);
       setStep('PREVIEW');
     } catch (err: any) {
       setErrorBanner(err?.message || 'Lỗi khi đọc file Excel.');
@@ -548,8 +944,32 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
     }
   };
 
-  const updateEditableField = (idx: number, patch: Partial<SupplierVisitLineInput>) => {
+  const updateEditableField = (
+    idx: number,
+    patch: Partial<SupplierVisitLineInput>,
+    markDirty = true
+  ) => {
     setEditableLines((prev) => prev.map((line, i) => (i === idx ? { ...line, ...patch } : line)));
+    if (markDirty) {
+      setIsPreviewDirty(true);
+    }
+  };
+
+  const isExpiryRequiredMsg = (msg: string) => {
+    const lower = msg.toLowerCase();
+    return (
+      lower.includes('bắt buộc phải nhập hsd cho lô hàng đổi bù') ||
+      lower.includes('bắt buộc phải nhập hsd lô mới')
+    );
+  };
+
+  const notifyValidationError = (msg: string) => {
+    if (isExpiryRequiredMsg(msg)) {
+      setErrorBanner('');
+      showModalToast(msg);
+      return;
+    }
+    setErrorBanner(msg);
   };
 
   const handleRevalidateLines = async () => {
@@ -560,11 +980,46 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
       const res = await supplierVisitApi.previewLines({
         supplierId: selectedSupplierId,
         branchId,
-        lines: editableLines,
+        lines: toBaseApiLines(editableLines),
       });
       setPreview(res);
+      setIsPreviewDirty(false);
+      const expiryRequiredMsg = res.rows
+        .flatMap((r) => r.messages)
+        .find((m) => isExpiryRequiredMsg(m));
+      if (expiryRequiredMsg) {
+        showModalToast(expiryRequiredMsg);
+      }
     } catch (err: any) {
       setErrorBanner(err?.message || 'Không kiểm tra lại được dữ liệu.');
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const handleProceedToPayment = async () => {
+    if (!selectedSupplierId || !preview) return;
+    setIsProcessing(true);
+    setErrorBanner('');
+    try {
+      const recheck = await supplierVisitApi.previewLines({
+        supplierId: selectedSupplierId,
+        branchId,
+        lines: toBaseApiLines(editableLines),
+      });
+      setPreview(recheck);
+      setIsPreviewDirty(false);
+      if (!recheck.canConfirm) {
+        const blockingMsg =
+          recheck.globalErrors[0] ||
+          recheck.rows.find((r) => r.level === 'ERROR')?.messages[0] ||
+          'Còn dòng dữ liệu báo lỗi đỏ. Vui lòng chỉnh sửa trước khi tiếp tục thanh toán.';
+        notifyValidationError(blockingMsg);
+        return;
+      }
+      setStep('PAYMENT');
+    } catch (err: any) {
+      notifyValidationError(err?.message || 'Không kiểm tra được dữ liệu trước khi thanh toán.');
     } finally {
       setIsProcessing(false);
     }
@@ -575,18 +1030,21 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
     setIsProcessing(true);
     setErrorBanner('');
     try {
+      const baseLines = toBaseApiLines(editableLines);
       const recheck = await supplierVisitApi.previewLines({
         supplierId: selectedSupplierId,
         branchId,
-        lines: editableLines,
+        lines: baseLines,
       });
       setPreview(recheck);
+      setIsPreviewDirty(false);
       if (!recheck.canConfirm) {
-        setErrorBanner(
+        const blockingMsg =
           recheck.globalErrors[0] ||
-            recheck.rows.find((r) => r.level === 'ERROR')?.messages[0] ||
-            'Còn dòng dữ liệu báo lỗi đỏ. Vui lòng chỉnh sửa trước khi xác nhận.'
-        );
+          recheck.rows.find((r) => r.level === 'ERROR')?.messages[0] ||
+          'Còn dòng dữ liệu báo lỗi đỏ. Vui lòng chỉnh sửa trước khi xác nhận.';
+        notifyValidationError(blockingMsg);
+        setStep('PREVIEW');
         return;
       }
 
@@ -598,20 +1056,32 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
         attachmentUrl: attachmentUrl.trim() || undefined,
         note: visitNote.trim() || undefined,
         idempotencyKey,
-        lines: editableLines,
+        lines: baseLines,
       });
 
       setDoneResult(result);
       setStep('DONE');
       onSuccess();
     } catch (err: any) {
-      setErrorBanner(err?.message || 'Xác nhận hoàn tất thất bại.');
+      notifyValidationError(err?.message || 'Xác nhận hoàn tất thất bại.');
     } finally {
       setIsProcessing(false);
     }
   };
 
   const netPayable = liveFinancials.netPayableAmount;
+  const todayVnStr = getTodayVnDateStr();
+  const cumulativeReturnByStock = new Map<string, number>();
+  editableLines.forEach((line, i) => {
+    const stockKey = line.branchStockId || preview?.rows[i]?.branchStockId || '';
+    const retQty = Number(line.returnQty) || 0;
+    if (stockKey && retQty > 0) {
+      cumulativeReturnByStock.set(
+        stockKey,
+        (cumulativeReturnByStock.get(stockKey) || 0) + retQty
+      );
+    }
+  });
 
   return (
     <div
@@ -626,12 +1096,56 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
         padding: 16,
       }}
     >
+      {toastMessage && (
+        <div
+          role="alert"
+          style={{
+            position: 'fixed',
+            top: 20,
+            right: 20,
+            zIndex: 10020,
+            background: '#dc2626',
+            color: '#ffffff',
+            padding: '11px 16px',
+            borderRadius: 10,
+            boxShadow: '0 12px 28px rgba(15, 23, 42, 0.28)',
+            fontSize: 13,
+            fontWeight: 600,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+            maxWidth: 460,
+          }}
+        >
+          <AlertCircle size={17} style={{ flexShrink: 0 }} />
+          <span style={{ lineHeight: 1.4 }}>{toastMessage}</span>
+          <button
+            type="button"
+            onClick={() => setToastMessage('')}
+            aria-label="Đóng thông báo"
+            style={{
+              background: 'rgba(255,255,255,0.18)',
+              border: 'none',
+              color: '#ffffff',
+              borderRadius: 4,
+              padding: 3,
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              marginLeft: 4,
+            }}
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
       <div
         style={{
           background: '#ffffff',
           borderRadius: 12,
-          width: '96vw',
-          maxWidth: 1380,
+          width: '98vw',
+          maxWidth: 1560,
+          height: step === 'SCOPE' || step === 'PREVIEW' ? '90vh' : 'auto',
           maxHeight: '92vh',
           display: 'flex',
           flexDirection: 'column',
@@ -648,6 +1162,7 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
+            flexShrink: 0,
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -690,6 +1205,7 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
               display: 'flex',
               alignItems: 'center',
               gap: 8,
+              flexShrink: 0,
             }}
           >
             <AlertCircle size={16} />
@@ -698,9 +1214,27 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
         )}
 
         {/* Body */}
-        <div style={{ padding: '16px 20px', overflowY: 'auto', flex: 1 }}>
+        <div
+          style={{
+            padding: '16px 20px',
+            flex: 1,
+            minHeight: 0,
+            overflow: 'hidden',
+            display: 'flex',
+            flexDirection: 'column',
+          }}
+        >
           {step === 'SCOPE' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 12,
+                minHeight: 0,
+                flex: 1,
+                overflow: 'hidden',
+              }}
+            >
               <div
                 style={{
                   display: 'flex',
@@ -712,6 +1246,7 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
                   padding: 14,
                   borderRadius: 10,
                   border: '1px solid #e2e8f0',
+                  flexShrink: 0,
                 }}
               >
                 <div style={{ minWidth: 300, flex: 1 }}>
@@ -729,6 +1264,7 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
                   <select
                     value={selectedSupplierId}
                     onChange={(e) => setSelectedSupplierId(e.target.value)}
+                    disabled={suppliers.length === 0}
                     style={{
                       width: '100%',
                       padding: '8px 12px',
@@ -738,11 +1274,15 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
                       fontWeight: 600,
                     }}
                   >
-                    {suppliers.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.code} — {s.name} (Nợ hiện tại: {formatVnd(s.currentDebt)})
-                      </option>
-                    ))}
+                    {suppliers.length === 0 ? (
+                      <option value="">Chưa có nhà cung cấp hàng hóa đang hoạt động</option>
+                    ) : (
+                      suppliers.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.code} — {s.name} (Nợ hiện tại: {formatVnd(s.currentDebt)})
+                        </option>
+                      ))
+                    )}
                   </select>
                 </div>
 
@@ -751,7 +1291,7 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
                     type="button"
                     className="po-btn po-btn-primary"
                     onClick={handlePrintAndOpenEntry}
-                    disabled={isProcessing || isLoadingScope}
+                    disabled={isProcessing || isLoadingScope || !scope}
                     style={{ background: '#0f766e', color: '#fff', border: 'none' }}
                     title="In phiếu giấy A4 cho Sales đi kiểm quầy ghi số lượng, sau đó nhập lại ngay trên màn hình"
                   >
@@ -763,7 +1303,7 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
                     type="button"
                     className="po-btn po-btn-secondary"
                     onClick={handleOpenManualEntry}
-                    disabled={isProcessing || isLoadingScope}
+                    disabled={isProcessing || isLoadingScope || !scope}
                   >
                     <Edit3 size={14} />
                     <span>Nhập số liệu trực tiếp</span>
@@ -773,7 +1313,7 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
                     type="button"
                     className="po-btn po-btn-secondary"
                     onClick={handleExportExcel}
-                    disabled={isProcessing || isLoadingScope}
+                    disabled={isProcessing || isLoadingScope || !scope}
                   >
                     <Download size={14} />
                     <span>Xuất Excel</span>
@@ -782,7 +1322,7 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
                   <label
                     className="po-btn po-btn-secondary"
                     style={{
-                      cursor: isProcessing ? 'not-allowed' : 'pointer',
+                      cursor: isProcessing || !selectedSupplierId ? 'not-allowed' : 'pointer',
                       display: 'inline-flex',
                       alignItems: 'center',
                       gap: 6,
@@ -794,7 +1334,7 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
                       type="file"
                       accept=".xlsx"
                       onChange={handleUploadExcel}
-                      disabled={isProcessing}
+                      disabled={isProcessing || !selectedSupplierId}
                       style={{ display: 'none' }}
                     />
                   </label>
@@ -802,16 +1342,81 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
               </div>
 
               {isLoadingScope && (
-                <div style={{ padding: 32, textAlign: 'center', color: '#64748b' }}>
+                <div
+                  style={{
+                    flex: 1,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    padding: 32,
+                    textAlign: 'center',
+                    color: '#64748b',
+                  }}
+                >
                   <Loader2 size={22} className="animate-spin" style={{ margin: '0 auto 8px' }} />
                   <div>Đang tải danh mục sản phẩm &amp; lô hàng của nhà cung cấp...</div>
                 </div>
               )}
 
+              {!isLoadingScope && !scope && (
+                <div
+                  style={{
+                    flex: 1,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 10,
+                    padding: 32,
+                    textAlign: 'center',
+                    color: '#64748b',
+                    border: '1px dashed #cbd5e1',
+                    borderRadius: 10,
+                    background: '#f8fafc',
+                  }}
+                >
+                  <div style={{ fontSize: 13.5, fontWeight: 600, color: '#334155' }}>
+                    {suppliers.length === 0
+                      ? 'Chưa có nhà cung cấp hàng hóa đang hoạt động cho cửa hàng này.'
+                      : 'Không có dữ liệu phạm vi sản phẩm của nhà cung cấp.'}
+                  </div>
+                  {selectedSupplierId && (
+                    <button
+                      type="button"
+                      className="po-btn po-btn-secondary"
+                      onClick={() => setScopeReloadNonce((n) => n + 1)}
+                    >
+                      <RefreshCw size={14} />
+                      <span>Tải lại dữ liệu</span>
+                    </button>
+                  )}
+                </div>
+              )}
+
               {scope && !isLoadingScope && (
-                <>
-                  {/* Bảng A: Sản phẩm nhập thêm */}
-                  <div style={{ border: '1px solid #e2e8f0', borderRadius: 10, overflow: 'hidden' }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 12,
+                    flex: 1,
+                    minHeight: 0,
+                    overflow: 'hidden',
+                  }}
+                >
+                  {/* Bảng A: Sản phẩm nhập thêm (đã loại trừ các SP đang có ở bảng B) */}
+                  <div
+                    style={{
+                      border: '1px solid #e2e8f0',
+                      borderRadius: 10,
+                      overflow: 'hidden',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      flex: 1,
+                      minHeight: 0,
+                    }}
+                  >
                     <div
                       style={{
                         padding: '10px 14px',
@@ -822,13 +1427,14 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
                         alignItems: 'center',
                         flexWrap: 'wrap',
                         gap: 8,
+                        flexShrink: 0,
                       }}
                     >
                       <div style={{ fontWeight: 700, fontSize: 13, color: '#0f766e' }}>
-                        A. Sản phẩm cần nhập thêm của {scope.supplierName} ({selectedRestockIds.size}/
-                        {allRestockPool.length} đã chọn)
+                        A. Sản phẩm cần nhập thêm của {scope.supplierName} (
+                        {visibleSelectedRestockIds.size}/{allRestockPool.length} đã chọn)
                       </div>
-                      {scope.otherSupplierProducts.length > 0 && (
+                      {filteredOtherProducts.length > 0 && (
                         <button
                           type="button"
                           onClick={() => setShowOtherProducts((v) => !v)}
@@ -850,15 +1456,15 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
                           <span>
                             {showOtherProducts
                               ? 'Chỉ hiện hàng sắp hết'
-                              : `Thêm SP khác của NCC (${scope.otherSupplierProducts.length})`}
+                              : `Thêm SP khác của NCC (${filteredOtherProducts.length})`}
                           </span>
                         </button>
                       )}
                     </div>
 
-                    <div style={{ maxHeight: 220, overflowX: 'auto', overflowY: 'auto' }}>
+                    <div style={{ flex: 1, minHeight: 0, overflowX: 'auto', overflowY: 'auto' }}>
                       <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
-                        <thead>
+                        <thead style={{ position: 'sticky', top: 0, zIndex: 1 }}>
                           <tr style={{ background: '#f8fafc', color: '#475569' }}>
                             <th style={{ ...nowrapThLeft, width: 44 }}>Chọn</th>
                             <th style={nowrapThLeft}>Mã hàng</th>
@@ -878,7 +1484,7 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
                                 colSpan={9}
                                 style={{ padding: 16, textAlign: 'center', color: '#64748b' }}
                               >
-                                Không có sản phẩm sắp hết hàng cho NCC này.
+                                Không có sản phẩm cần nhập thêm riêng ngoài danh sách đổi/trả ở bảng B.
                               </td>
                             </tr>
                           ) : (
@@ -887,7 +1493,7 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
                                 <td style={{ padding: '7px 12px' }}>
                                   <input
                                     type="checkbox"
-                                    checked={selectedRestockIds.has(item.productId)}
+                                    checked={visibleSelectedRestockIds.has(item.productId)}
                                     onChange={() => toggleRestock(item.productId)}
                                   />
                                 </td>
@@ -944,7 +1550,17 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
                   </div>
 
                   {/* Bảng B: Lô hàng cận hạn / đổi trả */}
-                  <div style={{ border: '1px solid #fde68a', borderRadius: 10, overflow: 'hidden' }}>
+                  <div
+                    style={{
+                      border: '1px solid #fde68a',
+                      borderRadius: 10,
+                      overflow: 'hidden',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      flex: 1,
+                      minHeight: 0,
+                    }}
+                  >
                     <div
                       style={{
                         padding: '10px 14px',
@@ -955,11 +1571,12 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
                         alignItems: 'center',
                         flexWrap: 'wrap',
                         gap: 8,
+                        flexShrink: 0,
                       }}
                     >
                       <div style={{ fontWeight: 700, fontSize: 13, color: '#92400e' }}>
-                        B. Lô hàng cận hạn / đổi trả của {scope.supplierName} ({selectedBatchIds.size}/
-                        {allBatchPool.length} đã chọn)
+                        B. Lô hàng cận hạn / đổi trả của {scope.supplierName} (
+                        {visibleSelectedBatchIds.size}/{allBatchPool.length} đã chọn)
                       </div>
                       {(scope.otherReturnableBatches?.length ?? 0) > 0 && (
                         <button
@@ -988,9 +1605,9 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
                         </button>
                       )}
                     </div>
-                    <div style={{ maxHeight: 220, overflowX: 'auto', overflowY: 'auto' }}>
+                    <div style={{ flex: 1, minHeight: 0, overflowX: 'auto', overflowY: 'auto' }}>
                       <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
-                        <thead>
+                        <thead style={{ position: 'sticky', top: 0, zIndex: 1 }}>
                           <tr style={{ background: '#fefce8', color: '#713f12' }}>
                             <th style={{ ...nowrapThLeft, width: 44 }}>Chọn</th>
                             <th style={nowrapThLeft}>Mã hàng</th>
@@ -1012,77 +1629,107 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
                               </td>
                             </tr>
                           ) : (
-                            allBatchPool.map((b) => (
-                              <tr key={b.branchStockId} style={{ borderTop: '1px solid #fef3c7' }}>
-                                <td style={{ padding: '7px 12px' }}>
-                                  <input
-                                    type="checkbox"
-                                    checked={selectedBatchIds.has(b.branchStockId)}
-                                    onChange={() => toggleBatch(b.branchStockId)}
-                                  />
-                                </td>
-                                <td style={{ padding: '7px 10px', fontWeight: 600, whiteSpace: 'nowrap' }}>
-                                  {b.productCode}
-                                </td>
-                                <td style={{ padding: '7px 10px' }}>
-                                  <div>{b.productName}</div>
-                                  {b.hasMultipleSuppliers && (
-                                    <div
-                                      style={{
-                                        marginTop: 2,
-                                        fontSize: 11,
-                                        color: '#b45309',
-                                        fontWeight: 600,
-                                      }}
-                                    >
-                                      ⚠️ SP nhiều NCC — chỉ đổi đúng lô này (tối đa{' '}
-                                      {b.maxReturnableQty} {b.baseUnit})
+                            allBatchPool.map((b) => {
+                              const prodMeta = productMetaById.get(b.productId);
+                              return (
+                                <tr key={b.branchStockId} style={{ borderTop: '1px solid #fef3c7' }}>
+                                  <td style={{ padding: '7px 12px' }}>
+                                    <input
+                                      type="checkbox"
+                                      checked={visibleSelectedBatchIds.has(b.branchStockId)}
+                                      onChange={() => toggleBatch(b.branchStockId)}
+                                    />
+                                  </td>
+                                  <td style={{ padding: '7px 10px', fontWeight: 600, whiteSpace: 'nowrap' }}>
+                                    {b.productCode}
+                                  </td>
+                                  <td style={{ padding: '7px 10px' }}>
+                                    <div>
+                                      {b.productName}{' '}
+                                      {prodMeta?.isLowStock && (
+                                        <span
+                                          style={{
+                                            fontSize: 11,
+                                            padding: '1px 6px',
+                                            borderRadius: 4,
+                                            background: '#fef2f2',
+                                            color: '#dc2626',
+                                            border: '1px solid #fecaca',
+                                            fontWeight: 600,
+                                          }}
+                                        >
+                                          Sắp hết hàng (gợi ý nhập +{prodMeta.suggestedRestockQty}{' '}
+                                          {b.baseUnit})
+                                        </span>
+                                      )}
                                     </div>
-                                  )}
-                                </td>
-                                <td style={{ padding: '7px 10px', fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
-                                  {b.batchCode}
-                                </td>
-                                <td style={{ padding: '7px 10px', whiteSpace: 'nowrap' }}>
-                                  {b.expiryDate ? toDateInputVal(b.expiryDate) : 'Không HSD'}
-                                </td>
-                                <td
-                                  style={{
-                                    padding: '7px 10px',
-                                    textAlign: 'right',
-                                    fontWeight: 700,
-                                    whiteSpace: 'nowrap',
-                                    color:
-                                      !b.expiryDate || b.daysLeft > 30
-                                        ? '#475569'
-                                        : b.daysLeft <= 0
-                                          ? '#dc2626'
-                                          : '#d97706',
-                                  }}
-                                >
-                                  {!b.expiryDate
-                                    ? 'Tồn thường'
-                                    : b.daysLeft <= 0
-                                      ? `Quá hạn ${Math.abs(b.daysLeft)} ngày`
-                                      : `${b.daysLeft} ngày`}
-                                </td>
-                                <td style={{ padding: '7px 10px', textAlign: 'right', fontWeight: 700, whiteSpace: 'nowrap' }}>
-                                  {b.maxReturnableQty} {b.baseUnit}
-                                </td>
-                              </tr>
-                            ))
+                                    {b.hasMultipleSuppliers && (
+                                      <div
+                                        style={{
+                                          marginTop: 2,
+                                          fontSize: 11,
+                                          color: '#b45309',
+                                          fontWeight: 600,
+                                        }}
+                                      >
+                                        ⚠️ SP nhiều NCC — chỉ đổi đúng lô này (tối đa{' '}
+                                        {b.maxReturnableQty} {b.baseUnit})
+                                      </div>
+                                    )}
+                                  </td>
+                                  <td style={{ padding: '7px 10px', fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
+                                    {b.batchCode}
+                                  </td>
+                                  <td style={{ padding: '7px 10px', whiteSpace: 'nowrap' }}>
+                                    {b.expiryDate ? toDateInputVal(b.expiryDate) : 'Không HSD'}
+                                  </td>
+                                  <td
+                                    style={{
+                                      padding: '7px 10px',
+                                      textAlign: 'right',
+                                      fontWeight: 700,
+                                      whiteSpace: 'nowrap',
+                                      color:
+                                        !b.expiryDate || b.daysLeft > 30
+                                          ? '#475569'
+                                          : b.daysLeft <= 0
+                                            ? '#dc2626'
+                                            : '#d97706',
+                                    }}
+                                  >
+                                    {!b.expiryDate
+                                      ? 'Tồn thường'
+                                      : b.daysLeft <= 0
+                                        ? `Quá hạn ${Math.abs(b.daysLeft)} ngày`
+                                        : `${b.daysLeft} ngày`}
+                                  </td>
+                                  <td style={{ padding: '7px 10px', textAlign: 'right', fontWeight: 700, whiteSpace: 'nowrap' }}>
+                                    {b.maxReturnableQty} {b.baseUnit}
+                                  </td>
+                                </tr>
+                              );
+                            })
                           )}
                         </tbody>
                       </table>
                     </div>
                   </div>
-                </>
+                </div>
               )}
             </div>
           )}
 
           {step === 'PREVIEW' && preview && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 12,
+                minHeight: 0,
+                flex: 1,
+                overflow: 'hidden',
+              }}
+            >
               <div
                 style={{
                   display: 'flex',
@@ -1090,13 +1737,10 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
                   alignItems: 'center',
                   flexWrap: 'wrap',
                   gap: 8,
+                  flexShrink: 0,
                 }}
               >
-                <button
-                  type="button"
-                  className="po-btn po-btn-secondary"
-                  onClick={() => setStep('SCOPE')}
-                >
+                <button type="button" className="po-btn po-btn-secondary" onClick={() => setStep('SCOPE')}>
                   <ArrowLeft size={14} />
                   <span>Quay lại chọn phạm vi</span>
                 </button>
@@ -1146,6 +1790,7 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
                     borderRadius: 8,
                     color: '#991b1b',
                     fontSize: 12.5,
+                    flexShrink: 0,
                   }}
                 >
                   {preview.globalErrors.map((g, idx) => (
@@ -1154,10 +1799,19 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
                 </div>
               )}
 
-              {/* Lưới nhập liệu & đối soát từ phiếu giấy / Excel */}
-              <div style={{ border: '1px solid #cbd5e1', borderRadius: 10, overflowX: 'auto' }}>
-                <table style={{ width: '100%', minWidth: 1180, borderCollapse: 'collapse', fontSize: 12 }}>
-                  <thead>
+              {/* Lưới nhập liệu & đối soát từ phiếu giấy / Excel (chỉ scroll trong bảng) */}
+              <div
+                style={{
+                  border: '1px solid #cbd5e1',
+                  borderRadius: 10,
+                  overflowX: 'auto',
+                  overflowY: 'auto',
+                  minHeight: 0,
+                  flex: 1,
+                }}
+              >
+                <table style={{ width: '100%', minWidth: 1200, borderCollapse: 'collapse', fontSize: 12 }}>
+                  <thead style={{ position: 'sticky', top: 0, zIndex: 2 }}>
                     <tr style={{ background: '#0f766e', color: '#fff' }}>
                       <th style={nowrapThLeft}>TT</th>
                       <th style={nowrapThLeft}>Loại</th>
@@ -1165,26 +1819,70 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
                       <th style={nowrapThLeft}>ĐVT</th>
                       <th style={nowrapThLeft}>SL nhập</th>
                       <th style={nowrapThLeft}>Giá nhập</th>
-                      <th style={nowrapThLeft}>HSD nhập mới</th>
                       <th style={nowrapThLeft}>SL thu hồi</th>
                       <th style={nowrapThLeft}>SL đổi bù</th>
-                      <th style={nowrapThLeft}>HSD đổi bù</th>
-                      <th style={nowrapThLeft}>Phụ thu/Bù (+/-)</th>
+                      <th style={nowrapThLeft}>HSD hàng nhận</th>
+                      <th style={nowrapThLeft}>CH bù NCC</th>
+                      <th style={nowrapThLeft}>NCC bù CH</th>
                       <th style={nowrapThRight}>Thành tiền</th>
-                      <th style={nowrapThLeft}>Kiểm tra</th>
                     </tr>
                   </thead>
                   <tbody>
                     {preview.rows.map((row, idx) => {
-                      const edit = editableLines[idx] || row;
+                      const edit = editableLines[idx] || {
+                        rowNumber: row.rowNumber,
+                        lineType: row.lineType === 'EXCHANGE' ? 'EXCHANGE' : 'RESTOCK',
+                        productId: row.productId,
+                        productCode: row.productCode,
+                        branchStockId: row.branchStockId,
+                        oldBatchCode: row.oldBatchCode,
+                        restockQty: row.restockQty,
+                        importUnitPrice: row.importUnitPrice,
+                        newExpiryDate: row.newExpiryDate,
+                        returnQty: row.returnQty,
+                        exchangeReceivedQty: row.exchangeReceivedQty,
+                        exchangeNewExpiryDate: row.exchangeNewExpiryDate,
+                        exchangeFeeOrDiff: row.exchangeFeeOrDiff,
+                        note: row.note,
+                        unitOptions: row.unitOptions,
+                      };
                       const isExchangePrimary = edit.lineType === 'EXCHANGE';
                       const canReturnFromShelf = row.maxReturnableQty > 0;
+                      const unitOptions = resolveUnitOptions(
+                        row.baseUnit,
+                        row.unitOptions && row.unitOptions.length > 0
+                          ? row.unitOptions
+                          : edit.unitOptions
+                      );
+                      const selectedUnit =
+                        unitOptions.find(
+                          (u) =>
+                            (edit.selectedUnitName || '').trim().toLowerCase() ===
+                            u.unitName.trim().toLowerCase()
+                        ) || resolveDefaultUnit(row.baseUnit, unitOptions);
+                      const selectedRate = normalizeRate(selectedUnit.conversionRate);
+                      const displayMaxReturnable = qtyToDisplay(row.maxReturnableQty, selectedRate);
+                      const storePaysSupplier = Math.max(0, Number(edit.exchangeFeeOrDiff) || 0);
+                      const supplierPaysStore = Math.max(0, -(Number(edit.exchangeFeeOrDiff) || 0));
+                      const productMeta = row.productId
+                        ? productMetaById.get(row.productId)
+                        : undefined;
+                      const diag = evaluateRowDiagnostics(
+                        row,
+                        edit,
+                        productMeta,
+                        cumulativeReturnByStock,
+                        todayVnStr,
+                        !isPreviewDirty
+                      );
                       const bg =
-                        row.level === 'ERROR'
+                        diag.level === 'ERROR'
                           ? '#fef2f2'
-                          : row.level === 'WARNING'
+                          : diag.level === 'WARNING'
                             ? '#fffbeb'
-                            : '#f0fdf4';
+                            : diag.level === 'OK'
+                              ? '#f0fdf4'
+                              : '#ffffff';
                       const linePayable =
                         (Number(edit.restockQty) || 0) * (Number(edit.importUnitPrice) || 0) +
                         (Number(edit.exchangeFeeOrDiff) || 0);
@@ -1192,55 +1890,150 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
                       return (
                         <tr
                           key={`${row.rowNumber}-${idx}`}
-                          style={{ background: bg, borderTop: '1px solid #e2e8f0' }}
+                          style={{ background: bg, borderTop: '1px solid #e2e8f0', verticalAlign: 'top' }}
                         >
-                          <td style={{ padding: '7px 10px', fontWeight: 700 }}>{idx + 1}</td>
-                          <td style={{ padding: '7px 10px', fontWeight: 700, whiteSpace: 'nowrap' }}>
+                          <td style={{ padding: '8px 10px', fontWeight: 700 }}>{idx + 1}</td>
+                          <td style={{ padding: '8px 10px', fontWeight: 700, whiteSpace: 'nowrap' }}>
                             {isExchangePrimary ? (
                               <span style={{ color: '#b45309' }}>ĐỔI/TRẢ</span>
                             ) : (
                               <span style={{ color: '#0f766e' }}>NHẬP MỚI</span>
                             )}
                           </td>
-                          <td style={{ padding: '7px 10px', minWidth: 185 }}>
+                          <td style={{ padding: '8px 10px', minWidth: 230, maxWidth: 320 }}>
                             <div style={{ fontWeight: 700 }}>{row.productCode}</div>
                             <div>{row.productName}</div>
                             <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>
                               {canReturnFromShelf
-                                ? `${row.oldBatchCode ? `Lô: ${row.oldBatchCode} • ` : ''}Tồn kệ tối đa đổi: ${row.maxReturnableQty} ${row.baseUnit}`
+                                ? `${row.oldBatchCode ? `Lô: ${row.oldBatchCode}${row.oldExpiryDate ? ` (HSD ${toDateInputVal(row.oldExpiryDate)})` : ''} • ` : ''}Tồn kệ tối đa đổi: ${displayMaxReturnable} ${selectedUnit.unitName}`
                                 : 'Tồn kệ hiện tại: 0 (chưa có hàng cũ để thu hồi)'}
                             </div>
+                            {selectedRate !== 1 &&
+                              ((Number(edit.restockQty) || 0) > 0 ||
+                                (Number(edit.returnQty) || 0) > 0 ||
+                                (Number(edit.exchangeReceivedQty) || 0) > 0) && (
+                                <div style={{ fontSize: 11, color: '#0f766e', marginTop: 2 }}>
+                                  Quy đổi ĐVT cơ bản: nhập {edit.restockQty} • thu hồi{' '}
+                                  {edit.returnQty} • đổi bù {edit.exchangeReceivedQty}{' '}
+                                  {row.baseUnit}
+                                </div>
+                              )}
+                            {diag.errors.length > 0 && (
+                              <div
+                                style={{
+                                  marginTop: 5,
+                                  padding: '4px 7px',
+                                  borderRadius: 6,
+                                  background: '#fee2e2',
+                                  border: '1px solid #fca5a5',
+                                  color: '#b91c1c',
+                                  fontSize: 11,
+                                  fontWeight: 600,
+                                  display: 'flex',
+                                  flexDirection: 'column',
+                                  gap: 2,
+                                }}
+                              >
+                                {diag.errors.map((msg, mIdx) => (
+                                  <div
+                                    key={mIdx}
+                                    style={{ display: 'flex', alignItems: 'flex-start', gap: 4 }}
+                                  >
+                                    <AlertCircle size={12} style={{ flexShrink: 0, marginTop: 2 }} />
+                                    <span>{msg}</span>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                            {diag.warnings.length > 0 && (
+                              <div
+                                style={{
+                                  marginTop: 4,
+                                  padding: '4px 7px',
+                                  borderRadius: 6,
+                                  background: '#fef3c7',
+                                  border: '1px solid #fcd34d',
+                                  color: '#92400e',
+                                  fontSize: 11,
+                                  fontWeight: 600,
+                                  display: 'flex',
+                                  flexDirection: 'column',
+                                  gap: 2,
+                                }}
+                              >
+                                {diag.warnings.map((msg, mIdx) => (
+                                  <div
+                                    key={mIdx}
+                                    style={{ display: 'flex', alignItems: 'flex-start', gap: 4 }}
+                                  >
+                                    <AlertTriangle size={12} style={{ flexShrink: 0, marginTop: 2 }} />
+                                    <span>{msg}</span>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
                           </td>
-                          <td style={{ padding: '7px 10px', whiteSpace: 'nowrap' }}>{row.baseUnit}</td>
-                          <td style={{ padding: '7px 10px' }}>
+                          <td style={{ padding: '8px 10px', whiteSpace: 'nowrap' }}>
+                            {unitOptions.length > 1 ? (
+                              <div>
+                                <select
+                                  value={selectedUnit.unitName}
+                                  onChange={(e) => {
+                                    const nextUnit =
+                                      unitOptions.find((u) => u.unitName === e.target.value) ||
+                                      unitOptions[0];
+                                    updateEditableField(
+                                      idx,
+                                      {
+                                        unitOptions,
+                                        selectedUnitName: nextUnit.unitName,
+                                        selectedConversionRate: nextUnit.conversionRate,
+                                      },
+                                      false
+                                    );
+                                  }}
+                                  style={{
+                                    minWidth: 108,
+                                    padding: '5px 6px',
+                                    borderRadius: 6,
+                                    border: '1px solid #cbd5e1',
+                                    background: '#fff',
+                                    fontWeight: 600,
+                                  }}
+                                >
+                                  {unitOptions.map((u) => (
+                                    <option key={`${row.productCode}-${u.unitName}`} value={u.unitName}>
+                                      {u.unitName}
+                                      {u.conversionRate !== 1 ? ` (×${u.conversionRate})` : ''}
+                                    </option>
+                                  ))}
+                                </select>
+                                {selectedRate !== 1 && (
+                                  <div style={{ fontSize: 10.5, color: '#64748b', marginTop: 2 }}>
+                                    1 {selectedUnit.unitName} = {selectedRate} {row.baseUnit}
+                                  </div>
+                                )}
+                              </div>
+                            ) : (
+                              selectedUnit.unitName
+                            )}
+                          </td>
+                          <td style={{ padding: '8px 10px' }}>
                             <input
                               type="number"
                               min={0}
-                              value={edit.restockQty}
-                              onChange={(e) =>
-                                updateEditableField(idx, { restockQty: Number(e.target.value) })
-                              }
-                              style={{
-                                width: 68,
-                                padding: '5px 6px',
-                                borderRadius: 6,
-                                border: '1px solid #cbd5e1',
-                                background: '#fff',
-                              }}
-                            />
-                          </td>
-                          <td style={{ padding: '7px 10px' }}>
-                            <input
-                              type="number"
-                              min={0}
-                              value={edit.importUnitPrice}
+                              step="any"
+                              value={qtyToDisplay(edit.restockQty, selectedRate)}
                               onChange={(e) =>
                                 updateEditableField(idx, {
-                                  importUnitPrice: Number(e.target.value),
+                                  restockQty: qtyToBase(
+                                    sanitizeNonNegativeNumber(e.target.value),
+                                    selectedRate
+                                  ),
                                 })
                               }
                               style={{
-                                width: 88,
+                                width: 72,
                                 padding: '5px 6px',
                                 borderRadius: 6,
                                 border: '1px solid #cbd5e1',
@@ -1248,44 +2041,52 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
                               }}
                             />
                           </td>
-                          <td style={{ padding: '7px 10px' }}>
-                            {row.hasBatches ? (
-                              <input
-                                type="date"
-                                value={toDateInputVal(edit.newExpiryDate)}
-                                onChange={(e) =>
-                                  updateEditableField(idx, {
-                                    newExpiryDate: e.target.value || null,
-                                  })
-                                }
-                                style={{
-                                  padding: '4px 6px',
-                                  borderRadius: 6,
-                                  border: '1px solid #cbd5e1',
-                                  background: '#fff',
-                                }}
-                              />
-                            ) : (
-                              <span style={{ color: '#94a3b8' }}>Không HSD</span>
-                            )}
-                          </td>
-                          <td style={{ padding: '7px 10px' }}>
+                          <td style={{ padding: '8px 10px' }}>
                             <input
                               type="number"
                               min={0}
-                              max={canReturnFromShelf ? row.maxReturnableQty : 0}
+                              step="any"
+                              value={priceToDisplay(edit.importUnitPrice, selectedRate)}
+                              onChange={(e) =>
+                                updateEditableField(idx, {
+                                  importUnitPrice: priceToBase(
+                                    sanitizeNonNegativeNumber(e.target.value),
+                                    selectedRate
+                                  ),
+                                })
+                              }
+                              style={{
+                                width: 92,
+                                padding: '5px 6px',
+                                borderRadius: 6,
+                                border: '1px solid #cbd5e1',
+                                background: '#fff',
+                              }}
+                            />
+                          </td>
+                          <td style={{ padding: '8px 10px' }}>
+                            <input
+                              type="number"
+                              min={0}
+                              step="any"
+                              max={canReturnFromShelf ? displayMaxReturnable : 0}
                               disabled={!canReturnFromShelf}
                               title={
                                 canReturnFromShelf
-                                  ? `Nhập số lượng thu hồi (tối đa ${row.maxReturnableQty} ${row.baseUnit})`
+                                  ? `Nhập số lượng thu hồi (tối đa ${displayMaxReturnable} ${selectedUnit.unitName})`
                                   : 'Sản phẩm hiện có tồn = 0 tại cửa hàng nên không có hàng cũ để thu hồi'
                               }
-                              value={edit.returnQty}
+                              value={qtyToDisplay(edit.returnQty, selectedRate)}
                               onChange={(e) =>
-                                updateEditableField(idx, { returnQty: Number(e.target.value) })
+                                updateEditableField(idx, {
+                                  returnQty: qtyToBase(
+                                    sanitizeNonNegativeNumber(e.target.value),
+                                    selectedRate
+                                  ),
+                                })
                               }
                               style={{
-                                width: 68,
+                                width: 72,
                                 padding: '5px 6px',
                                 borderRadius: 6,
                                 border: '1px solid #cbd5e1',
@@ -1295,24 +2096,28 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
                               }}
                             />
                           </td>
-                          <td style={{ padding: '7px 10px' }}>
+                          <td style={{ padding: '8px 10px' }}>
                             <input
                               type="number"
                               min={0}
+                              step="any"
                               disabled={!canReturnFromShelf}
                               title={
                                 canReturnFromShelf
                                   ? 'Nhập số lượng hàng mới Sales giao bù cho phần thu hồi'
                                   : 'Sản phẩm hiện có tồn = 0 tại cửa hàng nên không có hàng cũ để đổi bù'
                               }
-                              value={edit.exchangeReceivedQty}
+                              value={qtyToDisplay(edit.exchangeReceivedQty, selectedRate)}
                               onChange={(e) =>
                                 updateEditableField(idx, {
-                                  exchangeReceivedQty: Number(e.target.value),
+                                  exchangeReceivedQty: qtyToBase(
+                                    sanitizeNonNegativeNumber(e.target.value),
+                                    selectedRate
+                                  ),
                                 })
                               }
                               style={{
-                                width: 68,
+                                width: 72,
                                 padding: '5px 6px',
                                 borderRadius: 6,
                                 border: '1px solid #cbd5e1',
@@ -1322,65 +2127,118 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
                               }}
                             />
                           </td>
-                          <td style={{ padding: '7px 10px' }}>
+                          <td style={{ padding: '8px 10px' }}>
                             {row.hasBatches ? (
-                              <input
-                                type="date"
-                                disabled={!canReturnFromShelf || (Number(edit.exchangeReceivedQty) || 0) <= 0}
-                                value={toDateInputVal(edit.exchangeNewExpiryDate)}
-                                onChange={(e) =>
-                                  updateEditableField(idx, {
-                                    exchangeNewExpiryDate: e.target.value || null,
-                                  })
-                                }
-                                style={{
-                                  padding: '4px 6px',
-                                  borderRadius: 6,
-                                  border: '1px solid #cbd5e1',
-                                  background:
-                                    canReturnFromShelf && (Number(edit.exchangeReceivedQty) || 0) > 0
-                                      ? '#fff'
-                                      : '#f1f5f9',
-                                }}
-                              />
+                              (() => {
+                                const hasIncomingGoods =
+                                  (Number(edit.restockQty) || 0) > 0 ||
+                                  (Number(edit.exchangeReceivedQty) || 0) > 0;
+                                const receivedExpiryValue = toDateInputVal(
+                                  edit.newExpiryDate || edit.exchangeNewExpiryDate
+                                );
+                                return (
+                                  <input
+                                    type="date"
+                                    disabled={!hasIncomingGoods}
+                                    value={receivedExpiryValue}
+                                    title={
+                                      hasIncomingGoods && !receivedExpiryValue
+                                        ? 'Nhập HSD cho lô hàng nhận (áp dụng cho hàng nhập thêm / đổi bù)'
+                                        : undefined
+                                    }
+                                    onChange={(e) => {
+                                      const nextDate = e.target.value || null;
+                                      updateEditableField(idx, {
+                                        newExpiryDate: nextDate,
+                                        exchangeNewExpiryDate: nextDate,
+                                      });
+                                    }}
+                                    style={{
+                                      padding: '4px 6px',
+                                      borderRadius: 6,
+                                      border:
+                                        hasIncomingGoods && !receivedExpiryValue
+                                          ? '1.5px solid #f59e0b'
+                                          : '1px solid #cbd5e1',
+                                      background: hasIncomingGoods ? '#fff' : '#f1f5f9',
+                                    }}
+                                  />
+                                );
+                              })()
                             ) : (
                               <span style={{ color: '#94a3b8' }}>Không HSD</span>
                             )}
                           </td>
-                          <td style={{ padding: '7px 10px' }}>
-                            <input
-                              type="number"
-                              disabled={!canReturnFromShelf}
-                              value={edit.exchangeFeeOrDiff}
-                              onChange={(e) =>
-                                updateEditableField(idx, {
-                                  exchangeFeeOrDiff: Number(e.target.value),
-                                })
-                              }
-                              style={{
-                                width: 88,
-                                padding: '5px 6px',
-                                borderRadius: 6,
-                                border: '1px solid #cbd5e1',
-                                background: canReturnFromShelf ? '#fff' : '#f1f5f9',
-                                color: canReturnFromShelf ? '#0f172a' : '#94a3b8',
-                              }}
-                            />
-                          </td>
-                          <td style={{ padding: '7px 10px', textAlign: 'right', fontWeight: 700, whiteSpace: 'nowrap' }}>
-                            {formatVnd(linePayable)}
-                          </td>
-                          <td style={{ padding: '7px 10px', minWidth: 190 }}>
-                            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 5 }}>
-                              {row.level === 'ERROR' ? (
-                                <AlertCircle size={14} color="#dc2626" style={{ flexShrink: 0, marginTop: 2 }} />
-                              ) : row.level === 'WARNING' ? (
-                                <AlertTriangle size={14} color="#d97706" style={{ flexShrink: 0, marginTop: 2 }} />
-                              ) : (
-                                <CheckCircle2 size={14} color="#16a34a" style={{ flexShrink: 0, marginTop: 2 }} />
-                              )}
-                              <span>{row.messages.join(' ')}</span>
+                          <td style={{ padding: '8px 10px', whiteSpace: 'nowrap' }}>
+                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                              <input
+                                type="number"
+                                disabled={!canReturnFromShelf}
+                                min={0}
+                                step="any"
+                                title="Số tiền cửa hàng trả thêm / bù thêm cho NCC (lưu số dương)"
+                                value={storePaysSupplier}
+                                onChange={(e) => {
+                                  const val = sanitizeNonNegativeNumber(e.target.value);
+                                  updateEditableField(idx, {
+                                    exchangeFeeOrDiff: val,
+                                  });
+                                }}
+                                style={{
+                                  width: 84,
+                                  padding: '5px 6px',
+                                  borderRadius: 6,
+                                  border: '1px solid #cbd5e1',
+                                  background: canReturnFromShelf ? '#fff' : '#f1f5f9',
+                                  color: canReturnFromShelf ? '#0f172a' : '#94a3b8',
+                                }}
+                              />
+                              <span
+                                style={{
+                                  fontWeight: 600,
+                                  color: canReturnFromShelf ? '#475569' : '#94a3b8',
+                                }}
+                              >
+                                đ
+                              </span>
                             </div>
+                          </td>
+                          <td style={{ padding: '8px 10px', whiteSpace: 'nowrap' }}>
+                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                              <input
+                                type="number"
+                                disabled={!canReturnFromShelf}
+                                min={0}
+                                step="any"
+                                title="Số tiền NCC giảm trừ / bù lại cho cửa hàng (tự map thành số âm gửi backend)"
+                                value={supplierPaysStore}
+                                onChange={(e) => {
+                                  const val = sanitizeNonNegativeNumber(e.target.value);
+                                  updateEditableField(idx, {
+                                    exchangeFeeOrDiff: val === 0 ? 0 : -val,
+                                  });
+                                }}
+                                style={{
+                                  width: 84,
+                                  padding: '5px 6px',
+                                  borderRadius: 6,
+                                  border: '1px solid #cbd5e1',
+                                  background: canReturnFromShelf ? '#fff' : '#f1f5f9',
+                                  color: canReturnFromShelf ? '#0f172a' : '#94a3b8',
+                                }}
+                              />
+                              <span
+                                style={{
+                                  fontWeight: 600,
+                                  color: canReturnFromShelf ? '#475569' : '#94a3b8',
+                                }}
+                              >
+                                đ
+                              </span>
+                            </div>
+                          </td>
+                          <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700, whiteSpace: 'nowrap' }}>
+                            {formatVnd(linePayable)}
                           </td>
                         </tr>
                       );
@@ -1388,6 +2246,51 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
                   </tbody>
                 </table>
               </div>
+            </div>
+          )}
+
+          {step === 'PAYMENT' && preview && (
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 14,
+                minHeight: 0,
+                overflowY: 'auto',
+                paddingRight: 4,
+              }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: 8,
+                }}
+              >
+                <button type="button" className="po-btn po-btn-secondary" onClick={() => setStep('PREVIEW')}>
+                  <ArrowLeft size={14} />
+                  <span>Quay lại nhập số liệu</span>
+                </button>
+              </div>
+
+              {preview.globalErrors.length > 0 && (
+                <div
+                  style={{
+                    padding: '10px 14px',
+                    background: '#fef2f2',
+                    border: '1px solid #fecaca',
+                    borderRadius: 8,
+                    color: '#991b1b',
+                    fontSize: 12.5,
+                  }}
+                >
+                  {preview.globalErrors.map((g, idx) => (
+                    <div key={idx}>• {g}</div>
+                  ))}
+                </div>
+              )}
 
               {/* Khối đối soát tài chính thời gian thực */}
               <div
@@ -1434,11 +2337,22 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
                   </div>
                 </div>
                 <div>
-                  <div style={{ fontSize: 12, color: '#64748b' }}>Dư nợ NCC sau giao dịch</div>
-                  <div style={{ fontSize: 16, fontWeight: 700, color: '#334155' }}>
+                  <div style={{ fontSize: 12, color: '#64748b' }}>Công nợ phát sinh lần này</div>
+                  <div
+                    style={{
+                      fontSize: 18,
+                      fontWeight: 700,
+                      color:
+                        paymentMethod !== 'AP' || netPayable === 0
+                          ? '#334155'
+                          : netPayable > 0
+                            ? '#dc2626'
+                            : '#16a34a',
+                    }}
+                  >
                     {paymentMethod === 'AP'
-                      ? formatVnd(liveFinancials.projectedDebtIfCredit)
-                      : `${formatVnd(liveFinancials.currentSupplierDebt)} (Không đổi)`}
+                      ? `${netPayable > 0 ? '+' : ''}${formatVnd(netPayable)}`
+                      : '0đ (Đã thanh toán ngay)'}
                   </div>
                 </div>
               </div>
@@ -1584,7 +2498,12 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
                   <strong>{formatVnd(doneResult.totalExchangeAdjustment)}</strong>
                 </div>
                 <div>
-                  • Dư nợ NCC sau giao dịch: <strong>{formatVnd(doneResult.supplierDebtAfter)}</strong>
+                  • Công nợ phát sinh lần này:{' '}
+                  <strong>
+                    {doneResult.paymentMethod === 'AP'
+                      ? `${doneResult.netPayableAmount > 0 ? '+' : ''}${formatVnd(doneResult.netPayableAmount)}`
+                      : '0đ (Đã thanh toán ngay)'}
+                  </strong>
                 </div>
               </div>
             </div>
@@ -1600,9 +2519,33 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
             display: 'flex',
             justifyContent: 'flex-end',
             gap: 10,
+            flexShrink: 0,
           }}
         >
           {step === 'PREVIEW' && (
+            <button
+              type="button"
+              onClick={handleProceedToPayment}
+              disabled={isProcessing}
+              style={{
+                background: '#0f766e',
+                color: '#ffffff',
+                border: 'none',
+                borderRadius: 8,
+                padding: '9px 18px',
+                fontWeight: 700,
+                fontSize: 13.5,
+                cursor: isProcessing ? 'not-allowed' : 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+              }}
+            >
+              {isProcessing && <Loader2 size={15} className="animate-spin" />}
+              <span>Tiếp tục đến thanh toán</span>
+            </button>
+          )}
+          {step === 'PAYMENT' && (
             <button
               type="button"
               onClick={handleConfirm}
