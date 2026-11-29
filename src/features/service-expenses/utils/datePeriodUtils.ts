@@ -114,8 +114,8 @@ export const calculatePeriodRange = (
         label = `Đến ${customTo}`;
       }
       return {
-        fromDate: customFrom,
-        toDate: customTo,
+        fromDate: customFrom || undefined,
+        toDate: customTo || undefined,
         label,
       };
     }

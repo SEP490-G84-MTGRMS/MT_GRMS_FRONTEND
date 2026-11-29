@@ -35,17 +35,11 @@ import '../../../styles/so-list-page.css';
 import '../cashbook.css';
 import { useAuthStore } from '../../../stores/useAuthStore';
 import { PosShiftPage } from '../../pos/pages/PosShiftPage';
-import { financeHttpClient } from '../../../api/financeHttpClient';
-import { generateUuidV7 } from '../../../utils/uuid';
 
 export const CashbookPage: FC = () => {
   const { user } = useAuthStore();
   const isEmployee = user?.role !== 'STORE_OWNER';
   const [closingBranch, setClosingBranch] = useState<{ id: string; name: string } | null>(null);
-  const [isOwnerDepositOpen, setIsOwnerDepositOpen] = useState(false);
-  const [ownerDepositAmount, setOwnerDepositAmount] = useState('');
-  const [ownerDepositNote, setOwnerDepositNote] = useState('');
-  const [isDepositingOwnerCash, setIsDepositingOwnerCash] = useState(false);
   const [operationBranch, setOperationBranch] = useState<{ id: string; code?: string; name: string }>(() => {
     try {
       const stored = localStorage.getItem('mtgrms_active_branch');
@@ -298,33 +292,6 @@ export const CashbookPage: FC = () => {
     void loadData();
   };
 
-  const handleOwnerSafeDeposit = async () => {
-    const amount = Number(ownerDepositAmount.replace(/\D/g, ''));
-    if (operationBranch.id === 'ALL') {
-      showToast('Vui lòng chọn một chi nhánh để nộp tiền vào két.', 'error');
-      return;
-    }
-    if (!Number.isFinite(amount) || amount <= 0) {
-      showToast('Vui lòng nhập số tiền lớn hơn 0.', 'error');
-      return;
-    }
-    try {
-      setIsDepositingOwnerCash(true);
-      await financeHttpClient.post('/cashbook/owner-safe-deposits', {
-        branchId: operationBranch.id, amount, note: ownerDepositNote.trim() || 'Chủ bổ sung tiền vào két sắt',
-      }, { headers: { 'Idempotency-Key': generateUuidV7() } });
-      setIsOwnerDepositOpen(false);
-      setOwnerDepositAmount('');
-      setOwnerDepositNote('');
-      showToast('Đã nộp tiền vào két sắt chi nhánh.', 'success');
-      void loadData();
-    } catch (error: any) {
-      showToast(error?.response?.data?.message || 'Không thể nộp tiền vào két.', 'error');
-    } finally {
-      setIsDepositingOwnerCash(false);
-    }
-  };
-
   // Create Payment Handler
   const handleCreatePayment = async (dto: CreatePaymentDTO, idempotencyKey: string) => {
     const newTx = await cashbookService.createPayment(dto, idempotencyKey);
@@ -446,44 +413,46 @@ export const CashbookPage: FC = () => {
           <details className="cb-more-actions" onClick={(event) => {
             if (event.target instanceof Element && event.target.closest('button, a')) event.currentTarget.open = false;
           }}>
-            <summary className="po-btn po-btn-secondary">Thao tác khác</summary>
-            <div className="cb-more-actions-menu">
-              {!isEmployee && (
-                <button
-                  type="button"
-                  className="po-btn po-btn-secondary"
-                  onClick={openOwnerDailySettlement}
-                  title={operationBranch.id === 'ALL' ? 'Chọn một chi nhánh cụ thể trên thanh trên cùng để chốt doanh thu' : `Chốt doanh thu ${operationBranch.name}`}
-                >
-                  {operationBranch.id === 'ALL' ? 'Chọn chi nhánh để chốt' : 'Chốt doanh thu ngày'}
-                </button>
-              )}
-
+            <summary
+              className="po-btn po-btn-secondary"
+              style={
+                triagePendingCount > 0
+                  ? { display: 'inline-flex', alignItems: 'center', gap: 6, borderColor: '#fcd34d', background: '#fffbeb', color: '#92400e' }
+                  : undefined
+              }
+              title={
+                triagePendingCount > 0
+                  ? `Có ${triagePendingCount} giao dịch chờ phân loại`
+                  : undefined
+              }
+            >
+              <span>Thao tác khác</span>
               {triagePendingCount > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setIsTriageModalOpen(true)}
-                  className="po-btn po-btn-secondary"
-                  style={{ borderColor: '#fcd34d', backgroundColor: '#fffbeb', color: '#b45309' }}
-                  title="Có mục chi vặt cần Chủ tiệm phân loại"
+                <span
+                  aria-label={`${triagePendingCount} giao dịch chờ phân loại`}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    minWidth: 18,
+                    height: 18,
+                    padding: '0 5px',
+                    borderRadius: 999,
+                    background: '#d97706',
+                    color: '#ffffff',
+                    fontSize: 11,
+                    fontWeight: 700,
+                    lineHeight: 1,
+                  }}
                 >
-                  <AlertTriangle size={14} />
-                  <span>{triagePendingCount} mục cần duyệt</span>
-                </button>
+                  {triagePendingCount}
+                </span>
               )}
-
-              <Link
-                to="/store-owner/finance?tab=overview"
-                className="po-btn po-btn-secondary"
-                title="Xem Báo cáo Tổng quan Dòng tiền & Két"
-              >
-                <BarChart3 size={14} />
-                <span>Báo cáo dòng tiền</span>
-              </Link>
-
+            </summary>
+            <div className="cb-more-actions-menu">
               <button
                 type="button"
-                className="po-btn po-btn-secondary"
+                className="cb-menu-item"
                 onClick={() => setIsExportModalOpen(true)}
                 title="Xuất sổ kế toán Excel"
               >
@@ -491,22 +460,40 @@ export const CashbookPage: FC = () => {
                 <span>Xuất Excel</span>
               </button>
 
+              {!isEmployee && operationBranch.id !== 'ALL' && (
+                <button
+                  type="button"
+                  className="cb-menu-item"
+                  onClick={openOwnerDailySettlement}
+                  title={`Chốt doanh thu ${operationBranch.name}`}
+                >
+                  <Wallet size={14} />
+                  <span>Chốt doanh thu ngày</span>
+                </button>
+              )}
+
               <button
                 type="button"
-                className="po-btn po-btn-secondary"
-                aria-pressed={filters.sourceType === 'INTERNAL_TRANSFER'}
-                onClick={() => {
-                  setFilters(current => ({ ...current, sourceType: current.sourceType === 'INTERNAL_TRANSFER' ? undefined : 'INTERNAL_TRANSFER' }));
-                  setCurrentPage(1);
-                }}
+                onClick={() => setIsTriageModalOpen(true)}
+                className={triagePendingCount > 0 ? 'cb-menu-item cb-menu-item--warning' : 'cb-menu-item'}
+                title="Phân loại giao dịch chưa rõ"
               >
-                <span>{filters.sourceType === 'INTERNAL_TRANSFER' ? 'Xem toàn bộ sổ quỹ' : 'Lịch sử chuyển tiền'}</span>
+                <AlertTriangle size={14} />
+                <span>
+                  {triagePendingCount > 0
+                    ? `Hộp phân loại (${triagePendingCount})`
+                    : 'Hộp phân loại'}
+                </span>
               </button>
 
-              {!isEmployee && <button type="button" className="po-btn po-btn-secondary"
-                onClick={() => setIsOwnerDepositOpen(true)} title="Chủ bổ sung tiền mặt vào két sắt chi nhánh">
-                <Wallet size={14} /><span>Nộp tiền vào két</span>
-              </button>}
+              <Link
+                to="/store-owner/finance?tab=overview"
+                className="cb-menu-item"
+                title="Xem Báo cáo Tổng quan Dòng tiền"
+              >
+                <BarChart3 size={14} />
+                <span>Báo cáo dòng tiền</span>
+              </Link>
             </div>
           </details>
         </div>
@@ -556,30 +543,6 @@ export const CashbookPage: FC = () => {
           }}
         />
       )}
-
-      {isOwnerDepositOpen && <div className="cb-modal-backdrop" onClick={() => setIsOwnerDepositOpen(false)}>
-        <div className="cb-modal-container" role="dialog" aria-modal="true" aria-label="Nộp tiền vào két sắt"
-          onClick={(event) => event.stopPropagation()}>
-          <div className="cb-modal-header cb-modal-header--receipt"><div className="cb-modal-heading">
-            <div><h2 className="cb-modal-title">Nộp tiền vào két sắt</h2>
-              <p className="cb-modal-subtitle">{operationBranch.name} · Chủ bổ sung tiền mặt, không tính doanh thu bán hàng</p></div>
-          </div></div>
-          <div className="cb-modal-body">
-            <label className="cb-form-label" htmlFor="owner-deposit-amount">Số tiền (đ) *</label>
-            <input id="owner-deposit-amount" className="cb-form-input" inputMode="numeric"
-              value={ownerDepositAmount} onChange={(event) => setOwnerDepositAmount(event.target.value)}
-              placeholder="Nhập số tiền" />
-            <label className="cb-form-label" htmlFor="owner-deposit-note">Ghi chú</label>
-            <input id="owner-deposit-note" className="cb-form-input" value={ownerDepositNote}
-              onChange={(event) => setOwnerDepositNote(event.target.value)} placeholder="Nguồn tiền nộp vào két" />
-          </div>
-          <div className="cb-modal-footer">
-            <button type="button" className="po-btn po-btn-secondary" onClick={() => setIsOwnerDepositOpen(false)}>Hủy</button>
-            <button type="button" className="po-btn po-btn-primary" disabled={isDepositingOwnerCash}
-              onClick={handleOwnerSafeDeposit}>{isDepositingOwnerCash ? 'Đang ghi nhận...' : 'Xác nhận nộp tiền'}</button>
-          </div>
-        </div>
-      </div>}
 
       <CreateReceiptModal
         isOpen={isReceiptModalOpen}

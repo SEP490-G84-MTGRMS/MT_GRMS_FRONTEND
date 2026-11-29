@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, ChevronLeft, ChevronRight, Copy, Eye, EyeOff, FileCheck, Loader2, Lock, ShieldCheck, X } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Copy, FileCheck, Loader2, Lock, ShieldCheck, X } from 'lucide-react';
 import { TaxCalculationMethod, TaxPeriodType, type CreateTaxSnapshotRequest, type HouseholdTaxSnapshotDto, type HouseholdTaxSummaryDto } from '../types/taxSnapshot';
 import { formatMoney } from '../../finance/utils/formatters';
 import { useDialogFocusTrap } from '../hooks/useDialogFocusTrap';
@@ -10,23 +10,19 @@ interface CreateTaxSnapshotModalProps {
   applyPitReduction?: boolean | null;
   customVatRate?: number | null; customPitRate?: number | null; vatReductionPercentage?: number | null;
   existingFinalizedSnapshot?: HouseholdTaxSnapshotDto | null;
-  onOpenPinModal?: (tab?: 'change' | 'reset') => void;
   onSubmit: (request: CreateTaxSnapshotRequest) => Promise<HouseholdTaxSnapshotDto>;
 }
 
-const steps = ['Kiểm tra số liệu', 'Xác thực', 'Xác nhận chốt sổ'];
+const steps = ['Kiểm tra số liệu', 'Xác nhận chốt sổ'];
 
-export const CreateTaxSnapshotModal: React.FC<CreateTaxSnapshotModalProps> = ({ isOpen, onClose, summary, calculationMethod, applyVatReduction, applyPitReduction, customVatRate, customPitRate, vatReductionPercentage, existingFinalizedSnapshot, onOpenPinModal, onSubmit }) => {
+export const CreateTaxSnapshotModal: React.FC<CreateTaxSnapshotModalProps> = ({ isOpen, onClose, summary, calculationMethod, applyVatReduction, applyPitReduction, customVatRate, customPitRate, vatReductionPercentage, existingFinalizedSnapshot, onSubmit }) => {
   const dialogRef = useRef<HTMLDivElement>(null);
-  const [step, setStep] = useState<1 | 2 | 3>(1);
-  const [pin, setPin] = useState('');
-  const [showPin, setShowPin] = useState(false);
+  const [step, setStep] = useState<1 | 2>(1);
   const [notes, setNotes] = useState('');
   const [allowSupersede, setAllowSupersede] = useState(false);
   const [rectificationReason, setRectificationReason] = useState('');
   const [isConfirmed, setIsConfirmed] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [pinError, setPinError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [sealedSnapshot, setSealedSnapshot] = useState<HouseholdTaxSnapshotDto | null>(null);
   const [isCopied, setIsCopied] = useState(false);
@@ -34,8 +30,8 @@ export const CreateTaxSnapshotModal: React.FC<CreateTaxSnapshotModalProps> = ({ 
 
   useEffect(() => {
     if (!isOpen) return;
-    setStep(1); setPin(''); setShowPin(false); setNotes(''); setAllowSupersede(false); setRectificationReason('');
-    setIsConfirmed(false); setIsSubmitting(false); setPinError(null); setSubmitError(null); setSealedSnapshot(null); setIsCopied(false);
+    setStep(1); setNotes(''); setAllowSupersede(false); setRectificationReason('');
+    setIsConfirmed(false); setIsSubmitting(false); setSubmitError(null); setSealedSnapshot(null); setIsCopied(false);
   }, [isOpen]);
 
   if (!isOpen || !summary) return null;
@@ -44,16 +40,15 @@ export const CreateTaxSnapshotModal: React.FC<CreateTaxSnapshotModalProps> = ({ 
   const stepOneInvalid = isExistingLocked && (!allowSupersede || !rectificationReason.trim());
 
   const handleExecuteSeal = async () => {
-    if (!/^\d{4,6}$/.test(pin)) { setPinError('Mã PIN phải gồm 4 đến 6 chữ số.'); setStep(2); return; }
     if (stepOneInvalid) { setSubmitError('Vui lòng xác nhận và nhập lý do thay thế bản chốt cũ.'); setStep(1); return; }
+    if (!isConfirmed) { setSubmitError('Vui lòng tích xác nhận chịu trách nhiệm số liệu trước khi chốt kỳ sổ.'); return; }
     setIsSubmitting(true); setSubmitError(null);
     try {
-      const result = await onSubmit({ year: summary.year, periodType: summary.periodType, periodNumber: summary.periodNumber, branchId: summary.branchId, calculationMethod, tier2Method: summary.tier2Method, applyVatReduction2026: applyVatReduction, applyPitReduction, customVatRate, customPitRate, vatReductionPercentage, confirmEstimatedCogsResponsible: isConfirmed, estimatedCogsConfirmationStatement: summary.isCogsEstimated ? 'Chủ hộ xác nhận tiếp tục chốt kỳ với phần giá vốn có chứng từ hợp lệ theo Điều 6 NĐ 68/2026.' : undefined, pin, notes: notes.trim() || undefined, allowSupersedeExisting: allowSupersede, rectificationReason: rectificationReason.trim() || undefined });
+      const result = await onSubmit({ year: summary.year, periodType: summary.periodType, periodNumber: summary.periodNumber, branchId: summary.branchId, calculationMethod, tier2Method: summary.tier2Method, applyVatReduction2026: applyVatReduction, applyPitReduction, customVatRate, customPitRate, vatReductionPercentage, confirmEstimatedCogsResponsible: isConfirmed, estimatedCogsConfirmationStatement: summary.isCogsEstimated ? 'Chủ hộ xác nhận tiếp tục chốt kỳ với phần giá vốn có chứng từ hợp lệ theo Điều 6 NĐ 68/2026.' : undefined, notes: notes.trim() || undefined, allowSupersedeExisting: allowSupersede, rectificationReason: rectificationReason.trim() || undefined });
       if (!result?.id) throw new Error('Máy chủ chưa xác nhận bản chốt kỳ. Vui lòng kiểm tra lịch sử trước khi thử lại.');
       setSealedSnapshot(result);
     } catch (error: any) {
-      const message = error.message || 'Không thể chốt kỳ sổ. Vui lòng kiểm tra kết nối và thử lại.';
-      setSubmitError(message); if (message.toLowerCase().includes('pin')) { setPinError(message); setStep(2); }
+      setSubmitError(error.message || 'Không thể chốt kỳ sổ. Vui lòng kiểm tra kết nối và thử lại.');
     } finally { setIsSubmitting(false); }
   };
 
@@ -72,23 +67,16 @@ export const CreateTaxSnapshotModal: React.FC<CreateTaxSnapshotModalProps> = ({ 
 
       <main className="tax-seal-content">
         {step === 1 && <section className="tax-seal-pane" aria-labelledby="seal-review-title">
-          <div className="tax-seal-section-heading"><div><span className="tax-seal-eyebrow">Bước 1/3</span><h3 id="seal-review-title">Kiểm tra số liệu trước khi chốt</h3></div><span className="tax-seal-status"><FileCheck size={15} /> Đã đối soát 7 sổ</span></div>
+          <div className="tax-seal-section-heading"><div><span className="tax-seal-eyebrow">Bước 1/2</span><h3 id="seal-review-title">Kiểm tra số liệu trước khi chốt</h3></div><span className="tax-seal-status"><FileCheck size={15} /> Đã đối soát 7 sổ</span></div>
           {isExistingLocked && <div className="tax-seal-revision"><div className="tax-seal-revision__title"><span>Chốt thay thế</span><small>Bản hiện tại: {existingFinalizedSnapshot?.id || summary.snapshotId}</small></div><p>Kỳ này đã được chốt. Bản mới sẽ thay thế bản hiện tại và được lưu thành một lần điều chỉnh mới.</p><label className="tax-seal-check"><input type="checkbox" checked={allowSupersede} onChange={(event) => setAllowSupersede(event.target.checked)} /><span>Tôi hiểu và đồng ý tạo bản chốt thay thế</span></label>{allowSupersede && <div className="tax-seal-field"><label htmlFor="revision-reason">Lý do thay thế <b>*</b></label><textarea id="revision-reason" value={rectificationReason} onChange={(event) => setRectificationReason(event.target.value)} placeholder="Nhập lý do điều chỉnh hoặc số hiệu quyết định…" rows={2} /></div>}</div>}
           <div className="tax-seal-summary"><div className="tax-seal-summary__primary"><span>Doanh thu tính thuế</span><strong>{formatMoney(summary.taxableRevenueInPeriod)}</strong><small>Lũy kế năm {formatMoney(summary.annualAccumulatedRevenue)}</small></div><div className="tax-seal-summary__taxes"><div><span>Thuế GTGT · {summary.vatRate}%</span><strong>{formatMoney(summary.vatAmount)}</strong></div><div><span>Thuế TNCN · {summary.pitRate}%</span><strong>{formatMoney(summary.pitAmount)}</strong></div></div><div className="tax-seal-summary__total"><span>Tổng thuế phải nộp</span><strong>{formatMoney(summary.totalTaxAmount)}</strong></div></div>
           <div className="tax-seal-field"><label htmlFor="seal-notes">Ghi chú <span>Không bắt buộc</span></label><textarea id="seal-notes" value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Thêm thông tin cần lưu cùng bản chốt…" rows={2} /></div>
         </section>}
 
-        {step === 2 && <section className="tax-seal-pane tax-seal-auth" aria-labelledby="seal-auth-title">
-          <span className="tax-seal-auth__icon"><ShieldCheck size={26} /></span><span className="tax-seal-eyebrow">Bước 2/3</span><h3 id="seal-auth-title">Xác thực chủ cửa hàng</h3><p>Nhập mã PIN 4–6 số để xác nhận bạn có quyền chốt kỳ sổ này.</p>
-          <div className={`tax-seal-pin ${pinError ? 'has-error' : ''}`}><input type={showPin ? 'text' : 'password'} inputMode="numeric" autoComplete="off" autoFocus maxLength={6} value={pin} aria-label="Mã PIN bảo mật" aria-invalid={Boolean(pinError)} placeholder="••••" onChange={(event) => { setPin(event.target.value.replace(/\D/g, '').slice(0, 6)); setPinError(null); setSubmitError(null); }} onKeyDown={(event) => { if (event.key === 'Enter' && pin.length >= 4 && isConfirmed) { event.preventDefault(); setStep(3); } }} /><button type="button" onClick={() => setShowPin(!showPin)} aria-label={showPin ? 'Ẩn mã PIN' : 'Hiện mã PIN'}>{showPin ? <EyeOff size={19} /> : <Eye size={19} />}</button></div>
-          {pinError ? <div className="tax-seal-error" role="alert">{pinError}</div> : <small className="tax-seal-auth__hint">Mã PIN không được lưu trên thiết bị này</small>}
-          {onOpenPinModal && <div className="tax-seal-auth__links"><button type="button" onClick={() => onOpenPinModal('reset')}>Quên mã PIN?</button><span>·</span><button type="button" onClick={() => onOpenPinModal('change')}>Đổi mã PIN</button></div>}
-          <label className="tax-seal-consent"><input type="checkbox" checked={isConfirmed} onChange={(event) => setIsConfirmed(event.target.checked)} /><span><strong>Tôi xác nhận số liệu trên là chính xác</strong><small>Tôi chịu trách nhiệm đối với việc chốt kỳ thuế {periodLabel}.</small></span></label>
-        </section>}
-
-        {step === 3 && !sealedSnapshot && <section className="tax-seal-pane" aria-labelledby="seal-confirm-title">
-          <div className="tax-seal-section-heading"><div><span className="tax-seal-eyebrow">Bước 3/3</span><h3 id="seal-confirm-title">Xác nhận chốt kỳ sổ</h3></div><span className="tax-seal-status"><ShieldCheck size={15} /> Sẵn sàng</span></div><p className="tax-seal-lead">Kiểm tra lần cuối trước khi khóa dữ liệu. Sau khi hoàn tất, bạn không thể sửa trực tiếp bản chốt này.</p>
-          <div className="tax-seal-confirm-card"><div><span>Kỳ kê khai</span><strong>{periodLabel}</strong></div><div><span>Doanh thu tính thuế</span><strong>{formatMoney(summary.taxableRevenueInPeriod)}</strong></div><div><span>Tổng thuế phải nộp</span><strong className="is-accent">{formatMoney(summary.totalTaxAmount)}</strong></div>{isExistingLocked && allowSupersede && <div><span>Hình thức</span><strong>Chốt thay thế · Lần {existingFinalizedSnapshot?.revisionNumber ? existingFinalizedSnapshot.revisionNumber + 1 : 2}</strong></div>}<div><span>Xác thực</span><strong className="is-success"><Check size={15} /> PIN đã nhập</strong></div></div>
+        {step === 2 && !sealedSnapshot && <section className="tax-seal-pane" aria-labelledby="seal-confirm-title">
+          <div className="tax-seal-section-heading"><div><span className="tax-seal-eyebrow">Bước 2/2</span><h3 id="seal-confirm-title">Xác nhận chốt kỳ sổ</h3></div><span className="tax-seal-status"><ShieldCheck size={15} /> Sẵn sàng</span></div><p className="tax-seal-lead">Kiểm tra lần cuối trước khi khóa dữ liệu. Sau khi hoàn tất, bạn không thể sửa trực tiếp bản chốt này.</p>
+          <div className="tax-seal-confirm-card"><div><span>Kỳ kê khai</span><strong>{periodLabel}</strong></div><div><span>Doanh thu tính thuế</span><strong>{formatMoney(summary.taxableRevenueInPeriod)}</strong></div><div><span>Tổng thuế phải nộp</span><strong className="is-accent">{formatMoney(summary.totalTaxAmount)}</strong></div>{isExistingLocked && allowSupersede && <div><span>Hình thức</span><strong>Chốt thay thế · Lần {existingFinalizedSnapshot?.revisionNumber ? existingFinalizedSnapshot.revisionNumber + 1 : 2}</strong></div>}</div>
+          <label className="tax-seal-consent"><input type="checkbox" checked={isConfirmed} onChange={(event) => { setIsConfirmed(event.target.checked); setSubmitError(null); }} /><span><strong>Tôi xác nhận số liệu trên là chính xác</strong><small>Tôi chịu trách nhiệm đối với việc chốt kỳ thuế {periodLabel}.</small></span></label>
           {submitError && <div className="tax-seal-error" role="alert">{submitError}</div>}<div className="tax-seal-notice"><Lock size={17} /><span>Hệ thống sẽ khóa dữ liệu và tạo chữ ký bảo mật để đảm bảo bản chốt không bị thay đổi.</span></div>
         </section>}
 
@@ -96,10 +84,9 @@ export const CreateTaxSnapshotModal: React.FC<CreateTaxSnapshotModalProps> = ({ 
       </main>
 
       <footer className="tax-seal-footer">
-        {!sealedSnapshot && step > 1 ? <button type="button" className="tax-seal-btn tax-seal-btn--secondary" disabled={isSubmitting} onClick={() => setStep(step === 3 ? 2 : 1)}><ChevronLeft size={17} /> Quay lại</button> : <span />}
+        {!sealedSnapshot && step > 1 ? <button type="button" className="tax-seal-btn tax-seal-btn--secondary" disabled={isSubmitting} onClick={() => setStep(1)}><ChevronLeft size={17} /> Quay lại</button> : <span />}
         {step === 1 && <button type="button" className="tax-seal-btn tax-seal-btn--primary" disabled={stepOneInvalid} onClick={() => setStep(2)}>Tiếp tục <ChevronRight size={17} /></button>}
-        {step === 2 && <button type="button" className="tax-seal-btn tax-seal-btn--primary" disabled={pin.length < 4 || !isConfirmed} onClick={() => setStep(3)}>Tiếp tục <ChevronRight size={17} /></button>}
-        {step === 3 && !sealedSnapshot && <button type="button" className="tax-seal-btn tax-seal-btn--danger" disabled={isSubmitting} onClick={handleExecuteSeal}>{isSubmitting ? <><Loader2 size={17} className="animate-spin" /> Đang chốt kỳ sổ…</> : <><Lock size={17} /> Chốt kỳ sổ</>}</button>}
+        {step === 2 && !sealedSnapshot && <button type="button" className="tax-seal-btn tax-seal-btn--danger" disabled={isSubmitting || !isConfirmed} onClick={handleExecuteSeal}>{isSubmitting ? <><Loader2 size={17} className="animate-spin" /> Đang chốt kỳ sổ…</> : <><Lock size={17} /> Chốt kỳ sổ</>}</button>}
         {sealedSnapshot && <button type="button" className="tax-seal-btn tax-seal-btn--primary" onClick={onClose}>Hoàn tất</button>}
       </footer>
     </div>

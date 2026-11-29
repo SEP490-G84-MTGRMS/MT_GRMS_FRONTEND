@@ -43,14 +43,11 @@ describe('Tax API uses server data and propagates failures in every environment'
     await expect(taxSnapshotApi.getSnapshots(2026)).rejects.toThrow('không hợp lệ');
   });
 
-  it('preserves server PIN rejection instead of authenticating a demo PIN locally', async () => {
-    vi.mocked(financeHttpClient.post).mockRejectedValue({ response: { data: { message: 'Mã PIN bị khóa.' } } });
-    await expect(taxSnapshotApi.createSnapshot({ ...filter, pin: '1234' })).rejects.toThrow('Mã PIN bị khóa.');
-    expect(financeHttpClient.post).toHaveBeenCalledWith('/tax/household/snapshots', expect.objectContaining({ securityPin: '1234' }), expect.anything());
-  });
-
-  it.each(['changeSecurityPin', 'resetSecurityPin'] as const)('%s never swallows a rejected PIN change', async (method) => {
-    vi.mocked(financeHttpClient.post).mockRejectedValue(new Error('Không xác thực được tài khoản.'));
-    await expect(taxSnapshotApi[method]({ password: 'test', newPin: '123456', confirmNewPin: '123456' })).rejects.toThrow('Không xác thực');
+  it('preserves server finalization rejection and does not send securityPin', async () => {
+    vi.mocked(financeHttpClient.post).mockRejectedValue({ response: { data: { message: 'Kỳ tính thuế đã bị khóa.' } } });
+    await expect(taxSnapshotApi.createSnapshot({ ...filter })).rejects.toThrow('Kỳ tính thuế đã bị khóa.');
+    const [, payload] = vi.mocked(financeHttpClient.post).mock.calls[0];
+    expect(payload).not.toHaveProperty('securityPin');
+    expect(financeHttpClient.post).toHaveBeenCalledWith('/tax/household/snapshots', expect.objectContaining({ year: 2026 }), expect.anything());
   });
 });

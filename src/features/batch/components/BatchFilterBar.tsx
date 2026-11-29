@@ -536,7 +536,7 @@ export const BatchFilterBar: FC<BatchFilterBarProps> = ({
                 onChange={(e) => onFilterChange('branchId', e.target.value)}
                 style={{ height: 32, minWidth: 160, fontSize: 12.5, fontWeight: 600 }}
               >
-                <option value="ALL">-- Tất cả chi nhánh --</option>
+                <option value="ALL">Tất cả chi nhánh</option>
                 {branches.map((b) => (
                   <option key={b.id} value={b.id}>
                     {b.code ? `${b.code} — ${b.name}` : b.name}
@@ -569,7 +569,7 @@ export const BatchFilterBar: FC<BatchFilterBarProps> = ({
               onChange={(e) => onFilterChange('status', e.target.value as 'ALL' | BatchStatus)}
               style={{ height: 32, minWidth: 160, fontSize: 12.5, fontWeight: 600 }}
             >
-              <option value="ALL">-- Tất cả --</option>
+              <option value="ALL">Tất cả</option>
               <option value="Expired">Quá hạn (≤ 0 ngày)</option>
               <option value="Critical">Khẩn cấp (≤ 3 ngày trong ngưỡng SP)</option>
               <option value="Warning">Cận hạn (theo ngưỡng SP)</option>

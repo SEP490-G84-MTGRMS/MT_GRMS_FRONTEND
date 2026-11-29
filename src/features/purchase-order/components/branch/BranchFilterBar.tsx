@@ -640,7 +640,7 @@ export const BranchFilterBar: FC<Props> = ({ filters, onSearch, onReset }) => {
               minWidth: 0,
             }}
           >
-            <option value="">-- Tất cả trạng thái --</option>
+            <option value="">Tất cả trạng thái</option>
             <option value="Active">Hoạt động</option>
             <option value="Inactive">Tạm ngưng</option>
           </select>

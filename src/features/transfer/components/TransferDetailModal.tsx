@@ -22,6 +22,7 @@ import { CancelTransferModal } from './CancelTransferModal';
 import { getTransferErrorMessage, transferService } from '../services/transferService';
 import { formatDateTimeVN, formatDateVN } from '../utils/transferDate';
 import { useAuthStore } from '../../../stores/useAuthStore';
+import { escapePrintHtml, printHtmlMarkup } from '../../../utils/printHtmlDocument';
 
 interface TransferDetailModalProps {
   isOpen: boolean;
@@ -236,13 +237,167 @@ export const TransferDetailModal: React.FC<TransferDetailModalProps> = ({
   };
 
   const handlePrint = () => {
-    window.print();
+    const statusLabel = getTransferStatusDisplayLabel(currentTransfer);
+    const tenantTitle = user?.tenantName || 'Hệ thống cửa hàng';
+    const receiveDateDisplay = isReturned
+      ? 'Không nhận (đã hoàn trả kho nguồn)'
+      : currentTransfer.receiveDate
+      ? formatDateTimeVN(currentTransfer.receiveDate)
+      : 'Chưa nhận';
+
+    const rowsHtml = currentTransfer.items
+      .map((item, idx) => {
+        const recv = item.receivedQty ?? 0;
+        const dmg = item.damagedQty ?? 0;
+        const shortage =
+          currentTransfer.status === 'Completed' && !isReturned
+            ? Math.max(0, item.sentQty - recv - dmg)
+            : 0;
+        return `
+          <tr>
+            <td style="text-align:center;">${idx + 1}</td>
+            <td style="font-family:monospace;">${escapePrintHtml(item.productCode)}</td>
+            <td>${escapePrintHtml(item.productName)}</td>
+            <td style="text-align:center;">${escapePrintHtml(item.batchNumber || '—')}</td>
+            <td style="text-align:center;">${item.expiryDate ? escapePrintHtml(formatDateVN(item.expiryDate, '—')) : '—'}</td>
+            <td style="text-align:right;font-weight:700;">${item.sentQty}</td>
+            ${
+              showReconciliationColumns
+                ? `<td style="text-align:right;">${recv}</td>
+                   <td style="text-align:right;">${dmg}</td>
+                   <td style="text-align:right;">${shortage}</td>`
+                : ''
+            }
+            ${
+              isOwner
+                ? `<td style="text-align:right;">${escapePrintHtml(formatVnd(item.unitPrice))}</td>
+                   <td style="text-align:right;font-weight:700;">${escapePrintHtml(formatVnd(item.amount))}</td>`
+                : ''
+            }
+          </tr>
+        `;
+      })
+      .join('');
+
+    const html = `
+      <div class="a4-print-sheet">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #0f172a;padding-bottom:10px;margin-bottom:14px;">
+          <div>
+            <div style="font-size:11pt;font-weight:800;text-transform:uppercase;color:#0f766e;">${escapePrintHtml(tenantTitle)}</div>
+            <div style="font-size:9pt;color:#475569;margin-top:2px;">Chứng từ điều chuyển hàng hóa nội bộ</div>
+          </div>
+          <div style="text-align:right;font-size:9pt;color:#475569;">
+            <div>Mã phiếu: <strong style="color:#0f172a;">${escapePrintHtml(currentTransfer.transferCode)}</strong></div>
+            <div>Trạng thái: <strong>${escapePrintHtml(statusLabel)}</strong></div>
+          </div>
+        </div>
+
+        <div style="text-align:center;margin:10px 0 14px;">
+          <h1 style="margin:0;font-size:14pt;font-weight:800;text-transform:uppercase;">PHIẾU ĐIỀU CHUYỂN KHO NỘI BỘ</h1>
+          <div style="font-size:9.5pt;font-style:italic;color:#475569;margin-top:3px;">
+            Ngày lập: ${escapePrintHtml(formatDateTimeVN(currentTransfer.transferDate))}
+          </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 18px;font-size:9.5pt;margin-bottom:14px;padding:10px 12px;border:1px solid #cbd5e1;background:#f8fafc;">
+          <div><strong>Chi nhánh xuất:</strong> ${escapePrintHtml(currentTransfer.fromBranchName)}</div>
+          <div><strong>Chi nhánh nhận:</strong> ${escapePrintHtml(currentTransfer.toBranchName)}</div>
+          <div><strong>Người tạo phiếu:</strong> ${escapePrintHtml(currentTransfer.createdBy || 'Hệ thống')}</div>
+          <div><strong>Thời điểm nhận:</strong> ${escapePrintHtml(receiveDateDisplay)}</div>
+          ${
+            currentTransfer.note
+              ? `<div style="grid-column:1 / -1;"><strong>Ghi chú:</strong> ${escapePrintHtml(currentTransfer.note)}</div>`
+              : ''
+          }
+        </div>
+
+        <table style="font-size:9pt;margin-bottom:14px;">
+          <thead>
+            <tr>
+              <th style="width:36px;text-align:center;">STT</th>
+              <th style="width:92px;">Mã SP</th>
+              <th>Tên sản phẩm</th>
+              <th style="width:76px;text-align:center;">Số lô</th>
+              <th style="width:78px;text-align:center;">HSD</th>
+              <th style="width:56px;text-align:right;">SL gửi</th>
+              ${
+                showReconciliationColumns
+                  ? `<th style="width:62px;text-align:right;">Nhận tốt</th>
+                     <th style="width:56px;text-align:right;">Hỏng</th>
+                     <th style="width:56px;text-align:right;">Thiếu</th>`
+                  : ''
+              }
+              ${
+                isOwner
+                  ? `<th style="width:92px;text-align:right;">Đơn giá</th>
+                     <th style="width:104px;text-align:right;">Thành tiền</th>`
+                  : ''
+              }
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+
+        <div style="display:flex;justify-content:flex-end;margin-bottom:20px;">
+          <div style="min-width:260px;font-size:9.5pt;line-height:1.7;">
+            <div style="display:flex;justify-content:space-between;"><span>Tổng số lượng gửi:</span><strong>${totalSent}</strong></div>
+            ${
+              showReconciliationColumns
+                ? `<div style="display:flex;justify-content:space-between;"><span>Tổng số lượng nhận tốt:</span><strong>${totalReceivedGood}</strong></div>
+                   ${totalDamaged > 0 ? `<div style="display:flex;justify-content:space-between;"><span>Tổng số lượng hỏng:</span><strong>${totalDamaged}</strong></div>` : ''}
+                   ${totalShortage > 0 ? `<div style="display:flex;justify-content:space-between;"><span>Tổng số lượng thiếu:</span><strong>${totalShortage}</strong></div>` : ''}`
+                : ''
+            }
+            ${
+              isOwner
+                ? `<div style="display:flex;justify-content:space-between;border-top:1px solid #334155;padding-top:4px;margin-top:4px;font-size:10.5pt;">
+                     <strong>Tổng giá trị chuyển:</strong>
+                     <strong style="color:#0f766e;">${escapePrintHtml(formatVnd(currentTransfer.totalAmount))}</strong>
+                   </div>`
+                : ''
+            }
+          </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);text-align:center;font-size:9.5pt;margin-top:24px;break-inside:avoid;page-break-inside:avoid;">
+          <div>
+            <strong>Thủ kho xuất</strong><br/>
+            <span style="font-size:8.5pt;font-style:italic;color:#64748b;">(Ký, ghi rõ họ tên)</span>
+            <div style="height:54px;"></div>
+          </div>
+          <div>
+            <strong>Người vận chuyển</strong><br/>
+            <span style="font-size:8.5pt;font-style:italic;color:#64748b;">(Ký, ghi rõ họ tên)</span>
+            <div style="height:54px;"></div>
+          </div>
+          <div>
+            <strong>Thủ kho nhận</strong><br/>
+            <span style="font-size:8.5pt;font-style:italic;color:#64748b;">(Ký, ghi rõ họ tên)</span>
+            <div style="height:54px;"></div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    printHtmlMarkup(html, {
+      title: `Phieu_Chuyen_Kho_${currentTransfer.transferCode}`,
+      landscape: showReconciliationColumns && isOwner,
+    });
   };
 
   const isTransit = currentTransfer.status === 'InTransit';
   const isSourceBranch = user?.branchId === currentTransfer.fromBranchId;
   const isDestinationBranch = user?.branchId === currentTransfer.toBranchId;
+  const isCreator = Boolean(
+    user?.id &&
+      currentTransfer.history?.some(
+        (h) =>
+          (h.action === 'Created' || h.action === 'UrgentRequestAllocated') &&
+          h.actorUserId.toLowerCase() === user.id.toLowerCase()
+      )
+  );
   const canOperateSource = isOwner || isSourceBranch;
+  const canCancelTransfer = canOperateSource || isCreator;
   const canOperateDestination = isOwner || isDestinationBranch;
 
   // Filter items
@@ -793,7 +948,7 @@ export const TransferDetailModal: React.FC<TransferDetailModalProps> = ({
           >
             {/* Trái */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              {(currentTransfer.status === 'Draft' || currentTransfer.status === 'Pending') && canOperateSource && (
+              {(currentTransfer.status === 'Draft' || currentTransfer.status === 'Pending') && canCancelTransfer && (
                 <button
                   type="button"
                   className="btn-secondary-white"

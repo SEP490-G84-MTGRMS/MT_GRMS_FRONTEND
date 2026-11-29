@@ -68,8 +68,13 @@ function mapBackendEntryToLedgerTransaction(
 ): LedgerTransaction {
   const isReceipt = entry.entryType.toUpperCase() === 'RECEIPT';
   const isAdjustment = entry.sourceType === 'ADJUSTMENT';
-  const isCompensating = entry.sourceType === 'COMPENSATING';
+  const isCompensating =
+    entry.sourceType === 'COMPENSATING' || entry.sourceType === 'EXPENSE_REVERSAL';
   const isExpense = entry.sourceType === 'EXPENSE' || entry.sourceType === 'EXPENSE_REVERSAL';
+  const isSalary =
+    entry.sourceType === 'SALARY' ||
+    entry.sourceType === 'SALARY_ADVANCE' ||
+    entry.sourceType === 'PAYSLIP';
   const isDebt =
     entry.sourceType === 'DEBT' ||
     entry.sourceType === 'DEBT_REPAYMENT' ||
@@ -98,6 +103,10 @@ function mapBackendEntryToLedgerTransaction(
       ? 'Doanh thu bán hàng POS'
       : isExpense
       ? 'Chi phí vận hành'
+      : isSalary
+      ? entry.sourceType === 'SALARY_ADVANCE'
+        ? 'Tạm ứng lương nhân viên'
+        : 'Chi lương nhân viên'
       : isDebt
       ? 'Thu nợ khách hàng'
       : entry.sourceType === 'CASH_DROP'
@@ -446,8 +455,8 @@ export const cashbookService = {
   async resolveTriage(voucherId: string, data: ResolveTriageDTO): Promise<void> {
     const normalizedPayload = {
       ...data,
-      // Normalize legacy 0 -> 1 (FinancialNature.OperatingExpense) and 4 -> 5 (FinancialNature.OwnerDraw)
-      nature: data.nature === 0 ? 1 : data.nature === 4 ? 5 : data.nature,
+      // Normalize legacy 0 -> 1 (FinancialNature.OperatingExpense) while preserving 4 (OtherIncome) and 5 (OwnerDraw)
+      nature: data.nature === 0 ? 1 : data.nature,
     };
     const idempotencyKey = generateUuidV7();
     await financeHttpClient.post(

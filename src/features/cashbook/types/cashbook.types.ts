@@ -161,12 +161,15 @@ export interface CashbookSummaryKPI {
 export interface TriageItem {
   id: string;
   voucherCode: string;
+  referenceCode?: string;
   category: string;
   beneficiaryName?: string;
   description?: string;
   amount: number;
   status: string;
-  nature: string;
+  paymentSourceType?: string;
+  branchName?: string;
+  nature: string | number;
   suspiciousReason?: string;
   isTaxDeductible?: boolean;
   createdBy?: string;
@@ -179,4 +182,6 @@ export interface ResolveTriageDTO {
   isTaxDeductible: boolean;
   category?: string;
   resolutionNote: string;
+  resolutionAction?: 'CLASSIFY' | 'DISMISS_PERSONAL';
+  receiptCategoryCode?: 'OFF_POS_SALE' | 'OWNER_DEPOSIT' | 'BANK_INTEREST' | 'INTERNAL_REIMBURSEMENT';
 }

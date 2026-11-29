@@ -175,7 +175,7 @@ export const CashbookFilterToolbar: FC<CashbookFilterToolbarProps> = ({
             onChange={(e) => onChangeFilter({ accountId: e.target.value })}
             title="Lọc theo tài khoản quỹ"
           >
-            <option value="ALL">-- Tất cả tài khoản --</option>
+            <option value="ALL">Tất cả tài khoản</option>
             {accounts.map((acc) => (
               <option key={acc.id} value={acc.id}>
                 {acc.accountName}{acc.branchName ? ` — ${acc.branchName}` : ''}
@@ -194,10 +194,10 @@ export const CashbookFilterToolbar: FC<CashbookFilterToolbarProps> = ({
             onChange={(e) => handleTypeSelectChange(e.target.value)}
             title="Lọc theo loại giao dịch"
           >
-            <option value="ALL">-- Tất cả loại phiếu --</option>
+            <option value="ALL">Tất cả loại phiếu</option>
             <option value="RECEIPT">Phiếu Thu (+)</option>
             <option value="PAYMENT">Phiếu Chi (-)</option>
-            <option value="TRANSFER">Chuyển nội bộ (⇄)</option>
+            <option value="TRANSFER">Chuyển nội bộ</option>
             <option value="ADJUSTMENT">Điều chỉnh kiểm kê</option>
           </select>
         </div>
@@ -215,7 +215,7 @@ export const CashbookFilterToolbar: FC<CashbookFilterToolbarProps> = ({
             onChange={(e) => onChangeFilter({ branchId: e.target.value, accountId: 'ALL' })}
             title="Lọc theo chi nhánh"
           >
-            <option value="ALL">-- Toàn hệ thống (chỉ xem) --</option>
+            <option value="ALL">Tất cả chi nhánh</option>
             {branches.map((b) => (
               <option key={b.id} value={b.id}>
                 {b.name}
@@ -253,7 +253,7 @@ export const CashbookFilterToolbar: FC<CashbookFilterToolbarProps> = ({
             onChange={(e) => onChangeFilter({ status: e.target.value as any })}
             title="Lọc theo trạng thái bút toán"
           >
-            <option value="ALL">-- Tất cả trạng thái --</option>
+            <option value="ALL">Tất cả trạng thái</option>
             <option value="ACTIVE">Hợp lệ</option>
             <option value="VOIDED">Đã gạch bỏ</option>
             <option value="COMPENSATING">Bút toán bù trừ</option>

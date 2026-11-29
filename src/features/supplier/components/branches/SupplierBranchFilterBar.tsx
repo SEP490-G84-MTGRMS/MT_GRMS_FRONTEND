@@ -650,7 +650,7 @@ export const SupplierBranchFilterBar: FC<SupplierBranchFilterBarProps> = ({
               onChange={(e) => setDraftFilters((prev) => ({ ...prev, status: e.target.value }))}
               style={{ ...selectStyle(draftFilters.status !== 'ALL'), minWidth: 150 }}
             >
-              <option value="ALL">-- Tất cả trạng thái --</option>
+              <option value="ALL">Tất cả trạng thái</option>
               <option value="Active">Hoạt động</option>
               <option value="Inactive">Tạm ngưng</option>
             </select>

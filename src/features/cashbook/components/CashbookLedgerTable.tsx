@@ -1,9 +1,10 @@
 import { useRef, useState, useEffect } from 'react';
 import type { FC } from 'react';
-import { Ban, ExternalLink, Printer, Loader2 } from 'lucide-react';
+import { Ban, Eye, Printer, Loader2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import type { LedgerTransaction, SourceModuleName } from '../types/cashbook.types';
+import type { LedgerTransaction } from '../types/cashbook.types';
 import { TablePagination } from '../../../components/common/TablePagination/TablePagination';
+import { CashbookTransactionDetailModal } from './CashbookTransactionDetailModal';
 
 interface CashbookLedgerTableProps {
   transactions: LedgerTransaction[];
@@ -45,14 +46,14 @@ const getDeepLinkLabel = (tx: LedgerTransaction): string => {
     tx.description?.startsWith('Chi phí:') ||
     tx.category?.includes('Chi phí')
   ) {
-    return 'Xem phiếu chi FE-07';
+    return 'Xem phiếu chi';
   }
   if (
     tx.sourceModuleName === 'POS_RETAIL' ||
     tx.referenceDocType === 'POS_ORDER' ||
     tx.referenceDocId?.startsWith('ORD-')
   ) {
-    return 'Xem hóa đơn bán lẻ POS';
+    return 'Xem hóa đơn bán hàng';
   }
   if (
     tx.sourceModuleName === 'CRM_DEBT' ||
@@ -60,151 +61,52 @@ const getDeepLinkLabel = (tx: LedgerTransaction): string => {
     tx.category?.includes('Thu nợ') ||
     tx.description?.includes('Thu nợ')
   ) {
-    return 'Xem sổ nợ FE-08';
+    return 'Xem sổ công nợ';
   }
   if (
     tx.sourceModuleName === 'TAX_SNAPSHOT' ||
     tx.category?.includes('Nộp thuế') ||
     tx.description?.includes('Nộp thuế')
   ) {
-    return 'Xem sổ thuế TT 152';
+    return 'Xem sổ thuế';
   }
   return 'Chứng từ đối soát';
 };
 
-const renderSourceBadge = (source?: SourceModuleName, isAutomated?: boolean) => {
-  switch (source) {
-    case 'SERVICE_OPEX':
-      return (
-        <span
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            fontSize: '11px',
-            fontWeight: 700,
-            color: '#E11D48',
-            backgroundColor: '#FFE4E6',
-            padding: '2px 8px',
-            borderRadius: '9999px',
-          }}
-          title="Tự động đồng bộ từ Phân hệ Quản lý Chi phí"
-        >
-          Chi phí
-        </span>
-      );
-    case 'CRM_DEBT':
-      return (
-        <span
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            fontSize: '11px',
-            fontWeight: 700,
-            color: '#0D9488',
-            backgroundColor: '#CCFBF1',
-            padding: '2px 8px',
-            borderRadius: '9999px',
-          }}
-          title="Tự động đồng bộ từ Thu nợ Khách hàng CRM & AR"
-        >
-          Thu nợ
-        </span>
-      );
-    case 'TAX_SNAPSHOT':
-      return (
-        <span
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            fontSize: '11px',
-            fontWeight: 700,
-            color: '#D97706',
-            backgroundColor: '#FEF3C7',
-            padding: '2px 8px',
-            borderRadius: '9999px',
-          }}
-          title="Tự động đồng bộ từ Báo cáo Kê khai & Nộp thuế HKD"
-        >
-          Nộp thuế
-        </span>
-      );
-    case 'INTERNAL_TRANSFER':
-      return (
-        <span
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            fontSize: '11px',
-            fontWeight: 700,
-            color: '#6366F1',
-            backgroundColor: '#EEF2FF',
-            padding: '2px 8px',
-            borderRadius: '9999px',
-          }}
-          title="Bút toán điều chuyển thanh khoản giữa các quỹ nội bộ"
-        >
-          Chuyển quỹ
-        </span>
-      );
-    case 'POS_RETAIL':
-      return (
-        <span
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            fontSize: '11px',
-            fontWeight: 700,
-            color: '#0284C7',
-            backgroundColor: '#E0F2FE',
-            padding: '2px 8px',
-            borderRadius: '9999px',
-          }}
-          title="Đồng bộ tự động từ Quầy thu ngân POS"
-        >
-          Bán lẻ POS
-        </span>
-      );
-    default:
-      return isAutomated ? (
-        <span
-          style={{
-            fontSize: '11px',
-            fontWeight: 700,
-            color: '#0F766E',
-            backgroundColor: '#F0FDFA',
-            padding: '2px 8px',
-            borderRadius: '9999px',
-          }}
-          title="Giao dịch sinh tự động từ hệ thống"
-        >
-          Hệ thống
-        </span>
-      ) : (
-        <span
-          style={{
-            fontSize: '11px',
-            fontWeight: 600,
-            color: '#475569',
-            backgroundColor: '#F1F5F9',
-            padding: '2px 8px',
-            borderRadius: '9999px',
-          }}
-        >
-          Thủ công
-        </span>
-      );
-  }
+const SOURCE_LABELS: Record<string, string> = {
+  SERVICE_OPEX: 'Chi phí',
+  CRM_DEBT: 'Thu nợ',
+  TAX_SNAPSHOT: 'Nộp thuế',
+  INTERNAL_TRANSFER: 'Chuyển quỹ',
+  POS_RETAIL: 'Bán hàng POS',
 };
 
-const TAX_TREATMENT_LABELS: Record<string, string> = {
-  TaxableRevenue: 'Chịu thuế',
-  NonTaxableReceipt: 'Không tính thuế',
-  DeductibleExpense: 'Chi phí được trừ',
-  NonDeductibleExpense: 'Không được trừ',
-  TaxPayment: 'Nộp thuế',
-  InternalTransfer: 'Nội bộ',
-  ReviewRequired: 'Cần phân loại',
-};
+const SYSTEM_CODE_RE = /^(PT|PC|GB|EXP|ORD|HD|CB|PL|TU|TAX)-|\d{7,}$/i;
+
+function resolveDisplaySubject(tx: LedgerTransaction): string {
+  const rawCp = (tx.counterpartyName || '').trim();
+  if (/^(HANDOVER|DROP)-[0-9a-f]{16,}$/i.test(rawCp)) {
+    const shiftCode = tx.description?.match(/CA-\d{8}-\d+/i)?.[0];
+    if (shiftCode) return `Ca ${shiftCode}`;
+    return rawCp.toUpperCase().startsWith('HANDOVER-') ? 'Bàn giao cuối ca POS' : 'Rút tiền két quầy POS';
+  }
+  if (tx.isCompensating) {
+    return 'Bút toán đảo hủy';
+  }
+  if (tx.sourceModuleName === 'TAX_SNAPSHOT') {
+    return 'Cơ quan Thuế / KBNN';
+  }
+  if (tx.sourceModuleName === 'INTERNAL_TRANSFER') {
+    return 'Chuyển quỹ nội bộ';
+  }
+  if (rawCp && !SYSTEM_CODE_RE.test(rawCp) && rawCp !== tx.sourceType) {
+    return rawCp;
+  }
+  if (tx.sourceModuleName === 'SERVICE_OPEX') return 'Chi phí vận hành';
+  if (tx.sourceModuleName === 'POS_RETAIL') return 'Khách mua lẻ';
+  if (tx.sourceModuleName === 'CRM_DEBT') return 'Khách thanh toán nợ';
+  return tx.category || 'Giao dịch sổ quỹ';
+}
 
 export const CashbookLedgerTable: FC<CashbookLedgerTableProps> = ({
   transactions,
@@ -221,8 +123,8 @@ export const CashbookLedgerTable: FC<CashbookLedgerTableProps> = ({
   const headerRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const [hasScrollY, setHasScrollY] = useState(false);
+  const [detailTx, setDetailTx] = useState<LedgerTransaction | null>(null);
 
-  // Synchronize horizontal scrolling between header and body & detect vertical scroll
   useEffect(() => {
     const updateScrollState = () => {
       if (bodyRef.current) {
@@ -254,7 +156,6 @@ export const CashbookLedgerTable: FC<CashbookLedgerTableProps> = ({
   };
 
   const handleNavigateToDoc = (tx: LedgerTransaction) => {
-    // 1. Phải trả / Chi phí dịch vụ FE07
     if (
       tx.sourceModuleName === 'SERVICE_OPEX' ||
       tx.referenceDocType === 'SERVICE_EXPENSE' ||
@@ -270,7 +171,6 @@ export const CashbookLedgerTable: FC<CashbookLedgerTableProps> = ({
       return;
     }
 
-    // 2. Bán lẻ POS / Hóa đơn đơn hàng FE10
     if (
       tx.sourceModuleName === 'POS_RETAIL' ||
       tx.referenceDocType === 'POS_ORDER' ||
@@ -283,7 +183,6 @@ export const CashbookLedgerTable: FC<CashbookLedgerTableProps> = ({
       return;
     }
 
-    // 3. Khách nợ CRM / AR FE08
     if (
       tx.sourceModuleName === 'CRM_DEBT' ||
       tx.referenceDocType === 'DEBT_PAYMENT' ||
@@ -305,42 +204,39 @@ export const CashbookLedgerTable: FC<CashbookLedgerTableProps> = ({
       return;
     }
 
-    // 4. Báo cáo nộp thuế FE19
     if (
       tx.sourceModuleName === 'TAX_SNAPSHOT' ||
       tx.category?.includes('Nộp thuế') ||
       tx.description?.includes('Nộp thuế')
     ) {
-      navigate('/store-owner/tax');
+      navigate('/store-owner/tax-snapshots');
       return;
     }
   };
 
+  // Clean 7-column layout summing to 100%
   const tableColGroup = (
     <colgroup>
-      <col style={{ width: '13%' }} />
+      <col style={{ width: '17%' }} />
+      <col style={{ width: '11%' }} />
+      <col style={{ width: '17%' }} />
+      <col style={{ width: '21%' }} />
+      <col style={{ width: '12%' }} />
+      <col style={{ width: '12%' }} />
       <col style={{ width: '10%' }} />
-      <col style={{ width: '12%' }} />
-      <col style={{ width: '8%' }} />
-      <col style={{ width: '12%' }} />
-      <col style={{ width: '9%' }} />
-      <col style={{ width: '9%' }} />
-      <col style={{ width: '9.5%' }} />
-      <col style={{ width: '9.5%' }} />
-      <col style={{ width: '8%' }} />
     </colgroup>
   );
 
   const thStyle: React.CSSProperties = {
     backgroundColor: '#f8fafc',
     padding: '8px 12px',
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: 700,
-    color: '#334155',
-    textTransform: 'uppercase',
-    letterSpacing: '0.02em',
+    color: '#475569',
+    textTransform: 'none',
+    letterSpacing: '0',
     boxSizing: 'border-box',
-    borderBottom: '1px solid #cbd5e1',
+    borderBottom: '1px solid #e2e8f0',
     userSelect: 'none',
   };
 
@@ -356,15 +252,12 @@ export const CashbookLedgerTable: FC<CashbookLedgerTableProps> = ({
           {tableColGroup}
           <thead>
             <tr>
-              <th style={thStyle}>Chứng từ</th>
+              <th style={thStyle}>Mã chứng từ</th>
               <th style={thStyle}>Thời gian</th>
-              <th style={thStyle}>Tài khoản</th>
-              <th style={thStyle}>Loại bút toán</th>
-              <th style={thStyle}>Đối tượng / Diễn giải</th>
-              <th style={{ ...thStyle, textAlign: 'right' }}>Thu (+)</th>
-              <th style={{ ...thStyle, textAlign: 'right' }}>Chi (−)</th>
-              <th style={{ ...thStyle, textAlign: 'right' }}>Số dư sau GD</th>
-              <th style={{ ...thStyle, textAlign: 'center' }}>Nguồn / Trạng thái</th>
+              <th style={thStyle}>Tài khoản quỹ</th>
+              <th style={thStyle}>Nội dung</th>
+              <th style={{ ...thStyle, textAlign: 'right' }}>Số tiền</th>
+              <th style={{ ...thStyle, textAlign: 'right' }}>Tồn quỹ</th>
               <th style={{ ...thStyle, textAlign: 'right' }}>Thao tác</th>
             </tr>
           </thead>
@@ -399,42 +292,56 @@ export const CashbookLedgerTable: FC<CashbookLedgerTableProps> = ({
             <tbody>
               {transactions.map((tx) => {
                 const isReceipt = tx.transactionType === 'RECEIPT';
-                const isPayment = tx.transactionType === 'PAYMENT';
                 const isAdj = tx.transactionType === 'ADJUSTMENT';
+                const isInflow = isReceipt || (isAdj && tx.amount >= 0);
                 const isVoided = Boolean(tx.isVoided);
                 const isComp = Boolean(tx.isCompensating);
+                const canVoid =
+                  !isVoided &&
+                  !isComp &&
+                  Boolean(onVoidTransaction) &&
+                  !tx.isAutomated &&
+                  (!tx.sourceType || tx.sourceType === 'MANUAL');
+
+                const sourceLabel = isVoided
+                  ? 'Đã hủy'
+                  : isComp
+                  ? 'Bù trừ'
+                  : (tx.sourceModuleName && SOURCE_LABELS[tx.sourceModuleName]) ||
+                    (tx.isAutomated ? 'Tự động' : 'Phiếu tay');
+
+                const subjectText = resolveDisplaySubject(tx);
 
                 return (
                   <tr
                     key={tx.id}
-                    className="so-list-row"
-                    style={{
-                      backgroundColor: isVoided ? '#F8FAFC' : isComp ? '#FFFBEB' : undefined,
-                      opacity: isVoided ? 0.65 : 1,
-                    }}
+                    className="so-list-row cb-ledger-row-clickable"
+                    style={{ opacity: isVoided ? 0.58 : 1 }}
+                    onClick={() => setDetailTx(tx)}
                   >
-                    {/* Chỉ hiển thị một mã chính; mã nguồn nằm trong tooltip để tránh lặp dữ liệu. */}
+                    {/* 1. Mã chứng từ */}
                     <td className="so-list-td">
                       <button
                         type="button"
-                        className="cb-voucher-link"
-                        onClick={() => isDeepLinkable(tx) && handleNavigateToDoc(tx)}
-                        disabled={!isDeepLinkable(tx)}
-                        title={tx.referenceDocId && tx.referenceDocId !== tx.transactionCode
-                          ? `${getDeepLinkLabel(tx)} · Mã nguồn: ${tx.referenceDocId}`
-                          : tx.linkedTransactionId
-                            ? `Bút toán đối ứng: ${tx.linkedTransactionId}`
-                            : undefined}
+                        className="cb-voucher-link cb-ledger-cell-ellipsis"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setDetailTx(tx);
+                        }}
+                        title={`Xem chi tiết ${tx.transactionCode}`}
                       >
-                        <span style={{ textDecoration: isVoided ? 'line-through' : 'none' }}>{tx.transactionCode}</span>
-                        {isDeepLinkable(tx) && <ExternalLink size={12} aria-hidden="true" />}
+                        <span style={{ textDecoration: isVoided ? 'line-through' : 'none' }}>
+                          {tx.transactionCode}
+                        </span>
                       </button>
                     </td>
 
                     {/* 2. Thời gian */}
-                    <td className="so-list-td" style={{ fontSize: '12px', color: '#475569', lineHeight: 1.35 }}>
-                      <div style={{ fontWeight: 600 }}>{new Date(tx.createdAt).toLocaleDateString('vi-VN')}</div>
-                      <div style={{ fontSize: '11px', color: '#94A3B8' }}>
+                    <td className="so-list-td" style={{ fontSize: '12px', color: '#475569', lineHeight: 1.35, whiteSpace: 'nowrap' }}>
+                      <div style={{ color: '#1e293b', fontWeight: 500 }}>
+                        {new Date(tx.createdAt).toLocaleDateString('vi-VN')}
+                      </div>
+                      <div style={{ fontSize: '11px', color: '#94a3b8' }}>
                         {new Date(tx.createdAt).toLocaleTimeString('vi-VN', {
                           hour: '2-digit',
                           minute: '2-digit',
@@ -442,138 +349,57 @@ export const CashbookLedgerTable: FC<CashbookLedgerTableProps> = ({
                       </div>
                     </td>
 
-                    {/* 3. Tài khoản */}
+                    {/* 3. Tài khoản quỹ */}
                     <td className="so-list-td">
-                      <div style={{ fontWeight: 700, color: '#1E293B', fontSize: '12.5px' }}>
+                      <div
+                        className="cb-ledger-cell-ellipsis"
+                        style={{ fontWeight: 500, color: '#334155', fontSize: '12.5px' }}
+                        title={tx.accountName}
+                      >
                         {tx.accountName}
                       </div>
                     </td>
 
-                    {/* 4. Loại bút toán */}
+                    {/* 4. Nội dung (clean single-line subject + subtle source label) */}
                     <td className="so-list-td">
-                      {isReceipt && (
-                        <span
-                          style={{
-                            fontSize: '11px',
-                            fontWeight: 700,
-                            color: '#0F766E',
-                            backgroundColor: '#F0FDFA',
-                            padding: '2px 8px',
-                            borderRadius: 4,
-                            border: '1px solid #CCFBF1',
-                          }}
-                        >
-                          Thu tiền
-                        </span>
-                      )}
-                      {isPayment && (
-                        <span
-                          style={{
-                            fontSize: '11px',
-                            fontWeight: 700,
-                            color: '#DC2626',
-                            backgroundColor: '#FEF2F2',
-                            padding: '2px 8px',
-                            borderRadius: 4,
-                            border: '1px solid #FECACA',
-                          }}
-                        >
-                          Chi tiền
-                        </span>
-                      )}
-                      {isAdj && (
-                        <span
-                          style={{
-                            fontSize: '11px',
-                            fontWeight: 700,
-                            color: '#D97706',
-                            backgroundColor: '#FEF3C7',
-                            padding: '2px 8px',
-                            borderRadius: 4,
-                            border: '1px solid #FDE68A',
-                          }}
-                        >
-                          Điều chỉnh
-                        </span>
-                      )}
+                      <div
+                        className="cb-ledger-cell-ellipsis"
+                        style={{
+                          fontWeight: 600,
+                          fontSize: '12.5px',
+                          color: '#0f172a',
+                          textDecoration: isVoided ? 'line-through' : 'none',
+                        }}
+                        title={subjectText}
+                      >
+                        {subjectText}
+                      </div>
+                      <div style={{ fontSize: '11px', color: isVoided ? '#b91c1c' : '#94a3b8', marginTop: 1 }}>
+                        {sourceLabel}
+                      </div>
                     </td>
 
-                    {/* 5. Đối tượng / Diễn giải */}
-                    <td className="so-list-td so-list-td--wrap">
-                      <div
+                    {/* 5. Số tiền */}
+                    <td className="so-list-td" style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                      <span
                         style={{
-                          fontWeight: 700,
-                          fontSize: '12.5px',
-                          color: '#0F172A',
+                          color: isInflow ? '#0f766e' : '#b91c1c',
+                          fontWeight: 600,
+                          fontVariantNumeric: 'tabular-nums',
                           textDecoration: isVoided ? 'line-through' : 'none',
                         }}
                       >
-                        {(() => {
-                          const rawCp = tx.counterpartyName || '';
-                          if (/^(HANDOVER|DROP)-[0-9a-f]{16,}$/i.test(rawCp)) {
-                            const shiftCode = tx.description?.match(/CA-\d{8}-\d+/i)?.[0];
-                            if (shiftCode) return `Ca ${shiftCode}`;
-                            return rawCp.toUpperCase().startsWith('HANDOVER-') ? 'Bàn giao cuối ca POS' : 'Rút tiền két quầy POS';
-                          }
-                          if (rawCp && rawCp !== tx.referenceDocId) return rawCp;
-                          if (tx.sourceModuleName === 'SERVICE_OPEX') return 'Chi phí vận hành';
-                          if (tx.sourceModuleName === 'POS_RETAIL') return 'Khách mua lẻ';
-                          if (tx.sourceModuleName === 'CRM_DEBT') return 'Khách nợ';
-                          return rawCp || 'Nội bộ';
-                        })()}
-                      </div>
-                      <div className="cb-ledger-description" title={tx.description || undefined}>
-                        {tx.description}
-                      </div>
-                      {isVoided && tx.voidReason && (
-                        <div style={{ fontSize: '11px', color: '#DC2626', marginTop: 2, fontStyle: 'italic' }}>
-                          Lý do gạch bỏ: {tx.voidReason}
-                        </div>
-                      )}
+                        {isInflow ? '+' : '-'}
+                        {Math.abs(tx.amount).toLocaleString('vi-VN')} đ
+                      </span>
                     </td>
 
-                    {/* 6. Thu (+) */}
-                    <td className="so-list-td" style={{ textAlign: 'right' }}>
-                      {isReceipt || (isAdj && tx.amount > 0) ? (
-                        <span
-                          style={{
-                            color: '#059669',
-                            fontWeight: 700,
-                            fontVariantNumeric: 'tabular-nums',
-                            textDecoration: isVoided ? 'line-through' : 'none',
-                          }}
-                        >
-                          +{Math.abs(tx.amount).toLocaleString('vi-VN')} đ
-                        </span>
-                      ) : (
-                        <span style={{ color: '#CBD5E1' }}>-</span>
-                      )}
-                    </td>
-
-                    {/* 7. Chi (−) */}
-                    <td className="so-list-td" style={{ textAlign: 'right' }}>
-                      {isPayment || (isAdj && tx.amount < 0) ? (
-                        <span
-                          style={{
-                            color: '#DC2626',
-                            fontWeight: 700,
-                            fontVariantNumeric: 'tabular-nums',
-                            textDecoration: isVoided ? 'line-through' : 'none',
-                          }}
-                        >
-                          -{Math.abs(tx.amount).toLocaleString('vi-VN')} đ
-                        </span>
-                      ) : (
-                        <span style={{ color: '#CBD5E1' }}>-</span>
-                      )}
-                    </td>
-
-                    {/* 8. Số dư sau GD */}
-                    <td className="so-list-td" style={{ textAlign: 'right' }}>
+                    {/* 6. Tồn quỹ */}
+                    <td className="so-list-td" style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                       <span
                         style={{
-                          fontWeight: 800,
-                          color: '#0F172A',
+                          fontWeight: 600,
+                          color: '#0f172a',
                           fontVariantNumeric: 'tabular-nums',
                         }}
                       >
@@ -581,71 +407,44 @@ export const CashbookLedgerTable: FC<CashbookLedgerTableProps> = ({
                       </span>
                     </td>
 
-                    {/* 9. Nguồn / Trạng thái */}
-                    <td className="so-list-td" style={{ textAlign: 'center' }}>
-                      <div style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: 3 }}>
-                        {isVoided ? (
-                          <span
-                            style={{
-                              fontSize: '11px',
-                              fontWeight: 700,
-                              color: '#94A3B8',
-                              backgroundColor: '#E2E8F0',
-                              padding: '2px 8px',
-                              borderRadius: '9999px',
-                            }}
-                          >
-                            ĐÃ GẠCH BỎ
-                          </span>
-                        ) : isComp ? (
-                          <span
-                            style={{
-                              fontSize: '11px',
-                              fontWeight: 700,
-                              color: '#B45309',
-                              backgroundColor: '#FEF3C7',
-                              padding: '2px 8px',
-                              borderRadius: '9999px',
-                            }}
-                          >
-                            PHIẾU BÙ TRỪ
-                          </span>
-                        ) : (
-                          renderSourceBadge(tx.sourceModuleName, tx.isAutomated)
-                        )}
-                        {!isVoided && tx.taxTreatment && (
-                          <span className={`cb-tax-badge cb-tax-badge--${tx.taxTreatment}`} title={tx.taxTreatmentReason}>
-                            {TAX_TREATMENT_LABELS[tx.taxTreatment] || 'Cần phân loại'}
-                          </span>
-                        )}
-                      </div>
-                    </td>
+                    {/* 7. Thao tác */}
+                    <td
+                      className="so-list-td so-list-td--actions"
+                      style={{ textAlign: 'right' }}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <div className="so-list-actions" style={{ flexWrap: 'nowrap', justifyContent: 'flex-end' }}>
+                        <button
+                          type="button"
+                          className="so-list-action-btn cb-detail-icon-btn"
+                          onClick={() => setDetailTx(tx)}
+                          title="Xem chi tiết giao dịch"
+                          aria-label="Xem chi tiết giao dịch"
+                        >
+                          <Eye size={13} />
+                        </button>
 
-                    {/* 10. Thao tác */}
-                    <td className="so-list-td so-list-td--actions" style={{ textAlign: 'right' }}>
-                      <div className="so-list-actions">
-                        {/* Action: Print Receipt / Voucher */}
                         {onPrintTransaction && (
                           <button
                             type="button"
                             className="so-list-action-btn so-list-action-btn--icon"
                             onClick={() => onPrintTransaction(tx)}
                             title="In phiếu thu/chi"
+                            aria-label="In phiếu thu/chi"
                           >
                             <Printer size={13} />
                           </button>
                         )}
 
-                        {/* Action: Void / Reverse Transaction (manual entries only) */}
-                        {!isVoided && !isComp && !tx.isAutomated && (!tx.sourceType || tx.sourceType === 'MANUAL') && onVoidTransaction && (
+                        {canVoid && onVoidTransaction && (
                           <button
                             type="button"
-                            className="so-list-action-btn so-list-action-btn--danger"
+                            className="so-list-action-btn so-list-action-btn--icon so-list-action-btn--danger"
                             onClick={() => onVoidTransaction(tx)}
-                            title="Gạch bỏ phiếu này bằng bút toán bù trừ âm"
+                            title="Hủy / Đảo bút toán"
+                            aria-label="Hủy / Đảo bút toán"
                           >
                             <Ban size={13} />
-                            <span>Hủy</span>
                           </button>
                         )}
                       </div>
@@ -668,6 +467,18 @@ export const CashbookLedgerTable: FC<CashbookLedgerTableProps> = ({
         isLoading={isLoading}
         onPageChange={onPageChange}
         onPageSizeChange={onPageSizeChange}
+      />
+
+      {/* ── Full Transaction Detail Modal ── */}
+      <CashbookTransactionDetailModal
+        isOpen={Boolean(detailTx)}
+        transaction={detailTx}
+        onClose={() => setDetailTx(null)}
+        onPrint={onPrintTransaction}
+        onVoid={onVoidTransaction}
+        onNavigateSource={handleNavigateToDoc}
+        canNavigateSource={Boolean(detailTx && isDeepLinkable(detailTx))}
+        sourceLinkLabel={detailTx ? getDeepLinkLabel(detailTx) : undefined}
       />
     </div>
   );

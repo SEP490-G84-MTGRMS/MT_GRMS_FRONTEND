@@ -95,6 +95,7 @@ describe('TaxSnapshotPage redesign navigation', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Thao tác khác' }));
     expect(screen.getByRole('menuitem', { name: /Lịch sử chốt kỳ/i })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: /Phân tích doanh thu/i })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: /Mã PIN bảo mật/i })).not.toBeInTheDocument();
     fireEvent.pointerDown(document.body);
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });

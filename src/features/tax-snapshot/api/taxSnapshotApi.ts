@@ -7,8 +7,6 @@ import type {
   AccountingBookEntryDto,
   CreateTaxSnapshotRequest,
   HouseholdTaxSnapshotDto,
-  ChangeSecurityPinRequest,
-  ResetSecurityPinRequest,
   HouseholdTaxDeclarationPreviewDto,
 } from '../types/taxSnapshot';
 
@@ -126,7 +124,7 @@ export const taxSnapshotApi = {
   async exportDeclarationXml(snapshotId: string): Promise<Blob> {
     const res = await financeHttpClient.get(
       `/tax/household/snapshots/${snapshotId}/declaration-xml`,
-      { responseType: 'blob' }
+      { responseType: 'blob', timeout: 90000 }
     );
     return res.data;
   },
@@ -175,7 +173,7 @@ export const taxSnapshotApi = {
 
   /**
    * Thực hiện chốt sổ ký số kỳ tính thuế (Finalize Snapshot)
-   * Xác thực PIN và khóa kỳ được thực hiện tại backend.
+   * Khóa kỳ và ký toàn vẹn HMAC-SHA256 được thực hiện tại backend.
    */
   async createSnapshot(req: CreateTaxSnapshotRequest): Promise<HouseholdTaxSnapshotDto> {
     const backendPayload = {
@@ -185,7 +183,6 @@ export const taxSnapshotApi = {
       branchId: req.branchId || null,
       calculationMethod: req.calculationMethod,
       tier2Method: req.tier2Method || 'REVENUE_EXCESS',
-      securityPin: req.pin, // Đồng bộ trường PIN sang SecurityPin của Backend
       applyVatReduction2026: Boolean(req.applyVatReduction2026),
       vatReductionPercentage: req.vatReductionPercentage ?? null,
       applyPitReduction: req.applyPitReduction ?? null,
@@ -241,39 +238,9 @@ export const taxSnapshotApi = {
         customPitRate: filter.customPitRate,
       },
       responseType: 'blob',
+      timeout: 90000,
     });
     return res.data;
-  },
-
-  /**
-   * Đổi mã PIN bảo mật (yêu cầu mã PIN hiện tại hoặc mật khẩu tài khoản)
-   */
-  async changeSecurityPin(req: ChangeSecurityPinRequest): Promise<void> {
-    try {
-      await financeHttpClient.post('/tax/household/pin/change', {
-        currentPin: req.currentPin || null,
-        currentPassword: req.password || null,
-        newPin: req.newPin,
-        confirmNewPin: req.confirmNewPin,
-      });
-    } catch (err: unknown) {
-      throw new Error(extractErrorMessage(err, 'Không thể đổi mã PIN bảo mật.'));
-    }
-  },
-
-  /**
-   * Khôi phục / Thiết lập lại mã PIN bảo mật bằng mật khẩu tài khoản
-   */
-  async resetSecurityPin(req: ResetSecurityPinRequest): Promise<void> {
-    try {
-      await financeHttpClient.post('/tax/household/pin/reset', {
-        password: req.password,
-        newPin: req.newPin,
-        confirmNewPin: req.confirmNewPin,
-      });
-    } catch (err: unknown) {
-      throw new Error(extractErrorMessage(err, 'Không thể đặt lại mã PIN bảo mật.'));
-    }
   },
 
   /**
