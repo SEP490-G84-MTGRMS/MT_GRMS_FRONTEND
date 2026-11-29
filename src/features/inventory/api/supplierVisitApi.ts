@@ -1,5 +1,11 @@
 import { httpClient } from '../../../api/httpClient';
 
+export interface SupplierVisitUnitOption {
+  unitName: string;
+  conversionRate: number;
+  isBaseUnit: boolean;
+}
+
 export interface SupplierVisitSupplierOption {
   id: string;
   code: string;
@@ -34,6 +40,7 @@ export interface SupplierVisitRestockCandidate {
   defaultReturnBatchCode?: string | null;
   defaultReturnExpiryDate?: string | null;
   maxReturnableQty?: number;
+  unitOptions?: SupplierVisitUnitOption[];
 }
 
 export interface SupplierVisitNearExpiryBatch {
@@ -51,6 +58,7 @@ export interface SupplierVisitNearExpiryBatch {
   landedCostPerUnit: number;
   agreedUnitPrice: number;
   hasMultipleSuppliers: boolean;
+  unitOptions?: SupplierVisitUnitOption[];
 }
 
 export interface SupplierVisitScope {
@@ -83,6 +91,9 @@ export interface SupplierVisitLineInput {
   exchangeNewExpiryDate?: string | null;
   exchangeFeeOrDiff: number;
   note?: string | null;
+  unitOptions?: SupplierVisitUnitOption[];
+  selectedUnitName?: string | null;
+  selectedConversionRate?: number;
 }
 
 export interface SupplierVisitPreviewRow {
@@ -110,6 +121,7 @@ export interface SupplierVisitPreviewRow {
   netLinePayable: number;
   note?: string | null;
   messages: string[];
+  unitOptions?: SupplierVisitUnitOption[];
 }
 
 export interface SupplierVisitFinancialSummary {

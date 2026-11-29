@@ -74,7 +74,7 @@ export const InventoryListPage: FC = () => {
       const elig = await supplierVisitApi.getEligibility();
       setVisitEligibility(elig);
     } catch {
-      setVisitEligibility(null);
+      setVisitEligibility((prev) => prev);
     }
   }, []);
 
