@@ -85,10 +85,16 @@ const SYSTEM_CODE_RE = /^(PT|PC|GB|EXP|ORD|HD|CB|PL|TU|TAX)-|\d{7,}$/i;
 
 function resolveDisplaySubject(tx: LedgerTransaction): string {
   const rawCp = (tx.counterpartyName || '').trim();
-  if (/^(HANDOVER|DROP)-[0-9a-f]{16,}$/i.test(rawCp)) {
+  if (/^(HANDOVER|DROP|SHIFT-IN|SHIFT-EXP|SHIFT-REF)(-OUT)?-[0-9a-f]{16,}$/i.test(rawCp) || /^(OPEN|OPEN-ADJ|ADJ)-CA-/i.test(rawCp)) {
     const shiftCode = tx.description?.match(/CA-\d{8}-\d+/i)?.[0];
     if (shiftCode) return `Ca ${shiftCode}`;
-    return rawCp.toUpperCase().startsWith('HANDOVER-') ? 'Bàn giao cuối ca POS' : 'Rút tiền két quầy POS';
+    const upper = rawCp.toUpperCase();
+    if (upper.startsWith('HANDOVER-')) return 'Bàn giao cuối ca POS';
+    if (upper.startsWith('DROP-')) return 'Rút tiền két quầy POS';
+    if (upper.startsWith('SHIFT-EXP-')) return 'Chi trong ca POS';
+    if (upper.startsWith('SHIFT-IN-')) return 'Nạp tiền két quầy POS';
+    if (upper.startsWith('SHIFT-REF-')) return 'Hoàn tiền đổi/trả ca POS';
+    return 'Két quầy POS';
   }
   if (tx.isCompensating) {
     return 'Bút toán đảo hủy';

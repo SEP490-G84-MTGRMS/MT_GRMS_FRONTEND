@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FC, KeyboardEvent } from 'react';
 import { Package } from 'lucide-react';
 import type { Product } from '../types/pos.types';
-import { formatPosStockLabel } from '../api/posOrderApi';
 
 interface Props {
   products: Product[];
@@ -183,7 +182,7 @@ export const PosProductSearchInput: FC<Props> = ({
                       <span>&bull;</span>
                       <span className={`badge-stock ${p.quantityOnHand <= 0 ? 'out' : ''}`}>
                         {p.quantityOnHand > 0
-                          ? `Tồn: ${formatPosStockLabel(p)}`
+                          ? `Tồn: ${p.quantityOnHand.toLocaleString('vi-VN', { maximumFractionDigits: 3 })} ${p.baseUnit}`
                           : 'Hết hàng'}
                       </span>
                     </div>

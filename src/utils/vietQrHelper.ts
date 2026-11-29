@@ -56,6 +56,82 @@ export const VIETQR_BANKS: readonly VietnameseBankOption[] = [
   { code: 'VRB', shortName: 'VRB', name: 'Ngân hàng Liên doanh Việt - Nga' },
 ];
 
+/**
+ * Danh sách mã ngân hàng hỗ trợ kết nối tự động qua SePay (API Banking / Webhook biến động số dư).
+ * Khi cấu hình chế độ SePay tự động chỉ hiển thị các ngân hàng thuộc danh sách này;
+ * chế độ VietQR xác nhận thủ công hỗ trợ toàn bộ VIETQR_BANKS (48 ngân hàng Napas 247).
+ */
+export const SEPAY_SUPPORTED_BANK_CODES: ReadonlySet<string> = new Set([
+  'VCB',   // Vietcombank
+  'MB',    // MBBank
+  'BIDV',  // BIDV
+  'ICB',   // VietinBank
+  'TCB',   // Techcombank
+  'ACB',   // ACB
+  'VPB',   // VPBank
+  'TPB',   // TPBank
+  'STB',   // Sacombank
+  'HDB',   // HDBank
+  'VIB',   // VIB
+  'MSB',   // MSB
+  'OCB',   // OCB
+  'KLB',   // KienlongBank
+  'ABB',   // ABBank
+  'EIB',   // Eximbank
+  'SHBVN', // Shinhan Bank
+  'LPB',   // LPBank
+  'SEAB',  // SeABank
+  'BAB',   // Bac A Bank
+]);
+
+export const SEPAY_SUPPORTED_BANKS: readonly VietnameseBankOption[] = VIETQR_BANKS.filter((bank) =>
+  SEPAY_SUPPORTED_BANK_CODES.has(bank.code)
+);
+
+export function isSepaySupportedBank(bankCode?: string | null): boolean {
+  if (!bankCode) return false;
+  const normalized = bankCode.trim().toUpperCase() === 'CTG' ? 'ICB' : bankCode.trim().toUpperCase();
+  return SEPAY_SUPPORTED_BANK_CODES.has(normalized);
+}
+
+export function sanitizeBankAccountNumber(value: string): string {
+  return value.replace(/\s+/g, '');
+}
+
+export function isValidBankAccountNumber(value?: string | null): boolean {
+  if (!value) return false;
+  return /^[0-9]{6,19}$/.test(sanitizeBankAccountNumber(value));
+}
+
+export function normalizeAccountHolderName(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'D')
+    .replace(/[^a-zA-Z0-9 ]/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .toUpperCase();
+}
+
+export function buildVietQrPreviewUrl(input: {
+  bankCode?: string;
+  accountNumber?: string;
+  accountHolderName?: string;
+}): string | null {
+  const rawBankCode = input.bankCode?.trim();
+  const bankCode = rawBankCode?.toUpperCase() === 'CTG' ? 'ICB' : rawBankCode;
+  const accountNumber = sanitizeBankAccountNumber(input.accountNumber || '');
+  const holder = normalizeAccountHolderName(input.accountHolderName || '').trim();
+  if (!bankCode || !/^[a-zA-Z0-9]+$/.test(bankCode) || !/^[0-9]{6,19}$/.test(accountNumber) || holder.length < 2) {
+    return null;
+  }
+  const params = new URLSearchParams({
+    addInfo: 'KIEM TRA TAI KHOAN',
+    accountName: holder,
+  });
+  return `https://img.vietqr.io/image/${bankCode}-${accountNumber}-qr_only.png?${params}`;
+}
+
 export function normalizeVietQrContent(value: string): string {
   return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .replace(/[đĐ]/g, 'D').replace(/[^a-zA-Z0-9 ]/g, ' ')

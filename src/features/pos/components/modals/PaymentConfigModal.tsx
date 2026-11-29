@@ -23,7 +23,7 @@ import { useAuthStore } from '../../../../stores/useAuthStore';
 import { httpClient } from '../../../../api/httpClient';
 import { branchApi } from '../../../purchase-order/api/branchApi';
 import { resolveSePayWebhookUrl } from '../../utils/sePayWebhookUrl';
-import { VIETQR_BANKS } from '../../../../utils/vietQrHelper';
+import { SEPAY_SUPPORTED_BANKS } from '../../../../utils/vietQrHelper';
 
 export interface StorePaymentConfigData {
   tenantId: string;
@@ -49,8 +49,8 @@ interface Props {
   onSaveSuccess?: (config: StorePaymentConfigData) => void;
 }
 
-// Danh sách ngân hàng Việt Nam hỗ trợ VietQR Napas 247 & SePay
-export const VIETNAMESE_BANKS = VIETQR_BANKS.map((bank) => ({
+// Danh sách ngân hàng Việt Nam hỗ trợ kết nối tự động SePay
+export const VIETNAMESE_BANKS = SEPAY_SUPPORTED_BANKS.map((bank) => ({
   code: bank.code,
   name: `${bank.shortName} - ${bank.name}`,
 }));

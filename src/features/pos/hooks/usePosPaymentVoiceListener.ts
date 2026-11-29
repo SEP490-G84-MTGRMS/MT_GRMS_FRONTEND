@@ -19,6 +19,7 @@ export interface PendingVietQrOrderEntry {
   orderCode: string;
   finalAmount: number;
   qrExpiresAtMs?: number;
+  verificationMode?: 'SEPAY_AUTO' | 'MANUAL';
 }
 
 interface UsePosPaymentVoiceListenerOptions {
@@ -60,6 +61,8 @@ export function usePosPaymentVoiceListener({
     const result: Array<{ tabId: number; orderCode: string; canonicalCode: string; finalAmount: number }> = [];
     for (const [rawTabId, entry] of Object.entries(pendingOrdersByTab)) {
       if (!entry?.orderCode) continue;
+      // Chế độ VietQR thủ công không kết nối SePay -> không mở SignalR và không poll /payments/check-order ở nền
+      if (entry.verificationMode === 'MANUAL') continue;
       const canonicalCode = normalizeOrderCodeForVoice(entry.orderCode);
       if (!canonicalCode || canonicalCode === openCanonical) continue;
       result.push({
