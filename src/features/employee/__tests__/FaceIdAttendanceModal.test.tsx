@@ -118,6 +118,9 @@ describe('FaceIdAttendanceModal — Multi-shift support', () => {
       expect(screen.getByText(/Khoảng cách: 0.22/)).toBeTruthy();
     });
 
+    // Chưa check-in -> ẩn nút "Xác nhận ra ca"
+    expect(screen.queryByRole('button', { name: /Xác nhận ra ca/i })).toBeNull();
+
     fireEvent.click(screen.getByRole('button', { name: /Xác nhận vào ca/i }));
 
     await waitFor(() => {
@@ -127,6 +130,12 @@ describe('FaceIdAttendanceModal — Multi-shift support', () => {
           employeeId: 'emp-1',
         })
       );
+    });
+
+    // Sau khi check-in thành công -> ẩn "Xác nhận vào ca", chỉ hiển thị "Xác nhận ra ca"
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Xác nhận ra ca/i })).toBeTruthy();
+      expect(screen.queryByRole('button', { name: /Xác nhận vào ca/i })).toBeNull();
     });
   });
 
