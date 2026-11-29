@@ -1,7 +1,7 @@
 import { financeHttpClient } from '../../../api/financeHttpClient';
 
 export type FinanceAccountType = 'Bank' | 'Till' | 'Safe';
-export type SepayConnectionStatus = 'NotConfigured' | 'Connected' | 'Error';
+export type SepayConnectionStatus = 'NotConfigured' | 'Connected' | 'Paused' | 'Error';
 
 export interface FinanceAccountItem {
   id: string;
@@ -35,7 +35,16 @@ export interface SaveFinanceAccountPayload {
 
 interface ApiResponse<T> { success: boolean; message?: string; data: T }
 export interface SepayConnectionResult { status: string; verifiedAtUtc?: string; webhookUrl?: string; webhookAuthenticationKey?: string }
-export interface VietQrAccount { id: string; bankCode: string; bankName: string; accountNumber: string; accountHolderName: string }
+export type VietQrVerificationMode = 'SEPAY_AUTO' | 'MANUAL';
+export interface VietQrAccount {
+  id: string;
+  bankCode: string;
+  bankName: string;
+  accountNumber: string;
+  accountHolderName: string;
+  isSepayEnabled?: boolean;
+  verificationMode?: VietQrVerificationMode;
+}
 export interface SepayTransaction {
   id: string;
   orderId?: string | null;
@@ -114,5 +123,8 @@ export const financeAccountsApi = {
   },
   async disconnectSepay(id: string): Promise<void> {
     await financeHttpClient.delete(`/finance-accounts/${id}/sepay`);
+  },
+  async resumeSepay(id: string): Promise<void> {
+    await financeHttpClient.post(`/finance-accounts/${id}/sepay/resume`);
   },
 };

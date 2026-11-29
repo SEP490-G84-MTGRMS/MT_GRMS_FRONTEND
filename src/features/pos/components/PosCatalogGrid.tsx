@@ -3,7 +3,6 @@ import type { FC } from 'react';
 import { Package, Plus } from 'lucide-react';
 import { TablePagination } from '../../../components/common';
 import type { Product, Category } from '../types/pos.types';
-import { formatPosStockLabel } from '../api/posOrderApi';
 
 interface Props {
   products: Product[];
@@ -120,14 +119,14 @@ export const PosCatalogGrid: FC<Props> = ({ products, categories, onAddToCart })
                       <span className="pos-product-fallback-text">{prod.baseUnit}</span>
                     </div>
 
-                    {/* Badge tồn kho — ĐVT nhập, chỉ lô còn hạn (giống màn Lô) */}
+                    {/* Badge tồn kho theo ĐVT cơ bản (đồng bộ với giá bán / ĐVT cơ bản và ô tìm kiếm POS) */}
                     {prod.quantityOnHand <= 15 ? (
                       <span className="pos-product-stock-tag low" title="Tồn kho thấp">
-                        Còn {formatPosStockLabel(prod)}
+                        Còn {prod.quantityOnHand.toLocaleString('vi-VN', { maximumFractionDigits: 3 })} {prod.baseUnit}
                       </span>
                     ) : (
                       <span className="pos-product-stock-tag" title="Số lượng tồn kho">
-                        Tồn {formatPosStockLabel(prod)}
+                        Tồn {prod.quantityOnHand.toLocaleString('vi-VN', { maximumFractionDigits: 3 })} {prod.baseUnit}
                       </span>
                     )}
 

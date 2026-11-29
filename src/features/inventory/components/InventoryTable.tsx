@@ -236,7 +236,7 @@ export const InventoryTable: FC<Props> = ({
               <th style={{ ...thBaseStyle, textAlign: 'right' }}>Giá vốn</th>
               {renderSortTh('totalValue', 'Giá trị', 'right')}
               {renderSortTh('status', 'Trạng thái', 'center')}
-              <th style={{ ...thBaseStyle, textAlign: 'right' }}>Thao tác</th>
+              <th style={{ ...thBaseStyle, textAlign: 'center' }}>Thao tác</th>
             </tr>
           </thead>
         </table>
@@ -352,31 +352,31 @@ export const InventoryTable: FC<Props> = ({
                         {badge.label}
                       </span>
                     </td>
-                    <td style={{ ...tdBase, textAlign: 'right', whiteSpace: 'nowrap' }}>
-                      <button
-                        type="button"
-                        onClick={() => onViewBatches(item)}
-                        title="Mở màn hạn sử dụng để xem từng lô của sản phẩm này"
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 4,
-                          height: 26,
-                          padding: '0 8px',
-                          borderRadius: 6,
-                          fontSize: 11,
-                          fontWeight: 600,
-                          background: '#ffffff',
-                          border: '1px solid #0d9488',
-                          color: '#0f766e',
-                          cursor: 'pointer',
-                          whiteSpace: 'nowrap',
-                        }}
-                      >
-                        <Hourglass size={12} />
-                        <span>HSD</span>
-                      </button>
-                    </td>
+                      <td style={{ ...tdBase, textAlign: 'center', whiteSpace: 'nowrap' }}>
+                        <button
+                          type="button"
+                          onClick={() => onViewBatches(item)}
+                          title="Mở màn hạn sử dụng để xem từng lô của sản phẩm này"
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 4,
+                            height: 26,
+                            padding: '0 8px',
+                            borderRadius: 6,
+                            fontSize: 11,
+                            fontWeight: 600,
+                            background: '#ffffff',
+                            border: '1px solid #0d9488',
+                            color: '#0f766e',
+                            cursor: 'pointer',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          <Hourglass size={12} />
+                          <span>HSD</span>
+                        </button>
+                      </td>
                   </tr>
                 );
               })

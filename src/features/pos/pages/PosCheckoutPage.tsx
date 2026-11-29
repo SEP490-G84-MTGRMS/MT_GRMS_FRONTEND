@@ -402,7 +402,10 @@ export const PosCheckoutPage: FC = () => {
   // Modals state
   const [isAddCustomerOpen, setIsAddCustomerOpen] = useState(false);
   const [isVietQrOpen, setIsVietQrOpen] = useState(false);
-  type PendingOrderRecord = Awaited<ReturnType<typeof posOrderApi.createOrder>> & { qrExpiresAtMs?: number };
+  type PendingOrderRecord = Awaited<ReturnType<typeof posOrderApi.createOrder>> & {
+    qrExpiresAtMs?: number;
+    verificationMode?: 'SEPAY_AUTO' | 'MANUAL';
+  };
   const [pendingPaymentOrdersByTab, setPendingPaymentOrdersByTab] = useState<Record<number, PendingOrderRecord | null>>(() => {
     try {
       const saved = localStorage.getItem(`mtgrms_pos_pending_qr_${getPosStorageScope(currentTenantId, currentUserId)}`);
@@ -1418,6 +1421,7 @@ export const PosCheckoutPage: FC = () => {
     }
 
     // Kiểm tra cấu hình VietQR của chi nhánh TRƯỚC khi tạo đơn PendingPayment (tránh sinh đơn rác & giữ tồn sai - DEF-SC19-002)
+    let resolvedVerificationMode: 'SEPAY_AUTO' | 'MANUAL' = 'SEPAY_AUTO';
     try {
       const qrRes = await httpClient.get('/payments/public-qr-config', {
         params: { tenantId: user?.tenantId, branchId: activeBranch.id },
@@ -1427,6 +1431,10 @@ export const PosCheckoutPage: FC = () => {
         showToast('Chi nhánh chưa có tài khoản VietQR đang hoạt động. Vui lòng liên hệ chủ cửa hàng.', 'error');
         return;
       }
+      resolvedVerificationMode =
+        qrData.verificationMode === 'MANUAL' || qrData.isSepayEnabled === false
+          ? 'MANUAL'
+          : 'SEPAY_AUTO';
     } catch (cfgErr: any) {
       const cfgMsg =
         cfgErr?.response?.data?.message ||
@@ -1437,6 +1445,9 @@ export const PosCheckoutPage: FC = () => {
 
     // Nếu đã có đơn chờ thanh toán trước đó cho giỏ hiện tại thì mở lại modal QR
     if (pendingPaymentOrder && pendingPaymentOrder.finalAmount === finalAmount) {
+      if (pendingPaymentOrder.verificationMode !== resolvedVerificationMode) {
+        setPendingPaymentOrder({ ...pendingPaymentOrder, verificationMode: resolvedVerificationMode });
+      }
       setIsVietQrOpen(true);
       return;
     }
@@ -1457,7 +1468,11 @@ export const PosCheckoutPage: FC = () => {
     try {
       const payload = buildCreateOrderPayload(undefined, false, true, 'vietqr');
       const heldOrder = await posOrderApi.createOrder(payload);
-      setPendingPaymentOrder({ ...heldOrder, qrExpiresAtMs: Date.now() + 5 * 60 * 1000 });
+      setPendingPaymentOrder({
+        ...heldOrder,
+        qrExpiresAtMs: Date.now() + 5 * 60 * 1000,
+        verificationMode: resolvedVerificationMode,
+      });
       setIsVietQrOpen(true);
       showToast(`Đã giữ hàng cho đơn ${heldOrder.orderCode} chờ xác nhận thanh toán VietQR!`, 'info');
     } catch (apiErr: any) {
@@ -1497,6 +1512,16 @@ export const PosCheckoutPage: FC = () => {
       }
     } catch (err: any) {
       const msg = err?.response?.data?.message || 'Không thể hủy đơn chờ thanh toán. Vui lòng kiểm tra quyền hoặc thử lại.';
+      if (String(msg).toLowerCase().includes('đã bị hủy')) {
+        setPendingPaymentOrder(null);
+        showToast(`Đơn chờ ${orderToCancel.orderCode} đã được hệ thống tự động hủy và hoàn tồn kho.`, 'info');
+        if (isValidGuid(activeBranch.id)) {
+          posOrderApi.getAllProducts(activeBranch.id).then((fresh) => {
+            if (fresh && fresh.length > 0) setProducts(fresh);
+          }).catch(() => {});
+        }
+        return;
+      }
       showToast(msg, 'error');
       console.warn('Cancel pending order error:', err);
     }

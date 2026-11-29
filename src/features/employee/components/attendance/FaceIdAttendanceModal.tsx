@@ -351,6 +351,11 @@ export const FaceIdAttendanceModal: React.FC<FaceIdAttendanceModalProps> = ({
       return;
     }
 
+    if (type === 'out' && !isSelectedShiftInProgress && !hasCheckedInForPos) {
+      setActionErrorMsg('Bạn chưa chấm công vào ca này nên không thể chấm công ra ca.');
+      return;
+    }
+
     try {
       setIsSubmitting(true);
       // Chụp ảnh snapshot nén JPEG <= 100KB từ video camera làm bằng chứng
@@ -914,53 +919,57 @@ export const FaceIdAttendanceModal: React.FC<FaceIdAttendanceModalProps> = ({
             </button>
           )}
 
-          {/* NÚT XÁC NHẬN VÀO CA */}
-          <button
-            type="button"
-            onClick={() => handleAttendance('in')}
-            disabled={isSubmitting || Boolean(initError)}
-            style={{
-              padding: '10px 22px',
-              borderRadius: 8,
-              border: 'none',
-              backgroundColor: initError ? '#94A3B8' : '#0F766E',
-              color: '#FFFFFF',
-              fontSize: 13,
-              fontWeight: 700,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-              cursor: isSubmitting || initError ? 'not-allowed' : 'pointer',
-              boxShadow: '0 2px 4px rgba(15, 118, 110, 0.25)',
-            }}
-          >
-            <LogIn size={16} />
-            {isSubmitting ? 'Đang xác nhận...' : 'Xác nhận vào ca'}
-          </button>
+          {/* NÚT XÁC NHẬN VÀO CA — chỉ hiển thị khi nhân viên chưa check-in vào ca */}
+          {!isSelectedShiftInProgress && !hasCheckedInForPos && !isSelectedShiftDisabled && (
+            <button
+              type="button"
+              onClick={() => handleAttendance('in')}
+              disabled={isSubmitting || Boolean(initError)}
+              style={{
+                padding: '10px 22px',
+                borderRadius: 8,
+                border: 'none',
+                backgroundColor: initError ? '#94A3B8' : '#0F766E',
+                color: '#FFFFFF',
+                fontSize: 13,
+                fontWeight: 700,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                cursor: isSubmitting || initError ? 'not-allowed' : 'pointer',
+                boxShadow: '0 2px 4px rgba(15, 118, 110, 0.25)',
+              }}
+            >
+              <LogIn size={16} />
+              {isSubmitting ? 'Đang xác nhận...' : 'Xác nhận vào ca'}
+            </button>
+          )}
 
-          {/* NÚT XÁC NHẬN RA CA */}
-          <button
-            type="button"
-            onClick={() => handleAttendance('out')}
-            disabled={isSubmitting || Boolean(initError)}
-            style={{
-              padding: '10px 22px',
-              borderRadius: 8,
-              border: 'none',
-              backgroundColor: initError ? '#94A3B8' : '#EA580C',
-              color: '#FFFFFF',
-              fontSize: 13,
-              fontWeight: 700,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-              cursor: isSubmitting || initError ? 'not-allowed' : 'pointer',
-              boxShadow: '0 2px 4px rgba(234, 88, 12, 0.25)',
-            }}
-          >
-            <LogOut size={16} />
-            {isSubmitting ? 'Đang xác nhận...' : 'Xác nhận ra ca'}
-          </button>
+          {/* NÚT XÁC NHẬN RA CA — chỉ hiển thị khi nhân viên đã check-in vào ca */}
+          {(isSelectedShiftInProgress || hasCheckedInForPos) && !isSelectedShiftDisabled && (
+            <button
+              type="button"
+              onClick={() => handleAttendance('out')}
+              disabled={isSubmitting || Boolean(initError)}
+              style={{
+                padding: '10px 22px',
+                borderRadius: 8,
+                border: 'none',
+                backgroundColor: initError ? '#94A3B8' : '#EA580C',
+                color: '#FFFFFF',
+                fontSize: 13,
+                fontWeight: 700,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                cursor: isSubmitting || initError ? 'not-allowed' : 'pointer',
+                boxShadow: '0 2px 4px rgba(234, 88, 12, 0.25)',
+              }}
+            >
+              <LogOut size={16} />
+              {isSubmitting ? 'Đang xác nhận...' : 'Xác nhận ra ca'}
+            </button>
+          )}
         </div>
       </div>
     </div>

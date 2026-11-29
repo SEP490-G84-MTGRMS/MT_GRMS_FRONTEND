@@ -959,7 +959,8 @@ export const InvoiceManagementPage: FC = () => {
   // Xác nhận hủy hóa đơn (chặn Thu ngân với mã 403)
   const handleConfirmCancelInvoice = async () => {
     if (!cancelModalInvoice) return;
-    if (!isStoreOwnerOrManager) {
+    const isPendingTransferInvoice = cancelModalInvoice.status === 'PENDING_PAYMENT';
+    if (!isStoreOwnerOrManager && !isPendingTransferInvoice) {
       showToast('Thu ngân không có quyền hủy hóa đơn đã thanh toán. Vui lòng liên hệ Quản lý hoặc Chủ cửa hàng!', 'error');
       setCancelModalInvoice(null);
       return;
@@ -1696,18 +1697,18 @@ export const InvoiceManagementPage: FC = () => {
               </div>
 
               <div className="pos-shift-table-responsive">
-                <table className="pos-shift-table so-list-table invoice-list-table" style={{ minWidth: 1140 }}>
+                <table className="pos-shift-table so-list-table invoice-list-table" style={{ minWidth: 1170 }}>
                   <colgroup>
-                    <col style={{ width: 152 }} />
+                    <col style={{ width: 178 }} />
                     <col style={{ width: 112 }} />
-                    <col style={{ width: 118 }} />
-                    <col style={{ width: 108 }} />
-                    <col style={{ width: 98 }} />
+                    <col style={{ width: 116 }} />
+                    <col style={{ width: 106 }} />
+                    <col style={{ width: 96 }} />
                     <col style={{ width: 94 }} />
                     <col style={{ width: 98 }} />
                     <col style={{ width: 104 }} />
                     <col style={{ width: 104 }} />
-                    <col style={{ width: 152 }} />
+                    <col style={{ width: 162 }} />
                   </colgroup>
                   <thead>
                     <tr>
@@ -2303,9 +2304,9 @@ export const InvoiceManagementPage: FC = () => {
               </div>
 
               <div className="pos-shift-table-responsive">
-                <table className="pos-shift-table so-list-table invoice-list-table" style={{ minWidth: 1140 }}>
+                <table className="pos-shift-table so-list-table invoice-list-table" style={{ minWidth: 1170 }}>
                   <colgroup>
-                    <col style={{ width: 146 }} />
+                    <col style={{ width: 172 }} />
                     <col style={{ width: 108 }} />
                     <col style={{ width: 114 }} />
                     <col style={{ width: 104 }} />
@@ -2314,7 +2315,7 @@ export const InvoiceManagementPage: FC = () => {
                     <col style={{ width: 96 }} />
                     <col style={{ width: 98 }} />
                     <col style={{ width: 104 }} />
-                    <col style={{ width: 154 }} />
+                    <col style={{ width: 158 }} />
                   </colgroup>
                   <thead>
                     <tr>

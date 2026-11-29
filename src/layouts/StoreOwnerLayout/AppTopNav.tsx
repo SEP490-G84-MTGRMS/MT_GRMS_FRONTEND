@@ -1235,7 +1235,8 @@ export const AppTopNav: FC = () => {
               height: 50,
               gap: 2,
               overflowX: "auto",
-              scrollbarWidth: "thin",
+              scrollbarWidth: "none",
+              msOverflowStyle: "none",
               minWidth: 0,
               flex: 1,
             }}

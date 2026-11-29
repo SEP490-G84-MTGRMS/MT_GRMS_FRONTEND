@@ -224,6 +224,12 @@ describe('MASTER AUDIT SUITE – Supplier Detail Management', () => {
       const emailInput = screen.getByTestId('input-supplier-email');
       const submitBtn = screen.getByTestId('btn-save-general-info');
 
+      // Empty email (required)
+      fireEvent.change(emailInput, { target: { value: '   ' } });
+      fireEvent.click(submitBtn);
+      expect(screen.getByText('Vui lòng nhập địa chỉ email.')).toBeDefined();
+      expect(onSubmitMock).not.toHaveBeenCalled();
+
       // Invalid format (missing domain)
       fireEvent.change(emailInput, { target: { value: 'invalid-email-address' } });
       fireEvent.click(submitBtn);
