@@ -113,7 +113,9 @@ export const CreateSupplierModal: FC<Props> = ({ isOpen, onClose, onSubmit }) =>
     }
 
     const trimmedEmail = email.trim();
-    if (trimmedEmail) {
+    if (!trimmedEmail) {
+      errors.email = 'Vui lòng nhập địa chỉ email.';
+    } else {
       const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
       if (!emailRegex.test(trimmedEmail)) {
         errors.email = 'Địa chỉ email không đúng định dạng.';
@@ -159,7 +161,7 @@ export const CreateSupplierModal: FC<Props> = ({ isOpen, onClose, onSubmit }) =>
         name: name.trim(),
         phone: phone.trim(),
         contactPerson: contactPerson.trim() || name.trim(),
-        email: email.trim() || undefined,
+        email: email.trim(),
         taxCode: taxCode.trim() || undefined,
         address: address.trim() || undefined,
         note: note.trim() || undefined,
@@ -245,7 +247,7 @@ export const CreateSupplierModal: FC<Props> = ({ isOpen, onClose, onSubmit }) =>
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' }}>
+        <form onSubmit={handleSubmit} noValidate style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' }}>
           <div
             className="modal-body"
             style={{
@@ -346,7 +348,9 @@ export const CreateSupplierModal: FC<Props> = ({ isOpen, onClose, onSubmit }) =>
             </div>
 
             <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, width: '100%' }}>
-              <label style={labelStyle}>Email Liên Hệ</label>
+              <label style={labelStyle}>
+                Email Liên Hệ <span style={{ color: '#dc2626' }}>*</span>
+              </label>
               <div style={fieldColStyle}>
                 <input
                   type="email"

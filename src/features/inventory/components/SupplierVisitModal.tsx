@@ -1249,7 +1249,7 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
                   flexShrink: 0,
                 }}
               >
-                <div style={{ minWidth: 300, flex: 1 }}>
+                <div style={{ flex: '0 1 360px', minWidth: 260, maxWidth: 360 }}>
                   <label
                     style={{
                       display: 'block',
@@ -1279,7 +1279,7 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
                     ) : (
                       suppliers.map((s) => (
                         <option key={s.id} value={s.id}>
-                          {s.code} — {s.name} (Nợ hiện tại: {formatVnd(s.currentDebt)})
+                          {s.code} — {s.name}
                         </option>
                       ))
                     )}
@@ -1472,7 +1472,6 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
                             <th style={nowrapThLeft}>ĐVT cơ bản</th>
                             <th style={nowrapThRight}>Tồn khả dụng</th>
                             <th style={nowrapThRight}>Tồn tối thiểu</th>
-                            <th style={nowrapThRight}>Tối đa đổi/trả</th>
                             <th style={nowrapThRight}>Gợi ý nhập</th>
                             <th style={nowrapThRight}>Giá sỉ NCC</th>
                           </tr>
@@ -1481,7 +1480,7 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
                           {allRestockPool.length === 0 ? (
                             <tr>
                               <td
-                                colSpan={9}
+                                colSpan={8}
                                 style={{ padding: 16, textAlign: 'center', color: '#64748b' }}
                               >
                                 Không có sản phẩm cần nhập thêm riêng ngoài danh sách đổi/trả ở bảng B.
@@ -1531,9 +1530,6 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
                                 </td>
                                 <td style={{ padding: '7px 10px', textAlign: 'right' }}>
                                   {item.minStock}
-                                </td>
-                                <td style={{ padding: '7px 10px', textAlign: 'right' }}>
-                                  {item.maxReturnableQty ?? 0}
                                 </td>
                                 <td style={{ padding: '7px 10px', textAlign: 'right', fontWeight: 600 }}>
                                   {item.suggestedRestockQty}
