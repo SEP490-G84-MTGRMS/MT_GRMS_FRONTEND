@@ -121,7 +121,7 @@ describe('BranchManagementTab', () => {
     });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu thay đổi' }));
 
-    expect(await within(dialog).findByText(/Hotline phải có 8–15 chữ số/i)).toBeVisible();
+    expect(await within(dialog).findByText(/Số điện thoại phải gồm đúng 10 chữ số/i)).toBeVisible();
     expect(updateBranch).not.toHaveBeenCalled();
 
     fireEvent.change(within(dialog).getByRole('textbox', { name: /số điện thoại hotline/i }), {

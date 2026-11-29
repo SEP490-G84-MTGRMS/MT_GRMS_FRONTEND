@@ -214,11 +214,11 @@ const NAV_GROUPS: NavGroup[] = [
         items: [
           { label: "Sổ quỹ", to: "/store-owner/cashbook" },
           {
-            label: "Chi phí & hóa đơn phải trả",
+            label: "Chi phí vận hành",
             to: "/store-owner/expenses",
           },
           {
-            label: "Khách nợ & Thu công nợ",
+            label: "Khách hàng & Nợ khách",
             to: "/store-owner/customers",
           },
         ],
@@ -1235,7 +1235,8 @@ export const AppTopNav: FC = () => {
               height: 50,
               gap: 2,
               overflowX: "auto",
-              scrollbarWidth: "thin",
+              scrollbarWidth: "none",
+              msOverflowStyle: "none",
               minWidth: 0,
               flex: 1,
             }}

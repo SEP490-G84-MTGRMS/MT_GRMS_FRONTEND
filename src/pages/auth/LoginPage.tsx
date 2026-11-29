@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { FC, FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
@@ -8,7 +8,6 @@ import {
   Eye,
   EyeOff,
   ArrowRight,
-  AlertCircle,
   Loader2,
 } from "lucide-react";
 import { authService } from "../../features/auth/authService";
@@ -17,12 +16,47 @@ import { LoginOtpModal } from "../../features/auth/components/LoginOtpModal";
 import { AdminToast } from "../../features/admin/components/common/AdminToast";
 import { useAuthStore } from "../../stores/useAuthStore";
 
+const isAllowedRedirectForUser = (
+  target: string | null,
+  user: { isAdmin?: boolean; role: string },
+): target is string => {
+  if (!target) return false;
+  if (!target.startsWith("/") || target.startsWith("//") || target.startsWith("/\\")) {
+    return false;
+  }
+  if (target === "/" || target.startsWith("/auth") || target === "/login" || target === "/register") {
+    return false;
+  }
+  const isAdminUser = Boolean(user.isAdmin || user.role === "ADMIN");
+  if (target.startsWith("/admin")) {
+    return isAdminUser;
+  }
+  if (isAdminUser && (target.startsWith("/store-owner") || target.startsWith("/employee") || target.startsWith("/pos"))) {
+    return false;
+  }
+  if (user.role === "STAFF" && target.startsWith("/store-owner")) {
+    return false;
+  }
+  return true;
+};
+
+function loginDestination(user: { isAdmin?: boolean; role: string }, redirectUrl: string | null) {
+  if (isAllowedRedirectForUser(redirectUrl, user)) return redirectUrl;
+  if (user.isAdmin || user.role === "ADMIN") return "/admin/dashboard";
+  if (user.role === "STAFF") return "/employee/attendance";
+  if (user.role === "CASHIER" || user.role === "EMPLOYEE") return "/pos";
+  return "/store-owner/dashboard";
+}
+
 export const LoginPage: FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const redirectUrl = searchParams.get("redirect");
   const isSessionExpired = searchParams.get("expired") === "1";
   const setAuth = useAuthStore((state) => state.setAuth);
+
+  const checkAuth = useAuthStore((state) => state.checkAuth);
+  const [checkingSession, setCheckingSession] = useState(true);
 
   const [phoneOrEmail, setPhoneOrEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -31,7 +65,7 @@ export const LoginPage: FC = () => {
 
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [sessionExpiredNotice] = useState<string | null>(
+  const [sessionExpiredNotice, setSessionExpiredNotice] = useState<string | null>(
     isSessionExpired
       ? "Phiên làm việc đã hết hạn. Vui lòng đăng nhập lại để tiếp tục."
       : null,
@@ -48,46 +82,15 @@ export const LoginPage: FC = () => {
   const [isVerifyingOtp, setIsVerifyingOtp] = useState(false);
   const [isResendingOtp, setIsResendingOtp] = useState(false);
 
-  const isAllowedRedirectForUser = (
-    target: string | null,
-    user: { isAdmin?: boolean; role: string },
-  ): target is string => {
-    if (!target) return false;
-    if (!target.startsWith("/") || target.startsWith("//") || target.startsWith("/\\")) {
-      return false;
-    }
-    if (target.startsWith("/auth") || target === "/login" || target === "/register") {
-      return false;
-    }
-    const isAdminUser = Boolean(user.isAdmin || user.role === "ADMIN");
-    if (target.startsWith("/admin")) {
-      return isAdminUser;
-    }
-    if (isAdminUser && (target.startsWith("/store-owner") || target.startsWith("/employee") || target.startsWith("/pos"))) {
-      return false;
-    }
-    if (user.role === "STAFF" && target.startsWith("/store-owner")) {
-      return false;
-    }
-    return true;
-  };
-
-  const navigateByRole = (user: { isAdmin?: boolean; role: string }) => {
-    if (isAllowedRedirectForUser(redirectUrl, user)) {
-      navigate(redirectUrl, { replace: true });
-      return;
-    }
-
-    if (user.isAdmin || user.role === "ADMIN") {
-      navigate("/admin/dashboard");
-    } else if (user.role === "STAFF") {
-      navigate("/employee/attendance");
-    } else if (user.role === "CASHIER" || user.role === "EMPLOYEE") {
-      navigate("/pos");
-    } else {
-      navigate("/store-owner/dashboard");
-    }
-  };
+  useEffect(() => {
+    let active = true;
+    void checkAuth().then((user) => {
+      if (!active) return;
+      if (user) navigate(loginDestination(user, redirectUrl), { replace: true });
+      else setCheckingSession(false);
+    });
+    return () => { active = false; };
+  }, [checkAuth, navigate, redirectUrl]);
 
   const handleLoginSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -113,7 +116,7 @@ export const LoginPage: FC = () => {
 
       if (!otpInitRes.requiresOtp && otpInitRes.user) {
         setAuth(otpInitRes.user);
-        navigateByRole(otpInitRes.user);
+        navigate(loginDestination(otpInitRes.user, redirectUrl), { replace: true });
         return;
       }
 
@@ -160,7 +163,7 @@ export const LoginPage: FC = () => {
 
       setIsOtpModalOpen(false);
       setAuth(res.user);
-      navigateByRole(res.user);
+      navigate(loginDestination(res.user, redirectUrl), { replace: true });
     } catch (err: unknown) {
       const msg =
         err instanceof Error
@@ -196,6 +199,8 @@ export const LoginPage: FC = () => {
       setIsResendingOtp(false);
     }
   };
+
+  if (checkingSession) return <div className="auth-card" role="status">Đang kiểm tra phiên đăng nhập…</div>;
 
   return (
     <div className="auth-card">
@@ -301,35 +306,6 @@ export const LoginPage: FC = () => {
           </Link>
         </div>
 
-        {/* Thông báo phiên hết hạn màu vàng hổ phách nếu được chuyển hướng về */}
-        {sessionExpiredNotice && !errorMessage && (
-          <div
-            className="auth-alert auth-alert-warning"
-            role="status"
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "8px",
-              padding: "10px 14px",
-              backgroundColor: "#FFFBEB",
-              border: "1px solid #FCD34D",
-              borderRadius: "10px",
-              color: "#D97706",
-              fontSize: "13.5px",
-              fontWeight: 600,
-              margin: "6px 0 8px 0",
-              lineHeight: 1.4,
-            }}
-          >
-            <AlertCircle
-              size={17}
-              strokeWidth={2.2}
-              style={{ flexShrink: 0, color: "#D97706" }}
-            />
-            <span style={{ color: "#D97706" }}>{sessionExpiredNotice}</span>
-          </div>
-        )}
-
         {/* Nút chính: ĐĂNG NHẬP VÀO HỆ THỐNG full pill */}
         <button
           type="submit"
@@ -354,9 +330,14 @@ export const LoginPage: FC = () => {
         toast={
           errorMessage
             ? { id: "login-error", type: "error", message: errorMessage }
-            : null
+            : sessionExpiredNotice
+              ? { id: "session-expired", type: "warning", message: sessionExpiredNotice }
+              : null
         }
-        onClose={() => setErrorMessage(null)}
+        onClose={() => {
+          if (errorMessage) setErrorMessage(null);
+          else setSessionExpiredNotice(null);
+        }}
       />
 
       <LoginOtpModal

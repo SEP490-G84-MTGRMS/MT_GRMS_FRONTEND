@@ -73,7 +73,7 @@ export const BranchDetailModal: FC<BranchDetailModalProps> = ({
         } else if (isMounted) {
           // Fallback an toàn nếu API detail trả dữ liệu khác
           setName(branch.name);
-          setAddress(branch.address);
+          setAddress(branch.address || "");
           setPhone(branch.phone || "");
           setEmail(branch.email || "");
           setManagerName(branch.managerName || "");
@@ -84,7 +84,7 @@ export const BranchDetailModal: FC<BranchDetailModalProps> = ({
         // Fallback an toàn nếu gặp lỗi mạng
         if (isMounted) {
           setName(branch.name);
-          setAddress(branch.address);
+          setAddress(branch.address || "");
           setPhone(branch.phone || "");
           setEmail(branch.email || "");
           setManagerName(branch.managerName || "");
@@ -125,17 +125,10 @@ export const BranchDetailModal: FC<BranchDetailModalProps> = ({
       return;
     }
 
-    const digits = hotline.replace(/[^0-9]/g, "").length;
-    if (
-      hotline &&
-      (hotline.length > 20 ||
-        !/^\+?[0-9][0-9 .-]*[0-9]$/.test(hotline) ||
-        digits < 8 ||
-        digits > 15)
-    ) {
+    if (hotline && !/^(03|05|07|08|09)[0-9]{8}$/.test(hotline)) {
       setIsPhoneInvalid(true);
       setErrorMessage(
-        "Hotline phải có 8–15 chữ số và không vượt quá 20 ký tự. Có thể dùng dấu + ở đầu, dấu cách, dấu chấm hoặc dấu gạch ngang.",
+        "Số điện thoại phải gồm đúng 10 chữ số hợp lệ tại Việt Nam (bắt đầu bằng 03, 05, 07, 08 hoặc 09).",
       );
       return;
     }
@@ -162,11 +155,11 @@ export const BranchDetailModal: FC<BranchDetailModalProps> = ({
 
     try {
       const payload: UpdateBranchPayload = {
-        name: name.trim(),
-        address: address.trim(),
-        phone: phone.trim() || undefined,
-        email: email.trim() || undefined,
-        managerName: managerName.trim() || undefined,
+        name: trimmedName,
+        address: trimmedAddress || undefined,
+        phone: hotline || undefined,
+        email: contactEmail || undefined,
+        managerName: trimmedManager || undefined,
         isHeadquarter,
       };
 
@@ -313,6 +306,7 @@ export const BranchDetailModal: FC<BranchDetailModalProps> = ({
                     </span>
                     <input
                       value={name}
+                      maxLength={150}
                       aria-invalid={isNameInvalid || undefined}
                       onChange={(event) => {
                         setName(event.target.value);
@@ -335,6 +329,7 @@ export const BranchDetailModal: FC<BranchDetailModalProps> = ({
                     <span>Địa chỉ hoạt động </span>
                     <input
                       value={address}
+                      maxLength={255}
                       onChange={(event) => setAddress(event.target.value)}
                       placeholder="Số nhà, tên đường, phường/xã, tỉnh/thành phố"
                     />
@@ -344,6 +339,8 @@ export const BranchDetailModal: FC<BranchDetailModalProps> = ({
                     <input
                       type="tel"
                       value={phone}
+                      maxLength={10}
+                      placeholder="VD: 0912345678"
                       aria-invalid={isPhoneInvalid || undefined}
                       onChange={(event) => {
                         setPhone(event.target.value);
@@ -359,6 +356,7 @@ export const BranchDetailModal: FC<BranchDetailModalProps> = ({
                     <input
                       inputMode="email"
                       value={email}
+                      maxLength={150}
                       aria-invalid={isEmailInvalid || undefined}
                       onChange={(event) => {
                         setEmail(event.target.value);
@@ -373,6 +371,7 @@ export const BranchDetailModal: FC<BranchDetailModalProps> = ({
                     <span>Quản lý phụ trách</span>
                     <input
                       value={managerName}
+                      maxLength={150}
                       onChange={(event) => setManagerName(event.target.value)}
                     />
                   </label>

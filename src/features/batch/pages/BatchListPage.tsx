@@ -414,6 +414,7 @@ export const BatchListPage: FC<{ defaultRole?: UserRole }> = ({
         totalCount={totalCount}
         pageIndex={pageIndex}
         pageSize={pageSize}
+        showHoldBreakdown={role !== 'store_owner'}
         onQuickStocktake={(b) => handleCreateStocktake(b)}
         onProcessBatch={(b) => {
           const base = role === 'employee' ? '/employee/batches' : '/store-owner/batches';

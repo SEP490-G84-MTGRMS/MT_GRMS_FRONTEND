@@ -30,6 +30,8 @@ interface PublicQrConfig {
   bankAccountName?: string;
   tenantPrefix?: string;
   isActive?: boolean;
+  isSepayEnabled?: boolean;
+  verificationMode?: 'SEPAY_AUTO' | 'MANUAL';
 }
 
 export const FulfillPreOrderModal: FC<Props> = ({

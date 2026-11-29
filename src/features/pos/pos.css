@@ -318,7 +318,17 @@
   border: 1px solid #ccfbf1;
   border-radius: var(--radius-pill);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 260px;
   font-weight: 500;
+}
+
+.pos-cashier-badge > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: block;
 }
 
 /* Hamburger Menu 3 gạch */
@@ -3057,7 +3067,7 @@
   }
 
   .pos-cashier-badge {
-    max-width: 165px !important;
+    max-width: 210px !important;
   }
 
   .pos-barcode-submit-btn {
