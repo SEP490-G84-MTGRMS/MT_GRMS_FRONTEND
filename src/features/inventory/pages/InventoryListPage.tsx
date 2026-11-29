@@ -1,14 +1,16 @@
 import { useState, useEffect, useCallback } from 'react';
 import type { FC } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Boxes, Hourglass, Download, Printer, Loader2 } from 'lucide-react';
+import { Boxes, Hourglass, Download, Printer, Loader2, Truck } from 'lucide-react';
 import { useBranchScope } from '../../../hooks/useBranchScope';
 import type { InventoryFilterState, InventoryItem } from '../types/inventory.types';
 import { DEFAULT_INVENTORY_FILTERS } from '../types/inventory.types';
 import { inventoryApi } from '../api/inventoryApi';
+import { supplierVisitApi, type SupplierVisitEligibility } from '../api/supplierVisitApi';
 import { branchApi } from '../../purchase-order/api/branchApi';
 import { InventoryFilterBar } from '../components/InventoryFilterBar';
 import { InventoryTable } from '../components/InventoryTable';
+import { SupplierVisitModal } from '../components/SupplierVisitModal';
 import '../../purchase-order/purchase-order.css';
 import '../../supplier/supplier.css';
 
@@ -63,6 +65,21 @@ export const InventoryListPage: FC = () => {
   const [branchOptions, setBranchOptions] = useState<{ id: string; code: string; name: string }[]>(
     []
   );
+  const [visitEligibility, setVisitEligibility] = useState<SupplierVisitEligibility | null>(null);
+  const [isVisitModalOpen, setIsVisitModalOpen] = useState(false);
+
+  const refreshVisitEligibility = useCallback(async () => {
+    try {
+      const elig = await supplierVisitApi.getEligibility();
+      setVisitEligibility(elig);
+    } catch {
+      setVisitEligibility(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshVisitEligibility();
+  }, [refreshVisitEligibility]);
 
   useEffect(() => {
     let mounted = true;
@@ -247,6 +264,21 @@ export const InventoryListPage: FC = () => {
         </div>
 
         <div className="so-list-header-actions">
+          {visitEligibility?.isSingleBranchTenant && (
+            <button
+              type="button"
+              className="po-btn po-btn-primary"
+              onClick={() => {
+                void refreshVisitEligibility();
+                setIsVisitModalOpen(true);
+              }}
+              style={{ background: '#0f766e', color: '#ffffff', border: 'none' }}
+              title="Nhập bổ sung & đổi hàng cận hạn trực tiếp khi Sales NCC ghé cửa hàng"
+            >
+              <Truck size={14} />
+              <span>Sales NCC đến</span>
+            </button>
+          )}
           <button
             type="button"
             className="po-btn po-btn-secondary"
@@ -304,6 +336,21 @@ export const InventoryListPage: FC = () => {
           navigate(`/store-owner/batches?${params.toString()}`);
         }}
       />
+
+      {visitEligibility?.isSingleBranchTenant && (
+        <SupplierVisitModal
+          isOpen={isVisitModalOpen}
+          onClose={() => setIsVisitModalOpen(false)}
+          suppliers={visitEligibility.suppliers}
+          branchId={visitEligibility.singleBranchId || undefined}
+          branchName={visitEligibility.singleBranchName}
+          onSuccess={() => {
+            void loadData();
+            void refreshVisitEligibility();
+            showToast('Đã cập nhật tồn kho, lô FEFO và công nợ NCC thành công!');
+          }}
+        />
+      )}
     </div>
   );
 };
