@@ -113,9 +113,15 @@ export const VietQrModal: FC<Props> = ({
   const [bankAccountNumber, setBankAccountNumber] = useState('');
   const [bankAccountName, setBankAccountName] = useState('');
   const [customTenantPrefix, setCustomTenantPrefix] = useState('');
+  // Mặc định MANUAL cho tới khi API xác nhận SEPAY_AUTO để không khởi động SignalR ở frame 1 khi mở lại modal
+  const [verificationMode, setVerificationMode] = useState<'SEPAY_AUTO' | 'MANUAL'>('MANUAL');
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      setIsConfigLoading(true);
+      setVerificationMode('MANUAL');
+      return;
+    }
 
     unlockPaymentAudio();
     hasTriggeredConfirmRef.current = false;
@@ -133,6 +139,7 @@ export const VietQrModal: FC<Props> = ({
     setBankAccountNumber('');
     setBankAccountName('');
     setCustomTenantPrefix('');
+    setVerificationMode('MANUAL');
     let cancelled = false;
 
     if (!currentTenantId || !branchId) {
@@ -155,6 +162,11 @@ export const VietQrModal: FC<Props> = ({
         if (data.bankAccountNumber) setBankAccountNumber(data.bankAccountNumber);
         if (data.bankAccountName) setBankAccountName(data.bankAccountName);
         if (data.tenantPrefix) setCustomTenantPrefix(data.tenantPrefix);
+        const resolvedMode =
+          data.verificationMode === 'MANUAL' || data.isSepayEnabled === false
+            ? 'MANUAL'
+            : 'SEPAY_AUTO';
+        setVerificationMode(resolvedMode);
       })
       .catch((error) => {
         if (cancelled) return;
@@ -167,9 +179,11 @@ export const VietQrModal: FC<Props> = ({
     return () => { cancelled = true; };
   }, [isOpen, currentTenantId, branchId, orderCode]);
 
-  // LẮNG NGHE SIGNALR REALTIME (Tự động đóng popup & in hóa đơn khi SePay bắn Webhook)
+  const isManualMode = verificationMode === 'MANUAL';
+
+  // LẮNG NGHE SIGNALR REALTIME (Chỉ chạy ở chế độ SePay tự động gạch nợ)
   useEffect(() => {
-    if (!isOpen || !orderCode) return;
+    if (!isOpen || !orderCode || isConfigLoading || configError || isManualMode) return;
 
     const connection = new HubConnectionBuilder()
       .withUrl(resolveHubUrl(), { withCredentials: true })
@@ -216,21 +230,27 @@ export const VietQrModal: FC<Props> = ({
       }
     });
 
-    connection.start()
+    let disposed = false;
+    const startPromise = connection
+      .start()
       .then(() => {
+        if (disposed) return;
         connection.invoke('JoinOrderGroup', orderCode).catch(() => { });
       })
       .catch(() => { });
 
     return () => {
-      connection.invoke('LeaveOrderGroup', orderCode).catch(() => { });
-      void connection.stop();
+      disposed = true;
+      void startPromise.finally(() => {
+        connection.invoke('LeaveOrderGroup', orderCode).catch(() => { });
+        void connection.stop().catch(() => { });
+      });
     };
-  }, [isOpen, orderCode, amount, scheduleConfirmAndPrint]);
+  }, [isOpen, orderCode, amount, scheduleConfirmAndPrint, isConfigLoading, configError, isManualMode]);
 
-  // LỚP 6: Tự động Polling kiểm tra trạng thái gạch nợ mỗi 2.5 giây khi đang mở QR (Dự phòng mạng)
+  // LỚP 6: Tự động Polling kiểm tra trạng thái gạch nợ mỗi 2.5 giây khi đang mở QR (Chỉ chạy ở chế độ SePay tự động)
   useEffect(() => {
-    if (!isOpen || isSuccessPaid || !orderCode || isConfigLoading || configError) return;
+    if (!isOpen || isSuccessPaid || !orderCode || isConfigLoading || configError || isManualMode) return;
 
     const pollTimer = setInterval(async () => {
       try {
@@ -263,7 +283,7 @@ export const VietQrModal: FC<Props> = ({
     }, 2500);
 
     return () => clearInterval(pollTimer);
-  }, [isOpen, isSuccessPaid, orderCode, amount, scheduleConfirmAndPrint, isConfigLoading, configError]);
+  }, [isOpen, isSuccessPaid, orderCode, amount, scheduleConfirmAndPrint, isConfigLoading, configError, isManualMode]);
 
   // Bộ đếm ngược đồng bộ theo mốc hết hạn thực tế (không reset lại 5 phút khi đóng/mở lại hoặc chuyển tab)
   useEffect(() => {
@@ -393,11 +413,26 @@ export const VietQrModal: FC<Props> = ({
             flexShrink: 0,
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <QrCode size={18} color="#0f766e" />
             <span style={{ fontSize: 15, fontWeight: 700, color: '#0f172a' }}>
               Thanh toán hóa đơn qua Dynamic VietQR
             </span>
+            {!isConfigLoading && !configError && (
+              <span
+                style={{
+                  fontSize: 11,
+                  fontWeight: 700,
+                  padding: '2px 8px',
+                  borderRadius: 999,
+                  backgroundColor: isManualMode ? '#eff6ff' : '#ecfdf5',
+                  color: isManualMode ? '#1d4ed8' : '#047857',
+                  border: isManualMode ? '1px solid #bfdbfe' : '1px solid #a7f3d0',
+                }}
+              >
+                {isManualMode ? 'Xác nhận thủ công' : 'SePay tự động'}
+              </span>
+            )}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <div
@@ -418,35 +453,37 @@ export const VietQrModal: FC<Props> = ({
               <Clock size={13} />
               <span>{timerText}</span>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                const next = !isVoiceEnabled;
-                setPaymentVoiceEnabled(next);
-                setIsVoiceEnabled(next);
-                if (next) unlockPaymentAudio();
-              }}
-              title={
-                isVoiceEnabled
-                  ? 'Đang bật loa đọc số tiền chuyển khoản (Bấm để tắt)'
-                  : 'Đang tắt loa đọc số tiền chuyển khoản (Bấm để bật)'
-              }
-              aria-label={isVoiceEnabled ? 'Tắt loa thông báo' : 'Bật loa thông báo'}
-              style={{
-                width: 30,
-                height: 30,
-                background: isVoiceEnabled ? '#f0fdfa' : '#ffffff',
-                border: isVoiceEnabled ? '1px solid #99f6e4' : '1px solid #cbd5e1',
-                borderRadius: 6,
-                color: isVoiceEnabled ? '#0f766e' : '#94a3b8',
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              {isVoiceEnabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
-            </button>
+            {!isManualMode && (
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !isVoiceEnabled;
+                  setPaymentVoiceEnabled(next);
+                  setIsVoiceEnabled(next);
+                  if (next) unlockPaymentAudio();
+                }}
+                title={
+                  isVoiceEnabled
+                    ? 'Đang bật loa đọc số tiền chuyển khoản (Bấm để tắt)'
+                    : 'Đang tắt loa đọc số tiền chuyển khoản (Bấm để bật)'
+                }
+                aria-label={isVoiceEnabled ? 'Tắt loa thông báo' : 'Bật loa thông báo'}
+                style={{
+                  width: 30,
+                  height: 30,
+                  background: isVoiceEnabled ? '#f0fdfa' : '#ffffff',
+                  border: isVoiceEnabled ? '1px solid #99f6e4' : '1px solid #cbd5e1',
+                  borderRadius: 6,
+                  color: isVoiceEnabled ? '#0f766e' : '#94a3b8',
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                {isVoiceEnabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
+              </button>
+            )}
             <button
               type="button"
               onClick={onClose}
@@ -674,7 +711,9 @@ export const VietQrModal: FC<Props> = ({
                       fontWeight: 600,
                     }}
                   >
-                    Đã hết thời gian chờ 5 phút. Bấm &quot;Kiểm tra tiền về&quot; nếu khách vừa chuyển hoặc &quot;Hủy đơn chờ&quot;.
+                    {isManualMode
+                      ? 'Đã hết thời gian chờ 5 phút. Đơn chưa thanh toán sẽ tự động hủy & hoàn tồn kho — bấm "Xác Nhận Đã Nhận Tiền & In Bill" nếu khách vừa chuyển hoặc "Hủy đơn chờ".'
+                      : 'Đã hết thời gian chờ 5 phút. Đơn chưa thanh toán sẽ tự động hủy & hoàn tồn kho — bấm "Kiểm tra tiền về" nếu khách vừa chuyển hoặc "Hủy đơn chờ".'}
                   </div>
                 ) : (
                   <div
@@ -687,9 +726,9 @@ export const VietQrModal: FC<Props> = ({
                       flexWrap: 'wrap',
                     }}
                   >
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#0f766e', fontSize: 12, fontWeight: 600 }}>
-                      <RefreshCw size={12} className="animate-spin text-teal-600" />
-                      <span>Đang đợi khách quét mã...</span>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: isManualMode ? '#1d4ed8' : '#0f766e', fontSize: 12, fontWeight: 600 }}>
+                      {isManualMode ? <QrCode size={12} /> : <RefreshCw size={12} className="animate-spin text-teal-600" />}
+                      <span>{isManualMode ? 'Đang đợi khách quét mã (xác nhận thủ công)...' : 'Đang đợi khách quét mã...'}</span>
                     </span>
                     <button
                       type="button"
@@ -737,7 +776,9 @@ export const VietQrModal: FC<Props> = ({
 
               {/* Dòng ghi chú chuẩn mẫu thiết kế */}
               <div style={{ padding: '8px 14px', fontSize: 12, fontStyle: 'italic', color: '#475569', backgroundColor: '#ffffff' }}>
-                Hệ thống tự động xác nhận khi nhận tiền từ Napas 247.
+                {isManualMode
+                  ? 'Chế độ VietQR xác nhận thủ công — Kiểm tra loa Tingbox hoặc ứng dụng ngân hàng của cửa hàng, sau đó bấm "Xác Nhận Đã Nhận Tiền & In Bill" để hoàn tất đơn và cộng tiền vào sổ quỹ.'
+                  : 'Hệ thống tự động xác nhận khi nhận tiền từ Napas 247 qua SePay.'}
               </div>
             </div>
           )}
@@ -758,27 +799,29 @@ export const VietQrModal: FC<Props> = ({
               flexShrink: 0,
             }}
           >
-            <button
-              type="button"
-              onClick={handleCheckPayment}
-              disabled={isChecking || isSuccessPaid}
-              style={{
-                padding: '7px 11px',
-                backgroundColor: '#ffffff',
-                color: '#0f766e',
-                border: '1px solid #0f766e',
-                fontWeight: 600,
-                fontSize: 12.5,
-                borderRadius: 6,
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 5,
-              }}
-            >
-              <RefreshCw size={13} className={isChecking ? 'animate-spin' : ''} />
-              <span>{isChecking ? 'Đang đối soát...' : 'Kiểm tra tiền về'}</span>
-            </button>
+            {!isManualMode && (
+              <button
+                type="button"
+                onClick={handleCheckPayment}
+                disabled={isChecking || isSuccessPaid}
+                style={{
+                  padding: '7px 11px',
+                  backgroundColor: '#ffffff',
+                  color: '#0f766e',
+                  border: '1px solid #0f766e',
+                  fontWeight: 600,
+                  fontSize: 12.5,
+                  borderRadius: 6,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5,
+                }}
+              >
+                <RefreshCw size={13} className={isChecking ? 'animate-spin' : ''} />
+                <span>{isChecking ? 'Đang đối soát...' : 'Kiểm tra tiền về'}</span>
+              </button>
+            )}
             {onCancelOrder && (
               <button
                 type="button"

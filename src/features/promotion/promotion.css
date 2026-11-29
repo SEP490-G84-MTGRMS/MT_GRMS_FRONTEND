@@ -471,12 +471,13 @@
 .badge-type {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 5px 12px;
+  gap: 5px;
+  padding: 4px 10px;
   border-radius: var(--radius-pill, 9999px);
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   font-weight: 600;
   white-space: nowrap;
+  max-width: 100%;
   border: 1px solid transparent;
 }
 

@@ -70,7 +70,10 @@ function mapBackendEntryToLedgerTransaction(
   const isAdjustment = entry.sourceType === 'ADJUSTMENT';
   const isCompensating =
     entry.sourceType === 'COMPENSATING' || entry.sourceType === 'EXPENSE_REVERSAL';
-  const isExpense = entry.sourceType === 'EXPENSE' || entry.sourceType === 'EXPENSE_REVERSAL';
+  const isExpense =
+    entry.sourceType === 'EXPENSE' ||
+    entry.sourceType === 'EXPENSE_REVERSAL' ||
+    entry.sourceType === 'SHIFT_EXPENSE';
   const isSupplierPayment =
     entry.sourceType === 'SUPPLIER_PAYMENT' || entry.sourceType === 'AP_PAYMENT';
   const isSalary =
@@ -86,7 +89,9 @@ function mapBackendEntryToLedgerTransaction(
   const isInternalTransfer =
     entry.sourceType === 'CASH_DROP' ||
     entry.sourceType === 'BANK_DEPOSIT' ||
-    entry.sourceType === 'INTERNAL_TRANSFER';
+    entry.sourceType === 'INTERNAL_TRANSFER' ||
+    entry.sourceType === 'SHIFT_OPENING_FLOAT' ||
+    entry.sourceType === 'SHIFT_CASH_IN';
 
   const categoryLabels: Record<string, string> = {
     OWNER_DEPOSIT: 'Chủ nạp thêm vốn',
@@ -99,6 +104,10 @@ function mapBackendEntryToLedgerTransaction(
     ASSET_PURCHASE: 'Mua sắm trang thiết bị / Tài sản',
     OTHER_PAYMENT: 'Chi khác ngoài hóa đơn',
     SUPPLIER_PAYMENT: 'Thanh toán công nợ NCC',
+    SHIFT_EXPENSE: 'Chi lặt vặt trong ca POS',
+    SHIFT_OPENING_FLOAT: 'Tiền đầu ca tại két quầy',
+    SHIFT_CASH_IN: 'Nạp tiền vào két quầy trong ca',
+    RETURN_REFUND: 'Hoàn tiền đổi/trả hàng',
   };
   const defaultCategory =
     (entry.categoryCode && categoryLabels[entry.categoryCode]) ||
