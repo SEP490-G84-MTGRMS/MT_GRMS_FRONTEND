@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import type { FC } from 'react';
 import {
   BookOpen,
@@ -266,8 +266,16 @@ export const AccountingBooksView: FC<Props> = ({
         ? TaxPeriodType.Year
         : TaxPeriodType.Quarter;
 
-  // Load accounting book data from API
+  const bookAbortRef = useRef<AbortController | null>(null);
+  const bookRequestSeqRef = useRef(0);
+
+  // Load accounting book data from API (with AbortController & sequence guard against stale responses)
   const loadBookData = useCallback(async () => {
+    bookAbortRef.current?.abort();
+    const controller = new AbortController();
+    bookAbortRef.current = controller;
+    const requestSeq = ++bookRequestSeqRef.current;
+
     setIsLoadingBooks(true);
     setBookError(null);
     setBookEntries([]);
@@ -278,19 +286,38 @@ export const AccountingBooksView: FC<Props> = ({
         periodNumber: filterPeriodType === 'year' ? 1 : filterNumber,
         branchId: summary?.branchId,
         bookType: activeBookTab,
+        signal: controller.signal,
       });
+      if (controller.signal.aborted || requestSeq !== bookRequestSeqRef.current) {
+        return;
+      }
       setBookEntries(Array.isArray(data) ? data : []);
       setCurrentPage(1);
     } catch (err: unknown) {
+      const maybeCanceled = err as { code?: string; name?: string } | null;
+      if (
+        controller.signal.aborted ||
+        requestSeq !== bookRequestSeqRef.current ||
+        maybeCanceled?.code === 'ERR_CANCELED' ||
+        maybeCanceled?.name === 'CanceledError' ||
+        maybeCanceled?.name === 'AbortError'
+      ) {
+        return;
+      }
       setBookError(err instanceof Error ? err.message : 'Không thể kết nối máy chủ để lấy dữ liệu sổ kế toán.');
       setBookEntries([]);
     } finally {
-      setIsLoadingBooks(false);
+      if (requestSeq === bookRequestSeqRef.current) {
+        setIsLoadingBooks(false);
+      }
     }
   }, [year, resolvedPeriodType, filterPeriodType, filterNumber, summary?.branchId, activeBookTab]);
 
   useEffect(() => {
     loadBookData();
+    return () => {
+      bookAbortRef.current?.abort();
+    };
   }, [loadBookData]);
 
   // Search filter
@@ -1159,8 +1186,9 @@ export const AccountingBooksView: FC<Props> = ({
                   ? s2cComputedExpense
                   : (summary?.deductibleExpensesInPeriod ?? 0);
               const s2cTaxableIncome = Math.max(0, s2cTotalRevenue - s2cTotalExpense);
-              const s2cPitAmount =
-                summary?.declarationPitAmount && summary.declarationPitAmount > 0
+              const s2cPitAmount = summary?.isTaxExempt
+                ? 0
+                : summary?.declarationPitAmount && summary.declarationPitAmount > 0
                   ? summary.declarationPitAmount
                   : Math.round(s2cTaxableIncome * 0.15);
 
@@ -1293,7 +1321,9 @@ export const AccountingBooksView: FC<Props> = ({
                     </tr>
                     <tr>
                       <td colSpan={3} style={{ padding: '10px 14px', fontWeight: 700, color: '#0F766E' }}>
-                        Thuế TNCN phải nộp theo phương pháp kê khai trên thu nhập tính thuế:
+                        {summary?.isTaxExempt
+                          ? 'Thuế TNCN phải nộp (Miễn thuế - Hộ kinh doanh Nhóm 1 ≤ 1 tỷ đồng/năm):'
+                          : 'Thuế TNCN phải nộp theo phương pháp kê khai trên thu nhập tính thuế:'}
                       </td>
                       <td style={{ textAlign: 'right', padding: '10px 14px', fontWeight: 900, color: '#0F766E', fontSize: '1rem' }}>
                         {formatMoney(s2cPitAmount)}

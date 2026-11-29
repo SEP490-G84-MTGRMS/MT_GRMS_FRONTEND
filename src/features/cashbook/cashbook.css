@@ -1409,11 +1409,16 @@
 }
 
 .cb-detail-icon-btn {
-  width: 28px;
-  height: 28px;
-  padding: 0;
+  width: 28px !important;
+  height: 28px !important;
+  padding: 0 !important;
   justify-content: center;
+  flex-shrink: 0;
   color: #475569;
+}
+
+.cb-detail-icon-btn svg {
+  flex-shrink: 0;
 }
 
 .cb-detail-icon-btn:hover {

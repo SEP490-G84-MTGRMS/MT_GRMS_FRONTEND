@@ -421,7 +421,7 @@ export const CashbookLedgerTable: FC<CashbookLedgerTableProps> = ({
                           title="Xem chi tiết giao dịch"
                           aria-label="Xem chi tiết giao dịch"
                         >
-                          <Eye size={13} />
+                          <Eye size={16} />
                         </button>
 
                         {onPrintTransaction && (
@@ -432,7 +432,7 @@ export const CashbookLedgerTable: FC<CashbookLedgerTableProps> = ({
                             title="In phiếu thu/chi"
                             aria-label="In phiếu thu/chi"
                           >
-                            <Printer size={13} />
+                            <Printer size={15} />
                           </button>
                         )}
 
@@ -444,7 +444,7 @@ export const CashbookLedgerTable: FC<CashbookLedgerTableProps> = ({
                             title="Hủy / Đảo bút toán"
                             aria-label="Hủy / Đảo bút toán"
                           >
-                            <Ban size={13} />
+                            <Ban size={15} />
                           </button>
                         )}
                       </div>

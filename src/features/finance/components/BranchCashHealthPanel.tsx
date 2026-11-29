@@ -44,7 +44,7 @@ export const BranchCashHealthPanel: React.FC<Props> = ({
             <tbody>
               {data.branches.map((branch) => (
                 <tr key={branch.branchId} onClick={() => onSelectBranch(branch.branchId)}>
-                  <td>
+                  <td data-label="Chi nhánh">
                     <button
                       type="button"
                       onClick={(event) => {
@@ -55,17 +55,26 @@ export const BranchCashHealthPanel: React.FC<Props> = ({
                       {branch.branchName}<small>{branch.branchCode}</small>
                     </button>
                   </td>
-                  <td>{formatMoney(branch.closingBalance)}</td>
-                  <td className="positive">+{formatMoney(branch.cashIn)}</td>
-                  <td className="negative">−{formatMoney(branch.cashOut)}</td>
-                  <td>{formatMoney(branch.netCashFlow)}</td>
-                  <td>{attention.isCurrentSnapshot ? formatMoney(branch.cashInTransit) : 'Không có lịch sử'}</td>
-                  <td>{attention.isCurrentSnapshot ? formatMoney(branch.pendingPayableAmount) : 'Không có lịch sử'}</td>
-                  <td><span className={`finance-health-status ${branch.status.toLowerCase()}`}>{statusLabel[branch.status]}</span></td>
+                  <td data-label="Tiền cuối kỳ">{formatMoney(branch.closingBalance)}</td>
+                  <td data-label="Tiền vào" className="positive">+{formatMoney(branch.cashIn)}</td>
+                  <td data-label="Tiền ra" className="negative">−{formatMoney(branch.cashOut)}</td>
+                  <td data-label="Dòng tiền ròng">{formatMoney(branch.netCashFlow)}</td>
+                  <td data-label="Đang chuyển">{attention.isCurrentSnapshot ? formatMoney(branch.cashInTransit) : 'Không có lịch sử'}</td>
+                  <td data-label="Chờ thanh toán">{attention.isCurrentSnapshot ? formatMoney(branch.pendingPayableAmount) : 'Không có lịch sử'}</td>
+                  <td data-label="Trạng thái"><span className={`finance-health-status ${branch.status.toLowerCase()}`}>{statusLabel[branch.status]}</span></td>
                 </tr>
               ))}
               {data.scope.branchId === null && (
-                <tr className="total-row"><td>Toàn bộ chi nhánh</td><td>{formatMoney(totals.closingBalance)}</td><td className="positive">+{formatMoney(totals.cashIn)}</td><td className="negative">−{formatMoney(totals.cashOut)}</td><td>{formatMoney(totals.netCashFlow)}</td><td>{attention.isCurrentSnapshot ? formatMoney(attention.cashInTransit) : '—'}</td><td>{attention.isCurrentSnapshot ? formatMoney(attention.pendingPayableAmount) : '—'}</td><td>—</td></tr>
+                <tr className="total-row">
+                  <td data-label="Chi nhánh">Toàn bộ chi nhánh</td>
+                  <td data-label="Tiền cuối kỳ">{formatMoney(totals.closingBalance)}</td>
+                  <td data-label="Tiền vào" className="positive">+{formatMoney(totals.cashIn)}</td>
+                  <td data-label="Tiền ra" className="negative">−{formatMoney(totals.cashOut)}</td>
+                  <td data-label="Dòng tiền ròng">{formatMoney(totals.netCashFlow)}</td>
+                  <td data-label="Đang chuyển">{attention.isCurrentSnapshot ? formatMoney(attention.cashInTransit) : '—'}</td>
+                  <td data-label="Chờ thanh toán">{attention.isCurrentSnapshot ? formatMoney(attention.pendingPayableAmount) : '—'}</td>
+                  <td data-label="Trạng thái">—</td>
+                </tr>
               )}
             </tbody>
           </table>

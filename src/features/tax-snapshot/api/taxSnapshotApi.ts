@@ -138,10 +138,13 @@ export const taxSnapshotApi = {
     periodNumber?: number;
     branchId?: string;
     bookType?: AccountingBookType;
+    signal?: AbortSignal;
   }): Promise<AccountingBookEntryDto[]> {
+    const { signal, ...queryParams } = params;
     try {
       const res = await financeHttpClient.get<{ data: AccountingBookEntryDto[]; success: boolean }>('/tax/household/books', {
-        params,
+        params: queryParams,
+        signal,
       });
 
       if (res.data?.success !== false && Array.isArray(res.data?.data)) {
@@ -149,6 +152,15 @@ export const taxSnapshotApi = {
       }
       throw new Error('Máy chủ trả về sổ kế toán không hợp lệ.');
     } catch (err: unknown) {
+      const maybeCanceled = err as { code?: string; name?: string } | null;
+      if (
+        signal?.aborted ||
+        maybeCanceled?.code === 'ERR_CANCELED' ||
+        maybeCanceled?.name === 'CanceledError' ||
+        maybeCanceled?.name === 'AbortError'
+      ) {
+        throw err;
+      }
       throw new Error(extractErrorMessage(err, 'Không thể tải sổ kế toán từ máy chủ.'));
     }
   },
