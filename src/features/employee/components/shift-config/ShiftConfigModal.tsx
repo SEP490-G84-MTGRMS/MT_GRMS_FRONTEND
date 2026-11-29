@@ -709,13 +709,13 @@ export const ShiftConfigModal: React.FC<ShiftConfigModalProps> = ({
                   <div
                     style={{
                       position: 'absolute',
-                      bottom: 'calc(100% + 6px)',
+                      top: 'calc(100% + 6px)',
                       left: 0,
                       right: 0,
                       background: '#FFFFFF',
                       border: '1px solid #E2E8F0',
                       borderRadius: 10,
-                      boxShadow: '0 -10px 25px -5px rgba(0, 0, 0, 0.18), 0 -4px 10px -4px rgba(0, 0, 0, 0.1)',
+                      boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.15), 0 4px 10px -4px rgba(0, 0, 0, 0.08)',
                       zIndex: 2000,
                       overflow: 'hidden',
                     }}

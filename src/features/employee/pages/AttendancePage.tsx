@@ -10,6 +10,7 @@ import {
   AlertCircle,
   Building2,
   Eye,
+  Edit3,
   History,
   LogIn,
   LogOut,
@@ -361,6 +362,7 @@ export const AttendancePage: React.FC = () => {
 
   // Modals state
   const [selectedRecord, setSelectedRecord] = useState<AttendanceRecord | null>(null);
+  const [detailModalMode, setDetailModalMode] = useState<'view' | 'edit'>('edit');
   const [showApprovalModal, setShowApprovalModal] = useState(false);
   const [requestModalSchedule, setRequestModalSchedule] = useState<{
     id: string;
@@ -1056,18 +1058,13 @@ export const AttendancePage: React.FC = () => {
                                 <div
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    if (isStoreOwnerOrAdmin || !isEmployeeRole) {
-                                      setOpenMenuScheduleId(null);
-                                      setMenuPosition(null);
-                                      setSelectedRecord(att);
-                                      return;
-                                    }
                                     if (isMenuOpen) {
                                       setOpenMenuScheduleId(null);
                                       setMenuPosition(null);
                                     } else {
                                       const rect = e.currentTarget.getBoundingClientRect();
-                                      const estimatedMenuHeight = 230;
+                                      const isOwnerMenu = isStoreOwnerOrAdmin || !isEmployeeRole;
+                                      const estimatedMenuHeight = isOwnerMenu ? 130 : 230;
                                       const isLastRow = shifts.length > 1 && shiftIndex === shifts.length - 1;
                                       const openUpward =
                                         (isLastRow || window.innerHeight - rect.bottom < estimatedMenuHeight + 16) &&
@@ -1092,7 +1089,7 @@ export const AttendancePage: React.FC = () => {
                                   }}
                                   title={
                                     isStoreOwnerOrAdmin || !isEmployeeRole
-                                      ? 'Bấm để xem chi tiết và chấm công'
+                                      ? 'Bấm để xem chi tiết hoặc cập nhật chấm công thủ công'
                                       : 'Bấm để xem chi tiết hoặc gửi yêu cầu'
                                   }
                                 >
@@ -1158,7 +1155,7 @@ export const AttendancePage: React.FC = () => {
                                   </div>
                                 </div>
 
-                                {isMenuOpen && menuPosition && isEmployeeRole && !isStoreOwnerOrAdmin && (
+                                {isMenuOpen && menuPosition && (
                                   <div
                                     style={{
                                       position: 'fixed',
@@ -1171,7 +1168,7 @@ export const AttendancePage: React.FC = () => {
                                       boxShadow: '0 10px 25px -5px rgba(15, 23, 42, 0.15), 0 8px 10px -6px rgba(15, 23, 42, 0.1)',
                                       borderRadius: 8,
                                       border: '1px solid #E2E8F0',
-                                      minWidth: 210,
+                                      minWidth: 220,
                                       overflow: 'hidden',
                                       textAlign: 'left',
                                     }}
@@ -1191,7 +1188,7 @@ export const AttendancePage: React.FC = () => {
                                         justifyContent: 'space-between',
                                       }}
                                     >
-                                      <span style={{ maxWidth: 120, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                      <span style={{ maxWidth: 130, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                         {att.employeeName}
                                       </span>
                                       <span style={{ color: '#0F766E', fontWeight: 700 }}>
@@ -1199,6 +1196,67 @@ export const AttendancePage: React.FC = () => {
                                       </span>
                                     </div>
 
+                                    {isStoreOwnerOrAdmin || !isEmployeeRole ? (
+                                      <div style={{ padding: '4px 0' }}>
+                                        <button
+                                          type="button"
+                                          style={{
+                                            width: '100%',
+                                            padding: '8px 12px',
+                                            fontSize: 12.5,
+                                            cursor: 'pointer',
+                                            color: '#1E293B',
+                                            background: 'none',
+                                            border: 'none',
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            gap: 8,
+                                            textAlign: 'left',
+                                            transition: 'background 0.12s ease',
+                                          }}
+                                          onMouseEnter={(e) => (e.currentTarget.style.background = '#F0FDFA')}
+                                          onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+                                          onClick={() => {
+                                            setOpenMenuScheduleId(null);
+                                            setMenuPosition(null);
+                                            setDetailModalMode('view');
+                                            setSelectedRecord(att);
+                                          }}
+                                        >
+                                          <Eye size={14} color="#0F766E" />
+                                          <span>Xem chi tiết chấm công</span>
+                                        </button>
+
+                                        <button
+                                          type="button"
+                                          style={{
+                                            width: '100%',
+                                            padding: '8px 12px',
+                                            fontSize: 12.5,
+                                            cursor: 'pointer',
+                                            color: '#1E293B',
+                                            background: 'none',
+                                            border: 'none',
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            gap: 8,
+                                            textAlign: 'left',
+                                            transition: 'background 0.12s ease',
+                                          }}
+                                          onMouseEnter={(e) => (e.currentTarget.style.background = '#F0FDFA')}
+                                          onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+                                          onClick={() => {
+                                            setOpenMenuScheduleId(null);
+                                            setMenuPosition(null);
+                                            setDetailModalMode('edit');
+                                            setSelectedRecord(att);
+                                          }}
+                                        >
+                                          <Edit3 size={14} color="#2563EB" />
+                                          <span>Cập nhật chấm công thủ công</span>
+                                        </button>
+                                      </div>
+                                    ) : (
                                     <div style={{ padding: '4px 0' }}>
                                       <button
                                         type="button"
@@ -1220,6 +1278,8 @@ export const AttendancePage: React.FC = () => {
                                         onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
                                         onClick={() => {
                                           setOpenMenuScheduleId(null);
+                                          setMenuPosition(null);
+                                          setDetailModalMode('view');
                                           setSelectedRecord(att);
                                         }}
                                       >
@@ -1338,6 +1398,7 @@ export const AttendancePage: React.FC = () => {
                                         <span>Lịch sử các yêu cầu của ca</span>
                                       </button>
                                     </div>
+                                    )}
                                   </div>
                                 )}
                               </div>
@@ -1481,7 +1542,7 @@ export const AttendancePage: React.FC = () => {
         record={selectedRecord}
         onUpdateStatus={handleUpdateRecordStatus}
         onSaved={fetchAttendanceData}
-        isReadOnly={isEmployeeRole && !isStoreOwnerOrAdmin}
+        isReadOnly={(isEmployeeRole && !isStoreOwnerOrAdmin) || detailModalMode === 'view'}
         onRequestIncident={(rec: any, type: any) => {
           setSelectedRecord(null);
           handleOpenCreateRequest(rec, type);
