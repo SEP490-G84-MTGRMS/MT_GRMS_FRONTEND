@@ -24,7 +24,7 @@ const isAllowedRedirectForUser = (
   if (!target.startsWith("/") || target.startsWith("//") || target.startsWith("/\\")) {
     return false;
   }
-  if (target.startsWith("/auth") || target === "/login" || target === "/register") {
+  if (target === "/" || target.startsWith("/auth") || target === "/login" || target === "/register") {
     return false;
   }
   const isAdminUser = Boolean(user.isAdmin || user.role === "ADMIN");

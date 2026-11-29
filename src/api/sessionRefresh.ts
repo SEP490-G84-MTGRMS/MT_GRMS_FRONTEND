@@ -17,7 +17,7 @@ function expireSession() {
     detail: { message: 'Phiên làm việc đã hết hạn. Vui lòng đăng nhập lại.' },
   }));
   const path = window.location.pathname;
-  if (!path.startsWith('/auth') && path !== '/login' && path !== '/register') {
+  if (path !== '/' && !path.startsWith('/auth') && path !== '/login' && path !== '/register') {
     window.location.assign(`/auth/login?expired=1&redirect=${encodeURIComponent(path + window.location.search + window.location.hash)}`);
   }
 }

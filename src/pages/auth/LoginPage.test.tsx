@@ -9,10 +9,11 @@ import { LoginPage } from './LoginPage';
 
 const owner = { id: 'owner', tenantId: 'tenant', email: 'owner@example.com', fullName: 'Owner', role: UserRoleEnum.STORE_OWNER };
 
-function openLogin() {
+function openLogin(initialEntry = '/auth/login') {
   render(
-    <MemoryRouter initialEntries={['/auth/login']}>
+    <MemoryRouter initialEntries={[initialEntry]}>
       <Routes>
+        <Route path="/" element={<h1>Landing</h1>} />
         <Route path="/auth/login" element={<LoginPage />} />
         <Route path="/store-owner/dashboard" element={<h1>Dashboard</h1>} />
       </Routes>
@@ -40,4 +41,10 @@ it('shows the form when the session is rejected even with a cached user', async 
   openLogin();
   await screen.findByRole('heading', { name: 'Đăng nhập' });
   expect(useAuthStore.getState().user).toBeNull();
+});
+
+it('redirects to role dashboard instead of landing page when redirect param is "/"', async () => {
+  vi.spyOn(authService, 'getMe').mockResolvedValue(owner);
+  openLogin('/auth/login?expired=1&redirect=%2F');
+  await screen.findByRole('heading', { name: 'Dashboard' });
 });
