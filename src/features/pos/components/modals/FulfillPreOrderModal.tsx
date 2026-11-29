@@ -4,7 +4,7 @@ import { Banknote, QrCode, CheckCircle2, PackageCheck, AlertTriangle, RefreshCw 
 import type { PreOrderDTO } from '../../types/inventory.types';
 import { useAuthStore } from '../../../../stores/useAuthStore';
 import { httpClient } from '../../../../api/httpClient';
-import { buildVietQrUrl } from '../../../../utils/vietQrHelper';
+import { buildVietQrUrl, resolveBankDisplayName } from '../../../../utils/vietQrHelper';
 
 interface Props {
   isOpen: boolean;
@@ -415,7 +415,7 @@ export const FulfillPreOrderModal: FC<Props> = ({
                     <img src={qrUrl!} alt="VietQR" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
                   </div>
                   <div style={{ fontSize: 11.5, color: '#334155', marginTop: 8 }}>
-                    <b>{qrConfig?.bankName || qrConfig?.bankCode}</b> &bull; STK: <b>{qrConfig?.bankAccountNumber}</b> &bull; {qrConfig?.bankAccountName}
+                    <b>{resolveBankDisplayName(qrConfig?.bankCode, qrConfig?.bankName)}</b> &bull; STK: <b>{qrConfig?.bankAccountNumber}</b> &bull; {qrConfig?.bankAccountName}
                   </div>
                   <div style={{ fontSize: 11, color: '#64748b', marginTop: 4 }}>
                     Nội dung CK: <b>{transferContent}</b> &bull; Napas 247
