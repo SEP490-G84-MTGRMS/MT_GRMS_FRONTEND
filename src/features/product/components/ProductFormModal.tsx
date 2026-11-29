@@ -705,9 +705,11 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       ? ''
       : !row.convertsToQty || row.convertsToQty <= 0
         ? 'Số lượng phải > 0.'
-        : !row.convertsToId
-          ? 'Chọn đơn vị quy về.'
-          : chain.error || '';
+        : row.convertsToQty > 100_000
+          ? 'Hệ số quy đổi không được vượt quá 100.000.'
+          : !row.convertsToId
+            ? 'Chọn đơn vị quy về.'
+            : chain.error || '';
 
     const priceError =
       row.sellingPrice <= 0 || row.sellingPrice > 1_000_000_000 ? 'Giá bán phải lớn hơn 0 và tối đa 1.000.000.000 đ.' : '';
@@ -884,9 +886,22 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
     const files = e.target.files;
     if (!files || files.length === 0) return;
 
+    const allowedTypes = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
+    if (images.length + files.length > 10) {
+      triggerValidationError('Tối đa 10 ảnh cho mỗi sản phẩm.');
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
+
     for (let i = 0; i < files.length; i++) {
+      if (files[i].type && !allowedTypes.has(files[i].type.toLowerCase())) {
+        triggerValidationError(`Tệp "${files[i].name}" không đúng định dạng ảnh hỗ trợ (JPG, PNG, WEBP, GIF).`);
+        if (fileInputRef.current) fileInputRef.current.value = '';
+        return;
+      }
       if (files[i].size > 5 * 1024 * 1024) {
         triggerValidationError(`Kích thước ảnh "${files[i].name}" không được vượt quá 5 MB!`);
+        if (fileInputRef.current) fileInputRef.current.value = '';
         return;
       }
     }
@@ -1004,6 +1019,14 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       return;
     }
 
+    if ((hasBatches || (isPurchaseUnitKg && allowRepack)) && nearExpiryThresholdDays.trim() !== '') {
+      const parsedDays = Number(nearExpiryThresholdDays.trim());
+      if (!Number.isInteger(parsedDays) || parsedDays < 1 || parsedDays > 3650) {
+        triggerValidationError('Số ngày cảnh báo cận hạn phải là số nguyên từ 1 đến 3650 ngày.');
+        return;
+      }
+    }
+
     // Validate chuỗi quy đổi đơn vị
     {
       const seenUnitNames = new Set<string>();
@@ -1047,8 +1070,8 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
           triggerValidationError(`Đơn vị "${uName}": ${chain.error}.`);
           return;
         }
-        if (!row.isBaseUnit && (!chain.rateToBase || chain.rateToBase <= 0)) {
-          triggerValidationError(`Đơn vị "${uName}": chưa quy đổi được về đơn vị cơ bản.`);
+        if (!row.isBaseUnit && (!chain.rateToBase || chain.rateToBase <= 0 || chain.rateToBase > 100_000)) {
+          triggerValidationError(`Đơn vị "${uName}": hệ số quy đổi phải lớn hơn 0 và không vượt quá 100.000.`);
           return;
         }
         if (row.sellingPrice <= 0 || row.sellingPrice > 1_000_000_000) {
