@@ -87,7 +87,8 @@ describe('ProductFormModal - Quản lý đơn vị tính & Hàng cùng loại (R
     fireEvent.change(baseUnit, { target: { value: 'Chai' } });
     fireEvent.click(screen.getByRole('button', { name: 'Thêm đơn vị' }));
     expect(screen.getAllByPlaceholderText('Hộp, Lốc, Thùng...')).toHaveLength(2);
-    expect(screen.getAllByDisplayValue('Chai')).toHaveLength(2);
+    expect(screen.getByDisplayValue('Chai')).toBeInTheDocument();
+    expect(screen.getByText('Chai')).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'Quy đổi' })).toBeInTheDocument();
   });
 
@@ -399,5 +400,102 @@ describe('ProductFormModal - Quản lý đơn vị tính & Hàng cùng loại (R
       false,
       expect.any(Array)
     );
+  });
+
+  it('Refactor ĐVT: cảnh báo và không thêm dòng khi chưa nhập tên đơn vị cơ bản; ẩn cột Cơ bản và icon xóa ở dòng cơ bản', () => {
+    render(
+      <ProductFormModal
+        isOpen={true}
+        categories={mockCategories}
+        onClose={vi.fn()}
+        onSave={vi.fn()}
+        onOpenCreateCategoryModal={vi.fn()}
+      />
+    );
+
+    // Không còn cột radio "Cơ bản"
+    expect(screen.queryByRole('columnheader', { name: 'Cơ bản' })).not.toBeInTheDocument();
+    // Hiển thị nhãn "Tên đơn vị cơ bản" trên input dòng đầu và không có icon xóa
+    expect(screen.getByText('Tên đơn vị cơ bản')).toBeInTheDocument();
+    expect(screen.queryByTitle('Xóa đơn vị')).not.toBeInTheDocument();
+
+    // Bấm "+ Thêm đơn vị" khi chưa nhập tên ĐVT cơ bản -> không thêm dòng & hiện cảnh báo
+    fireEvent.click(screen.getByRole('button', { name: 'Thêm đơn vị' }));
+    expect(screen.getAllByPlaceholderText('Hộp, Lốc, Thùng...')).toHaveLength(1);
+    expect(screen.getByText('Vui lòng nhập tên đơn vị cơ bản trước khi thêm đơn vị mới.')).toBeInTheDocument();
+  });
+
+  it('Refactor ĐVT: khóa giá vốn ở đơn vị quy đổi và tự động đồng bộ = giá vốn cơ bản × quy đổi', () => {
+    render(
+      <ProductFormModal
+        isOpen={true}
+        categories={mockCategories}
+        onClose={vi.fn()}
+        onSave={vi.fn()}
+        onOpenCreateCategoryModal={vi.fn()}
+      />
+    );
+
+    // Nhập tên đơn vị cơ bản & giá vốn cơ bản = 5000
+    const baseUnitInput = screen.getByPlaceholderText('Hộp, Lốc, Thùng...');
+    fireEvent.change(baseUnitInput, { target: { value: 'Chai' } });
+    const baseCostInput = screen.getAllByPlaceholderText('0')[0] as HTMLInputElement;
+    fireEvent.change(baseCostInput, { target: { value: '5000' } });
+
+    // Thêm đơn vị quy đổi "Thùng" với quy đổi 24
+    fireEvent.click(screen.getByRole('button', { name: 'Thêm đơn vị' }));
+    expect(screen.getByText('Tên đơn vị')).toBeInTheDocument();
+    expect(screen.getAllByTitle('Xóa đơn vị')).toHaveLength(1);
+
+    const unitInputs = screen.getAllByPlaceholderText('Hộp, Lốc, Thùng...');
+    fireEvent.change(unitInputs[1], { target: { value: 'Thùng' } });
+    fireEvent.change(screen.getByPlaceholderText('4'), { target: { value: '24' } });
+
+    // Ô giá vốn dòng Thùng bị disabled và tự tính = 120.000
+    const derivedRow = unitInputs[1].closest('tr')!;
+    const derivedMoneyInputs = within(derivedRow).getAllByPlaceholderText('0') as HTMLInputElement[];
+    expect(derivedMoneyInputs[0].disabled).toBe(true);
+    expect(derivedMoneyInputs[0].value).toBe('120.000');
+
+    // Đổi hệ số quy đổi sang 12 -> tự cập nhật 60.000
+    fireEvent.change(screen.getByPlaceholderText('4'), { target: { value: '12' } });
+    expect(derivedMoneyInputs[0].value).toBe('60.000');
+  });
+
+  it('Refactor ĐVT: mặc định tính giá bán & giá vốn ban đầu theo đơn vị cơ bản × quy đổi, giữ nguyên nếu người dùng tự sửa giá bán', () => {
+    render(
+      <ProductFormModal
+        isOpen={true}
+        categories={mockCategories}
+        onClose={vi.fn()}
+        onSave={vi.fn()}
+        onOpenCreateCategoryModal={vi.fn()}
+      />
+    );
+
+    const baseUnitInput = screen.getByPlaceholderText('Hộp, Lốc, Thùng...');
+    fireEvent.change(baseUnitInput, { target: { value: 'Chai' } });
+    const baseMoneyInputs = screen.getAllByPlaceholderText('0') as HTMLInputElement[];
+    fireEvent.change(baseMoneyInputs[0], { target: { value: '5000' } }); // Giá vốn cơ bản
+    fireEvent.change(baseMoneyInputs[1], { target: { value: '10000' } }); // Giá bán cơ bản
+
+    // Thêm đơn vị mới -> mặc định quy đổi = 1 => giá vốn 5.000, giá bán 10.000, không báo lỗi validate ngay lập tức
+    fireEvent.click(screen.getByRole('button', { name: 'Thêm đơn vị' }));
+    expect(screen.queryByText('Vui lòng nhập tên đơn vị.')).not.toBeInTheDocument();
+    const unitInputs = screen.getAllByPlaceholderText('Hộp, Lốc, Thùng...');
+    const derivedRow = unitInputs[1].closest('tr')!;
+    const derivedMoneyInputs = within(derivedRow).getAllByPlaceholderText('0') as HTMLInputElement[];
+    expect(derivedMoneyInputs[0].value).toBe('5.000');
+    expect(derivedMoneyInputs[1].value).toBe('10.000');
+
+    // Đổi quy đổi sang 24 -> giá vốn = 120.000, giá bán tự tính = 240.000
+    fireEvent.change(screen.getByPlaceholderText('4'), { target: { value: '24' } });
+    expect(derivedMoneyInputs[0].value).toBe('120.000');
+    expect(derivedMoneyInputs[1].value).toBe('240.000');
+
+    // Người dùng tự sửa giá bán thành 230.000 -> đổi giá bán cơ bản không ghi đè giá bán đã tùy chỉnh
+    fireEvent.change(derivedMoneyInputs[1], { target: { value: '230000' } });
+    fireEvent.change(baseMoneyInputs[1], { target: { value: '12000' } });
+    expect(derivedMoneyInputs[1].value).toBe('230.000');
   });
 });
