@@ -672,21 +672,48 @@
 }
 
 /* ── Voucher Specific Columns ── */
+.voucher-batch-table td.voucher-code-cell,
+.voucher-batch-table td.voucher-date-cell {
+  white-space: nowrap !important;
+  word-break: normal !important;
+  overflow: hidden;
+}
+
+.voucher-batch-code {
+  display: inline-block;
+  max-width: 100%;
+  white-space: nowrap !important;
+  word-break: normal !important;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+}
+
 .voucher-discount-tag {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 999px;
   white-space: nowrap;
   font-weight: 700;
-  font-size: 0.86rem;
+  font-size: 11.5px;
+  line-height: 1.25;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .voucher-discount-tag.tag-fixed {
   color: #1D4ED8;
+  background: #EFF6FF;
+  border: 1px solid #BFDBFE;
 }
 
 .voucher-discount-tag.tag-percent {
   color: #0F766E;
+  background: #F0FDFA;
+  border: 1px solid #99F6E4;
 }
 
 .voucher-conditions {

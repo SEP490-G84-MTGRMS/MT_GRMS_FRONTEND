@@ -225,39 +225,40 @@ export const VoucherBatchTable: FC<VoucherBatchTableProps> = ({
     letterSpacing: '0.02em',
     borderBottom: '1px solid #cbd5e1',
     userSelect: 'none',
+    whiteSpace: 'nowrap',
     boxSizing: 'border-box',
   };
 
   return (
     <div className="so-list-table-card so-list-table-card--wrap promotion-card" style={{ display: 'flex', flexDirection: 'column', flex: '1 1 auto', minHeight: 0, overflow: 'hidden' }}>
       <div className="table-responsive" style={{ width: '100%', flex: '1 1 auto', minHeight: 0, overflowX: 'auto', overflowY: 'auto' }}>
-        <table className="so-list-table promotion-table" style={{ minWidth: 1210, width: '100%', tableLayout: 'fixed' }}>
+        <table className="so-list-table promotion-table voucher-batch-table" style={{ minWidth: 1480, width: '100%', tableLayout: 'fixed' }}>
           <colgroup>
-            <col style={{ width: 34 }} />
-            <col style={{ width: 104 }} />
-            <col />
-            <col style={{ width: 120 }} />
+            <col style={{ width: 36 }} />
             <col style={{ width: 138 }} />
-            <col style={{ width: 72 }} />
-            <col style={{ width: 80 }} />
+            <col style={{ width: 210 }} />
+            <col style={{ width: 150 }} />
+            <col style={{ width: 168 }} />
             <col style={{ width: 94 }} />
-            <col style={{ width: 94 }} />
-            <col style={{ width: 136 }} />
-            <col style={{ width: 190 }} />
+            <col style={{ width: 102 }} />
+            <col style={{ width: 112 }} />
+            <col style={{ width: 112 }} />
+            <col style={{ width: 158 }} />
+            <col style={{ width: 200 }} />
           </colgroup>
           <thead style={{ position: 'sticky', top: 0, zIndex: 10, backgroundColor: '#f8fafc' }}>
             <tr>
-              <th style={{ ...thStyle, width: 34, padding: '8px 6px', textAlign: 'center' }}></th>
-              <th style={{ ...thStyle, width: 104 }}><SortableHeader label="Mã đợt" active={sort.key === 'batchCode'} direction={sort.direction} onClick={() => handleSort('batchCode')} /></th>
-              <th style={{ ...thStyle }}><SortableHeader label="Tên đợt Voucher" active={sort.key === 'name'} direction={sort.direction} onClick={() => handleSort('name')} /></th>
-              <th style={{ ...thStyle, width: 120 }}><SortableHeader label="Loại ưu đãi" active={sort.key === 'discountValue'} direction={sort.direction} onClick={() => handleSort('discountValue')} /></th>
-              <th style={{ ...thStyle, width: 138 }}>Điều kiện áp dụng</th>
-              <th style={{ ...thStyle, width: 72, textAlign: 'right' }}><SortableHeader label="Đã dùng" align="right" active={sort.key === 'usedQuantity'} direction={sort.direction} onClick={() => handleSort('usedQuantity')} /></th>
-              <th style={{ ...thStyle, width: 80, textAlign: 'right' }}><SortableHeader label="Phát hành" align="right" active={sort.key === 'totalQuantity'} direction={sort.direction} onClick={() => handleSort('totalQuantity')} /></th>
-              <th style={{ ...thStyle, width: 94, whiteSpace: 'nowrap' }}><SortableHeader label="Bắt đầu" active={sort.key === 'startDate'} direction={sort.direction} onClick={() => handleSort('startDate')} /></th>
-              <th style={{ ...thStyle, width: 94, whiteSpace: 'nowrap' }}><SortableHeader label="Hết hạn" active={sort.key === 'endDate'} direction={sort.direction} onClick={() => handleSort('endDate')} /></th>
-              <th style={{ ...thStyle, width: 136 }}><SortableHeader label="Trạng thái" active={sort.key === 'status'} direction={sort.direction} onClick={() => handleSort('status')} /></th>
-              <th style={{ ...thStyle, width: 190, textAlign: 'right', paddingRight: 12 }}>Thao tác</th>
+              <th style={{ ...thStyle, width: 36, padding: '8px 6px', textAlign: 'center' }}></th>
+              <th style={{ ...thStyle, width: 138 }}><SortableHeader label="Mã đợt" active={sort.key === 'batchCode'} direction={sort.direction} onClick={() => handleSort('batchCode')} /></th>
+              <th style={{ ...thStyle, width: 210 }}><SortableHeader label="Tên đợt Voucher" active={sort.key === 'name'} direction={sort.direction} onClick={() => handleSort('name')} /></th>
+              <th style={{ ...thStyle, width: 150 }}><SortableHeader label="Loại ưu đãi" active={sort.key === 'discountValue'} direction={sort.direction} onClick={() => handleSort('discountValue')} /></th>
+              <th style={{ ...thStyle, width: 168 }}>Điều kiện áp dụng</th>
+              <th style={{ ...thStyle, width: 94, textAlign: 'right' }}><SortableHeader label="Đã dùng" align="right" active={sort.key === 'usedQuantity'} direction={sort.direction} onClick={() => handleSort('usedQuantity')} /></th>
+              <th style={{ ...thStyle, width: 102, textAlign: 'right' }}><SortableHeader label="Phát hành" align="right" active={sort.key === 'totalQuantity'} direction={sort.direction} onClick={() => handleSort('totalQuantity')} /></th>
+              <th style={{ ...thStyle, width: 112 }}><SortableHeader label="Bắt đầu" active={sort.key === 'startDate'} direction={sort.direction} onClick={() => handleSort('startDate')} /></th>
+              <th style={{ ...thStyle, width: 112 }}><SortableHeader label="Hết hạn" active={sort.key === 'endDate'} direction={sort.direction} onClick={() => handleSort('endDate')} /></th>
+              <th style={{ ...thStyle, width: 158 }}><SortableHeader label="Trạng thái" active={sort.key === 'status'} direction={sort.direction} onClick={() => handleSort('status')} /></th>
+              <th style={{ ...thStyle, width: 200, textAlign: 'right', paddingRight: 14 }}>Thao tác</th>
             </tr>
           </thead>
           <tbody>
@@ -306,8 +307,8 @@ export const VoucherBatchTable: FC<VoucherBatchTableProps> = ({
                           )}
                         </button>
                       </td>
-                      <td className="so-list-td">
-                        <span className="so-list-code">{batch.batchCode}</span>
+                      <td className="so-list-td voucher-code-cell">
+                        <span className="so-list-code voucher-batch-code" title={batch.batchCode}>{batch.batchCode}</span>
                       </td>
                       <td className="so-list-td">
                         <div className="promo-title-box">
@@ -370,10 +371,10 @@ export const VoucherBatchTable: FC<VoucherBatchTableProps> = ({
                       <td className="so-list-td" style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums', fontWeight: 700, color: '#334155' }}>
                         {batch.totalQuantity}
                       </td>
-                      <td className="so-list-td" style={{ fontFamily: 'var(--font-mono, monospace)', fontSize: 12, fontWeight: 600, color: '#334155', whiteSpace: 'nowrap' }}>
+                      <td className="so-list-td voucher-date-cell" style={{ fontFamily: 'var(--font-mono, monospace)', fontSize: 12.5, fontWeight: 600, color: '#334155' }}>
                         {batch.startDate ? batch.startDate.replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$3/$2/$1') : '—'}
                       </td>
-                      <td className="so-list-td" style={{ fontFamily: 'var(--font-mono, monospace)', fontSize: 12, fontWeight: 600, color: '#334155', whiteSpace: 'nowrap' }}>
+                      <td className="so-list-td voucher-date-cell" style={{ fontFamily: 'var(--font-mono, monospace)', fontSize: 12.5, fontWeight: 600, color: '#334155' }}>
                         {batch.endDate ? batch.endDate.replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$3/$2/$1') : '—'}
                       </td>
                       <td className="so-list-td" style={{ overflow: 'hidden', padding: '8px 12px 8px 10px', boxSizing: 'border-box' }}>
