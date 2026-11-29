@@ -181,7 +181,7 @@ const NAV_GROUPS: NavGroup[] = [
             to: "/store-owner/purchase-orders/branches",
           },
           {
-            label: "Đặt hàng ma trận",
+            label: "Đề xuất đặt hàng",
             to: "/store-owner/purchase-orders/create-matrix",
           },
           {
@@ -1113,8 +1113,6 @@ export const AppTopNav: FC = () => {
         location.pathname.startsWith("/store-owner/finance/") ||
         location.pathname === "/store-owner/cashbook" ||
         location.pathname.startsWith("/store-owner/cashbook/") ||
-        location.pathname === "/store-owner/shifts" ||
-        location.pathname.startsWith("/store-owner/shifts/") ||
         location.pathname === "/store-owner/tax-snapshots" ||
         location.pathname.startsWith("/store-owner/tax-snapshots/") ||
         location.pathname === "/store-owner/expenses" ||
@@ -1125,6 +1123,14 @@ export const AppTopNav: FC = () => {
         location.pathname.startsWith("/store-owner/customers/") ||
         location.pathname === "/customers" ||
         location.pathname.startsWith("/customers/")
+      );
+    }
+    if (group.id === "employees") {
+      return (
+        location.pathname === "/store-owner/employees" ||
+        location.pathname.startsWith("/store-owner/employees/") ||
+        location.pathname === "/store-owner/shifts" ||
+        location.pathname.startsWith("/store-owner/shifts/")
       );
     }
     if (group.id === "store") {

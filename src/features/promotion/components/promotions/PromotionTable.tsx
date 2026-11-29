@@ -113,46 +113,46 @@ export const PromotionTable: FC<PromotionTableProps> = ({
   return (
     <div className="so-list-table-card so-list-table-card--wrap promotion-card" style={{ display: 'flex', flexDirection: 'column', flex: '1 1 auto', minHeight: 0, overflow: 'hidden' }}>
       <div className="table-responsive" style={{ width: '100%', flex: '1 1 auto', minHeight: 0, overflowX: 'auto', overflowY: 'auto' }}>
-        <table className="so-list-table promotion-table" style={{ minWidth: 1520, width: '100%', tableLayout: 'fixed' }}>
+        <table className="so-list-table promotion-table" style={{ minWidth: 1210, width: '100%', tableLayout: 'fixed' }}>
           <colgroup>
-            <col style={{ width: 44 }} />
-            <col style={{ width: 115 }} />
-            <col style={{ width: 215 }} />
-            <col style={{ width: 135 }} />
-            <col style={{ width: 118 }} />
-            <col style={{ width: 118 }} />
-            <col style={{ width: 180 }} />
-            <col style={{ width: 100 }} />
-            <col style={{ width: 185 }} />
-            <col style={{ width: 155 }} />
-            <col style={{ width: 95 }} />
+            <col style={{ width: 36 }} />
+            <col style={{ width: 104 }} />
+            <col style={{ width: 175 }} />
+            <col style={{ width: 120 }} />
+            <col style={{ width: 98 }} />
+            <col style={{ width: 98 }} />
+            <col style={{ width: 145 }} />
+            <col style={{ width: 82 }} />
+            <col style={{ width: 138 }} />
+            <col style={{ width: 126 }} />
+            <col style={{ width: 88 }} />
           </colgroup>
           <thead style={{ position: 'sticky', top: 0, zIndex: 10, backgroundColor: '#f8fafc' }}>
             <tr>
-              <th style={{ ...thStyle, width: 44, padding: '8px 8px', textAlign: 'center' }}></th>
-              <th style={{ ...thStyle, width: 115 }}>
+              <th style={{ ...thStyle, width: 36, padding: '8px 6px', textAlign: 'center' }}></th>
+              <th style={{ ...thStyle, width: 104 }}>
                 <SortableHeader label="Mã CTKM" active={sort.key === 'code'} direction={sort.direction} onClick={() => handleSort('code')} />
               </th>
-              <th style={{ ...thStyle, width: 215 }}>
+              <th style={{ ...thStyle, width: 175 }}>
                 <SortableHeader label="Tên chương trình" active={sort.key === 'name'} direction={sort.direction} onClick={() => handleSort('name')} />
               </th>
-              <th style={{ ...thStyle, width: 135 }}>
+              <th style={{ ...thStyle, width: 120 }}>
                 <SortableHeader label="Hình thức" active={sort.key === 'type'} direction={sort.direction} onClick={() => handleSort('type')} />
               </th>
-              <th style={{ ...thStyle, width: 118 }}>
+              <th style={{ ...thStyle, width: 98 }}>
                 <SortableHeader label="Ngày bắt đầu" active={sort.key === 'startDate'} direction={sort.direction} onClick={() => handleSort('startDate')} />
               </th>
-              <th style={{ ...thStyle, width: 118 }}>
+              <th style={{ ...thStyle, width: 98 }}>
                 <SortableHeader label="Ngày kết thúc" active={sort.key === 'endDate'} direction={sort.direction} onClick={() => handleSort('endDate')} />
               </th>
-              <th style={{ ...thStyle, width: 180 }}>Chi nhánh áp dụng</th>
-              <th style={{ ...thStyle, width: 100, textAlign: 'right' }}>
+              <th style={{ ...thStyle, width: 145 }}>Chi nhánh áp dụng</th>
+              <th style={{ ...thStyle, width: 82, textAlign: 'right' }}>
                 <SortableHeader label="Lượt dùng" align="right" active={sort.key === 'usageCount'} direction={sort.direction} onClick={() => handleSort('usageCount')} />
               </th>
-              <th style={{ ...thStyle, width: 185, textAlign: 'right' }}>
+              <th style={{ ...thStyle, width: 138, textAlign: 'right' }}>
                 <SortableHeader label="Ngân sách" align="right" active={sort.key === 'totalDiscountGiven'} direction={sort.direction} onClick={() => handleSort('totalDiscountGiven')} />
               </th>
-              <th style={{ ...thStyle, width: 155 }}>
+              <th style={{ ...thStyle, width: 126 }}>
                 <SortableHeader label="Trạng thái" active={sort.key === 'status'} direction={sort.direction} onClick={() => handleSort('status')} />
               </th>
               <th style={{ ...thStyle, width: 95, textAlign: 'right' }}>Thao tác</th>

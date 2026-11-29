@@ -137,16 +137,17 @@ export const MoneyInput: React.FC<MoneyInputProps> = ({
           disabled={disabled}
           style={{
             width: '100%',
-            padding: '12px 48px 12px 16px',
-            fontSize: '18px',
+            height: '40px',
+            padding: '8px 36px 8px 12px',
+            fontSize: '16px',
             fontWeight: 700,
             color: '#0F766E',
-            backgroundColor: disabled ? '#F3F4F6' : '#FFFFFF',
+            backgroundColor: disabled ? '#F8FAFC' : '#FFFFFF',
             border: error
-              ? '2px solid #DC2626'
+              ? '1px solid #DC2626'
               : isExceededMax
-              ? '2px solid #D97706'
-              : '2px solid #E5E7EB',
+              ? '1px solid #D97706'
+              : '1px solid #CBD5E1',
             borderRadius: '8px',
             outline: 'none',
             textAlign: 'right',
@@ -157,12 +158,12 @@ export const MoneyInput: React.FC<MoneyInputProps> = ({
         <span
           style={{
             position: 'absolute',
-            right: '16px',
+            right: '12px',
             top: '50%',
             transform: 'translateY(-50%)',
-            fontSize: '15px',
+            fontSize: '13px',
             fontWeight: 600,
-            color: '#6B7280',
+            color: '#64748B',
             pointerEvents: 'none',
           }}
         >
@@ -173,15 +174,14 @@ export const MoneyInput: React.FC<MoneyInputProps> = ({
       {showWords && value > 0 && (
         <div
           style={{
-            marginTop: '6px',
-            fontSize: '13px',
-            color: '#4B5563',
-            fontStyle: 'italic',
-            lineHeight: 1.4,
+            marginTop: '4px',
+            fontSize: '12px',
+            color: '#64748B',
+            lineHeight: 1.35,
             paddingLeft: '2px',
           }}
         >
-          ✍️ Bằng chữ: <strong>{numberToVietnameseWords(value)}</strong>
+          Bằng chữ: <strong style={{ color: '#334155' }}>{numberToVietnameseWords(value)}</strong>
         </div>
       )}
 
@@ -194,7 +194,7 @@ export const MoneyInput: React.FC<MoneyInputProps> = ({
             fontWeight: 600,
           }}
         >
-          ⚠️ Đã khóa mức tối đa ({max?.toLocaleString('vi-VN')} đ) để bảo đảm không âm công nợ.
+          Đã đạt mức tối đa ({max?.toLocaleString('vi-VN')} đ) để bảo đảm không âm công nợ.
         </div>
       )}
 

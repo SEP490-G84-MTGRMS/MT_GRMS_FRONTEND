@@ -327,4 +327,118 @@ describe('Phase 1: Cashbook Page UI/UX Standardization Suite', () => {
       expect(document.querySelector('.printable-a4-sheet')).not.toBeNull();
     });
   });
+
+  it('8. Blocks voiding EXPENSE, SALARY, and EXPENSE_REVERSAL rows in Cashbook while allowing MANUAL rows', async () => {
+    vi.spyOn(cashbookService, 'getTransactions').mockResolvedValue({
+      items: [
+        {
+          id: 'TX-MAN',
+          transactionCode: 'CB-MAN-001',
+          accountId: 'ACC-01',
+          accountName: 'Két tiền mặt quầy Q1',
+          branchId: 'BR-01',
+          transactionType: 'RECEIPT',
+          category: 'Chủ nạp thêm vốn',
+          amount: 1000000,
+          balanceAfter: 6000000,
+          counterpartyType: 'OTHER',
+          counterpartyName: 'Chủ cửa hàng',
+          description: 'Nạp vốn tay',
+          referenceDocType: 'MANUAL',
+          sourceType: 'MANUAL',
+          sourceModuleName: 'MANUAL',
+          isAutomated: false,
+          isVoided: false,
+          isCompensating: false,
+          createdBy: 'Chủ tiệm',
+          createdAt: '2026-11-15T07:00:00Z',
+        },
+        {
+          id: 'TX-EXP',
+          transactionCode: 'CB-EXP-001',
+          accountId: 'ACC-01',
+          accountName: 'Két tiền mặt quầy Q1',
+          branchId: 'BR-01',
+          transactionType: 'PAYMENT',
+          category: 'Chi phí vận hành',
+          amount: -300000,
+          balanceAfter: 5700000,
+          counterpartyType: 'OTHER',
+          counterpartyName: 'EVN',
+          description: 'Chi tiền điện',
+          referenceDocType: 'SERVICE_EXPENSE',
+          sourceType: 'EXPENSE',
+          sourceModuleName: 'SERVICE_OPEX',
+          isAutomated: true,
+          isVoided: false,
+          isCompensating: false,
+          createdBy: 'Chủ tiệm',
+          createdAt: '2026-11-15T08:00:00Z',
+        },
+        {
+          id: 'TX-SAL',
+          transactionCode: 'CB-SAL-001',
+          accountId: 'ACC-01',
+          accountName: 'Két tiền mặt quầy Q1',
+          branchId: 'BR-01',
+          transactionType: 'PAYMENT',
+          category: 'Chi lương nhân viên',
+          amount: -500000,
+          balanceAfter: 5200000,
+          counterpartyType: 'EMPLOYEE',
+          counterpartyName: 'Nhân viên A',
+          description: 'Trả lương tháng',
+          referenceDocType: 'SERVICE_EXPENSE',
+          sourceType: 'SALARY',
+          sourceModuleName: 'PAYROLL',
+          isAutomated: true,
+          isVoided: false,
+          isCompensating: false,
+          createdBy: 'Chủ tiệm',
+          createdAt: '2026-11-15T09:00:00Z',
+        },
+        {
+          id: 'TX-REV',
+          transactionCode: 'CB-REV-001',
+          accountId: 'ACC-01',
+          accountName: 'Két tiền mặt quầy Q1',
+          branchId: 'BR-01',
+          transactionType: 'RECEIPT',
+          category: 'Bút toán đảo hủy giao dịch',
+          amount: 300000,
+          balanceAfter: 5500000,
+          counterpartyType: 'OTHER',
+          counterpartyName: 'EVN',
+          description: 'Hoàn tiền phiếu chi',
+          referenceDocType: 'COMPENSATING',
+          sourceType: 'EXPENSE_REVERSAL',
+          sourceModuleName: 'SERVICE_OPEX',
+          isAutomated: true,
+          isVoided: false,
+          isCompensating: true,
+          createdBy: 'Chủ tiệm',
+          createdAt: '2026-11-15T10:00:00Z',
+        },
+      ],
+      totalItems: 4,
+    });
+
+    const { container } = renderComponent();
+
+    await waitFor(() => {
+      expect(screen.getByText('CB-MAN-001')).toBeDefined();
+      expect(screen.getByText('CB-EXP-001')).toBeDefined();
+      expect(screen.getByText('CB-SAL-001')).toBeDefined();
+      expect(screen.getByText('CB-REV-001')).toBeDefined();
+    });
+
+    // Only the MANUAL row should expose a Void button; EXPENSE, SALARY, and EXPENSE_REVERSAL must be blocked
+    const voidButtons = container.querySelectorAll('.so-list-action-btn--danger');
+    expect(voidButtons.length).toBe(1);
+    fireEvent.click(voidButtons[0]);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Gạch bỏ phiếu \[CB-MAN-001\]/i)).toBeDefined();
+    });
+  });
 });

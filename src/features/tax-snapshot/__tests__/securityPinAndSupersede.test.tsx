@@ -2,7 +2,6 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { taxSnapshotApi } from '../api/taxSnapshotApi';
-import { SecurityPinModal } from '../components/SecurityPinModal';
 import { CreateTaxSnapshotModal } from '../components/CreateTaxSnapshotModal';
 import { TaxSnapshotsHistoryView } from '../components/TaxSnapshotsHistoryView';
 import { AccountingBooksView } from '../components/AccountingBooksView';
@@ -22,50 +21,13 @@ vi.mock('../../../api/financeHttpClient', () => ({
   },
 }));
 
-describe('Security PIN Lifecycle & Supersede UI Tests', () => {
+describe('Tax Snapshot Finalization & Supersede UI Tests (No PIN)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  describe('1. taxSnapshotApi PIN & Supersede Payload', () => {
-    it('changeSecurityPin calls /tax/household/pin/change with correct payload', async () => {
-      vi.mocked(financeHttpClient.post).mockResolvedValueOnce({
-        data: { success: true },
-      });
-
-      await taxSnapshotApi.changeSecurityPin({
-        currentPin: '1234',
-        newPin: '5678',
-        confirmNewPin: '5678',
-      });
-
-      expect(financeHttpClient.post).toHaveBeenCalledWith('/tax/household/pin/change', {
-        currentPin: '1234',
-        currentPassword: null,
-        newPin: '5678',
-        confirmNewPin: '5678',
-      });
-    });
-
-    it('resetSecurityPin calls /tax/household/pin/reset with password', async () => {
-      vi.mocked(financeHttpClient.post).mockResolvedValueOnce({
-        data: { success: true },
-      });
-
-      await taxSnapshotApi.resetSecurityPin({
-        password: 'owner_password_123',
-        newPin: '9988',
-        confirmNewPin: '9988',
-      });
-
-      expect(financeHttpClient.post).toHaveBeenCalledWith('/tax/household/pin/reset', {
-        password: 'owner_password_123',
-        newPin: '9988',
-        confirmNewPin: '9988',
-      });
-    });
-
-    it('createSnapshot includes allowSupersedeExisting and rectificationReason in payload', async () => {
+  describe('1. taxSnapshotApi Supersede Payload', () => {
+    it('createSnapshot includes allowSupersedeExisting and rectificationReason without securityPin', async () => {
       vi.mocked(financeHttpClient.post).mockResolvedValueOnce({
         data: {
           success: true,
@@ -86,12 +48,13 @@ describe('Security PIN Lifecycle & Supersede UI Tests', () => {
         periodNumber: 3,
         calculationMethod: TaxCalculationMethod.RevenuePercentage,
         applyVatReduction2026: true,
-        pin: '1234',
         allowSupersedeExisting: true,
         rectificationReason: 'Dieu chinh theo bien ban kiem tra so 45',
       });
 
       expect(res.id).toBe('SNAP-2026-Q3-REV2');
+      const [, payload] = vi.mocked(financeHttpClient.post).mock.calls[0];
+      expect(payload).not.toHaveProperty('securityPin');
       expect(financeHttpClient.post).toHaveBeenCalledWith(
         '/tax/household/snapshots',
         expect.objectContaining({
@@ -107,44 +70,7 @@ describe('Security PIN Lifecycle & Supersede UI Tests', () => {
     });
   });
 
-  describe('2. SecurityPinModal Component', () => {
-    it('renders Change PIN tab by default and validates mismatched PINs', async () => {
-      const handleClose = vi.fn();
-      render(<SecurityPinModal isOpen={true} onClose={handleClose} initialTab="change" />);
-
-      expect(screen.getByText('Quản lý mã PIN bảo mật chốt sổ thuế')).toBeInTheDocument();
-      expect(screen.getByText('Đổi mã PIN')).toBeInTheDocument();
-      expect(screen.getByText('Quên / Khôi phục mã PIN')).toBeInTheDocument();
-
-      // Enter current PIN, new PIN and mismatched confirm PIN
-      const currentPinInput = screen.getByPlaceholderText('Nhập mã PIN hiện tại (4-6 số)');
-      const newPinInput = screen.getByPlaceholderText('Nhập mã PIN mới (ví dụ: 8899)');
-      const confirmPinInput = screen.getByPlaceholderText('Nhập lại mã PIN mới');
-
-      fireEvent.change(currentPinInput, { target: { value: '1234' } });
-      fireEvent.change(newPinInput, { target: { value: '8899' } });
-      fireEvent.change(confirmPinInput, { target: { value: '9988' } });
-
-      const submitBtn = screen.getByText('Lưu mã PIN mới');
-      fireEvent.click(submitBtn);
-
-      await waitFor(() => {
-        expect(screen.getByText('Mã PIN mới và xác nhận mã PIN không khớp nhau.')).toBeInTheDocument();
-      });
-    });
-
-    it('switches to Reset PIN tab and accepts account password for recovery', async () => {
-      render(<SecurityPinModal isOpen={true} onClose={vi.fn()} initialTab="change" />);
-
-      const resetTabBtn = screen.getByText('Quên / Khôi phục mã PIN');
-      fireEvent.click(resetTabBtn);
-
-      expect(screen.getByPlaceholderText('Nhập mật khẩu tài khoản')).toBeInTheDocument();
-      expect(screen.getByText('Khôi phục mã PIN')).toBeInTheDocument();
-    });
-  });
-
-  describe('3. CreateTaxSnapshotModal Native Keyboard & Supersede', () => {
+  describe('2. CreateTaxSnapshotModal 2-Step Flow & Supersede', () => {
     const mockSummary: HouseholdTaxSummaryDto = {
       year: 2026,
       periodType: TaxPeriodType.Quarter,
@@ -190,7 +116,7 @@ describe('Security PIN Lifecycle & Supersede UI Tests', () => {
       isFinalized: false,
     };
 
-    it('does NOT have the legacy on-screen keypad buttons (0-9, Xóa)', () => {
+    it('renders a 2-step wizard with no Security PIN input or PIN management links', () => {
       render(
         <CreateTaxSnapshotModal
           isOpen={true}
@@ -202,17 +128,17 @@ describe('Security PIN Lifecycle & Supersede UI Tests', () => {
         />
       );
 
-      // Move to Step 2
-      const step2Btn = screen.getByRole('button', { name: /^Tiếp tục/i });
-      fireEvent.click(step2Btn);
+      expect(screen.getByText('Bước 1/2')).toBeInTheDocument();
 
-      // The on-screen numeric keypad 'Xóa' button should NOT exist
-      expect(screen.queryByText('Xóa')).not.toBeInTheDocument();
+      // Move to Step 2 (final confirmation directly without PIN step)
+      const nextBtn = screen.getByRole('button', { name: /^Tiếp tục/i });
+      fireEvent.click(nextBtn);
 
-      // Native computer keyboard input box should be present
-      const pinInput = screen.getByLabelText('Mã PIN bảo mật');
-      expect(pinInput).toBeInTheDocument();
-      expect(pinInput).toHaveAttribute('inputMode', 'numeric');
+      expect(screen.getByText('Bước 2/2')).toBeInTheDocument();
+      expect(screen.queryByLabelText('Mã PIN bảo mật')).not.toBeInTheDocument();
+      expect(screen.queryByText(/Quên mã PIN/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Đổi mã PIN/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/PIN đã nhập/i)).not.toBeInTheDocument();
     });
 
     it('displays supersede warning when period is already finalized', () => {
@@ -254,7 +180,7 @@ describe('Security PIN Lifecycle & Supersede UI Tests', () => {
       ).toBeInTheDocument();
     });
 
-    it('successfully completes 3-step supersede flow when checkbox is checked and reason is provided', async () => {
+    it('successfully completes 2-step supersede flow when checkbox is checked and reason is provided', async () => {
       const existingSnapshot: HouseholdTaxSnapshotDto = {
         id: 'SNAP-2026-Q1-001',
         year: 2026,
@@ -297,16 +223,14 @@ describe('Security PIN Lifecycle & Supersede UI Tests', () => {
         />
       );
 
-      // Step 1: Step 2 button is disabled until checkbox and reason are provided
+      // Step 1: Next button is disabled until checkbox and reason are provided
       const nextStepBtn = screen.getByRole('button', { name: /^Tiếp tục/i });
       expect(nextStepBtn).toBeDisabled();
 
-      // Check "Tôi xác nhận chốt lại và thay thế bản chốt cũ của kỳ này"
       const checkbox = screen.getByRole('checkbox', { name: /Tôi hiểu và đồng ý tạo bản chốt thay thế/i });
       fireEvent.click(checkbox);
       expect(nextStepBtn).toBeDisabled(); // Still disabled because reason is empty
 
-      // Enter rectification reason
       const reasonInput = screen.getByPlaceholderText(/Nhập lý do điều chỉnh/i);
       fireEvent.change(reasonInput, { target: { value: 'BBĐC-01/2026: Điều chỉnh theo quyết định thanh tra' } });
       expect(nextStepBtn).not.toBeDisabled();
@@ -314,23 +238,17 @@ describe('Security PIN Lifecycle & Supersede UI Tests', () => {
       // Proceed to Step 2
       fireEvent.click(nextStepBtn);
 
-      // Step 2: Enter PIN — consent checkbox MUST default to unchecked (BUG-033)
-      const pinInput = screen.getByLabelText('Mã PIN bảo mật');
-      fireEvent.change(pinInput, { target: { value: '1234' } });
-
+      // Step 2: Consent checkbox MUST default to unchecked (BUG-033)
       const consentCheckbox = screen.getByRole('checkbox', { name: /Tôi xác nhận số liệu trên là chính xác/i });
       expect(consentCheckbox).not.toBeChecked();
 
-      const toStep3Btn = screen.getByRole('button', { name: /^Tiếp tục/i });
-      expect(toStep3Btn).toBeDisabled();
+      const sealBtn = screen.getByRole('button', { name: /Chốt kỳ sổ/i });
+      expect(sealBtn).toBeDisabled();
 
       fireEvent.click(consentCheckbox);
       expect(consentCheckbox).toBeChecked();
-      expect(toStep3Btn).not.toBeDisabled();
-      fireEvent.click(toStep3Btn);
+      expect(sealBtn).not.toBeDisabled();
 
-      // Step 3: Seal with HMAC
-      const sealBtn = screen.getByRole('button', { name: /Chốt kỳ sổ/i });
       fireEvent.click(sealBtn);
 
       await waitFor(() => {
@@ -341,7 +259,7 @@ describe('Security PIN Lifecycle & Supersede UI Tests', () => {
             periodNumber: 1,
             allowSupersedeExisting: true,
             rectificationReason: 'BBĐC-01/2026: Điều chỉnh theo quyết định thanh tra',
-            pin: '1234',
+            confirmEstimatedCogsResponsible: true,
           })
         );
       });
@@ -350,7 +268,7 @@ describe('Security PIN Lifecycle & Supersede UI Tests', () => {
     it('surfaces a locked-period rejection from the server without creating a local snapshot', async () => {
       vi.mocked(financeHttpClient.post).mockRejectedValue({ response: { data: { message: 'Kỳ tính thuế đã được chốt và khóa sổ.' } } });
       await expect(taxSnapshotApi.createSnapshot({ year: 2026, periodType: TaxPeriodType.Quarter, periodNumber: 4,
-        calculationMethod: TaxCalculationMethod.RevenuePercentage, applyVatReduction2026: false, pin: '1234' })).rejects.toThrow('đã được chốt và khóa sổ');
+        calculationMethod: TaxCalculationMethod.RevenuePercentage, applyVatReduction2026: false })).rejects.toThrow('đã được chốt và khóa sổ');
     });
 
     it('fails closed in HMAC verification modal when integrity verification fails (BUG-075)', async () => {
@@ -384,13 +302,13 @@ describe('Security PIN Lifecycle & Supersede UI Tests', () => {
         />
       );
 
-      fireEvent.click(screen.getByRole('button', { name: /Kiểm tra HMAC/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Kiểm tra toàn vẹn/i }));
 
       await waitFor(() => {
-        expect(screen.getByText(/Phát hiện sai lệch chữ ký số/i)).toBeInTheDocument();
+        expect(screen.getByText(/Phát hiện sai lệch dữ liệu chốt sổ/i)).toBeInTheDocument();
       });
 
-      expect(screen.queryByText(/Chữ ký HMAC-SHA256 hợp lệ/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Dữ liệu chốt sổ nguyên vẹn/i)).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Đã xác minh' })).not.toBeInTheDocument();
       expect(screen.getByText('Đóng')).toBeInTheDocument();
     });

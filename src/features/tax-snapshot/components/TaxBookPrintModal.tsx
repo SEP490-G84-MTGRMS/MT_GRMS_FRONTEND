@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FC } from 'react';
 import { Printer, X } from 'lucide-react';
+import { printElementById } from '../../../utils/printHtmlDocument';
 import {
   AccountingBookType,
   TaxCalculationMethod,
@@ -67,17 +68,15 @@ export const TaxBookPrintModal: FC<TaxBookPrintModalProps> = ({
   summary,
   periodDisplayName,
   year,
-  onPrint,
+  onPrint: _onPrint,
 }) => {
   const dialogRef = useRef<HTMLDivElement>(null);
   const user = useAuthStore((state) => state.user);
   const [taxpayer, setTaxpayer] = useState<HouseholdTaxDeclarationPreviewDto['taxpayer'] | null>(null);
-  const [isLoadingTaxpayer, setIsLoadingTaxpayer] = useState(false);
 
   useEffect(() => {
     if (!isOpen) return;
     let active = true;
-    setIsLoadingTaxpayer(true);
     taxSnapshotApi
       .getDeclarationPreview({
         year: summary?.year ?? year,
@@ -91,9 +90,6 @@ export const TaxBookPrintModal: FC<TaxBookPrintModalProps> = ({
       })
       .catch(() => {
         // fallback to auth store fields
-      })
-      .finally(() => {
-        if (active) setIsLoadingTaxpayer(false);
       });
     return () => {
       active = false;
@@ -109,10 +105,18 @@ export const TaxBookPrintModal: FC<TaxBookPrintModalProps> = ({
   const displayHouseholdName =
     taxpayer?.taxpayerName ||
     user?.tenantName ||
+    user?.fullName ||
     fallbackBranchName ||
-    (isLoadingTaxpayer ? 'Đang tải thông tin hộ kinh doanh...' : 'Hộ kinh doanh');
-  const displayTaxCode = taxpayer?.taxCode || (isLoadingTaxpayer ? 'Đang tải...' : 'Chưa cập nhật');
-  const displayAddress = taxpayer?.businessLocation || (isLoadingTaxpayer ? 'Đang tải...' : 'Chưa cập nhật');
+    'Hộ kinh doanh';
+  const displayTaxCode = taxpayer?.taxCode || 'Chưa cập nhật';
+  const displayAddress = taxpayer?.businessLocation || 'Chưa cập nhật';
+
+  const handleTriggerPrint = () => {
+    printElementById('tax-book-printable-sheet', {
+      title: `${activeTabMetadata.templateCode} - ${periodDisplayName}`,
+      landscape: activeBookTab === AccountingBookType.S2d_MaterialsAndGoods,
+    });
+  };
 
   const isBankEntry = (e: AccountingBookEntryDto): boolean => {
     const sg = e.sectionGroup || '';
@@ -171,15 +175,6 @@ export const TaxBookPrintModal: FC<TaxBookPrintModalProps> = ({
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <button
-              type="button"
-              onClick={onPrint}
-              className="btn-primary-pill"
-              style={{ fontSize: '0.82rem', padding: '6px 14px', background: '#0F766E' }}
-            >
-              <Printer size={15} />
-              <span>In / Xuất PDF A4</span>
-            </button>
             <button
               type="button"
               onClick={onClose}
@@ -242,6 +237,7 @@ export const TaxBookPrintModal: FC<TaxBookPrintModalProps> = ({
           }}
         >
           <div
+            id="tax-book-printable-sheet"
             className="a4-print-sheet"
             style={{
               width: '100%',
@@ -721,7 +717,7 @@ export const TaxBookPrintModal: FC<TaxBookPrintModalProps> = ({
           </button>
           <button
             type="button"
-            onClick={onPrint}
+            onClick={handleTriggerPrint}
             className="btn-primary-pill"
             style={{ background: '#0F766E' }}
           >

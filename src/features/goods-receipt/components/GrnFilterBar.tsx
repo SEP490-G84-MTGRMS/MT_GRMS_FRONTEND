@@ -111,7 +111,7 @@ export const GrnFilterBar: FC<GrnFilterBarProps> = ({
                 backgroundColor: filterInputs.branchId !== 'ALL' ? '#f0fdfa' : undefined,
               }}
             >
-              <option value="ALL">-- Tất cả chi nhánh --</option>
+              <option value="ALL">Tất cả chi nhánh</option>
               {branches.map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.label}
@@ -134,7 +134,7 @@ export const GrnFilterBar: FC<GrnFilterBarProps> = ({
               minWidth: 180,
             }}
           >
-            <option value="ALL">-- Tất cả nhà cung cấp --</option>
+            <option value="ALL">Tất cả nhà cung cấp</option>
             {suppliers.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.label}
@@ -158,7 +158,7 @@ export const GrnFilterBar: FC<GrnFilterBarProps> = ({
               backgroundColor: filterInputs.status !== 'ALL' ? '#f0fdfa' : undefined,
             }}
           >
-            <option value="ALL">-- Tất cả trạng thái --</option>
+            <option value="ALL">Tất cả trạng thái</option>
             <option value="DRAFT">Draft (Đang kiểm hàng)</option>
             <option value="CONFIRMED">Confirmed (Đã nhập kho)</option>
             <option value="MISMATCH">Mismatch (Lệch PO)</option>

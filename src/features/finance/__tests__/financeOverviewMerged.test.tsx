@@ -78,7 +78,7 @@ describe('Finance overview unified contract', () => {
 
   it('defaults to cash health and loads one consolidated overview endpoint', async () => {
     renderPage();
-    await screen.findByText('Sức khỏe tiền mặt theo chi nhánh');
+    await screen.findByText('Tổng quỹ theo chi nhánh');
     expect(screen.getByTestId('location').textContent).toBe('/store-owner/finance?tab=overview');
     expect(getSpy).toHaveBeenCalledTimes(1);
     expect(getSpy.mock.calls[0][0]).toBe('/finance/overview');
@@ -96,7 +96,7 @@ describe('Finance overview unified contract', () => {
 
   it('selecting a branch refetches the same endpoint with branchId', async () => {
     renderPage();
-    await screen.findByText('Sức khỏe tiền mặt theo chi nhánh');
+    await screen.findByText('Tổng quỹ theo chi nhánh');
     fireEvent.change(screen.getByLabelText('Phạm vi chi nhánh'), { target: { value: OVERVIEW.branches[0].branchId } });
     await waitFor(() => expect(getSpy).toHaveBeenCalledTimes(2));
     const config = getSpy.mock.calls[1][1] as { params: Record<string, string> };
@@ -105,7 +105,7 @@ describe('Finance overview unified contract', () => {
 
   it('changing the period sends UTC boundaries without reloading the page', async () => {
     renderPage();
-    await screen.findByText('Sức khỏe tiền mặt theo chi nhánh');
+    await screen.findByText('Tổng quỹ theo chi nhánh');
     fireEvent.click(screen.getByRole('button', { name: '7 ngày qua' }));
     await waitFor(() => expect(getSpy).toHaveBeenCalledTimes(2));
     const params = (getSpy.mock.calls[1][1] as { params: Record<string, string> }).params;
@@ -117,7 +117,7 @@ describe('Finance overview unified contract', () => {
   it('marks historical non-ledger values as unavailable in the branch table', async () => {
     getSpy.mockResolvedValueOnce({ data: { data: { ...OVERVIEW, attention: { ...OVERVIEW.attention, isCurrentSnapshot: false } } } });
     renderPage();
-    await screen.findByText('Sức khỏe tiền mặt theo chi nhánh');
+    await screen.findByText('Tổng quỹ theo chi nhánh');
     expect(screen.getAllByText('Không có lịch sử').length).toBeGreaterThan(0);
   });
 

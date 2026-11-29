@@ -695,9 +695,9 @@ export const ProductListPage: React.FC = () => {
       if (selectedProduct?.id === product.id) {
         setSelectedProduct({ ...selectedProduct, status: nextStatus });
       }
-      showToast(
-        `Đã chuyển trạng thái sản phẩm sang: ${nextStatus === 'Active' ? 'Đang bán' : 'Ngừng kinh doanh'}`
-      );
+    showToast(
+      `Đã chuyển trạng thái sản phẩm sang: ${nextStatus === 'Active' ? 'Đang bán' : 'Ngừng kinh doanh'}`
+    );
     } catch (err: any) {
       showToast(err?.response?.data?.message || err?.message || 'Không thể đổi trạng thái sản phẩm.', 'error');
     }
@@ -788,7 +788,7 @@ export const ProductListPage: React.FC = () => {
       await fetchProducts();
       await fetchSuggestionProducts();
       showToast(`Đã sao chép thành công sản phẩm: ${created.name}`);
-      setIsDetailModalOpen(false);
+    setIsDetailModalOpen(false);
     } catch (err: any) {
       showToast(err?.response?.data?.message || err?.message || 'Không thể sao chép sản phẩm.', 'error');
     }
@@ -806,7 +806,7 @@ export const ProductListPage: React.FC = () => {
           return false;
         }
         if (skuTokens.length > 0) {
-          const code = (item.productCode || '').toLowerCase();
+        const code = (item.productCode || '').toLowerCase();
           if (!skuTokens.some((t) => code.includes(t))) return false;
         }
         if (nameTokens.length > 0) {
@@ -814,7 +814,7 @@ export const ProductListPage: React.FC = () => {
           if (!nameTokens.some((t) => name.includes(t))) return false;
         }
         if (barcodeTokens.length > 0) {
-          const barcode = (item.barcode || '').toLowerCase();
+        const barcode = (item.barcode || '').toLowerCase();
           const unitHit = item.uomConversions?.some((u) =>
             barcodeTokens.some((t) => (u.barcode || '').toLowerCase().includes(t))
           );
@@ -1103,20 +1103,20 @@ export const ProductListPage: React.FC = () => {
     }
   };
 
-  return (
-    <div
+                      return (
+                        <div
       className="po-matrix-container"
-      style={{
+                          style={{
         width: '100%',
         maxWidth: '100%',
         height: '100%',
         maxHeight: '100%',
-        display: 'flex',
+                            display: 'flex',
         flexDirection: 'column',
         minHeight: 0,
-        minWidth: 0,
+                              minWidth: 0,
         flex: 1,
-        overflow: 'hidden',
+                                overflow: 'hidden',
         boxSizing: 'border-box',
       }}
     >
@@ -1131,7 +1131,7 @@ export const ProductListPage: React.FC = () => {
               <Loader2 size={16} className="animate-spin" style={{ color: 'var(--blue-primary, #0f766e)' }} />
             )}
           </h1>
-        </div>
+          </div>
 
         <div className="so-list-header-actions">
           <Link
@@ -1168,7 +1168,7 @@ export const ProductListPage: React.FC = () => {
           >
             <Plus size={14} />
             <span>Thêm hàng hóa</span>
-          </button>
+                </button>
         </div>
       </div>
 
@@ -1190,21 +1190,21 @@ export const ProductListPage: React.FC = () => {
           onImport={handleImport}
           excelBusy={excelBusy}
         />
-      </div>
+                          </div>
 
       {/* 2. Table — cùng cấu trúc header/body/footer với SP theo NCC */}
       <MasterProductTable
         products={filteredProducts}
         totalCount={totalCount}
         pageIndex={pageIndex}
-        pageSize={pageSize}
+          pageSize={pageSize}
         userRole={userRole}
         isLoading={isLoading}
-        onPageChange={(page) => setPageIndex(page)}
-        onPageSizeChange={(newSize) => {
-          setPageSize(newSize);
-          setPageIndex(1);
-        }}
+          onPageChange={(page) => setPageIndex(page)}
+          onPageSizeChange={(newSize) => {
+            setPageSize(newSize);
+            setPageIndex(1);
+          }}
         onEdit={(prod) => {
           setProductToEdit(prod);
           setIsDetailModalOpen(false);

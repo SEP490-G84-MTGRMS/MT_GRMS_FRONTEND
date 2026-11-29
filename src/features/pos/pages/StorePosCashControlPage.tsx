@@ -366,14 +366,7 @@ export const StorePosCashControlPage: FC = () => {
       </div>
 
       {/* 2. Main Grid: Cấu hình hạn mức (Trái) & Danh sách duyệt (Phải) */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'minmax(350px, 430px) 1fr',
-          gap: 18,
-          alignItems: 'start',
-        }}
-      >
+      <div className="pos-cash-control-grid">
         {/* CARD TRÁI: Cấu hình hạn mức phê duyệt */}
         <form
           onSubmit={handleSaveSettings}

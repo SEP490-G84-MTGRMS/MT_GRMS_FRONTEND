@@ -1696,18 +1696,18 @@ export const InvoiceManagementPage: FC = () => {
               </div>
 
               <div className="pos-shift-table-responsive">
-                <table className="pos-shift-table so-list-table invoice-list-table" style={{ minWidth: 1220 }}>
+                <table className="pos-shift-table so-list-table invoice-list-table" style={{ minWidth: 1140 }}>
                   <colgroup>
-                    <col style={{ width: 172 }} />
-                    <col style={{ width: 124 }} />
-                    <col style={{ width: 130 }} />
-                    <col style={{ width: 124 }} />
-                    <col style={{ width: 92 }} />
-                    <col style={{ width: 102 }} />
-                    <col style={{ width: 92 }} />
+                    <col style={{ width: 152 }} />
+                    <col style={{ width: 112 }} />
+                    <col style={{ width: 118 }} />
                     <col style={{ width: 108 }} />
+                    <col style={{ width: 98 }} />
+                    <col style={{ width: 94 }} />
+                    <col style={{ width: 98 }} />
                     <col style={{ width: 104 }} />
-                    <col style={{ width: 172 }} />
+                    <col style={{ width: 104 }} />
+                    <col style={{ width: 152 }} />
                   </colgroup>
                   <thead>
                     <tr>
@@ -2303,18 +2303,18 @@ export const InvoiceManagementPage: FC = () => {
               </div>
 
               <div className="pos-shift-table-responsive">
-                <table className="pos-shift-table so-list-table invoice-list-table" style={{ minWidth: 1220 }}>
+                <table className="pos-shift-table so-list-table invoice-list-table" style={{ minWidth: 1140 }}>
                   <colgroup>
-                    <col style={{ width: 172 }} />
-                    <col style={{ width: 124 }} />
-                    <col style={{ width: 130 }} />
-                    <col style={{ width: 124 }} />
-                    <col style={{ width: 130 }} />
-                    <col style={{ width: 92 }} />
-                    <col style={{ width: 84 }} />
-                    <col style={{ width: 88 }} />
+                    <col style={{ width: 146 }} />
+                    <col style={{ width: 108 }} />
+                    <col style={{ width: 114 }} />
                     <col style={{ width: 104 }} />
-                    <col style={{ width: 172 }} />
+                    <col style={{ width: 118 }} />
+                    <col style={{ width: 98 }} />
+                    <col style={{ width: 96 }} />
+                    <col style={{ width: 98 }} />
+                    <col style={{ width: 104 }} />
+                    <col style={{ width: 154 }} />
                   </colgroup>
                   <thead>
                     <tr>

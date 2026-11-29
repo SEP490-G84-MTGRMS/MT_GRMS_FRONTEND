@@ -3,7 +3,7 @@ import { mapProblemDetailsToVietnamese } from '../../../api/problemDetailsMapper
 import { useCashbookSubmissionKey } from '../hooks/useCashbookSubmissionKey';
 import { useState, useEffect } from 'react';
 import type { FC, FormEvent } from 'react';
-import { AlertTriangle, ArrowUpFromLine, Ban, Info, X } from 'lucide-react';
+import { AlertTriangle, ArrowUpFromLine, Ban, X } from 'lucide-react';
 import type { CashAccount, CashbookTaxTreatment, CreatePaymentDTO, CounterpartyType } from '../types/cashbook.types';
 
 interface CreatePaymentModalProps {
@@ -60,7 +60,7 @@ export const CreatePaymentModal: FC<CreatePaymentModalProps> = ({
       if (option.code === 'OWNER_DRAW') {
         setCounterpartyType('OTHER');
         setCounterpartyName('Chủ hộ kinh doanh');
-        setDescription('Chủ shop rút tiền chi tiêu cá nhân (Không tính P&L)');
+        setDescription('Rút vốn chủ hộ kinh doanh');
         const safeOrBank = accounts.find((a) => a.isSafeDeposit || a.accountType === 'BANK') || accounts[0];
         if (safeOrBank) setAccountId(safeOrBank.id);
       } else if (option.code === 'TAX_PAYMENT') {
@@ -77,11 +77,14 @@ export const CreatePaymentModal: FC<CreatePaymentModalProps> = ({
         if (accounts[0]) setAccountId(accounts[0].id);
       }
     }
-  }, [initialCategory, isOpen, accounts]);
+  }, [initialCategory, isOpen, accounts, defaultTaxPeriod]);
 
   if (!isOpen) return null;
 
   const selectedCategory = PAYMENT_CATEGORIES.find((item) => item.label === category) || PAYMENT_CATEGORIES[0];
+  const eligibleAccounts = selectedCategory.code === 'TAX_PAYMENT'
+    ? accounts.filter((a) => a.accountType === 'BANK' || a.isSafeDeposit)
+    : accounts;
 
   const handleCategoryChange = (value: string) => {
     setCategory(value);
@@ -92,7 +95,7 @@ export const CreatePaymentModal: FC<CreatePaymentModalProps> = ({
     if (option.code === 'OWNER_DRAW') {
       setCounterpartyType('OTHER');
       setCounterpartyName('Chủ hộ kinh doanh');
-      setDescription('Chủ hộ rút tiền chi tiêu cá nhân');
+      setDescription('Rút vốn chủ hộ kinh doanh');
     } else if (option.code === 'TAX_PAYMENT') {
       setCounterpartyType('TAX_AUTHORITY');
       setCounterpartyName('Kho bạc Nhà nước / Cơ quan Thuế');
@@ -106,12 +109,8 @@ export const CreatePaymentModal: FC<CreatePaymentModalProps> = ({
     }
   };
 
-  // Tính trực tiếp, loại bỏ hook useMemo sau early return
-  const selectedAccount = accounts.find((a) => a.id === accountId) || accounts[0];
-
+  const selectedAccount = eligibleAccounts.find((a) => a.id === accountId) || eligibleAccounts[0] || accounts[0];
   const parsedAmount = Number(amountStr.replace(/\D/g, '')) || 0;
-
-  // Kiểm tra vi phạm Rule GBR-CSH-03 (Chống âm két tiền mặt)
   const isOverdraftViolation =
     selectedAccount?.accountType === 'CASH' && parsedAmount > selectedAccount.currentBalance;
 
@@ -124,17 +123,14 @@ export const CreatePaymentModal: FC<CreatePaymentModalProps> = ({
       setErrorMsg('Vui lòng nhập số tiền chi lớn hơn 0');
       return;
     }
-
     if (isOverdraftViolation) {
       setErrorMsg('Không thể chi vượt quá số dư hiện tại của két tiền mặt');
       return;
     }
-
     if (!counterpartyName.trim()) {
       setErrorMsg('Vui lòng nhập tên người nhận tiền');
       return;
     }
-
     if (description.trim().length > MAX_DESCRIPTION_LENGTH) {
       setErrorMsg(`Diễn giải không được vượt quá ${MAX_DESCRIPTION_LENGTH} ký tự`);
       return;
@@ -153,7 +149,7 @@ export const CreatePaymentModal: FC<CreatePaymentModalProps> = ({
         return;
       }
       if (selectedAccount && selectedAccount.accountType === 'CASH' && !selectedAccount.isSafeDeposit) {
-        setErrorMsg('Chứng từ nộp thuế chỉ được chi từ Tài khoản Ngân hàng hoặc Két sắt chủ, không chi từ két thu ngân.');
+        setErrorMsg('Chứng từ nộp thuế chỉ được chi từ Tài khoản Ngân hàng hoặc Két sắt chủ.');
         return;
       }
     }
@@ -166,7 +162,7 @@ export const CreatePaymentModal: FC<CreatePaymentModalProps> = ({
         : (description.trim() || 'Chi tiền từ quỹ');
 
       const dto: CreatePaymentDTO = {
-        accountId,
+        accountId: selectedAccount?.id || accountId,
         amount: parsedAmount,
         category,
         counterpartyType,
@@ -191,11 +187,14 @@ export const CreatePaymentModal: FC<CreatePaymentModalProps> = ({
       <div className="cb-modal-container" onClick={(e) => e.stopPropagation()}>
         <div className="cb-modal-header cb-modal-header--payment">
           <div className="cb-modal-heading">
-            <span className="cb-modal-icon"><ArrowUpFromLine size={20} /></span>
-            <div><h2 className="cb-modal-title">Lập phiếu chi</h2><p className="cb-modal-subtitle">Ghi nhận tiền ra khỏi quỹ hoặc tài khoản</p></div>
+            <span className="cb-modal-icon"><ArrowUpFromLine size={18} /></span>
+            <div>
+              <h2 className="cb-modal-title">Lập phiếu chi</h2>
+              <p className="cb-modal-subtitle">Ghi nhận chi quỹ tiền mặt hoặc tài khoản ngân hàng</p>
+            </div>
           </div>
           <button type="button" className="cb-modal-close-btn" onClick={onClose} aria-label="Đóng">
-            <X size={20} />
+            <X size={18} />
           </button>
         </div>
 
@@ -211,113 +210,163 @@ export const CreatePaymentModal: FC<CreatePaymentModalProps> = ({
               <div className="cb-overdraft-alert">
                 <Ban size={15} className="shrink-0" />
                 <div>
-                  Số tiền chi vượt số dư khả dụng {selectedAccount.currentBalance.toLocaleString('vi-VN')} đ.
+                  Số tiền chi vượt số dư khả dụng ({selectedAccount.currentBalance.toLocaleString('vi-VN')} đ).
                 </div>
               </div>
             )}
 
             <div className="cb-form-group">
-              <label className="cb-form-label">Tài khoản xuất tiền *</label>
-              <select
-                className="cb-form-select"
-                value={accountId}
-                onChange={(e) => setAccountId(e.target.value)}
-                required
-              >
-                {(selectedCategory.code === 'TAX_PAYMENT'
-                  ? accounts.filter((a) => a.accountType === 'BANK' || a.isSafeDeposit)
-                  : accounts
-                ).map((acc) => (
-                  <option key={acc.id} value={acc.id}>
-                    {acc.accountName}{acc.branchName ? ` — ${acc.branchName}` : ''} (Hiện có: {acc.currentBalance.toLocaleString('vi-VN')} đ)
-                  </option>
-                ))}
-              </select>
+              <label className="cb-form-label">
+                <span>Tài khoản xuất tiền <span style={{ color: '#dc2626' }}>*</span></span>
+                {selectedAccount && (
+                  <span style={{ fontSize: 12, color: '#0f766e', fontWeight: 700 }}>
+                    Khả dụng: {selectedAccount.currentBalance.toLocaleString('vi-VN')} đ
+                  </span>
+                )}
+              </label>
+              <div className="cb-account-grid" role="radiogroup" aria-label="Tài khoản xuất tiền">
+                {eligibleAccounts.map((acc) => {
+                  const active = (selectedAccount?.id || accountId) === acc.id;
+                  return (
+                    <button
+                      key={acc.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      className={`cb-account-card ${active ? 'is-selected' : ''}`}
+                      onClick={() => setAccountId(acc.id)}
+                    >
+                      <div className="cb-account-card__top">
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {acc.accountName}
+                        </span>
+                      </div>
+                      <div className="cb-account-card__meta">
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {acc.branchName || (acc.accountType === 'BANK' ? 'Ngân hàng' : 'Quỹ tiền mặt')}
+                        </span>
+                        <span className="cb-account-card__balance">
+                          {acc.currentBalance.toLocaleString('vi-VN')} đ
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
-            <div className="cb-form-group">
-              <label className="cb-form-label">Số tiền chi (VNĐ) *</label>
-              <input
-                type="text"
-                className="cb-form-input"
-                placeholder="Ví dụ: 500.000"
-                value={amountStr ? Number(amountStr.replace(/\D/g, '')).toLocaleString('vi-VN') : ''}
-                onChange={(e) => setAmountStr(e.target.value)}
-                required
-              />
+            <div className="cb-form-grid-2">
+              <div className="cb-form-group">
+                <label className="cb-form-label">
+                  <span>Số tiền chi (VNĐ) <span style={{ color: '#dc2626' }}>*</span></span>
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  className="cb-form-input cb-amount-input"
+                  placeholder="Ví dụ: 500.000"
+                  value={amountStr ? Number(amountStr.replace(/\D/g, '')).toLocaleString('vi-VN') : ''}
+                  onChange={(e) => setAmountStr(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="cb-form-group">
+                <label className="cb-form-label">
+                  <span>Danh mục chi <span style={{ color: '#dc2626' }}>*</span></span>
+                </label>
+                <select
+                  className="cb-form-select"
+                  value={category}
+                  onChange={(e) => handleCategoryChange(e.target.value)}
+                >
+                  {PAYMENT_CATEGORIES.map((item) => (
+                    <option key={item.code} value={item.label}>
+                      {item.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
 
-            <div className="cb-form-group">
-              <label className="cb-form-label">Danh mục chi *</label>
-              <select
-                className="cb-form-select"
-                value={category}
-                onChange={(e) => handleCategoryChange(e.target.value)}
-              >
-                {PAYMENT_CATEGORIES.map((item) => (
-                  <option key={item.code} value={item.label}>
-                    {item.label}
-                  </option>
-                ))}
-              </select>
-              {selectedCategory.code === 'OTHER_PAYMENT' ? (
-                <div className="cb-tax-choice" role="group" aria-label="Xử lý thuế">
-                  <span className="cb-tax-choice__label">Xử lý kế toán và thuế *</span>
-                  <label><input type="radio" name="payment-tax" checked={taxTreatment === 'DeductibleExpense'} onChange={() => setTaxTreatment('DeductibleExpense')} /> Chi phí kinh doanh được trừ</label>
-                  <label><input type="radio" name="payment-tax" checked={taxTreatment === 'NonDeductibleExpense'} onChange={() => setTaxTreatment('NonDeductibleExpense')} /> Chi phí không được trừ</label>
+            {selectedCategory.code === 'OTHER_PAYMENT' && (
+              <div className="cb-tax-choice" role="group" aria-label="Xử lý thuế">
+                <span className="cb-tax-choice__label">Phân loại chi phí thuế *</span>
+                <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap' }}>
+                  <label>
+                    <input
+                      type="radio"
+                      name="payment-tax"
+                      checked={taxTreatment === 'DeductibleExpense'}
+                      onChange={() => setTaxTreatment('DeductibleExpense')}
+                    />
+                    Chi phí kinh doanh được trừ
+                  </label>
+                  <label>
+                    <input
+                      type="radio"
+                      name="payment-tax"
+                      checked={taxTreatment === 'NonDeductibleExpense'}
+                      onChange={() => setTaxTreatment('NonDeductibleExpense')}
+                    />
+                    Chi phí không được trừ
+                  </label>
                 </div>
-              ) : (
-                <p className="cb-field-hint"><Info size={13} /> {selectedCategory.code === 'TAX_PAYMENT' ? 'Thanh toán nghĩa vụ thuế, không tính vào P&L.' : 'Khoản chi không được tính trực tiếp vào chi phí được trừ.'}</p>
-              )}
-            </div>
+              </div>
+            )}
 
-            {/* Specialized fields when paying Taxes */}
             {category.includes('Nộp thuế') && (
-              <>
+              <div className="cb-form-grid-2">
                 <div className="cb-form-group">
-                  <label className="cb-form-label">Kỳ tính thuế nộp *</label>
+                  <label className="cb-form-label">
+                    <span>Kỳ tính thuế nộp <span style={{ color: '#dc2626' }}>*</span></span>
+                  </label>
                   <select
                     className="cb-form-select"
                     value={taxPeriod}
                     onChange={(e) => setTaxPeriod(e.target.value)}
                   >
-                    <option value={`Quý 1/${currentYear}`}>Thuế Quý 1/{currentYear} (Kê khai theo quý)</option>
-                    <option value={`Quý 2/${currentYear}`}>Thuế Quý 2/{currentYear} (Kê khai theo quý)</option>
-                    <option value={`Quý 3/${currentYear}`}>Thuế Quý 3/{currentYear} (Kê khai theo quý)</option>
-                    <option value={`Quý 4/${currentYear}`}>Thuế Quý 4/{currentYear} (Kê khai theo quý)</option>
-                    <option value={`Quyết toán năm ${currentYear}`}>Quyết toán thuế TNCN năm {currentYear} (Hạn 31/03 năm sau)</option>
-                    <option value="Truy thu / Nợ cũ">Truy thu / Nợ thuế các năm trước (≤ 2025)</option>
+                    <option value={`Quý 1/${currentYear}`}>Quý 1/{currentYear}</option>
+                    <option value={`Quý 2/${currentYear}`}>Quý 2/{currentYear}</option>
+                    <option value={`Quý 3/${currentYear}`}>Quý 3/{currentYear}</option>
+                    <option value={`Quý 4/${currentYear}`}>Quý 4/{currentYear}</option>
+                    <option value={`Quyết toán năm ${currentYear}`}>Quyết toán năm {currentYear}</option>
+                    <option value="Truy thu / Nợ cũ">Truy thu / Nợ cũ</option>
                   </select>
                 </div>
 
                 <div className="cb-form-group">
                   <label className="cb-form-label">
-                    Số Giấy nộp tiền NSNN / Mã GD Bank (Bằng chứng sao kê)
+                    <span>Số Giấy nộp tiền / Mã GD <span style={{ color: '#dc2626' }}>*</span></span>
                   </label>
                   <input
                     type="text"
                     className="cb-form-input"
-                    placeholder="Ví dụ: GNT-2026-998811 hoặc mã tham chiếu ủy nhiệm chi..."
+                    placeholder="VD: GNT-2026-998811"
                     value={taxReferenceDocId}
                     onChange={(e) => setTaxReferenceDocId(e.target.value)}
                   />
-                  <span style={{ fontSize: '11px', color: '#64748B', marginTop: 4, display: 'block' }}>
-                    Mã này được lưu vào Sổ cái làm chứng từ đối soát khi cơ quan thuế kiểm tra.
-                  </span>
                 </div>
-              </>
+              </div>
             )}
 
             {taxTreatment === 'DeductibleExpense' && (
               <div className="cb-form-group">
-                <label className="cb-form-label">Số hoặc mã chứng từ *</label>
-                <input className="cb-form-input" value={taxReferenceDocId} maxLength={100} onChange={(e) => setTaxReferenceDocId(e.target.value)} placeholder="Ví dụ: HD-000123" />
-                <p className="cb-field-hint"><Info size={13} /> Bắt buộc để ghi nhận chi phí được trừ theo Điều 6 NĐ 68/2026.</p>
+                <label className="cb-form-label">
+                  <span>Số hóa đơn / Mã chứng từ <span style={{ color: '#dc2626' }}>*</span></span>
+                </label>
+                <input
+                  className="cb-form-input"
+                  value={taxReferenceDocId}
+                  maxLength={100}
+                  onChange={(e) => setTaxReferenceDocId(e.target.value)}
+                  placeholder="Ví dụ: HD-000123"
+                />
                 {parsedAmount >= 5_000_000 && selectedAccount && selectedAccount.accountType !== 'BANK' && (
-                  <div className="cb-overdraft-alert" role="alert" style={{ marginTop: 8 }}>
-                    <span>⚠️</span>
+                  <div className="cb-overdraft-alert" role="alert" style={{ marginTop: 6 }}>
+                    <AlertTriangle size={15} className="shrink-0" />
                     <div>
-                      <strong>Cảnh báo Điều 6 NĐ 68/2026:</strong> Khoản chi từ 5.000.000 đ trở lên thanh toán bằng tiền mặt sẽ <strong>KHÔNG được trừ</strong> khi tính thuế TNCN. Vui lòng chuyển sang <strong>Tài khoản Ngân hàng</strong> để đảm bảo chứng từ không dùng tiền mặt.
+                      Khoản chi ≥ 5.000.000 đ trả tiền mặt không được trừ thuế TNCN (Điều 6 NĐ 68/2026). Chọn Tài khoản Ngân hàng để giữ quyền khấu trừ.
                     </div>
                   </div>
                 )}
@@ -325,11 +374,12 @@ export const CreatePaymentModal: FC<CreatePaymentModalProps> = ({
             )}
 
             <div className="cb-form-group">
-              <label className="cb-form-label">Người nhận tiền *</label>
-              <div style={{ display: 'flex', gap: '8px' }}>
+              <label className="cb-form-label">
+                <span>Người nhận tiền <span style={{ color: '#dc2626' }}>*</span></span>
+              </label>
+              <div className="cb-counterparty-fields">
                 <select
                   className="cb-form-select"
-                  style={{ width: '140px' }}
                   value={counterpartyType}
                   onChange={(e) => setCounterpartyType(e.target.value as CounterpartyType)}
                 >
@@ -351,7 +401,10 @@ export const CreatePaymentModal: FC<CreatePaymentModalProps> = ({
             </div>
 
             <div className="cb-form-group">
-              <label className="cb-form-label">Diễn giải lý do chi</label>
+              <label className="cb-form-label">
+                <span>Diễn giải lý do chi</span>
+                <span className="cb-character-count">{description.length}/{MAX_DESCRIPTION_LENGTH}</span>
+              </label>
               <textarea
                 className="cb-form-textarea"
                 rows={2}
@@ -360,19 +413,20 @@ export const CreatePaymentModal: FC<CreatePaymentModalProps> = ({
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
               />
-              <span className="cb-character-count">{description.length}/{MAX_DESCRIPTION_LENGTH}</span>
             </div>
 
-            <a className="cb-context-link" href="/store-owner/expenses">Thanh toán điện, nước, mặt bằng? Mở Hóa đơn phải trả →</a>
+            <a className="cb-context-link" href="/store-owner/expenses">
+              Thanh toán điện, nước, mặt bằng? Mở Chi phí vận hành
+            </a>
           </div>
 
           <div className="cb-modal-footer">
-            <button type="button" className="cb-btn cb-btn-outline" onClick={onClose}>
+            <button type="button" className="po-btn po-btn-secondary cb-btn-outline" onClick={onClose}>
               Hủy
             </button>
             <button
               type="submit"
-              className="cb-btn cb-btn-payment"
+              className="po-btn po-btn-primary"
               disabled={isSubmitting || isOverdraftViolation || parsedAmount <= 0}
             >
               {isSubmitting ? 'Đang lưu...' : 'Xác nhận chi'}

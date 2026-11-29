@@ -79,6 +79,9 @@ export interface APLedgerQueryParams {
   pageSize?: number;
 }
 
+/** Till=1, Safe=2, Bank=3 — khớp BE FinanceAccountType */
+export type APPaymentSourceType = 1 | 2 | 3;
+
 export interface RecordAPTransactionCommand {
   supplierId: string;
   transactionDate?: string;
@@ -91,6 +94,9 @@ export interface RecordAPTransactionCommand {
   idempotencyKey: string;
   paymentMethod?: APPaymentMethod;
   referenceNo?: string;
+  /** Tài khoản quỹ xuất chi — bắt buộc khi CASH / BANK_TRANSFER */
+  paymentSourceAccountId?: string;
+  paymentSourceType?: APPaymentSourceType;
 }
 
 export interface SupplierStats {

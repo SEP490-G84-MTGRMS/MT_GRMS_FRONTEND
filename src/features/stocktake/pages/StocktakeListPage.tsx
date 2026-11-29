@@ -50,7 +50,7 @@ export const stocktakeStatusBadge = (status: StocktakeStatus | string) => {
 };
 
 const STATUS_OPTIONS: { value: '' | StocktakeStatus; label: string }[] = [
-  { value: '', label: '-- Tất cả trạng thái --' },
+  { value: '', label: 'Tất cả trạng thái' },
   { value: 'PENDING_APPROVAL', label: 'Chờ Store Owner duyệt' },
   { value: 'APPROVED', label: 'Đã duyệt kiểm kê' },
   { value: 'DRAFT', label: 'Bản nháp' },
@@ -480,7 +480,7 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
                   cursor: isBranchLocked ? 'not-allowed' : 'pointer',
                 }}
               >
-                <option value="">-- Tất cả chi nhánh --</option>
+                <option value="">Tất cả chi nhánh</option>
                 {branches.map((b) => (
                   <option key={b.id} value={b.id}>
                     {b.name}

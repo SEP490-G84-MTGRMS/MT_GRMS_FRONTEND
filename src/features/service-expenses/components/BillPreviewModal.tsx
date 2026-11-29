@@ -1,5 +1,7 @@
 import { type FC, useEffect, useState } from 'react';
+import { Printer } from 'lucide-react';
 import { CloseIcon, ExportIcon } from '../../admin/components';
+import { escapePrintHtml, printHtmlMarkup } from '../../../utils/printHtmlDocument';
 
 interface BillPreviewModalProps {
   isOpen: boolean;
@@ -42,6 +44,17 @@ export const BillPreviewModal: FC<BillPreviewModalProps> = ({
   const trimmedUrl = imageUrl.trim();
   const isSafeUrl = isSafeAttachmentUrl(trimmedUrl);
 
+  const handlePrintBill = () => {
+    if (!isSafeUrl || hasError) return;
+    printHtmlMarkup(
+      `<div class="a4-print-sheet" style="text-align:center;">
+        <h2 style="margin:0 0 12px;font-size:13pt;font-weight:700;">${escapePrintHtml(title)}</h2>
+        <img src="${escapePrintHtml(trimmedUrl)}" alt="${escapePrintHtml(title)}" style="max-width:100%;max-height:245mm;object-fit:contain;border:1px solid #cbd5e1;" />
+      </div>`,
+      { title }
+    );
+  };
+
   return (
     <div className="expense-modal-backdrop" onClick={onClose}>
       <div
@@ -52,11 +65,21 @@ export const BillPreviewModal: FC<BillPreviewModalProps> = ({
         {/* Header */}
         <div className="expense-modal-header">
           <div className="expense-modal-title">
-            <h3 style={{ maxWidth: '480px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            <h3 style={{ maxWidth: '420px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {title}
             </h3>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            {isSafeUrl && !hasError && (
+              <button
+                type="button"
+                onClick={handlePrintBill}
+                className="action-icon-btn"
+                title="In / Lưu PDF chứng từ"
+              >
+                <Printer size={14} />
+              </button>
+            )}
             {isSafeUrl && (
               <a
                 href={trimmedUrl}

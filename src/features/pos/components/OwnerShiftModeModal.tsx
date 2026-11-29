@@ -57,8 +57,9 @@ export const OwnerShiftModeModal: React.FC<OwnerShiftModeModalProps> = ({
           borderRadius: '24px',
           width: '100%',
           maxWidth: '680px',
+          maxHeight: '92vh',
+          overflowY: 'auto',
           boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
-          overflow: 'hidden',
           display: 'flex',
           flexDirection: 'column',
           fontFamily: "var(--font-sans, 'Be Vietnam Pro', sans-serif)",
@@ -150,7 +151,7 @@ export const OwnerShiftModeModal: React.FC<OwnerShiftModeModalProps> = ({
             Bạn đang đăng nhập với vai trò <strong>Chủ cửa hàng / Quản trị viên</strong>. Hãy chọn cách xử lý tiền mặt khi thu của khách:
           </p>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(260px, 100%), 1fr))', gap: '16px' }}>
             {/* Card 1: Bán vào ca quầy */}
             <div
               onClick={() => onSelectMode('attach')}

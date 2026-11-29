@@ -70,7 +70,7 @@ const EMPTY_QUERIES: QueryMap = {
 };
 
 const STATUS_OPTIONS: { value: '' | SupplierReturnStatus; label: string }[] = [
-  { value: '', label: '-- Tất cả trạng thái --' },
+  { value: '', label: 'Tất cả trạng thái' },
   { value: 'DRAFT', label: 'Bản nháp' },
   { value: 'PENDING_SUPPLIER', label: 'Chờ NCC duyệt' },
   { value: 'APPROVED', label: 'Đã xác nhận' },

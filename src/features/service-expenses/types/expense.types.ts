@@ -15,6 +15,7 @@ export type ExpenseCategory =
   | 'Internet'
   | 'Maintenance'
   | 'Sanitation'
+  | 'Salary'
   | 'Other';
 
 /**
@@ -27,6 +28,7 @@ export const EXPENSE_CATEGORY_LABELS: Record<ExpenseCategory, string> = {
   Internet: 'Internet & Phần mềm',
   Maintenance: 'Sửa chữa & Bảo dưỡng',
   Sanitation: 'Vệ sinh môi trường',
+  Salary: 'Chi lương nhân viên',
   Other: 'Chi phí khác',
 };
 
@@ -36,6 +38,8 @@ export const EXPENSE_CATEGORY_LABELS: Record<ExpenseCategory, string> = {
 export interface ServiceExpenseDto {
   expenseId: string;
   voucherCode?: string;
+  referenceCode?: string | null;
+  paymentSourceType?: string | null;
   branchId: string;
   branchName?: string;
   category: ExpenseCategory;
@@ -88,6 +92,7 @@ export interface ExpenseFilterParams {
   category?: string;
   status?: ExpenseStatus | '';
   quickStatus?: ExpenseQuickStatus | '';
+  taxDeductible?: 'ALL' | 'DEDUCTIBLE' | 'NON_DEDUCTIBLE';
   fromDate?: string;
   toDate?: string;
   keyword?: string;

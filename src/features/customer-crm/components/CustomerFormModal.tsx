@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import type { FC, FormEvent } from 'react';
-import { X, User, Phone, Mail, MapPin, Award } from 'lucide-react';
+import { X, User, Phone, Mail, MapPin } from 'lucide-react';
 import type { CustomerDto, MembershipTier } from '../types/customer.types';
 import {
   sanitizeCustomerText,
@@ -185,34 +185,6 @@ export const CustomerFormModal: FC<CustomerFormModalProps> = ({
                   Số điện thoại là mã định danh, không thể thay đổi.
                 </p>
               )}
-            </div>
-
-            {/* Hạng thẻ */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '12px' }}>
-              <div className="form-group">
-                <label className="form-label">
-                  Hạng thành viên
-                </label>
-                <div style={{ position: 'relative' }}>
-                  <Award className="w-4 h-4 customer-search-icon" />
-                  <select
-                    value={canAssignTier ? membershipTier : 'Standard'}
-                    onChange={(e) => setMembershipTier(e.target.value as MembershipTier)}
-                    disabled={!canAssignTier}
-                    className="form-select"
-                    style={{
-                      paddingLeft: '40px',
-                      backgroundColor: !canAssignTier ? '#F1F5F9' : undefined,
-                      color: !canAssignTier ? '#64748B' : undefined,
-                    }}
-                  >
-                    <option value="Standard">Standard (Chuẩn)</option>
-                    <option value="Silver">Silver (Bạc)</option>
-                    <option value="Gold">Gold (Vàng)</option>
-                    <option value="VIP">VIP</option>
-                  </select>
-                </div>
-              </div>
             </div>
 
             {/* Email */}

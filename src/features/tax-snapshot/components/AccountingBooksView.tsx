@@ -4,7 +4,6 @@ import {
   BookOpen,
   FileSpreadsheet,
   Printer,
-  Calendar,
   Search,
   Wallet,
   Loader2,
@@ -12,6 +11,8 @@ import {
   RefreshCw,
   PackageOpen,
   TrendingUp,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from 'lucide-react';
 import {
   AccountingBookType,
@@ -24,12 +25,15 @@ import {
 import { taxSnapshotApi } from '../api/taxSnapshotApi';
 import { formatMoney } from '../../finance/utils/formatters';
 import { TaxBookPrintModal } from './TaxBookPrintModal';
+import { printElementById } from '../../../utils/printHtmlDocument';
 
 interface Props {
   summary?: HouseholdTaxSummaryDto;
   year: number;
   periodType?: TaxPeriodType;
   periodNumber: number;
+  applyVatReduction?: boolean;
+  vatReductionPercentage?: number | null;
 }
 
 interface BookTabMetadata {
@@ -132,7 +136,15 @@ export const getEntryFundAmounts = (
   return { isReceipt, inAmt, outAmt };
 };
 
-export const AccountingBooksView: FC<Props> = ({ summary, year, periodType, periodNumber }) => {
+export const AccountingBooksView: FC<Props> = ({
+  summary,
+  year,
+  periodType,
+  periodNumber,
+  applyVatReduction,
+  vatReductionPercentage,
+}) => {
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(false);
   // Determine if business is under declaration method
   const isDeclaration =
     summary?.householdGroup === HouseholdTaxGroup.Group3_3BTo50B ||
@@ -164,7 +176,7 @@ export const AccountingBooksView: FC<Props> = ({ summary, year, periodType, peri
   const [bookEntries, setBookEntries] = useState<AccountingBookEntryDto[]>([]);
   const [isLoadingBooks, setIsLoadingBooks] = useState<boolean>(false);
   const [bookError, setBookError] = useState<string | null>(null);
-  const [isExporting, setIsExporting] = useState<boolean>(false);
+  const [exportingMode, setExportingMode] = useState<'single' | 'all' | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
   const [isPrintModalOpen, setIsPrintModalOpen] = useState<boolean>(false);
 
@@ -412,8 +424,9 @@ export const AccountingBooksView: FC<Props> = ({ summary, year, periodType, peri
 
   // Export excel (single active book or full 7-book workbook)
   const handleExportExcel = async (onlyActiveBook = false) => {
+    if (exportingMode !== null) return;
     try {
-      setIsExporting(true);
+      setExportingMode(onlyActiveBook ? 'single' : 'all');
       setExportError(null);
       const targetBookType = onlyActiveBook ? activeBookTab : undefined;
       const blob = await taxSnapshotApi.exportTaxExcel(
@@ -425,8 +438,8 @@ export const AccountingBooksView: FC<Props> = ({ summary, year, periodType, peri
           bookType: targetBookType,
           calculationMethod: summary?.calculationMethod ?? 1,
           tier2Method: summary?.tier2Method,
-          applyVatReduction2026: summary?.isVatReduced ?? false,
-          vatReductionPercentage: summary?.vatReductionPercentage,
+          applyVatReduction2026: applyVatReduction ?? summary?.isVatReduced ?? false,
+          vatReductionPercentage: vatReductionPercentage ?? summary?.vatReductionPercentage,
         },
         targetBookType
       );
@@ -449,13 +462,16 @@ export const AccountingBooksView: FC<Props> = ({ summary, year, periodType, peri
     } catch (err: unknown) {
       setExportError(err instanceof Error ? err.message : 'Không thể xuất file sổ kế toán Excel từ máy chủ.');
     } finally {
-      setIsExporting(false);
+      setExportingMode(null);
     }
   };
 
-  // Professional print handler
+  // Isolated A4 print handler
   const handlePrint = () => {
-    window.print();
+    printElementById('tax-book-printable-sheet', {
+      title: `${activeTabMetadata.templateCode} - ${periodDisplayName}`,
+      landscape: activeBookTab === AccountingBookType.S2d_MaterialsAndGoods,
+    });
   };
 
   const periodDisplayName = formatTaxPeriodLabel(
@@ -466,48 +482,7 @@ export const AccountingBooksView: FC<Props> = ({ summary, year, periodType, peri
 
   return (
     <div style={{ marginTop: 20 }}>
-      {/* Print CSS Stylesheet */}
       <style>{`
-        @media print {
-          @page {
-            size: A4 portrait;
-            margin: 12mm 15mm 12mm 15mm;
-          }
-          body {
-            background: #ffffff !important;
-            color: #000000 !important;
-            font-size: 9pt !important;
-          }
-          .no-print {
-            display: none !important;
-          }
-          .print-only {
-            display: block !important;
-          }
-          .tax-print-card {
-            border: none !important;
-            box-shadow: none !important;
-            padding: 0 !important;
-            margin: 0 !important;
-          }
-          table.tax-data-table {
-            width: 100% !important;
-            border-collapse: collapse !important;
-            font-size: 8pt !important;
-          }
-          table.tax-data-table th, table.tax-data-table td {
-            border: 1px solid #000000 !important;
-            padding: 4px 6px !important;
-            color: #000000 !important;
-          }
-          table.tax-data-table thead {
-            display: table-header-group !important;
-          }
-          .print-signature-section {
-            page-break-inside: avoid;
-            margin-top: 24px;
-          }
-        }
         @media screen {
           .print-only {
             display: none;
@@ -515,30 +490,20 @@ export const AccountingBooksView: FC<Props> = ({ summary, year, periodType, peri
         }
       `}</style>
 
-      {/* Compliance Information Banner */}
-      <div
-        className="no-print"
-        style={{
-          padding: '12px 18px',
-          borderRadius: 12,
-          background: '#F0FDF4',
-          border: '1px solid #BBF7D0',
-          marginBottom: 18,
-          display: 'flex',
-          alignItems: 'center',
-          gap: 12,
-        }}
-      >
-        <BookOpen size={20} style={{ color: '#15803D', flexShrink: 0 }} />
-        <div style={{ fontSize: '0.84rem', color: '#166534', lineHeight: 1.55 }}>
-          <strong>Hệ thống 7 sổ kế toán chuẩn Thông tư 152/2025/TT-BTC</strong> (Áp dụng từ ngày 01/01/2026).
-          Dữ liệu đối soát tự động theo thời gian thực từ giao dịch bán hàng POS, chứng từ chi phí và sổ cái dòng tiền cửa hàng.
+      <div className={`tax-books-layout ${isSidebarCollapsed ? 'is-collapsed' : ''}`}>
+      <aside className={`tax-books-sidebar no-print ${isSidebarCollapsed ? 'is-collapsed' : ''}`} aria-label="Chọn mẫu sổ kế toán">
+        <div className="tax-books-sidebar-title">
+          {!isSidebarCollapsed && <span>Mẫu sổ kế toán · 7</span>}
+          <button
+            type="button"
+            className="tax-sidebar-collapse-btn"
+            onClick={() => setIsSidebarCollapsed((prev) => !prev)}
+            title={isSidebarCollapsed ? 'Mở rộng cột danh sách sổ kế toán' : 'Thu gọn cột danh sách sổ để mở rộng bảng'}
+            aria-label={isSidebarCollapsed ? 'Mở rộng danh sách sổ' : 'Thu gọn danh sách sổ'}
+          >
+            {isSidebarCollapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
+          </button>
         </div>
-      </div>
-
-      <div className="tax-books-layout">
-      <aside className="tax-books-sidebar no-print" aria-label="Chọn mẫu sổ kế toán">
-        <div className="tax-books-sidebar-title">Mẫu sổ kế toán · 7</div>
         {bookTabs.map((tab) => {
           const isActive = activeBookTab === tab.type;
           return (
@@ -551,10 +516,14 @@ export const AccountingBooksView: FC<Props> = ({ summary, year, periodType, peri
               }}
               className={`tax-book-choice ${isActive ? 'active' : ''}`}
               aria-pressed={isActive}
+              title={`${tab.code} — ${tab.name}`}
             >
-              <BookOpen size={15} style={{ color: isActive ? '#0F766E' : '#64748B' }} />
-              <span><strong>{tab.code}</strong>{tab.name}</span>
-              {tab.badge && (
+              {!isSidebarCollapsed && <BookOpen size={15} style={{ color: isActive ? '#0F766E' : '#64748B' }} />}
+              <span>
+                <strong>{tab.code}</strong>
+                <span className={isSidebarCollapsed ? 'tax-sr-only' : undefined}>{tab.name}</span>
+              </span>
+              {!isSidebarCollapsed && tab.badge && (
                 <span
                   style={{
                     fontSize: '0.68rem',
@@ -571,15 +540,21 @@ export const AccountingBooksView: FC<Props> = ({ summary, year, periodType, peri
             </button>
           );
         })}
-        <button type="button" className="tax-export-all-books" onClick={() => handleExportExcel(false)} disabled={isExporting}>
-          {isExporting ? <Loader2 size={15} className="animate-spin" /> : <FileSpreadsheet size={15} />}
-          Xuất trọn bộ 7 sổ
+        <button
+          type="button"
+          className="tax-export-all-books"
+          onClick={() => handleExportExcel(false)}
+          disabled={exportingMode !== null}
+          title="Xuất trọn bộ 7 sổ kế toán ra Excel"
+        >
+          {exportingMode === 'all' ? <Loader2 size={15} className="animate-spin" /> : <FileSpreadsheet size={15} />}
+          {!isSidebarCollapsed && <span>{exportingMode === 'all' ? 'Đang xuất 7 sổ...' : 'Xuất trọn bộ 7 sổ'}</span>}
         </button>
       </aside>
 
       <section className="tax-book-detail-panel">
 
-      {/* Active Tab Description Bar */}
+      {/* Compact Active Book Header */}
       <div
         className="no-print"
         style={{
@@ -589,34 +564,27 @@ export const AccountingBooksView: FC<Props> = ({ summary, year, periodType, peri
           background: '#F8FAFC',
           border: '1px solid #E2E8F0',
           borderRadius: 10,
-          padding: '10px 16px',
-          marginBottom: 16,
+          padding: '8px 14px',
+          marginBottom: 12,
           flexWrap: 'wrap',
           gap: 8,
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <span
             style={{
-              padding: '3px 8px',
+              padding: '2px 8px',
               borderRadius: 6,
               background: '#0F766E',
               color: '#ffffff',
               fontWeight: 800,
-              fontSize: '0.76rem',
+              fontSize: '0.75rem',
             }}
           >
             {activeTabMetadata.templateCode}
           </span>
-          <span style={{ fontSize: '0.86rem', fontWeight: 700, color: '#0F172A' }}>
+          <span style={{ fontSize: '0.88rem', fontWeight: 700, color: '#0F172A' }}>
             {activeTabMetadata.name}
-          </span>
-          <span style={{ fontSize: '0.78rem', color: '#64748B' }}>• {activeTabMetadata.desc}</span>
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span style={{ fontSize: '0.78rem', color: '#0F766E', fontWeight: 600 }}>
-            Căn cứ Thông tư 152/2025/TT-BTC
           </span>
         </div>
       </div>
@@ -726,71 +694,42 @@ export const AccountingBooksView: FC<Props> = ({ summary, year, periodType, peri
           marginBottom: 16,
         }}
       >
-        {/* Period Filter */}
+        {/* Period Filter (Aligned with system .so-list-filter-select) */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              background: '#ffffff',
-              padding: '6px 12px',
-              borderRadius: 8,
-              border: '1px solid #CBD5E1',
-            }}
+          <select
+            className="so-list-filter-select"
+            value={filterPeriodType}
+            onChange={(e) => setFilterPeriodType(e.target.value as 'quarter' | 'month' | 'year')}
+            title="Chọn loại kỳ sổ kế toán"
           >
-            <Calendar size={14} style={{ color: '#0F766E' }} />
-            <select
-              value={filterPeriodType}
-              onChange={(e) => setFilterPeriodType(e.target.value as 'quarter' | 'month' | 'year')}
-              style={{
-                border: 'none',
-                background: 'transparent',
-                fontWeight: 700,
-                fontSize: '0.8rem',
-                color: '#0F172A',
-                outline: 'none',
-              }}
-            >
-              <option value="quarter">Theo Quý</option>
-              <option value="month">Theo Tháng</option>
-              <option value="year">Theo Năm</option>
-            </select>
+            <option value="quarter">Theo Quý ({year})</option>
+            <option value="month">Theo Tháng ({year})</option>
+            <option value="year">Cả năm {year}</option>
+          </select>
 
+          {filterPeriodType !== 'year' && (
             <select
-              value={filterPeriodType === 'year' ? 1 : filterNumber}
+              className="so-list-filter-select so-list-filter-select--active"
+              value={filterNumber}
               onChange={(e) => setFilterNumber(Number(e.target.value))}
-              style={{
-                border: 'none',
-                background: '#F1F5F9',
-                padding: '2px 6px',
-                borderRadius: 6,
-                fontWeight: 700,
-                fontSize: '0.8rem',
-                color: '#0F766E',
-                outline: 'none',
-              }}
+              title="Chọn kỳ cụ thể"
             >
               {filterPeriodType === 'quarter' ? (
                 <>
-                  <option value={1}>Quý 1</option>
-                  <option value={2}>Quý 2</option>
-                  <option value={3}>Quý 3</option>
-                  <option value={4}>Quý 4</option>
+                  <option value={1}>Quý 1/{year}</option>
+                  <option value={2}>Quý 2/{year}</option>
+                  <option value={3}>Quý 3/{year}</option>
+                  <option value={4}>Quý 4/{year}</option>
                 </>
-              ) : filterPeriodType === 'month' ? (
+              ) : (
                 Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
                   <option key={m} value={m}>
-                    Tháng {m}
+                    Tháng {m}/{year}
                   </option>
                 ))
-              ) : (
-                <option value={1}>Cả năm {year}</option>
               )}
             </select>
-
-            <span style={{ fontSize: '0.8rem', color: '#64748B', fontWeight: 600 }}>Năm {year}</span>
-          </div>
+          )}
 
           {/* Search box */}
           <div
@@ -844,7 +783,7 @@ export const AccountingBooksView: FC<Props> = ({ summary, year, periodType, peri
           <button
             type="button"
             onClick={() => handleExportExcel(true)}
-            disabled={isExporting}
+            disabled={exportingMode !== null}
             style={{
               display: 'flex',
               alignItems: 'center',
@@ -856,11 +795,12 @@ export const AccountingBooksView: FC<Props> = ({ summary, year, periodType, peri
               color: '#065F46',
               fontSize: '0.8rem',
               fontWeight: 700,
-              cursor: isExporting ? 'not-allowed' : 'pointer',
+              cursor: exportingMode !== null ? 'not-allowed' : 'pointer',
+              opacity: exportingMode === 'all' ? 0.6 : 1,
             }}
           >
-            {isExporting ? <Loader2 size={15} className="animate-spin" /> : <FileSpreadsheet size={15} style={{ color: '#059669' }} />}
-            <span>{isExporting ? 'Đang xuất...' : `Xuất Excel sổ ${activeTabMetadata.code}`}</span>
+            {exportingMode === 'single' ? <Loader2 size={15} className="animate-spin" /> : <FileSpreadsheet size={15} style={{ color: '#059669' }} />}
+            <span>{exportingMode === 'single' ? 'Đang xuất...' : `Xuất Excel sổ ${activeTabMetadata.code}`}</span>
           </button>
           <button
             type="button"
@@ -926,7 +866,7 @@ export const AccountingBooksView: FC<Props> = ({ summary, year, periodType, peri
           }}
         >
           <AlertCircle size={16} />
-          <span>⚠️ {exportError}</span>
+          <span>{exportError}</span>
         </div>
       )}
 

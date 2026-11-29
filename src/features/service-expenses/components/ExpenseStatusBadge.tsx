@@ -1,20 +1,7 @@
 import type { FC } from 'react';
-import {
-  CheckCircleIcon,
-  AlertTriangleIcon,
-  ClockIcon,
-  CloseIcon,
-} from '../../admin/components';
 import type { ExpenseStatus } from '../types/expense.types';
 import { getVietnamTodayIso } from '../../employee/lib/vietnamTime';
 
-/**
- * Tính toán chênh lệch ngày so với hạn thanh toán theo thời gian thực tế hệ thống (new Date()),
- * loại bỏ hoàn toàn việc phụ thuộc vào đồng hồ demo đóng băng (frozen clock).
- * > 0: Quá hạn X ngày
- * = 0: Hạn hôm nay
- * < 0: Còn |X| ngày đến hạn
- */
 const calculateRealDaysDiff = (dueDate: string): number =>
   (Date.parse(getVietnamTodayIso()) - Date.parse(dueDate)) / 86_400_000;
 
@@ -24,105 +11,76 @@ interface ExpenseStatusBadgeProps {
   approvalStatus?: string;
 }
 
+const renderDotStatus = (label: string, dotColor: string, textColor: string, title?: string) => (
+  <span
+    style={{
+      display: 'inline-flex',
+      alignItems: 'center',
+      gap: 6,
+      fontSize: '12px',
+      fontWeight: 500,
+      color: textColor,
+      whiteSpace: 'nowrap',
+    }}
+    title={title}
+  >
+    <span
+      style={{
+        width: 6,
+        height: 6,
+        borderRadius: '50%',
+        backgroundColor: dotColor,
+        flexShrink: 0,
+      }}
+    />
+    <span>{label}</span>
+  </span>
+);
+
 export const ExpenseStatusBadge: FC<ExpenseStatusBadgeProps> = ({
   status,
   dueDate,
   approvalStatus,
 }) => {
   if (status === 'Paid') {
-    return (
-      <span className="expense-badge badge-paid">
-        <CheckCircleIcon size={13} color="#047857" />
-        Đã thanh toán
-      </span>
-    );
+    return renderDotStatus('Đã thanh toán', '#0f766e', '#0f766e');
   }
 
   if (status === 'Cancelled') {
-    return (
-      <span className="expense-badge badge-cancelled">
-        <CloseIcon size={12} color="#64748b" />
-        Đã hủy
-      </span>
-    );
+    return renderDotStatus('Đã hủy', '#94a3b8', '#64748b');
   }
 
   if (approvalStatus === 'PaymentFailed') {
-    return (
-      <span
-        className="expense-badge badge-overdue"
-        style={{
-          background: '#FEF2F2',
-          color: '#B91C1C',
-          borderColor: '#FECACA',
-          fontWeight: 700,
-        }}
-        title="Xuất quỹ thất bại (ví dụ số dư két không đủ), cần chi lại"
-      >
-        <AlertTriangleIcon size={13} color="#B91C1C" />
-        Chi thất bại
-      </span>
+    return renderDotStatus(
+      'Chi thất bại',
+      '#dc2626',
+      '#b91c1c',
+      'Xuất quỹ thất bại (số dư két không đủ), cần chi lại'
     );
   }
 
   if (approvalStatus === 'Approved') {
-    return (
-      <span
-        className="expense-badge"
-        style={{
-          background: '#F0FDFA',
-          color: '#0F766E',
-          borderColor: '#CCFBF1',
-          fontWeight: 700,
-        }}
-        title="Đã phê duyệt, sẵn sàng xuất quỹ chi tiền"
-      >
-        <CheckCircleIcon size={13} color="#0F766E" />
-        Đã duyệt (Chờ chi)
-      </span>
+    return renderDotStatus(
+      'Chờ chi tiền',
+      '#0284c7',
+      '#0369a1',
+      'Đã phê duyệt, sẵn sàng xuất quỹ chi tiền'
     );
   }
 
   const daysDiff = dueDate ? calculateRealDaysDiff(dueDate) : 0;
 
   if (daysDiff > 0) {
-    return (
-      <span
-        className="expense-badge badge-overdue"
-        style={{
-          background: 'var(--danger-50, #FEF2F2)',
-          color: 'var(--danger-700, #B91C1C)',
-          borderColor: 'var(--danger-200, #FECACA)',
-          fontWeight: 700,
-        }}
-      >
-        <AlertTriangleIcon size={13} color="#B91C1C" />
-        Quá hạn {daysDiff} ngày
-      </span>
-    );
+    return renderDotStatus(`Quá hạn ${daysDiff} ngày`, '#dc2626', '#b91c1c');
   }
 
   if (daysDiff === 0 && dueDate) {
-    return (
-      <span
-        className="expense-badge"
-        style={{
-          background: '#FFFBEB',
-          color: '#B45309',
-          borderColor: '#FDE68A',
-          fontWeight: 700,
-        }}
-      >
-        <ClockIcon size={13} color="#B45309" />
-        Hạn hôm nay
-      </span>
-    );
+    return renderDotStatus('Hạn hôm nay', '#d97706', '#b45309');
   }
 
-  return (
-    <span className="expense-badge badge-pending">
-      <ClockIcon size={13} color="#b45309" />
-      {dueDate ? `Còn ${Math.abs(daysDiff)} ngày` : 'Chờ thanh toán'}
-    </span>
+  return renderDotStatus(
+    dueDate ? `Còn ${Math.abs(daysDiff)} ngày` : 'Chờ duyệt',
+    '#d97706',
+    '#475569'
   );
 };

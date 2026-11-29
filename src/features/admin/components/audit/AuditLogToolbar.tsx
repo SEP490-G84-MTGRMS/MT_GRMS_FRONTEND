@@ -48,7 +48,7 @@ export const AuditLogToolbar: FC<AuditLogToolbarProps> = ({
         onChange={(e) => onActionTypeChange(e.target.value as AuditActionType)}
         style={{ cursor: 'pointer' }}
       >
-        <option value="ALL">-- Tất cả loại hành vi --</option>
+        <option value="ALL">Tất cả loại hành vi</option>
         <option value="TENANT_LOCK">Khóa chuỗi gian hàng</option>
         <option value="TENANT_UNLOCK">Mở khóa gian hàng</option>
         <option value="PLAN_PRICE_CHANGE">Đổi giá gói cước</option>
@@ -65,7 +65,7 @@ export const AuditLogToolbar: FC<AuditLogToolbarProps> = ({
         onChange={(e) => onRiskLevelChange(e.target.value as 'ALL' | AuditRiskLevel)}
         style={{ cursor: 'pointer' }}
       >
-        <option value="ALL">-- Tất cả mức độ rủi ro --</option>
+        <option value="ALL">Tất cả mức độ rủi ro</option>
         <option value="INFO">Thông tin (Info)</option>
         <option value="WARNING">Cảnh báo (Warning)</option>
         <option value="DANGER">Nguy cơ / Nhạy cảm (Danger)</option>

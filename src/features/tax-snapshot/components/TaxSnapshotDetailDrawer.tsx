@@ -258,7 +258,7 @@ export const TaxSnapshotDetailDrawer: FC<Props> = ({
                 <div className="tax-audit-row" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 6 }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: 8, flexWrap: 'wrap' }}>
                     <span style={{ fontSize: '0.78rem', color: '#64748B' }}>
-                      Mã kiểm tra toàn vẹn dữ liệu nội bộ (HMAC-SHA256):
+                      Mã niêm phong đối chiếu toàn vẹn dữ liệu:
                     </span>
                     <button
                       type="button"

@@ -68,8 +68,15 @@ function mapBackendEntryToLedgerTransaction(
 ): LedgerTransaction {
   const isReceipt = entry.entryType.toUpperCase() === 'RECEIPT';
   const isAdjustment = entry.sourceType === 'ADJUSTMENT';
-  const isCompensating = entry.sourceType === 'COMPENSATING';
+  const isCompensating =
+    entry.sourceType === 'COMPENSATING' || entry.sourceType === 'EXPENSE_REVERSAL';
   const isExpense = entry.sourceType === 'EXPENSE' || entry.sourceType === 'EXPENSE_REVERSAL';
+  const isSupplierPayment =
+    entry.sourceType === 'SUPPLIER_PAYMENT' || entry.sourceType === 'AP_PAYMENT';
+  const isSalary =
+    entry.sourceType === 'SALARY' ||
+    entry.sourceType === 'SALARY_ADVANCE' ||
+    entry.sourceType === 'PAYSLIP';
   const isDebt =
     entry.sourceType === 'DEBT' ||
     entry.sourceType === 'DEBT_REPAYMENT' ||
@@ -91,13 +98,20 @@ function mapBackendEntryToLedgerTransaction(
     TAX_PAYMENT: 'Nộp thuế nhà nước',
     ASSET_PURCHASE: 'Mua sắm trang thiết bị / Tài sản',
     OTHER_PAYMENT: 'Chi khác ngoài hóa đơn',
+    SUPPLIER_PAYMENT: 'Thanh toán công nợ NCC',
   };
   const defaultCategory =
     (entry.categoryCode && categoryLabels[entry.categoryCode]) ||
     (isPos
       ? 'Doanh thu bán hàng POS'
+      : isSupplierPayment
+      ? 'Thanh toán công nợ NCC'
       : isExpense
       ? 'Chi phí vận hành'
+      : isSalary
+      ? entry.sourceType === 'SALARY_ADVANCE'
+        ? 'Tạm ứng lương nhân viên'
+        : 'Chi lương nhân viên'
       : isDebt
       ? 'Thu nợ khách hàng'
       : entry.sourceType === 'CASH_DROP'
@@ -113,7 +127,7 @@ function mapBackendEntryToLedgerTransaction(
   const counterpartyType =
     isPos || isDebt
       ? 'CUSTOMER'
-      : isExpense
+      : isExpense || isSupplierPayment
       ? 'SUPPLIER'
       : 'INTERNAL';
 
@@ -127,6 +141,8 @@ function mapBackendEntryToLedgerTransaction(
 
   const sourceModuleName: LedgerTransaction['sourceModuleName'] = isPos
     ? 'POS_RETAIL'
+    : isSupplierPayment
+    ? 'SUPPLIER_PO'
     : isExpense
     ? 'SERVICE_OPEX'
     : isDebt
@@ -139,6 +155,8 @@ function mapBackendEntryToLedgerTransaction(
 
   const referenceDocType: LedgerTransaction['referenceDocType'] = isPos
     ? 'POS_ORDER'
+    : isSupplierPayment
+    ? 'PURCHASE_ORDER'
     : isExpense
     ? 'SERVICE_EXPENSE'
     : isDebt
@@ -446,8 +464,8 @@ export const cashbookService = {
   async resolveTriage(voucherId: string, data: ResolveTriageDTO): Promise<void> {
     const normalizedPayload = {
       ...data,
-      // Normalize legacy 0 -> 1 (FinancialNature.OperatingExpense) and 4 -> 5 (FinancialNature.OwnerDraw)
-      nature: data.nature === 0 ? 1 : data.nature === 4 ? 5 : data.nature,
+      // Normalize legacy 0 -> 1 (FinancialNature.OperatingExpense) while preserving 4 (OtherIncome) and 5 (OwnerDraw)
+      nature: data.nature === 0 ? 1 : data.nature,
     };
     const idempotencyKey = generateUuidV7();
     await financeHttpClient.post(

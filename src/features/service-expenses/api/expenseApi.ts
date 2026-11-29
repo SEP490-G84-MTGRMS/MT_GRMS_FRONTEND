@@ -88,11 +88,13 @@ function mapVoucherToExpenseDto(v: any): ServiceExpenseDto {
 
   const blacklisted = isExpenseTaxBlacklisted(v.category, v.beneficiaryName, v.note);
   const isTaxDeductible =
-    typeof v.isTaxDeductible === 'boolean' ? v.isTaxDeductible && !blacklisted : !blacklisted;
+    typeof v.isTaxDeductible === 'boolean' ? v.isTaxDeductible : !blacklisted;
 
   return {
     expenseId: v.id || v.voucherCode,
     voucherCode: v.voucherCode || v.id,
+    referenceCode: v.referenceCode || null,
+    paymentSourceType: v.paymentSourceType || null,
     branchId: v.branchId || '',
     branchName: v.branchName || (v.branchId ? undefined : 'Toàn hệ thống'),
     category: v.category || 'Other',
@@ -134,6 +136,8 @@ export const getServiceExpenses = async (
   if (params?.category) queryParams.category = params.category;
   if (params?.status) queryParams.status = params.status;
   if (params?.quickStatus && params.quickStatus !== 'ALL') queryParams.quickStatus = params.quickStatus;
+  if (params?.taxDeductible === 'DEDUCTIBLE') queryParams.isTaxDeductible = true;
+  if (params?.taxDeductible === 'NON_DEDUCTIBLE') queryParams.isTaxDeductible = false;
 
   const res = await financeHttpClient.get<ApiResponse<any[]> & { totalItems?: number }>('/expenses', {
     params: queryParams,
@@ -256,7 +260,7 @@ export const createServiceExpense = async (
   const categoryLabel = EXPENSE_CATEGORY_LABELS[data.category] || data.category;
   const blacklisted = isExpenseTaxBlacklisted(categoryLabel, data.vendorName, data.note);
   const isTaxDeductible =
-    typeof data.isTaxDeductible === 'boolean' ? data.isTaxDeductible && !blacklisted : !blacklisted;
+    typeof data.isTaxDeductible === 'boolean' ? data.isTaxDeductible : !blacklisted;
 
   const payload = {
     branchId: isGuid(data.branchId) ? data.branchId : null,
@@ -424,4 +428,25 @@ export const rejectServiceExpense = async (
     reason,
   });
   return !!res.data?.success;
+};
+
+/**
+ * Updates tax deductibility classification of an expense voucher (Store Owner decision).
+ */
+export const updateExpenseTaxDeductibility = async (
+  expenseId: string,
+  isTaxDeductible: boolean
+): Promise<ServiceExpenseDto> => {
+  try {
+    const res = await financeHttpClient.patch<ApiResponse<any>>(`/expenses/${expenseId}/tax-deductible`, {
+      isTaxDeductible,
+    });
+    if (res.data?.data) {
+      return mapVoucherToExpenseDto(res.data.data);
+    }
+    throw new Error(res.data?.message || 'Không thể cập nhật trạng thái trừ thuế.');
+  } catch (err: any) {
+    const errMsg = err?.response?.data?.message || err?.message || 'Không thể cập nhật trạng thái trừ thuế.';
+    throw new Error(errMsg);
+  }
 };
