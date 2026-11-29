@@ -16,6 +16,36 @@ vi.mock('../lib/apStatementExcel', () => ({
   exportSupplierApStatementExcel: vi.fn().mockResolvedValue(undefined),
 }));
 
+vi.mock('../../cashbook/services/cashbookService', () => ({
+  cashbookService: {
+    getCashAccounts: vi.fn().mockResolvedValue([
+      {
+        id: 'cash-acc-1',
+        branchId: 'b1',
+        branchName: 'CN1',
+        accountName: 'Két tiền mặt',
+        accountType: 'CASH',
+        currentBalance: 50_000_000,
+        initialBalance: 0,
+        isActive: true,
+        currency: 'VND',
+      },
+      {
+        id: 'bank-acc-1',
+        branchId: 'ALL',
+        branchName: 'HQ',
+        accountName: 'TK VCB',
+        accountType: 'BANK',
+        bankName: 'Vietcombank',
+        currentBalance: 100_000_000,
+        initialBalance: 0,
+        isActive: true,
+        currency: 'VND',
+      },
+    ]),
+  },
+}));
+
 const sampleSupplier: SupplierSummary = {
   id: 'sup-ap-001',
   code: 'SUP-AP-001',
@@ -256,6 +286,8 @@ describe('SupplierPayablesTab (Phase 1 + Phase 2 live AP flow)', () => {
           description: 'Thanh toán đợt 1',
           createdByName: 'Nguyễn Chủ Quán',
           idempotencyKey: expect.any(String),
+          paymentSourceAccountId: 'cash-acc-1',
+          paymentSourceType: 1,
         })
       );
     });

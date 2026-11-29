@@ -293,7 +293,7 @@ export const SupplierDispatchDetailPage: FC = () => {
               Nhập số lượng trên ma trận theo từng cửa hàng trước khi chốt.
             </div>
             <Link to="/store-owner/purchase-orders/create-matrix" className="po-btn po-btn-secondary">
-              Mở ma trận đặt hàng
+              Mở đề xuất đặt hàng
             </Link>
           </div>
         ) : (

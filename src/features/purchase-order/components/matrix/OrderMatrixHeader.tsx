@@ -66,7 +66,7 @@ export const OrderMatrixHeader: FC<OrderMatrixHeaderProps> = ({
           }}
         >
           <Grid size={22} style={{ color: 'var(--blue-primary)' }} />
-          {title || (readOnly ? 'Chi Tiết Đơn Đặt Hàng' : isStoreOwner ? 'Tạo Đơn Mua Hàng' : 'Đặt Hàng Theo Ma Trận')}
+          {title || (readOnly ? 'Chi Tiết Đơn Đặt Hàng' : 'Đề xuất đặt hàng')}
         </h1>
 
         {/* Nút chuyển đổi nhanh giữa màn Store Owner và Employee để test không cần login */}

@@ -181,7 +181,7 @@ const NAV_GROUPS: NavGroup[] = [
             to: "/store-owner/purchase-orders/branches",
           },
           {
-            label: "Đặt hàng ma trận",
+            label: "Đề xuất đặt hàng",
             to: "/store-owner/purchase-orders/create-matrix",
           },
           {

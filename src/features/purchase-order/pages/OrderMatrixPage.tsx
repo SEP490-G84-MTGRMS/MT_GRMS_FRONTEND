@@ -466,7 +466,7 @@ export const OrderMatrixPage: FC<OrderMatrixPageProps> = () => {
     setTimeout(() => setToast(null), 3500);
   };
 
-  // Nạp chi nhánh: Store Owner = toàn bộ; Staff = chỉ CN đang quản lý
+  // Nạp chi nhánh: Store Owner = toàn bộ; Staff = CHỈ CN được gán (JWT/profile), không đổi được
   useEffect(() => {
     let isMounted = true;
     const norm = (id: string) => id.trim().toLowerCase();
@@ -479,32 +479,65 @@ export const OrderMatrixPage: FC<OrderMatrixPageProps> = () => {
           .map((b) => ({ id: b.id, code: b.code, name: b.name }));
 
         const authUser = useAuthStore.getState().user;
-        let managedIds: string[] = [];
 
         if (!isStoreOwner) {
-          try {
-            const profile = await employeeApi.getMyProfile();
-            managedIds = (profile?.workingBranchIds || []).filter((id) => GUID_RE.test(id));
-          } catch {
-            managedIds = [];
-          }
-          if (managedIds.length === 0 && authUser?.branchId && GUID_RE.test(authUser.branchId)) {
-            managedIds = [authUser.branchId];
-          }
-          const allowed = new Set(managedIds.map(norm));
-          realBranches = realBranches.filter((b) => allowed.has(norm(b.id)));
-          // Profile có CN nhưng summaries thiếu → vẫn cho nhập trên CN đó
-          for (const id of managedIds) {
-            if (!realBranches.some((b) => norm(b.id) === norm(id))) {
-              realBranches.push({ id, code: 'CN', name: 'Chi nhánh của tôi' });
+          // Staff: khóa 1 CN — ưu tiên JWT branchId, fallback profile.workingBranchIds[0]
+          let assignedId =
+            authUser?.branchId && GUID_RE.test(authUser.branchId) ? authUser.branchId : '';
+          if (!assignedId) {
+            try {
+              const profile = await employeeApi.getMyProfile();
+              const fromProfile = (profile?.workingBranchIds || []).find((id) => GUID_RE.test(id));
+              assignedId = fromProfile || '';
+            } catch {
+              assignedId = '';
             }
           }
+
+          if (!assignedId) {
+            if (!isMounted) return;
+            setBranches([]);
+            setSelectedBranchId('');
+            showToast(
+              'Tài khoản nhân viên chưa được gán chi nhánh — không thể đề xuất đặt hàng.',
+              'error'
+            );
+            return;
+          }
+
+          const match = realBranches.find((b) => norm(b.id) === norm(assignedId));
+          realBranches = [
+            match || {
+              id: assignedId,
+              code: 'CN',
+              name: 'Chi nhánh của tôi',
+            },
+          ];
+
+          if (!isMounted) return;
+          setBranches(realBranches);
+          setSelectedBranchId(realBranches[0].id);
+          // Đồng bộ URL về đúng CN được gán (bỏ branchId giả trên query)
+          const urlBranch =
+            searchParams.get('branchId') ||
+            searchParams.get('branch') ||
+            searchParams.get('storeId') ||
+            '';
+          if (!urlBranch || norm(urlBranch) !== norm(realBranches[0].id)) {
+            const next = new URLSearchParams(searchParams);
+            next.set('branchId', realBranches[0].id);
+            navigate(
+              { pathname: location.pathname, search: `?${next.toString()}` },
+              { replace: true }
+            );
+          }
+          return;
         }
 
         if (!isMounted) return;
         setBranches(realBranches);
 
-        // URL branch chỉ dùng nếu thuộc danh sách được phép
+        // Owner: URL branch chỉ dùng nếu thuộc danh sách được phép
         const urlBranchRaw =
           searchParams.get('branchId') ||
           searchParams.get('branch') ||
@@ -521,13 +554,9 @@ export const OrderMatrixPage: FC<OrderMatrixPageProps> = () => {
           return;
         }
 
-        // Staff 1 CN → khóa luôn CN đó; Owner → mặc định CN có SP / đầu list
         setSelectedBranchId((prev) => {
           if (prev && realBranches.some((b) => norm(b.id) === norm(prev))) {
             return prev;
-          }
-          if (!isStoreOwner && realBranches.length === 1) {
-            return realBranches[0].id;
           }
           const withProducts = (summaries || []).find(
             (b) =>
@@ -1501,7 +1530,13 @@ export const OrderMatrixPage: FC<OrderMatrixPageProps> = () => {
       {/* 1. Page Header */}
       <OrderMatrixHeader
         daySummary={daySummary}
-        onBack={() => navigate('/store-owner/purchase-orders/branches')}
+        onBack={() =>
+          navigate(
+            isStoreOwner
+              ? '/store-owner/purchase-orders/branches'
+              : '/employee/attendance'
+          )
+        }
         onSave={handleSaveDraft}
         isSaving={isSaving}
         saveDisabled={moqFails.length > 0}
@@ -1516,8 +1551,8 @@ export const OrderMatrixPage: FC<OrderMatrixPageProps> = () => {
           isReadOnly
             ? `Chi Tiết Đơn Đặt Hàng — ${branches.find((b) => b.id === selectedBranchId)?.name || ''}`
             : isStoreOwner
-            ? '👑 Tạo Đơn Mua Hàng'
-            : '👤 Đặt Hàng Theo Ma Trận (Nhân Viên Đề Xuất)'
+            ? '👑 Đề xuất đặt hàng'
+            : '👤 Đề xuất đặt hàng'
         }
       />
 
@@ -1525,9 +1560,14 @@ export const OrderMatrixPage: FC<OrderMatrixPageProps> = () => {
       <OrderMatrixFilterBar
         branches={branches}
         selectedBranchId={selectedBranchId}
-        hideBranchSelect={!isStoreOwner && branches.length <= 1}
+        hideBranchSelect={!isStoreOwner}
         fixedBranchLabel={branches.find((b) => b.id === selectedBranchId)?.name}
         onSelectBranch={(id) => {
+          // Staff: không cho đổi chi nhánh — chỉ đề xuất trên CN được gán
+          if (!isStoreOwner) {
+            showToast('Nhân viên chỉ đề xuất đặt hàng cho chi nhánh được phân công.', 'warning');
+            return;
+          }
           setSelectedBranchId(id);
           setSupplierCodes([]);
           setSupplierNames([]);

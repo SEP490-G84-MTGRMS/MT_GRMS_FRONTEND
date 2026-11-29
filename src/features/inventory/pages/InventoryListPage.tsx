@@ -34,8 +34,9 @@ function resolveUniqueBranchId(
 
 export const InventoryListPage: FC = () => {
   const navigate = useNavigate();
-  const { isBranchLocked, lockedBranchId, scopedBranchId } = useBranchScope();
+  const { isBranchLocked, lockedBranchId, scopedBranchId, isEmployee } = useBranchScope();
   const lockedBranch = lockedBranchId;
+  const batchBase = isEmployee ? '/employee/batches' : '/store-owner/batches';
 
   const [applied, setApplied] = useState<InventoryFilterState>(() => ({
     ...DEFAULT_INVENTORY_FILTERS,
@@ -264,7 +265,7 @@ export const InventoryListPage: FC = () => {
         </div>
 
         <div className="so-list-header-actions">
-          {visitEligibility?.isSingleBranchTenant && (
+          {!isEmployee && visitEligibility?.isSingleBranchTenant && (
             <button
               type="button"
               className="po-btn po-btn-primary"
@@ -300,7 +301,7 @@ export const InventoryListPage: FC = () => {
           <button
             type="button"
             className="po-btn po-btn-secondary"
-            onClick={() => navigate('/store-owner/batches')}
+            onClick={() => navigate(batchBase)}
           >
             <Hourglass size={14} />
             <span>Quản lý lô &amp; HSD</span>
@@ -333,11 +334,11 @@ export const InventoryListPage: FC = () => {
           params.set('sku', item.sku);
           if (item.branchId) params.set('branch', item.branchId);
           params.set('from', 'inventory');
-          navigate(`/store-owner/batches?${params.toString()}`);
+          navigate(`${batchBase}?${params.toString()}`);
         }}
       />
 
-      {visitEligibility?.isSingleBranchTenant && (
+      {!isEmployee && visitEligibility?.isSingleBranchTenant && (
         <SupplierVisitModal
           isOpen={isVisitModalOpen}
           onClose={() => setIsVisitModalOpen(false)}

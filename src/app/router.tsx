@@ -943,20 +943,60 @@ export const router = createBrowserRouter([
         element: <StaffManagementGate isOwner={false}><PayslipManagementPage /></StaffManagementGate>,
       },
       {
+        path: 'inventory',
+        element: (
+          <ProtectedRoute allowedRoles={['STAFF', 'Staff']}>
+            <InventoryListPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'batches',
+        element: (
+          <ProtectedRoute allowedRoles={['STAFF', 'Staff']}>
+            <BatchListPage defaultRole="employee" />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'batches/:batchId/packages',
+        element: (
+          <ProtectedRoute allowedRoles={['STAFF', 'Staff']}>
+            <BatchPackageManagePage defaultRole="employee" />
+          </ProtectedRoute>
+        ),
+      },
+      {
         path: 'stocktakes',
-        element: <StocktakeListPage defaultRole="employee" />,
+        element: (
+          <ProtectedRoute allowedRoles={['STAFF', 'Staff']}>
+            <StocktakeListPage defaultRole="employee" />
+          </ProtectedRoute>
+        ),
       },
       {
         path: 'stocktakes/create',
-        element: <StocktakeFormPage defaultRole="employee" />,
+        element: (
+          <ProtectedRoute allowedRoles={['STAFF', 'Staff']}>
+            <StocktakeFormPage defaultRole="employee" />
+          </ProtectedRoute>
+        ),
       },
       {
         path: 'stocktakes/:id',
-        element: <StocktakeDetailPage defaultRole="employee" />,
+        element: (
+          <ProtectedRoute allowedRoles={['STAFF', 'Staff']}>
+            <StocktakeDetailPage defaultRole="employee" />
+          </ProtectedRoute>
+        ),
       },
       {
         path: 'stocktakes/:id/edit',
-        element: <StocktakeFormPage defaultRole="employee" />,
+        element: (
+          <ProtectedRoute allowedRoles={['STAFF', 'Staff']}>
+            <StocktakeFormPage defaultRole="employee" />
+          </ProtectedRoute>
+        ),
       },
       {
         path: 'transfers',
@@ -973,6 +1013,66 @@ export const router = createBrowserRouter([
       {
         path: 'transfers/:id/receive',
         element: <ProtectedRoute allowedRoles={['STAFF', 'Staff', 'STORE_OWNER', 'StoreOwner']}><ReceiveTransferPage /></ProtectedRoute>,
+      },
+      {
+        path: 'purchase-orders',
+        element: <Navigate to="/employee/purchase-orders/create-matrix" replace />,
+      },
+      {
+        path: 'purchase-orders/create-matrix',
+        element: (
+          <ProtectedRoute allowedRoles={['STAFF', 'Staff']}>
+            <EmployeeOrderMatrixPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'purchase-orders/list',
+        element: (
+          <ProtectedRoute allowedRoles={['STAFF', 'Staff']}>
+            <StoreOwnerPurchaseOrderListPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'goods-receipts',
+        element: (
+          <ProtectedRoute allowedRoles={['STAFF', 'Staff']}>
+            <GoodsReceiptListPage defaultRole="employee" />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'goods-receipts/create',
+        element: (
+          <ProtectedRoute allowedRoles={['STAFF', 'Staff']}>
+            <GoodsReceiptFormPage defaultRole="employee" />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'goods-receipts/:id/edit',
+        element: (
+          <ProtectedRoute allowedRoles={['STAFF', 'Staff']}>
+            <GoodsReceiptFormPage defaultRole="employee" />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'goods-receipts/:id',
+        element: (
+          <ProtectedRoute allowedRoles={['STAFF', 'Staff']}>
+            <GoodsReceiptFormPage defaultRole="employee" />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'goods-receipts/:id/confirm',
+        element: (
+          <ProtectedRoute allowedRoles={['STAFF', 'Staff']}>
+            <GoodsReceiptFormPage defaultRole="employee" />
+          </ProtectedRoute>
+        ),
       },
     ],
   },
@@ -1163,29 +1263,7 @@ export const router = createBrowserRouter([
         path: 'invoices',
         element: <ProtectedRoute><InvoiceManagementPage /></ProtectedRoute>,
       },
-      {
-        path: 'purchase-orders',
-        element: <StoreOwnerLayout />,
-        children: [
-          {
-            index: true,
-            element: <Navigate to="/employee/purchase-orders/create-matrix" replace />,
-          },
-          {
-            path: 'create-matrix',
-            element: <OrderMatrixPage />,
-          },
-        ],
-      },
-      {
-        element: <StoreOwnerLayout />,
-        children: [
-          {
-            path: 'purchase-orders/create-matrix',
-            element: <OrderMatrixPage />,
-          },
-        ],
-      },
+      // Matrix đặt hàng employee đã gắn dưới EmployeeLayout (/employee/... ở block trên)
     ],
   },
 
@@ -1301,32 +1379,7 @@ export const router = createBrowserRouter([
       },
     ],
   },
-  {
-    path: '/employee/goods-receipts',
-    element: <StoreOwnerLayout />,
-    children: [
-      {
-        index: true,
-        element: <GoodsReceiptListPage defaultRole="employee" />,
-      },
-      {
-        path: 'create',
-        element: <GoodsReceiptFormPage defaultRole="employee" />,
-      },
-      {
-        path: ':id/edit',
-        element: <GoodsReceiptFormPage defaultRole="employee" />,
-      },
-      {
-        path: ':id',
-        element: <GoodsReceiptFormPage defaultRole="employee" />,
-      },
-      {
-        path: ':id/confirm',
-        element: <GoodsReceiptFormPage defaultRole="employee" />,
-      },
-    ],
-  },
+  // /employee/goods-receipts đã gắn dưới EmployeeLayout — không dùng StoreOwnerLayout (staff bị redirect)
 
   // ─── BATCH & EXPIRY MANAGEMENT SHORTCUTS (FE-02) ───
   {
@@ -1349,20 +1402,7 @@ export const router = createBrowserRouter([
       },
     ],
   },
-  {
-    path: '/employee/batches',
-    element: <StoreOwnerLayout />,
-    children: [
-      {
-        index: true,
-        element: <BatchListPage defaultRole="employee" />,
-      },
-      {
-        path: ':batchId/packages',
-        element: <BatchPackageManagePage defaultRole="employee" />,
-      },
-    ],
-  },
+  // /employee/batches đã gắn dưới EmployeeLayout — không dùng StoreOwnerLayout (staff bị redirect)
   {
     path: '/stocktakes',
     element: <StoreOwnerLayout />,

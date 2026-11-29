@@ -22,8 +22,9 @@ export function todayLocalDateKey(): string {
 }
 
 /**
- * TEMP (test/UAT): cho phép nhập hàng trước ngày giao.
- * Bật lại rule thật: đổi thành `false`.
+ * Cho phép nhập hàng trước ngày giao (PO list / drawer / GRN).
+ * Khớp BE GoodsReceiptService.AllowReceiveBeforeDeliveryDate.
+ * Đổi `false` nếu muốn khóa lại: chỉ nhập từ ngày giao trở đi.
  */
 const ALLOW_RECEIVE_BEFORE_DELIVERY_DATE = true;
 

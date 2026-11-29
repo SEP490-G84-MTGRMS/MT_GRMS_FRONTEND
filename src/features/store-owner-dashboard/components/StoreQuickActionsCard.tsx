@@ -21,7 +21,7 @@ export const StoreQuickActionsCard: React.FC = () => {
     },
     {
       id: 'matrix-po',
-      label: 'Đơn Nhập Ma Trận',
+      label: 'Đề xuất đặt hàng',
       sub: 'Lên đơn nhiều NCC',
       to: '/store-owner/purchase-orders/create-matrix',
       primary: false,

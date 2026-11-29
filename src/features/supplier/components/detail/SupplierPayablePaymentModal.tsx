@@ -1,13 +1,16 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import type { FC, FormEvent } from 'react';
 import { X, Banknote, Building2, AlertTriangle, CheckCircle2, Copy, Check } from 'lucide-react';
 import type {
   SupplierSummary,
   RecordAPTransactionCommand,
   APPaymentMethod,
+  APPaymentSourceType,
 } from '../../types/supplier.types';
 import { MoneyInput } from '../../../../components/common/MoneyInput';
 import { formatMoney, numberToWordsVietnamese } from '../../../finance/utils/formatters';
+import { cashbookService } from '../../../cashbook/services/cashbookService';
+import type { CashAccount } from '../../../cashbook/types/cashbook.types';
 
 interface Props {
   isOpen: boolean;
@@ -26,6 +29,12 @@ function generateIdempotencyKey(): string {
   return `ap-pay-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
+function resolvePaymentSourceType(account: CashAccount): APPaymentSourceType {
+  if (account.accountType === 'BANK') return 3;
+  if (account.isSafeDeposit) return 2;
+  return 1;
+}
+
 export const SupplierPayablePaymentModal: FC<Props> = ({
   isOpen,
   supplier,
@@ -41,6 +50,9 @@ export const SupplierPayablePaymentModal: FC<Props> = ({
   const [description, setDescription] = useState<string>('');
   const [errorMsg, setErrorMsg] = useState<string>('');
   const [copiedAccount, setCopiedAccount] = useState<boolean>(false);
+  const [cashAccounts, setCashAccounts] = useState<CashAccount[]>([]);
+  const [isLoadingAccounts, setIsLoadingAccounts] = useState(false);
+  const [selectedAccountId, setSelectedAccountId] = useState('');
 
   // Giữ idempotencyKey ổn định cho cùng 1 lần nhập liệu để chống double-submit / retry trùng
   const idempotencyKeyRef = useRef<string>(generateIdempotencyKey());
@@ -53,13 +65,64 @@ export const SupplierPayablePaymentModal: FC<Props> = ({
     setDescription(`Thanh toán công nợ NCC ${supplier.name}`);
     setErrorMsg('');
     setCopiedAccount(false);
+    setSelectedAccountId('');
     idempotencyKeyRef.current = generateIdempotencyKey();
+
+    let mounted = true;
+    setIsLoadingAccounts(true);
+    cashbookService
+      .getCashAccounts()
+      .then((accounts) => {
+        if (!mounted) return;
+        setCashAccounts(accounts);
+      })
+      .catch(() => {
+        if (!mounted) return;
+        setCashAccounts([]);
+        setErrorMsg('Không thể tải danh sách tài khoản quỹ. Vui lòng thử lại.');
+      })
+      .finally(() => {
+        if (mounted) setIsLoadingAccounts(false);
+      });
+
+    return () => {
+      mounted = false;
+    };
   }, [isOpen, supplier.id, supplier.name, supplier.bankAccount, currentDebt]);
+
+  const matchingAccounts = useMemo(
+    () =>
+      cashAccounts.filter((a) =>
+        paymentMethod === 'CASH' ? a.accountType === 'CASH' : a.accountType === 'BANK'
+      ),
+    [cashAccounts, paymentMethod]
+  );
+
+  useEffect(() => {
+    if (!isOpen || isLoadingAccounts) return;
+    if (matchingAccounts.length === 0) {
+      setSelectedAccountId('');
+      return;
+    }
+    const stillValid = matchingAccounts.some((a) => a.id === selectedAccountId);
+    if (!stillValid) {
+      const sufficient =
+        matchingAccounts.find((a) => a.currentBalance >= amount) || matchingAccounts[0];
+      setSelectedAccountId(sufficient.id);
+    }
+  }, [isOpen, isLoadingAccounts, matchingAccounts, selectedAccountId, amount]);
 
   if (!isOpen) return null;
 
   const isOverpaying = amount > currentDebt;
   const remainingAfter = Math.max(0, currentDebt - amount);
+  const selectedAccount =
+    matchingAccounts.find((a) => a.id === selectedAccountId) || matchingAccounts[0] || null;
+  const isInsufficientBalance =
+    !isLoadingAccounts &&
+    !!selectedAccount &&
+    amount > 0 &&
+    selectedAccount.currentBalance < amount;
 
   const handleQuickAmount = (ratio: number) => {
     setAmount(Math.round(currentDebt * ratio));
@@ -97,6 +160,20 @@ export const SupplierPayablePaymentModal: FC<Props> = ({
       setErrorMsg('Nội dung diễn giải tối đa 500 ký tự.');
       return;
     }
+    if (!selectedAccount) {
+      setErrorMsg(
+        paymentMethod === 'BANK_TRANSFER'
+          ? 'Chưa có tài khoản ngân hàng khả dụng để xuất chi. Vui lòng cấu hình quỹ trước.'
+          : 'Chưa có két tiền mặt / két sắt khả dụng để xuất chi. Vui lòng cấu hình quỹ trước.'
+      );
+      return;
+    }
+    if (isInsufficientBalance) {
+      setErrorMsg(
+        `Số dư tài khoản (${formatMoney(selectedAccount.currentBalance)}) không đủ để thanh toán (${formatMoney(amount)}).`
+      );
+      return;
+    }
 
     setErrorMsg('');
     try {
@@ -111,6 +188,8 @@ export const SupplierPayablePaymentModal: FC<Props> = ({
         description: description.trim() || `Thanh toán công nợ NCC ${supplier.name}`,
         createdByName: actorName || 'Chủ cửa hàng',
         idempotencyKey: idempotencyKeyRef.current,
+        paymentSourceAccountId: selectedAccount.id,
+        paymentSourceType: resolvePaymentSourceType(selectedAccount),
       });
     } catch (err: any) {
       setErrorMsg(err?.message || 'Không thể ghi nhận thanh toán công nợ.');
@@ -140,7 +219,7 @@ export const SupplierPayablePaymentModal: FC<Props> = ({
                 Thanh toán công nợ nhà cung cấp
               </h3>
               <p className="text-xs text-emerald-800 m-0">
-                Ghi nhận phiếu chi giảm dư nợ AP theo thời gian thực
+                Giảm dư nợ AP và tự động tạo phiếu chi trên Sổ quỹ
               </p>
             </div>
           </div>
@@ -296,6 +375,52 @@ export const SupplierPayablePaymentModal: FC<Props> = ({
             )}
           </div>
 
+          {/* Payment source account */}
+          <div className="space-y-2" data-testid="ap-payment-source-wrap">
+            <label htmlFor="ap-payment-source" className="block text-sm font-bold text-slate-900">
+              Tài khoản quỹ xuất chi <span className="text-red-500">*</span>
+            </label>
+            <select
+              id="ap-payment-source"
+              data-testid="select-ap-payment-source"
+              value={selectedAccountId}
+              onChange={(e) => {
+                setSelectedAccountId(e.target.value);
+                setErrorMsg('');
+              }}
+              disabled={isLoadingAccounts || matchingAccounts.length === 0}
+              className="w-full h-11 px-3 text-sm rounded-xl border border-slate-300 focus:border-emerald-600 outline-none bg-white"
+            >
+              {isLoadingAccounts && <option value="">Đang tải danh sách tài khoản quỹ...</option>}
+              {!isLoadingAccounts && matchingAccounts.length === 0 && (
+                <option value="">
+                  {paymentMethod === 'BANK_TRANSFER'
+                    ? '-- Không có tài khoản ngân hàng khả dụng --'
+                    : '-- Không có két tiền mặt / két sắt khả dụng --'}
+                </option>
+              )}
+              {!isLoadingAccounts &&
+                matchingAccounts.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.accountName}
+                    {a.bankName ? ` · ${a.bankName}` : ''}
+                    {` · Số dư ${formatMoney(a.currentBalance)}`}
+                  </option>
+                ))}
+            </select>
+            {selectedAccount && !isInsufficientBalance && (
+              <p className="text-xs text-emerald-800 m-0">
+                ✓ Số dư tài khoản này sẽ giảm và đồng bộ phiếu chi vào Sổ quỹ
+              </p>
+            )}
+            {isInsufficientBalance && selectedAccount && (
+              <p role="alert" className="rounded-xl bg-amber-50 border border-amber-200 p-2.5 text-xs text-amber-900 m-0">
+                Số dư ({formatMoney(selectedAccount.currentBalance)}) không đủ để chi{' '}
+                {formatMoney(amount)}. Vui lòng chọn tài khoản khác hoặc nạp thêm quỹ.
+              </p>
+            )}
+          </div>
+
           {/* Reference No & Description */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
@@ -345,7 +470,15 @@ export const SupplierPayablePaymentModal: FC<Props> = ({
             <button
               type="submit"
               data-testid="btn-ap-payment-submit"
-              disabled={isSubmitting || amount <= 0 || isOverpaying || currentDebt <= 0}
+              disabled={
+                isSubmitting ||
+                amount <= 0 ||
+                isOverpaying ||
+                currentDebt <= 0 ||
+                isLoadingAccounts ||
+                !selectedAccount ||
+                isInsufficientBalance
+              }
               className="admin-btn admin-btn-primary"
               style={{
                 height: 38,
@@ -365,4 +498,3 @@ export const SupplierPayablePaymentModal: FC<Props> = ({
     </div>
   );
 };
-
