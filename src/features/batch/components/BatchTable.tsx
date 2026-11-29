@@ -16,6 +16,7 @@ interface BatchTableProps {
   totalCount: number;
   pageIndex: number;
   pageSize: number;
+  showHoldBreakdown?: boolean;
   onQuickStocktake?: (batch: BatchItem) => void;
   onProcessBatch?: (batch: BatchItem) => void;
   onPageChange: (newPage: number) => void;
@@ -31,7 +32,7 @@ const isKgBatch = (row: BatchItem) =>
 const fmtQty = (n: number) =>
   n.toLocaleString('vi-VN', { maximumFractionDigits: 3 });
 
-/** Tồn đang lưu theo ĐVT tồn (base). Quy đổi ra ĐVT nhập. */
+/** Tồn đang lưu theo ĐVT tồn (base). Chỉ quy đổi khi cần hiển thị theo ĐVT nhập. */
 const getPurchaseQty = (stockQty: number, rate: number) => {
   const r = rate > 0 ? rate : 1;
   return Math.round((stockQty / r) * 1000) / 1000;
@@ -80,6 +81,7 @@ export const BatchTable: FC<BatchTableProps> = ({
   totalCount,
   pageIndex,
   pageSize,
+  showHoldBreakdown = true,
   onQuickStocktake,
   onProcessBatch,
   onPageChange,
@@ -510,9 +512,7 @@ export const BatchTable: FC<BatchTableProps> = ({
                               Math.max(0, stockQty - packagedQty)
                           ) || 0
                         : stockQty;
-                      const purchaseQty = getPurchaseQty(displayStock, rate);
                       const availStock = row.qtyAvailable ?? stockQty;
-                      const availPurchase = getPurchaseQty(Number(availStock) || 0, rate);
                       const hasHold =
                         !isWeight &&
                         ((row.qtyQuarantined ?? 0) > 0 || (row.qtyReserved ?? 0) > 0);
@@ -536,7 +536,7 @@ export const BatchTable: FC<BatchTableProps> = ({
                             {purchaseUnit}
                           </td>
 
-                          {/* Tồn theo đơn vị nhập */}
+                          {/* Tồn luôn hiển thị theo đơn vị tồn (base) */}
                           <td
                             style={{
                               textAlign: 'right',
@@ -557,22 +557,22 @@ export const BatchTable: FC<BatchTableProps> = ({
                             }
                           >
                             <div>
-                              {fmtQty(purchaseQty)}{' '}
-                              <span style={{ fontWeight: 600, color: '#64748b' }}>{purchaseUnit}</span>
+                              {fmtQty(displayStock)}{' '}
+                              <span style={{ fontWeight: 600, color: '#64748b' }}>{stockUnit}</span>
                             </div>
                             {isWeight && packagedQty > 0 && (
                               <div style={{ fontSize: 10, fontWeight: 600, color: '#0f766e', lineHeight: 1.2 }}>
                                 Khay: {fmtQty(packagedPurchase)} {purchaseUnit}
                               </div>
                             )}
-                            {hasHold && (
+                            {showHoldBreakdown && hasHold && (
                               <div style={{ fontSize: 10, fontWeight: 600, color: '#b45309', lineHeight: 1.2 }}>
-                                KD: {fmtQty(availPurchase)} {purchaseUnit}
+                                KD: {fmtQty(Number(availStock) || 0)} {stockUnit}
                                 {(row.qtyQuarantined ?? 0) > 0
-                                  ? ` · CL:${fmtQty(getPurchaseQty(row.qtyQuarantined ?? 0, rate))}`
+                                  ? ` · CL:${fmtQty(row.qtyQuarantined ?? 0)} ${stockUnit}`
                                   : ''}
                                 {(row.qtyReserved ?? 0) > 0
-                                  ? ` · RTV:${fmtQty(getPurchaseQty(row.qtyReserved ?? 0, rate))}`
+                                  ? ` · RTV:${fmtQty(row.qtyReserved ?? 0)} ${stockUnit}`
                                   : ''}
                               </div>
                             )}

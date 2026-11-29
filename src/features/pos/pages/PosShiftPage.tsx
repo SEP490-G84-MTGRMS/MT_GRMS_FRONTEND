@@ -1016,47 +1016,47 @@ export const PosShiftPage: FC<PosShiftPageProps> = ({ dailyClosing }) => {
           <div className="table-responsive" style={{ width: '100%', flex: '1 1 auto', minHeight: 0, overflowX: 'auto', overflowY: 'auto' }}>
             <table className="so-list-table" style={{ minWidth: 1320, width: '100%', tableLayout: 'fixed' }}>
               <colgroup>
-                <col style={{ width: 110 }} />
-                <col style={{ width: 130 }} />
-                <col style={{ width: 140 }} />
-                <col style={{ width: 175 }} />
-                <col style={{ width: 110 }} />
                 <col style={{ width: 115 }} />
-                <col style={{ width: 115 }} />
-                <col style={{ width: 115 }} />
+                <col style={{ width: 125 }} />
                 <col style={{ width: 135 }} />
-                <col style={{ width: 160 }} />
+                <col style={{ width: 155 }} />
+                <col style={{ width: 105 }} />
+                <col style={{ width: 110 }} />
+                <col style={{ width: 105 }} />
+                <col style={{ width: 105 }} />
+                <col style={{ width: 145 }} />
+                <col style={{ width: 220 }} />
               </colgroup>
               <thead style={{ position: 'sticky', top: 0, zIndex: 10, backgroundColor: '#f8fafc' }}>
                 <tr>
-                  <th style={{ width: 110, position: 'sticky', top: 0, zIndex: 10, backgroundColor: '#f8fafc', padding: '8px 10px', fontSize: 12, fontWeight: 700, color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', borderBottom: '1px solid #cbd5e1', userSelect: 'none', boxSizing: 'border-box' }}>
+                  <th style={{ width: 115, position: 'sticky', top: 0, zIndex: 10, backgroundColor: '#f8fafc', padding: '8px 10px', fontSize: 12, fontWeight: 700, color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', borderBottom: '1px solid #cbd5e1', userSelect: 'none', boxSizing: 'border-box' }}>
                     <SortableHeader label="Mã ca" active={sort.key === 'shiftCode'} direction={sort.direction} onClick={() => handleSort('shiftCode')} />
                   </th>
-                  <th style={{ width: 130, position: 'sticky', top: 0, zIndex: 10, backgroundColor: '#f8fafc', padding: '8px 10px', fontSize: 12, fontWeight: 700, color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', borderBottom: '1px solid #cbd5e1', userSelect: 'none', boxSizing: 'border-box' }}>
+                  <th style={{ width: 125, position: 'sticky', top: 0, zIndex: 10, backgroundColor: '#f8fafc', padding: '8px 10px', fontSize: 12, fontWeight: 700, color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', borderBottom: '1px solid #cbd5e1', userSelect: 'none', boxSizing: 'border-box' }}>
                     <SortableHeader label="Giờ mở ca" active={sort.key === 'openedAtUtc'} direction={sort.direction} onClick={() => handleSort('openedAtUtc')} />
                   </th>
-                  <th style={{ width: 140, position: 'sticky', top: 0, zIndex: 10, backgroundColor: '#f8fafc', padding: '8px 10px', fontSize: 12, fontWeight: 700, color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', borderBottom: '1px solid #cbd5e1', userSelect: 'none', boxSizing: 'border-box' }}>
+                  <th style={{ width: 135, position: 'sticky', top: 0, zIndex: 10, backgroundColor: '#f8fafc', padding: '8px 10px', fontSize: 12, fontWeight: 700, color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', borderBottom: '1px solid #cbd5e1', userSelect: 'none', boxSizing: 'border-box' }}>
                     <SortableHeader label="Giờ đóng ca" active={sort.key === 'closedAtUtc'} direction={sort.direction} onClick={() => handleSort('closedAtUtc')} />
                   </th>
-                  <th style={{ width: 175, position: 'sticky', top: 0, zIndex: 10, backgroundColor: '#f8fafc', padding: '8px 10px', fontSize: 12, fontWeight: 700, color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', borderBottom: '1px solid #cbd5e1', userSelect: 'none', boxSizing: 'border-box' }}>
+                  <th style={{ width: 155, position: 'sticky', top: 0, zIndex: 10, backgroundColor: '#f8fafc', padding: '8px 10px', fontSize: 12, fontWeight: 700, color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', borderBottom: '1px solid #cbd5e1', userSelect: 'none', boxSizing: 'border-box' }}>
                     <SortableHeader label="Thu ngân" active={sort.key === 'cashier'} direction={sort.direction} onClick={() => handleSort('cashier')} />
                   </th>
-                  <th style={{ width: 110, position: 'sticky', top: 0, zIndex: 10, backgroundColor: '#f8fafc', padding: '8px 10px', fontSize: 12, fontWeight: 700, color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', borderBottom: '1px solid #cbd5e1', userSelect: 'none', boxSizing: 'border-box', textAlign: 'right' }}>
+                  <th style={{ width: 105, position: 'sticky', top: 0, zIndex: 10, backgroundColor: '#f8fafc', padding: '8px 10px', fontSize: 12, fontWeight: 700, color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', borderBottom: '1px solid #cbd5e1', userSelect: 'none', boxSizing: 'border-box', textAlign: 'right' }}>
                     <SortableHeader label="Tiền đầu ca" align="right" active={sort.key === 'openingFloat'} direction={sort.direction} onClick={() => handleSort('openingFloat')} />
                   </th>
-                  <th style={{ width: 115, position: 'sticky', top: 0, zIndex: 10, backgroundColor: '#f8fafc', padding: '8px 10px', fontSize: 12, fontWeight: 700, color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', borderBottom: '1px solid #cbd5e1', userSelect: 'none', boxSizing: 'border-box', textAlign: 'right' }}>
+                  <th style={{ width: 110, position: 'sticky', top: 0, zIndex: 10, backgroundColor: '#f8fafc', padding: '8px 10px', fontSize: 12, fontWeight: 700, color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', borderBottom: '1px solid #cbd5e1', userSelect: 'none', boxSizing: 'border-box', textAlign: 'right' }}>
                     <SortableHeader label="Tiền lý thuyết" align="right" active={sort.key === 'expectedCash'} direction={sort.direction} onClick={() => handleSort('expectedCash')} />
                   </th>
-                  <th style={{ width: 115, position: 'sticky', top: 0, zIndex: 10, backgroundColor: '#f8fafc', padding: '8px 10px', fontSize: 12, fontWeight: 700, color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', borderBottom: '1px solid #cbd5e1', userSelect: 'none', boxSizing: 'border-box', textAlign: 'right' }}>
+                  <th style={{ width: 105, position: 'sticky', top: 0, zIndex: 10, backgroundColor: '#f8fafc', padding: '8px 10px', fontSize: 12, fontWeight: 700, color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', borderBottom: '1px solid #cbd5e1', userSelect: 'none', boxSizing: 'border-box', textAlign: 'right' }}>
                     <SortableHeader label="Thực đếm" align="right" active={sort.key === 'actualCashCounted'} direction={sort.direction} onClick={() => handleSort('actualCashCounted')} />
                   </th>
-                  <th style={{ width: 115, position: 'sticky', top: 0, zIndex: 10, backgroundColor: '#f8fafc', padding: '8px 10px', fontSize: 12, fontWeight: 700, color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', borderBottom: '1px solid #cbd5e1', userSelect: 'none', boxSizing: 'border-box', textAlign: 'right' }}>
+                  <th style={{ width: 105, position: 'sticky', top: 0, zIndex: 10, backgroundColor: '#f8fafc', padding: '8px 10px', fontSize: 12, fontWeight: 700, color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', borderBottom: '1px solid #cbd5e1', userSelect: 'none', boxSizing: 'border-box', textAlign: 'right' }}>
                     <SortableHeader label="Chênh lệch" align="right" active={sort.key === 'discrepancy'} direction={sort.direction} onClick={() => handleSort('discrepancy')} />
                   </th>
-                  <th style={{ width: 135, position: 'sticky', top: 0, zIndex: 10, backgroundColor: '#f8fafc', padding: '8px 10px', fontSize: 12, fontWeight: 700, color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', borderBottom: '1px solid #cbd5e1', userSelect: 'none', boxSizing: 'border-box', textAlign: 'center' }}>
+                  <th style={{ width: 145, position: 'sticky', top: 0, zIndex: 10, backgroundColor: '#f8fafc', padding: '8px 10px', fontSize: 12, fontWeight: 700, color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', borderBottom: '1px solid #cbd5e1', userSelect: 'none', boxSizing: 'border-box', textAlign: 'center' }}>
                     <SortableHeader label="Xác nhận kết ca" align="center" active={sort.key === 'handoverStatus'} direction={sort.direction} onClick={() => handleSort('handoverStatus')} />
                   </th>
-                  <th style={{ width: 160, position: 'sticky', top: 0, zIndex: 10, backgroundColor: '#f8fafc', padding: '8px 10px', fontSize: 12, fontWeight: 700, color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', borderBottom: '1px solid #cbd5e1', userSelect: 'none', boxSizing: 'border-box', textAlign: 'center' }}>Thao tác</th>
+                  <th style={{ width: 220, position: 'sticky', top: 0, zIndex: 10, backgroundColor: '#f8fafc', padding: '8px 10px', fontSize: 12, fontWeight: 700, color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', borderBottom: '1px solid #cbd5e1', userSelect: 'none', boxSizing: 'border-box', textAlign: 'center' }}>Thao tác</th>
                 </tr>
               </thead>
               <tbody>
@@ -1213,8 +1213,8 @@ export const PosShiftPage: FC<PosShiftPageProps> = ({ dailyClosing }) => {
                             getHandoverBadge(s.handoverStatus)
                           )}
                         </td>
-                        <td className="so-list-td so-list-td--actions" style={{ textAlign: 'center', overflow: 'hidden' }}>
-                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, justifyContent: 'center', width: '100%' }}>
+                        <td className="so-list-td so-list-td--actions" style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>
+                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, justifyContent: 'center', flexWrap: 'nowrap' }}>
                             <button
                               type="button"
                               className="so-list-action-btn"
@@ -1312,7 +1312,7 @@ export const PosShiftPage: FC<PosShiftPageProps> = ({ dailyClosing }) => {
           <div className="pos-modal-overlay" onClick={() => setHandoverShift(null)}>
             <div
               className="pos-modal-dialog"
-              style={{ maxWidth: 480, background: '#FFFFFF', borderRadius: 12, padding: 24, boxShadow: '0 20px 25px -5px rgba(0,0,0,0.2)' }}
+              style={{ maxWidth: 480, maxHeight: '90vh', overflowY: 'auto', background: '#FFFFFF', borderRadius: 12, padding: 24, boxShadow: '0 20px 25px -5px rgba(0,0,0,0.2)' }}
               onClick={(e) => e.stopPropagation()}
             >
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid #E2E8F0', paddingBottom: 12 }}>
@@ -1784,56 +1784,51 @@ export const PosShiftPage: FC<PosShiftPageProps> = ({ dailyClosing }) => {
             className="pos-modal-overlay"
             onClick={(e) => e.target === e.currentTarget && closeDailyClosing()}
           >
-            <div className="pos-modal-dialog" role="dialog" aria-modal="true" aria-label="Chốt doanh thu ngày" style={{ maxWidth: 760, maxHeight: '90vh', overflowY: 'auto', padding: 20, fontSize: 13 }}>
+            <div className="pos-modal-dialog" role="dialog" aria-modal="true" aria-label="Chốt doanh thu ngày" style={{ maxWidth: 740, maxHeight: '90vh', overflowY: 'auto', padding: 20, fontSize: 13 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingBottom: 12, borderBottom: '1px solid #E2E8F0' }}>
-                <div>
-                  <h3 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: '#0F172A' }}>
-                    Chốt doanh thu ngày
-                  </h3>
-                  <div style={{ fontSize: 13, color: '#64748B', marginTop: 4 }}>
-                    Kiểm tra tiền, xử lý ca còn tồn và khóa số liệu của một ngày nghiệp vụ.
-                  </div>
-                </div>
+                <h3 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: '#0F172A' }}>
+                  Chốt doanh thu ngày
+                </h3>
                 <button
                   type="button"
                   onClick={closeDailyClosing}
-                  style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748B' }}
+                  style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748B', padding: 4 }}
                 >
                   <X size={18} />
                 </button>
               </div>
 
               <div style={{ marginTop: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
-                {/* Khóa sổ luôn thực hiện theo một chi nhánh cụ thể. */}
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 180px', gap: 10, padding: '10px 12px', backgroundColor: '#F8FAFC', borderRadius: 8, border: '1px solid #CBD5E1', fontSize: 13 }}>
-                  <div>
-                    <div style={{ fontSize: 13, fontWeight: 700, color: '#334155', marginBottom: 6 }}>
-                      Chi nhánh khóa sổ:
+                {/* Chi nhánh & Ngày nghiệp vụ */}
+                <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 170px', gap: 10, padding: '10px 12px', backgroundColor: '#F8FAFC', borderRadius: 8, border: '1px solid #E2E8F0', fontSize: 13 }}>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: 12, fontWeight: 600, color: '#475569', marginBottom: 5 }}>
+                      Chi nhánh
                     </div>
-                    <div style={{ padding: '7px 10px', border: '1px solid #99F6E4', borderRadius: 6, background: '#F0FDFA', color: '#0F766E', fontWeight: 800 }}>
+                    <div style={{ padding: '7px 10px', border: '1px solid #E2E8F0', borderRadius: 6, background: '#FFFFFF', color: '#0F172A', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {dailyClosing?.branchName || selectedBranchName || 'Chi nhánh đang chọn'}
                     </div>
                   </div>
 
                   <div>
-                    <label style={{ display: 'block', fontSize: 13, fontWeight: 700, color: '#334155', marginBottom: 6 }}>
-                      Ngày nghiệp vụ:
+                    <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#475569', marginBottom: 5 }}>
+                      Ngày nghiệp vụ
                     </label>
                     <input
                       type="date"
                       className="pos-input"
                       value={eodBusinessDate}
                       onChange={(e) => setEodBusinessDate(e.target.value)}
-                      style={{ width: '100%', height: 34, fontSize: 13, padding: '0 8px' }}
+                      style={{ width: '100%', height: 34, fontSize: 13, padding: '0 8px', boxSizing: 'border-box' }}
                     />
                   </div>
                 </div>
 
                 {/* Thanh chọn nhanh các ngày đang có ca đã đóng chờ duyệt */}
                 {pendingDatesSummary.length > 0 && (
-                  <div style={{ padding: '8px 12px', backgroundColor: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, fontSize: 12 }}>
+                  <div style={{ padding: '8px 12px', backgroundColor: '#FFFFFF', border: '1px solid #E2E8F0', borderLeft: '3px solid #D97706', borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, fontSize: 12 }}>
                     <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
-                      <span style={{ fontWeight: 700, color: '#92400E' }}>Các ngày có ca chờ duyệt:</span>
+                      <span style={{ fontWeight: 600, color: '#334155' }}>Ngày có ca chờ duyệt:</span>
                       {pendingDatesSummary.map((item) => (
                         <button
                           key={item.date}
@@ -1843,11 +1838,11 @@ export const PosShiftPage: FC<PosShiftPageProps> = ({ dailyClosing }) => {
                             padding: '3px 8px',
                             borderRadius: 6,
                             fontSize: 11.5,
-                            fontWeight: 700,
+                            fontWeight: 600,
                             cursor: 'pointer',
-                            border: eodBusinessDate === item.date ? '1.5px solid #B45309' : '1px solid #FCD34D',
-                            backgroundColor: eodBusinessDate === item.date ? '#FEF3C7' : '#FFFFFF',
-                            color: '#92400E',
+                            border: eodBusinessDate === item.date ? '1.5px solid #0F766E' : '1px solid #CBD5E1',
+                            backgroundColor: eodBusinessDate === item.date ? '#F8FAFC' : '#FFFFFF',
+                            color: eodBusinessDate === item.date ? '#0F766E' : '#334155',
                           }}
                         >
                           {item.date} ({item.count} ca)
@@ -1862,57 +1857,45 @@ export const PosShiftPage: FC<PosShiftPageProps> = ({ dailyClosing }) => {
                         padding: '5px 10px',
                         borderRadius: 6,
                         border: 'none',
-                        backgroundColor: '#059669',
+                        backgroundColor: '#0F766E',
                         color: '#FFFFFF',
                         fontSize: 11.5,
-                        fontWeight: 700,
+                        fontWeight: 600,
                         cursor: isSettlingOwnerEod ? 'not-allowed' : 'pointer',
                         whiteSpace: 'nowrap',
                       }}
                     >
                       {isSettlingOwnerEod
                         ? 'Đang xử lý...'
-                        : `Duyệt tất cả ${pendingEmployeeShifts.length} ca chờ (+${formatVND(pendingEmployeeCashDrop)})`}
+                        : `Duyệt tất cả ${pendingEmployeeShifts.length} ca (${formatVND(pendingEmployeeCashDrop)})`}
                     </button>
                   </div>
                 )}
 
-                {/* MỤC 1 (ĐỘC LẬP 24/7): KẾT TOÁN ĐƠN CHỦ TỰ BÁN (SHIFT_ID = NULL) TÍNH ĐẾN HIỆN TẠI */}
-                <details style={{ backgroundColor: '#F8FAFC', border: '1px solid #CBD5E1', borderRadius: 10, padding: '10px 14px', fontSize: 13 }}>
-                  <summary style={{ cursor: 'pointer', fontWeight: 800, color: '#0F172A' }}>
+                {/* MỤC 1: ĐƠN CHỦ TỰ BÁN */}
+                <details style={{ backgroundColor: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '10px 14px', fontSize: 13 }}>
+                  <summary style={{ cursor: 'pointer', fontWeight: 700, color: '#0F172A', fontVariantNumeric: 'tabular-nums' }}>
                     Đơn Chủ tự bán: {ownerUnsettled?.unsettledOrdersCount || 0} đơn · {formatVND(ownerUnsettled?.totalRevenue || 0)}
                   </summary>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 10 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <span style={{ fontWeight: 800, color: '#0F172A' }}>
-                        Chi tiết đơn Chủ cửa hàng tự bán
-                      </span>
-                      <strong style={{ color: '#0F766E' }}>{ownerUnsettled?.unsettledOrdersCount || 0} đơn chưa kết toán</strong>
-                    </div>
-                    <div style={{ fontSize: 11.5, color: '#64748B' }}>
-                      Các đơn này được cộng đúng một lần khi Chủ cửa hàng khóa sổ ngày nghiệp vụ; không tạo phiếu thu riêng trước đó.
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, marginTop: 2 }}>
-                      <span style={{ color: '#065F46' }}>Tiền mặt Chủ tự bán:</span>
-                      <strong style={{ color: '#059669' }}>+{formatVND(ownerUnsettled?.cashRevenue || 0)}</strong>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 10, paddingTop: 8, borderTop: '1px solid #F1F5F9' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5 }}>
+                      <span style={{ color: '#475569' }}>Tiền mặt</span>
+                      <strong style={{ color: '#0F172A', fontVariantNumeric: 'tabular-nums' }}>{formatVND(ownerUnsettled?.cashRevenue || 0)}</strong>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5 }}>
-                      <span style={{ color: '#1E40AF' }}>Doanh thu chuyển khoản Chủ tự bán:</span>
-                      <strong style={{ color: '#2563EB' }}>+{formatVND(ownerUnsettled?.bankRevenue || 0)}</strong>
+                      <span style={{ color: '#475569' }}>Chuyển khoản</span>
+                      <strong style={{ color: '#0F172A', fontVariantNumeric: 'tabular-nums' }}>{formatVND(ownerUnsettled?.bankRevenue || 0)}</strong>
                     </div>
-
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 6, paddingTop: 8, borderTop: '1px dashed #CBD5E1' }}>
-                      <span style={{ fontWeight: 700, color: '#0F172A' }}>
-                        Tổng đơn Chủ chờ kết toán: <b style={{ color: '#0F766E' }}>{formatVND(ownerUnsettled?.totalRevenue || 0)}</b>
-                      </span>
-                      <span style={{ color: '#64748B', fontSize: 11.5 }}>Sẽ kết toán khi khóa sổ ngày</span>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 4, paddingTop: 6, borderTop: '1px dashed #E2E8F0', fontSize: 12.5 }}>
+                      <span style={{ fontWeight: 600, color: '#334155' }}>Tổng chờ kết toán</span>
+                      <strong style={{ color: '#0F766E', fontVariantNumeric: 'tabular-nums' }}>{formatVND(ownerUnsettled?.totalRevenue || 0)}</strong>
                     </div>
                   </div>
                 </details>
 
                 {isLoadingBusinessDayPreview && (
-                  <div role="status" style={{ padding: 12, borderRadius: 8, background: '#F8FAFC', color: '#475569' }}>
-                    Đang tải số liệu tạm tính từ hệ thống...
+                  <div role="status" style={{ padding: 12, borderRadius: 8, background: '#F8FAFC', color: '#475569', border: '1px solid #E2E8F0' }}>
+                    Đang tải số liệu...
                   </div>
                 )}
                 {businessDayPreviewError && (
@@ -1921,36 +1904,36 @@ export const PosShiftPage: FC<PosShiftPageProps> = ({ dailyClosing }) => {
                   </div>
                 )}
                 {businessDayPreview && (
-                  <div style={{ backgroundColor: '#F0FDFA', border: '1px solid #99F6E4', borderRadius: 10, padding: 14, display: 'grid', gap: 12, fontSize: 13 }}>
-                    <div style={{ fontWeight: 800, color: '#0F766E', fontSize: 14 }}>Tổng quan trong ngày</div>
+                  <div style={{ backgroundColor: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, display: 'grid', gap: 12, fontSize: 13 }}>
+                    <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13.5 }}>Tổng quan trong ngày</div>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 8 }}>
                       {[
-                        ['Tiền mặt', businessDayPreview.totalCashSales, '#065F46'],
-                        ['Chuyển khoản', businessDayPreview.totalBankSales, '#1D4ED8'],
-                        ['Thu khác', businessDayPreview.totalCashIn, '#475569'],
-                        ['Chi từ ca', businessDayPreview.totalCashOut, '#B45309'],
-                      ].map(([label, amount, color]) => (
-                        <div key={String(label)} style={{ background: '#FFFFFF', border: '1px solid #CCFBF1', borderRadius: 8, padding: '9px 10px' }}>
-                          <div style={{ color: '#64748B', marginBottom: 4 }}>{label}</div>
-                          <b style={{ color: String(color), fontSize: 14 }}>{formatVND(Number(amount))}</b>
+                        ['Tiền mặt', businessDayPreview.totalCashSales],
+                        ['Chuyển khoản', businessDayPreview.totalBankSales],
+                        ['Thu khác', businessDayPreview.totalCashIn],
+                        ['Chi từ ca', businessDayPreview.totalCashOut],
+                      ].map(([label, amount]) => (
+                        <div key={String(label)} style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '9px 10px' }}>
+                          <div style={{ color: '#64748B', fontSize: 12, marginBottom: 4 }}>{label}</div>
+                          <b style={{ color: '#0F172A', fontSize: 14, fontVariantNumeric: 'tabular-nums' }}>{formatVND(Number(amount))}</b>
                         </div>
                       ))}
                     </div>
-                    <div style={{ color: '#64748B' }}>
-                      Hoàn từ két quầy: <b>{formatVND(businessDayPreview.shiftReturnRefunds ?? 0)}</b>
-                      {' · '}Hoàn từ két sắt: <b>{formatVND(businessDayPreview.safeReturnRefunds ?? 0)}</b>
+                    <div style={{ color: '#64748B', fontSize: 12.5, fontVariantNumeric: 'tabular-nums' }}>
+                      Hoàn từ két quầy: <b style={{ color: '#334155' }}>{formatVND(businessDayPreview.shiftReturnRefunds ?? 0)}</b>
+                      {' · '}Hoàn từ két sắt: <b style={{ color: '#334155' }}>{formatVND(businessDayPreview.safeReturnRefunds ?? 0)}</b>
                     </div>
-                    <div style={{ borderTop: '1px dashed #5EEAD4', paddingTop: 8 }}>
-                      <div style={{ fontWeight: 800, marginBottom: 7, color: '#0F172A' }}>Tiền thực đếm</div>
+                    <div style={{ borderTop: '1px dashed #CBD5E1', paddingTop: 10 }}>
+                      <div style={{ fontWeight: 700, marginBottom: 8, color: '#0F172A', fontSize: 13 }}>Tiền thực đếm</div>
                       {businessDayPreview.funds.length === 0
                         ? <span style={{ color: '#64748B' }}>Chưa có quỹ hoạt động tại chi nhánh.</span>
                         : businessDayPreview.funds.map((fund) => (
-                          <div key={fund.fundId} style={{ display: 'grid', gridTemplateColumns: 'minmax(150px, 1fr) auto minmax(150px, 190px)', alignItems: 'center', gap: 12, padding: '4px 0' }}>
-                            <span>{fund.fundName}</span>
-                            <span>Dự kiến: <b>{formatVND(fund.expectedCash)}</b></span>
+                          <div key={fund.fundId} style={{ display: 'grid', gridTemplateColumns: 'minmax(140px, 1fr) auto minmax(150px, 190px)', alignItems: 'center', gap: 12, padding: '4px 0' }}>
+                            <span style={{ color: '#334155', fontWeight: 500 }}>{fund.fundName}</span>
+                            <span style={{ color: '#475569', fontSize: 12.5, fontVariantNumeric: 'tabular-nums' }}>Dự kiến: <b style={{ color: '#0F172A' }}>{formatVND(fund.expectedCash)}</b></span>
                             {fund.requiresPhysicalCount ? (
-                              <label style={{ display: 'grid', gap: 3, fontSize: 11.5 }}>
-                                Số tiền thực tế (VNĐ)
+                              <label style={{ display: 'grid', gap: 3, fontSize: 11.5, color: '#475569' }}>
+                                Thực tế (VNĐ)
                                 <input
                                   aria-label={`Tiền thực đếm quỹ ${fund.fundName}`}
                                   type="number"
@@ -1958,20 +1941,20 @@ export const PosShiftPage: FC<PosShiftPageProps> = ({ dailyClosing }) => {
                                   step="any"
                                   value={businessDayFundCounts[fund.fundId] ?? ''}
                                   onChange={(event) => setBusinessDayFundCounts((current) => ({ ...current, [fund.fundId]: event.target.value }))}
-                                  style={{ padding: '7px 9px', border: '1px solid #94A3B8', borderRadius: 6 }}
+                                  style={{ padding: '7px 9px', border: '1px solid #CBD5E1', borderRadius: 6, background: '#FFFFFF', color: '#0F172A', fontVariantNumeric: 'tabular-nums' }}
                                 />
                               </label>
-                            ) : <span style={{ color: '#64748B' }}>Không cần kiểm đếm</span>}
+                            ) : <span style={{ color: '#64748B', fontSize: 12 }}>Không cần đếm</span>}
                           </div>
                         ))}
                     </div>
                     {businessDayPreview.blockers.length > 0 && (
-                      <div role="alert" style={{ background: '#FFF7ED', border: '1px solid #FDBA74', borderRadius: 8, padding: 10 }}>
-                        <div style={{ fontWeight: 800, color: '#9A3412', marginBottom: 6 }}>Việc cần xử lý trước khi khóa sổ</div>
+                      <div role="alert" style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderLeft: '3px solid #D97706', borderRadius: 8, padding: 10 }}>
+                        <div style={{ fontWeight: 700, color: '#0F172A', marginBottom: 6, fontSize: 12.5 }}>Việc cần xử lý trước khi khóa sổ</div>
                         {businessDayPreview.blockers.map((blocker) => (
-                          <div key={`${blocker.code}-${blocker.entityId}`} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '3px 0' }}>
+                          <div key={`${blocker.code}-${blocker.entityId}`} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '3px 0', fontSize: 12.5, color: '#334155' }}>
                             <span>{blocker.displayName} — {blocker.status}{blocker.amount != null ? ` — ${formatVND(blocker.amount)}` : ''}</span>
-                            {blocker.actionPath && <button type="button" onClick={() => navigate(blocker.actionPath!)} style={{ border: 0, background: 'none', color: '#C2410C', fontWeight: 700, cursor: 'pointer' }}>Xem/Xử lý</button>}
+                            {blocker.actionPath && <button type="button" onClick={() => navigate(blocker.actionPath!)} style={{ border: 0, background: 'none', color: '#0F766E', fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap' }}>Xem/Xử lý</button>}
                           </div>
                         ))}
                       </div>
@@ -1979,45 +1962,44 @@ export const PosShiftPage: FC<PosShiftPageProps> = ({ dailyClosing }) => {
                   </div>
                 )}
 
-                {/* MỤC 2: BÁO CÁO & KHÓA SỔ CÁC CA NHÂN VIÊN THUỘC NGÀY NGHIỆP VỤ ĐANG CHỌN */}
-                <div style={{ backgroundColor: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: 10, padding: 14, display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13 }}>
+                {/* MỤC 2: TÌNH TRẠNG CA BÁN HÀNG */}
+                <div style={{ backgroundColor: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ fontWeight: 800, color: '#92400E' }}>
+                    <span style={{ fontWeight: 700, color: '#0F172A' }}>
                       Tình trạng ca bán hàng ({eodBusinessDate})
                     </span>
-                    <strong style={{ color: '#B45309' }}>
-                      {businessDateMetrics.totalShifts} ca ({businessDateMetrics.pendingCount} ca chờ duyệt)
-                    </strong>
+                    <span style={{ fontSize: 12.5, fontWeight: 600, color: '#475569' }}>
+                      {businessDateMetrics.totalShifts} ca · {businessDateMetrics.pendingCount} chờ duyệt
+                    </span>
                   </div>
 
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5 }}>
-                    <span style={{ color: '#78350F' }}>Tiền mặt bàn giao về Két sắt (chờ duyệt):</span>
-                    <strong style={{ color: '#059669' }}>+{formatVND(businessDateMetrics.pendingCashDrop)}</strong>
+                    <span style={{ color: '#475569' }}>Tiền mặt bàn giao (chờ duyệt)</span>
+                    <strong style={{ color: '#0F172A', fontVariantNumeric: 'tabular-nums' }}>{formatVND(businessDateMetrics.pendingCashDrop)}</strong>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5 }}>
-                    <span style={{ color: '#78350F' }}>Doanh thu chuyển khoản các ca trong ngày:</span>
-                    <strong style={{ color: '#2563EB' }}>{formatVND(businessDateMetrics.totalBankRev)}</strong>
+                    <span style={{ color: '#475569' }}>Doanh thu chuyển khoản</span>
+                    <strong style={{ color: '#0F172A', fontVariantNumeric: 'tabular-nums' }}>{formatVND(businessDateMetrics.totalBankRev)}</strong>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5 }}>
-                    <span style={{ color: '#78350F' }}>Tổng chênh lệch thừa/thiếu két trong ngày:</span>
-                    <strong style={{ color: businessDateMetrics.totalDiscrepancy < 0 ? '#DC2626' : '#059669' }}>
+                    <span style={{ color: '#475569' }}>Tổng chênh lệch két</span>
+                    <strong style={{ color: businessDateMetrics.totalDiscrepancy < 0 ? '#DC2626' : '#0F172A', fontVariantNumeric: 'tabular-nums' }}>
                       {businessDateMetrics.totalDiscrepancy > 0
                         ? `+${formatVND(businessDateMetrics.totalDiscrepancy)}`
                         : formatVND(businessDateMetrics.totalDiscrepancy)}
                     </strong>
                   </div>
 
-                  {/* Nếu có ca mở trong ngày nghiệp vụ đó -> Hiển thị thông tin ca đang mở và nút dẫn tới Buộc đóng ca (không chặn duyệt các ca đã đóng) */}
                   {openShiftsForBusinessDate.length > 0 && (
-                    <div style={{ marginTop: 6, padding: '8px 10px', backgroundColor: '#FEF2F2', border: '1px solid #FECACA', borderRadius: 6, color: '#991B1B', fontSize: 12 }}>
-                      <div style={{ fontWeight: 700, marginBottom: 4 }}>
-                        Lưu ý ngày {eodBusinessDate}: Đang có {openShiftsForBusinessDate.length} ca đang mở (Nếu nhân viên quên chốt ca, bạn có thể bấm Buộc đóng ca):
+                    <div style={{ marginTop: 4, padding: '8px 10px', backgroundColor: '#FEF2F2', border: '1px solid #FECACA', borderRadius: 6, color: '#991B1B', fontSize: 12 }}>
+                      <div style={{ fontWeight: 600, marginBottom: 6 }}>
+                        Đang có {openShiftsForBusinessDate.length} ca chưa đóng:
                       </div>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                         {openShiftsForBusinessDate.map((os) => (
-                          <div key={os.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#FFFFFF', padding: '4px 8px', borderRadius: 4, border: '1px solid #FCA5A5' }}>
+                          <div key={os.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, backgroundColor: '#FFFFFF', padding: '5px 8px', borderRadius: 4, border: '1px solid #FECACA', color: '#0F172A' }}>
                             <span>
-                              <b>#{os.shiftCode}</b> ({os.shiftName}) — Mở lúc {formatDate(os.openedAtUtc)}
+                              <b>#{os.shiftCode}</b> ({os.shiftName}) · Mở lúc {formatDate(os.openedAtUtc)}
                             </span>
                             <button
                               type="button"
@@ -2028,11 +2010,12 @@ export const PosShiftPage: FC<PosShiftPageProps> = ({ dailyClosing }) => {
                                 padding: '3px 8px',
                                 borderRadius: 4,
                                 border: '1px solid #DC2626',
-                                backgroundColor: '#DC2626',
-                                color: '#FFFFFF',
+                                backgroundColor: '#FFFFFF',
+                                color: '#DC2626',
                                 fontSize: 11.5,
-                                fontWeight: 700,
+                                fontWeight: 600,
                                 cursor: 'pointer',
+                                whiteSpace: 'nowrap',
                               }}
                             >
                               Buộc đóng ca này
@@ -2043,13 +2026,13 @@ export const PosShiftPage: FC<PosShiftPageProps> = ({ dailyClosing }) => {
                     </div>
                   )}
 
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 6, paddingTop: 8, borderTop: '1px dashed #FCD34D' }}>
-                    <span style={{ fontSize: 11.5, color: '#78350F' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginTop: 4, paddingTop: 8, borderTop: '1px dashed #E2E8F0' }}>
+                    <span style={{ fontSize: 12, color: '#64748B' }}>
                       {pendingShiftsForBusinessDate.length > 0
-                        ? `Có ${pendingShiftsForBusinessDate.length} ca đã đóng chờ xác nhận bàn giao ngày ${eodBusinessDate}.`
+                        ? `Còn ${pendingShiftsForBusinessDate.length} ca chờ xác nhận bàn giao.`
                         : openShiftsForBusinessDate.length > 0
-                          ? 'Các ca đã đóng của ngày này đã duyệt xong; còn ca đang hoạt động ở trên.'
-                          : 'Tất cả các ca đã đóng trong ngày nghiệp vụ này đều đã được duyệt.'}
+                          ? 'Cần đóng các ca đang mở trước khi khóa sổ.'
+                          : 'Các ca đã duyệt xong.'}
                     </span>
                     {(() => {
                       const isCurrentDayClosed = businessDayHistory.some(
@@ -2073,19 +2056,19 @@ export const PosShiftPage: FC<PosShiftPageProps> = ({ dailyClosing }) => {
                           }
                           onClick={handleApproveBusinessDateShifts}
                           style={{
-                            padding: '6px 14px',
+                            padding: '7px 14px',
                             borderRadius: 6,
                             border: 'none',
-                            backgroundColor: isButtonDisabled ? '#94A3B8' : '#D97706',
+                            backgroundColor: isButtonDisabled ? '#94A3B8' : '#0F766E',
                             color: '#FFFFFF',
-                            fontSize: 12,
-                            fontWeight: 700,
+                            fontSize: 12.5,
+                            fontWeight: 600,
                             cursor: isButtonDisabled ? 'not-allowed' : 'pointer',
                             whiteSpace: 'nowrap',
                           }}
                         >
                           {isSettlingOwnerEod
-                            ? 'Đang duyệt...'
+                            ? 'Đang xử lý...'
                             : isCurrentDayClosed && pendingShiftsForBusinessDate.length === 0
                               ? 'Đã khóa sổ ngày'
                               : pendingShiftsForBusinessDate.length > 0
@@ -2098,27 +2081,27 @@ export const PosShiftPage: FC<PosShiftPageProps> = ({ dailyClosing }) => {
                 </div>
 
                 {businessDayHistory.length > 0 && (
-                  <details style={{ border: '1px solid #CBD5E1', borderRadius: 10, padding: 12, fontSize: 13 }}>
-                    <summary style={{ color: '#334155', fontWeight: 800, cursor: 'pointer' }}>Lịch sử khóa sổ ({businessDayHistory.length} phiên bản)</summary>
+                  <details style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: '10px 14px', fontSize: 13, backgroundColor: '#FFFFFF' }}>
+                    <summary style={{ color: '#0F172A', fontWeight: 700, cursor: 'pointer' }}>Lịch sử khóa sổ ({businessDayHistory.length})</summary>
                     {businessDayHistory.map((closing) => (
-                      <div key={closing.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center', padding: '8px 0', borderTop: '1px solid #E2E8F0', fontSize: 13 }}>
-                        <span><b>Phiên bản {closing.version}</b> — {closing.referenceCode} — {closing.status}{closing.reopenReason ? ` — Lý do mở lại: ${closing.reopenReason}` : ''}</span>
+                      <div key={closing.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center', padding: '8px 0', borderTop: '1px solid #F1F5F9', fontSize: 12.5, color: '#334155' }}>
+                        <span><b>Phiên bản {closing.version}</b> · {closing.referenceCode} · {closing.status}{closing.reopenReason ? ` · ${closing.reopenReason}` : ''}</span>
                       </div>
                     ))}
                   </details>
                 )}
 
                 <div>
-                  <label style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: '#334155', marginBottom: 4 }}>
-                    Ghi chú kết toán (tùy chọn):
+                  <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#475569', marginBottom: 4 }}>
+                    Ghi chú (tùy chọn)
                   </label>
                   <input
                     type="text"
                     className="pos-input"
                     value={ownerEodNote}
                     onChange={(e) => setOwnerEodNote(e.target.value)}
-                    placeholder="VD: Kết toán doanh thu cuối ngày..."
-                    style={{ width: '100%', height: 38, fontSize: 13 }}
+                    placeholder="Nhập ghi chú kết toán..."
+                    style={{ width: '100%', height: 36, fontSize: 13, boxSizing: 'border-box' }}
                   />
                 </div>
 
@@ -2148,17 +2131,17 @@ export const PosShiftPage: FC<PosShiftPageProps> = ({ dailyClosing }) => {
               style={{ zIndex: 10050 }}
               onClick={(e) => e.target === e.currentTarget && !isSettlingOwnerEod && setIsConfirmCloseDayOpen(false)}
             >
-              <div className="pos-modal-dialog" style={{ maxWidth: 480, padding: 20 }}>
+              <div className="pos-modal-dialog" style={{ maxWidth: 480, maxHeight: '90vh', overflowY: 'auto', padding: 20 }}>
                 <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, paddingBottom: 12, borderBottom: '1px solid #E2E8F0' }}>
-                  <div style={{ width: 34, height: 34, borderRadius: 8, backgroundColor: '#FEF3C7', color: '#B45309', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                    <AlertTriangle size={18} />
+                  <div style={{ width: 32, height: 32, borderRadius: 8, backgroundColor: '#F1F5F9', border: '1px solid #E2E8F0', color: '#334155', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                    <AlertTriangle size={16} />
                   </div>
                   <div style={{ flex: 1 }}>
-                    <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0F172A' }}>
+                    <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#0F172A' }}>
                       Xác nhận khóa sổ ngày {eodBusinessDate}
                     </h3>
                     <div style={{ fontSize: 12.5, color: '#64748B', marginTop: 2 }}>
-                      Chi nhánh: <b>{dailyClosing?.branchName || selectedBranchName || 'Chi nhánh đang chọn'}</b>
+                      {dailyClosing?.branchName || selectedBranchName || 'Chi nhánh đang chọn'}
                     </div>
                   </div>
                   <button
@@ -2172,22 +2155,22 @@ export const PosShiftPage: FC<PosShiftPageProps> = ({ dailyClosing }) => {
                 </div>
 
                 <div style={{ marginTop: 14, display: 'flex', flexDirection: 'column', gap: 12, fontSize: 13 }}>
-                  <div style={{ padding: '10px 12px', borderRadius: 8, backgroundColor: '#FEF2F2', border: '1px solid #FECACA', color: '#991B1B', lineHeight: 1.5 }}>
-                    Sau khi khóa sổ, chi nhánh này sẽ <b>không thể mở ca mới, bán hàng, đặt trước hay đổi trả</b> trong ngày nghiệp vụ <b>{eodBusinessDate}</b> (cho đến 06:00 sáng hôm sau) và <b>không thể mở lại</b>.
+                  <div style={{ padding: '10px 12px', borderRadius: 8, backgroundColor: '#FFFFFF', border: '1px solid #E2E8F0', borderLeft: '3px solid #DC2626', color: '#334155', lineHeight: 1.5 }}>
+                    Sau khi khóa sổ, không thể mở ca mới, bán hàng, đặt trước hoặc đổi trả trong ngày <b>{eodBusinessDate}</b> và <b>không thể mở lại</b>.
                   </div>
 
                   {countableFunds.length > 0 && (
-                    <div style={{ padding: '10px 12px', borderRadius: 8, backgroundColor: '#F8FAFC', border: '1px solid #CBD5E1', display: 'flex', flexDirection: 'column', gap: 6 }}>
-                      <div style={{ fontWeight: 700, color: '#334155', fontSize: 12.5 }}>Đối chiếu tiền mặt kiểm đếm</div>
+                    <div style={{ padding: '10px 12px', borderRadius: 8, backgroundColor: '#F8FAFC', border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 12.5 }}>Đối chiếu tiền mặt kiểm đếm</div>
                       {countableFunds.map((fund) => {
                         const actual = Number(businessDayFundCounts[fund.fundId]) || 0;
                         const fundDiff = actual - (fund.expectedCash || 0);
                         return (
                           <div key={fund.fundId} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5 }}>
                             <span style={{ color: '#475569' }}>{fund.fundName}</span>
-                            <span style={{ fontWeight: 700, color: '#0F172A' }}>
+                            <span style={{ fontWeight: 600, color: '#0F172A', fontVariantNumeric: 'tabular-nums' }}>
                               {formatVND(actual)}{' '}
-                              <span style={{ fontWeight: 600, color: fundDiff === 0 ? '#059669' : '#DC2626' }}>
+                              <span style={{ fontWeight: 600, color: fundDiff === 0 ? '#0F766E' : '#DC2626' }}>
                                 ({fundDiff === 0 ? 'Khớp sổ' : `${fundDiff > 0 ? '+' : ''}${formatVND(fundDiff)}`})
                               </span>
                             </span>
@@ -2195,8 +2178,8 @@ export const PosShiftPage: FC<PosShiftPageProps> = ({ dailyClosing }) => {
                         );
                       })}
                       <div style={{ borderTop: '1px dashed #CBD5E1', paddingTop: 6, marginTop: 2, display: 'flex', justifyContent: 'space-between', fontSize: 12.5 }}>
-                        <span style={{ color: '#334155', fontWeight: 700 }}>Tổng chênh lệch két:</span>
-                        <strong style={{ color: diff === 0 ? '#059669' : '#DC2626' }}>
+                        <span style={{ color: '#334155', fontWeight: 600 }}>Tổng chênh lệch két</span>
+                        <strong style={{ color: diff === 0 ? '#0F766E' : '#DC2626', fontVariantNumeric: 'tabular-nums' }}>
                           {diff > 0 ? `+${formatVND(diff)}` : formatVND(diff)}
                         </strong>
                       </div>
@@ -2220,10 +2203,10 @@ export const PosShiftPage: FC<PosShiftPageProps> = ({ dailyClosing }) => {
                         padding: '8px 16px',
                         borderRadius: 6,
                         border: 'none',
-                        backgroundColor: '#D97706',
+                        backgroundColor: '#0F766E',
                         color: '#FFFFFF',
                         fontSize: 13,
-                        fontWeight: 700,
+                        fontWeight: 600,
                         cursor: isSettlingOwnerEod ? 'not-allowed' : 'pointer',
                       }}
                     >
@@ -2243,7 +2226,7 @@ export const PosShiftPage: FC<PosShiftPageProps> = ({ dailyClosing }) => {
             className="pos-modal-overlay"
             onClick={(e) => e.target === e.currentTarget && setForceCloseTargetShift(null)}
           >
-            <div className="pos-modal-dialog" style={{ maxWidth: 500, padding: 20 }}>
+            <div className="pos-modal-dialog" style={{ maxWidth: 500, maxHeight: '90vh', overflowY: 'auto', padding: 20 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingBottom: 12, borderBottom: '1px solid #E2E8F0' }}>
                 <div>
                   <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#991B1B' }}>

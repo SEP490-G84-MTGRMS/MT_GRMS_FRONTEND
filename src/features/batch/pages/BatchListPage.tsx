@@ -91,6 +91,10 @@ export const BatchListPage: FC<{ defaultRole?: UserRole }> = ({
 
   const stocktakeBasePath =
     role === 'employee' ? '/employee/stocktakes' : '/store-owner/stocktakes';
+  const inventoryBasePath =
+    role === 'employee' ? '/employee/inventory' : '/store-owner/inventory';
+  const goodsReceiptBasePath =
+    role === 'employee' ? '/employee/goods-receipts' : '/store-owner/goods-receipts';
 
   const handleCreateStocktake = (singleBatch?: BatchItem) => {
     const itemsToCount = singleBatch ? [singleBatch] : [];
@@ -308,7 +312,7 @@ export const BatchListPage: FC<{ defaultRole?: UserRole }> = ({
             {(fromInventory || skuParam) && (
               <button
                 type="button"
-                onClick={() => navigate('/store-owner/inventory')}
+                onClick={() => navigate(inventoryBasePath)}
                 className="po-btn po-btn-secondary"
                 style={{ height: 28, padding: '0 10px', marginRight: 4 }}
                 title="Quay lại tồn kho"
@@ -376,7 +380,7 @@ export const BatchListPage: FC<{ defaultRole?: UserRole }> = ({
           <button
             type="button"
             className="po-btn po-btn-secondary"
-            onClick={() => navigate('/store-owner/goods-receipts')}
+            onClick={() => navigate(goodsReceiptBasePath)}
           >
             <FileText size={14} />
             <span>Phiếu nhập kho</span>
@@ -384,7 +388,7 @@ export const BatchListPage: FC<{ defaultRole?: UserRole }> = ({
           <button
             type="button"
             className="po-btn po-btn-secondary"
-            onClick={() => navigate('/store-owner/inventory')}
+            onClick={() => navigate(inventoryBasePath)}
           >
             <Package size={14} />
             <span>Tồn kho</span>
@@ -410,6 +414,7 @@ export const BatchListPage: FC<{ defaultRole?: UserRole }> = ({
         totalCount={totalCount}
         pageIndex={pageIndex}
         pageSize={pageSize}
+        showHoldBreakdown={role !== 'store_owner'}
         onQuickStocktake={(b) => handleCreateStocktake(b)}
         onProcessBatch={(b) => {
           const base = role === 'employee' ? '/employee/batches' : '/store-owner/batches';
@@ -437,7 +442,7 @@ export const BatchListPage: FC<{ defaultRole?: UserRole }> = ({
         }}
         onViewGrn={(grnNo) => {
           setIsDrawerOpen(false);
-          navigate(`/store-owner/goods-receipts?keyword=${grnNo}`);
+          navigate(`${goodsReceiptBasePath}?keyword=${encodeURIComponent(grnNo)}`);
         }}
       />
 

@@ -270,7 +270,6 @@ export const VoucherListPage: FC = () => {
         flexDirection: 'column',
         minHeight: 0,
         flex: 1,
-        overflow: 'hidden',
       }}
     >
       {/* Shared AdminToast */}

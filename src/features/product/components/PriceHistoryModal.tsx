@@ -281,8 +281,8 @@ export const PriceHistoryModal: React.FC<PriceHistoryModalProps> = ({
             backgroundColor: '#ffffff',
           }}
         >
-          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(160px, 1.3fr) repeat(4, minmax(125px, 1fr)) auto', gap: 8, marginBottom: 14, alignItems: 'center' }}>
-            <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 14, alignItems: 'center' }}>
+            <div style={{ position: 'relative', display: 'flex', alignItems: 'center', flex: '1.4 1 170px', minWidth: 0 }}>
               <Search size={14} style={{ position: 'absolute', left: 10, color: '#94a3b8', pointerEvents: 'none' }} />
               <input
                 type="text"
@@ -290,14 +290,14 @@ export const PriceHistoryModal: React.FC<PriceHistoryModalProps> = ({
                 placeholder="Tìm người sửa, lý do..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                style={{ width: '100%', height: 36, border: '1px solid #cbd5e1', borderRadius: 7, padding: '0 10px 0 30px', fontSize: 12.5 }}
+                style={{ width: '100%', height: 36, border: '1px solid #cbd5e1', borderRadius: 7, padding: '0 10px 0 30px', fontSize: 12.5, boxSizing: 'border-box' }}
               />
             </div>
             <select
               aria-label="Đơn vị tính"
               value={productUnitId}
               onChange={(e) => setProductUnitId(e.target.value)}
-              style={{ height: 36, border: '1px solid #cbd5e1', borderRadius: 7, padding: '0 9px', fontSize: 12.5 }}
+              style={{ flex: '1 1 130px', minWidth: 0, height: 36, border: '1px solid #cbd5e1', borderRadius: 7, padding: '0 9px', fontSize: 12.5, boxSizing: 'border-box' }}
             >
               <option value="ALL">Tất cả đơn vị tính</option>
               {productUnits.map((unit) => (
@@ -308,20 +308,21 @@ export const PriceHistoryModal: React.FC<PriceHistoryModalProps> = ({
               aria-label="Phạm vi giá"
               value={scopeFilter}
               onChange={(e) => setScopeFilter(e.target.value as 'ALL' | 'MASTER' | 'BRANCH')}
-              style={{ height: 36, border: '1px solid #cbd5e1', borderRadius: 7, padding: '0 9px', fontSize: 12.5 }}
+              style={{ flex: '1 1 130px', minWidth: 0, height: 36, border: '1px solid #cbd5e1', borderRadius: 7, padding: '0 9px', fontSize: 12.5, boxSizing: 'border-box' }}
             >
               <option value="ALL">Tất cả phạm vi</option>
               <option value="MASTER">MASTER (Toàn chuỗi)</option>
               <option value="BRANCH">BRANCH (Chi nhánh)</option>
             </select>
-            <input type="date" aria-label="Từ ngày" value={fromDate} onChange={(e) => setFromDate(e.target.value)} title="Từ ngày" style={{ height: 36, border: '1px solid #cbd5e1', borderRadius: 7, padding: '0 9px', fontSize: 12.5 }} />
-            <input type="date" aria-label="Đến ngày" value={toDate} onChange={(e) => setToDate(e.target.value)} title="Đến ngày" style={{ height: 36, border: '1px solid #cbd5e1', borderRadius: 7, padding: '0 9px', fontSize: 12.5 }} />
+            <input type="date" aria-label="Từ ngày" value={fromDate} onChange={(e) => setFromDate(e.target.value)} title="Từ ngày" style={{ flex: '1 1 125px', minWidth: 0, height: 36, border: '1px solid #cbd5e1', borderRadius: 7, padding: '0 9px', fontSize: 12.5, boxSizing: 'border-box' }} />
+            <input type="date" aria-label="Đến ngày" value={toDate} onChange={(e) => setToDate(e.target.value)} title="Đến ngày" style={{ flex: '1 1 125px', minWidth: 0, height: 36, border: '1px solid #cbd5e1', borderRadius: 7, padding: '0 9px', fontSize: 12.5, boxSizing: 'border-box' }} />
             <button
               type="button"
               onClick={handleResetFilters}
               disabled={!hasActiveFilters && !error}
               title="Đặt lại bộ lọc"
               style={{
+                flex: '0 0 auto',
                 height: 36,
                 padding: '0 10px',
                 borderRadius: 7,
