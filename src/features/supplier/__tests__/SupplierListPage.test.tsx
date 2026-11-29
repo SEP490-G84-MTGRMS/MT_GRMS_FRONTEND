@@ -155,12 +155,21 @@ describe('Master Supplier Management — SupplierListPage Component Tests', () =
     // Fill required fields
     const nameInput = screen.getByPlaceholderText(/Nông Sản Sạch Ba Miền/i);
     const phoneInput = screen.getByPlaceholderText(/0912345678/i);
+    const emailInput = screen.getByPlaceholderText(/contact@nongsanbamien\.vn/i);
 
     fireEvent.change(nameInput, { target: { value: 'Nước Ngọt PepsiCo' } });
     fireEvent.change(phoneInput, { target: { value: '0933112233' } });
 
-    // Submit form
+    // Submit without email should fail validation
     const submitBtn = screen.getByRole('button', { name: /Tạo Nhà Cung Cấp/i });
+    await act(async () => {
+      fireEvent.click(submitBtn);
+    });
+    expect(screen.getByText('Vui lòng nhập địa chỉ email.')).toBeDefined();
+    expect(supplierApi.createSupplier).not.toHaveBeenCalled();
+
+    // Fill email and submit
+    fireEvent.change(emailInput, { target: { value: 'contact@pepsico.vn' } });
     await act(async () => {
       fireEvent.click(submitBtn);
     });
