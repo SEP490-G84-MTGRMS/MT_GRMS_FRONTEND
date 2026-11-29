@@ -82,7 +82,7 @@ export interface BranchDetailResponse {
 export interface CreateBranchPayload {
   branchCode: string;
   name: string;
-  address: string;
+  address?: string | null;
   phone?: string;
   email?: string;
   managerName?: string;
@@ -91,7 +91,7 @@ export interface CreateBranchPayload {
 
 export interface UpdateBranchPayload {
   name: string;
-  address: string;
+  address?: string | null;
   phone?: string;
   email?: string;
   managerName?: string;

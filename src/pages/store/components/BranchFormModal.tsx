@@ -120,14 +120,9 @@ export const BranchFormModal: FC<BranchFormModalProps> = ({
       setErrorMessage("Vui lòng nhập mã chi nhánh.");
       return;
     }
-    if (!address.trim()) {
-      setErrorMessage("Vui lòng nhập địa chỉ chi nhánh.");
-      return;
-    }
 
     const hotline = phone.trim();
     const contactEmail = email.trim();
-    const digits = hotline.replace(/[^0-9]/g, "").length;
     const emailPattern =
       /^[A-Za-z0-9!#$%&'*+\/=?^_\x60{|}~-]+(?:\.[A-Za-z0-9!#$%&'*+\/=?^_\x60{|}~-]+)*@(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$/;
     const error = [
@@ -144,12 +139,8 @@ export const BranchFormModal: FC<BranchFormModalProps> = ({
         "Địa chỉ chi nhánh không được vượt quá 255 ký tự.",
       ],
       [
-        !!hotline &&
-          (hotline.length > 20 ||
-            !/^\+?[0-9][0-9 .-]*[0-9]$/.test(hotline) ||
-            digits < 8 ||
-            digits > 15),
-        "Hotline phải có 8–15 chữ số và không vượt quá 20 ký tự. Có thể dùng dấu + ở đầu, dấu cách, dấu chấm hoặc dấu gạch ngang.",
+        !!hotline && !/^(03|05|07|08|09)[0-9]{8}$/.test(hotline),
+        "Số điện thoại phải gồm đúng 10 chữ số hợp lệ tại Việt Nam (bắt đầu bằng 03, 05, 07, 08 hoặc 09).",
       ],
       [
         !!contactEmail &&
@@ -173,7 +164,7 @@ export const BranchFormModal: FC<BranchFormModalProps> = ({
       if (isEdit && branch) {
         const payload: UpdateBranchPayload = {
           name: name.trim(),
-          address: address.trim(),
+          address: address.trim() || undefined,
           phone: phone.trim() || undefined,
           email: email.trim() || undefined,
           managerName: managerName.trim() || undefined,
@@ -196,7 +187,7 @@ export const BranchFormModal: FC<BranchFormModalProps> = ({
         const payload: CreateBranchPayload = {
           branchCode: branchCode.trim().toUpperCase(),
           name: name.trim(),
-          address: address.trim(),
+          address: address.trim() || undefined,
           phone: phone.trim() || undefined,
           email: email.trim() || undefined,
           managerName: managerName.trim() || undefined,
@@ -438,7 +429,6 @@ export const BranchFormModal: FC<BranchFormModalProps> = ({
                   maxLength={255}
                   onChange={(e) => setAddress(e.target.value)}
                   placeholder="Số nhà, tên đường, phường/xã, quận/huyện, tỉnh/thành"
-                  required
                   style={{
                     width: "100%",
                     padding: "9px 12px 9px 36px",
@@ -479,9 +469,9 @@ export const BranchFormModal: FC<BranchFormModalProps> = ({
                   <input
                     type="text"
                     value={phone}
-                    maxLength={20}
+                    maxLength={10}
                     onChange={(e) => setPhone(e.target.value)}
-                    placeholder="VD: 024.3768.9999"
+                    placeholder="VD: 0912345678"
                     style={{
                       width: "100%",
                       padding: "9px 12px 9px 36px",
