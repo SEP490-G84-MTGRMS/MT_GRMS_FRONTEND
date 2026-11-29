@@ -129,7 +129,9 @@ export const EditSupplierModal: FC<Props> = ({ isOpen, supplier, onClose, onSubm
     }
 
     const trimmedEmail = email.trim();
-    if (trimmedEmail) {
+    if (!trimmedEmail) {
+      errors.email = 'Vui lòng nhập địa chỉ email.';
+    } else {
       const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
       if (!emailRegex.test(trimmedEmail)) {
         errors.email = 'Địa chỉ email không đúng định dạng (VD: example@domain.com).';
@@ -395,12 +397,14 @@ export const EditSupplierModal: FC<Props> = ({ isOpen, supplier, onClose, onSubm
               </div>
 
               <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, width: '100%' }}>
-                <label style={labelStyle}>Email Liên Hệ</label>
+                <label style={labelStyle}>
+                  Email Liên Hệ <span style={{ color: '#dc2626' }}>*</span>
+                </label>
                 <div style={fieldColStyle}>
                   <input
                     type="email"
                     data-testid="input-supplier-email"
-                    placeholder="VD: contact@ncc.vn (tùy chọn)"
+                    placeholder="VD: contact@ncc.vn"
                     value={email}
                     onChange={(e) => {
                       setEmail(e.target.value);
