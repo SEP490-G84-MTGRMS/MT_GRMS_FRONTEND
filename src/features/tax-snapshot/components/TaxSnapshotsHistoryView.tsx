@@ -11,6 +11,7 @@ import {
   Plus,
   Loader2,
   FileCheck,
+  Lock,
 } from 'lucide-react';
 import { formatTaxPeriodLabel, type HouseholdTaxSnapshotDto } from '../types/taxSnapshot';
 import { taxSnapshotApi } from '../api/taxSnapshotApi';
@@ -52,10 +53,10 @@ export const TaxSnapshotsHistoryView: FC<TaxSnapshotsHistoryViewProps> = ({
         message: res.message,
       });
     } catch (err: unknown) {
-      const errorMessage = err instanceof Error ? err.message : 'Không thể kết nối máy chủ để xác minh chữ ký HMAC-SHA256.';
+      const errorMessage = err instanceof Error ? err.message : 'Không thể kết nối máy chủ để kiểm tra tính toàn vẹn của bản chốt sổ.';
       setVerificationResult({
         isIntegrityValid: false,
-        message: `Không thể xác minh tính toàn vẹn chữ ký: ${errorMessage}`,
+        message: `Không thể kiểm tra tính toàn vẹn: ${errorMessage}`,
       });
     } finally {
       setIsVerifying(false);
@@ -77,8 +78,7 @@ export const TaxSnapshotsHistoryView: FC<TaxSnapshotsHistoryViewProps> = ({
   }
 
   return (
-    <div className="tax-table-card">
-      {/* Card Header matching Prototype Tab 3 */}
+    <div className="tax-table-card" style={{ borderRadius: 10, boxShadow: 'none', border: '1px solid #E2E8F0' }}>
       <div
         style={{
           display: 'flex',
@@ -86,17 +86,15 @@ export const TaxSnapshotsHistoryView: FC<TaxSnapshotsHistoryViewProps> = ({
           justifyContent: 'space-between',
           flexWrap: 'wrap',
           gap: 12,
-          padding: '16px 20px',
+          padding: '12px 16px',
           borderBottom: '1px solid #E2E8F0',
         }}
       >
-        <div>
-          <h2 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: '#0F172A' }}>
-            🔐 Bản chụp chốt sổ thuế bất biến (HMAC-SHA256)
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <Lock size={15} color="#475569" />
+          <h2 style={{ margin: 0, fontSize: '0.95rem', fontWeight: 700, color: '#0F172A' }}>
+            Bản chụp chốt sổ thuế
           </h2>
-          <span style={{ fontSize: '0.78rem', color: '#64748B' }}>
-            Lịch sử niêm phong kỳ tính thuế với chữ ký số bảo mật HMAC server-side và đối soát toàn vẹn dữ liệu
-          </span>
         </div>
 
         {onOpenSealWizard && (
@@ -104,38 +102,35 @@ export const TaxSnapshotsHistoryView: FC<TaxSnapshotsHistoryViewProps> = ({
             type="button"
             onClick={onOpenSealWizard}
             className="btn-primary-pill"
-            style={{ fontSize: '0.82rem', padding: '8px 16px', background: '#0F766E' }}
+            style={{ fontSize: '0.8rem', padding: '7px 14px', borderRadius: 8, background: '#0F766E' }}
           >
-            <Plus size={15} />
+            <Plus size={14} />
             <span>Chốt kỳ sổ mới</span>
           </button>
         )}
       </div>
 
       {snapshots.length === 0 ? (
-        <div style={{ padding: 64, textAlign: 'center' }}>
-          <FileCheck size={48} style={{ color: '#0F766E', margin: '0 auto 16px auto', display: 'block' }} />
-          <h3 style={{ fontSize: '1.1rem', fontWeight: 700, color: '#111827', margin: 0 }}>
+        <div style={{ padding: 56, textAlign: 'center' }}>
+          <FileCheck size={40} style={{ color: '#94A3B8', margin: '0 auto 12px auto', display: 'block' }} />
+          <h3 style={{ fontSize: '0.96rem', fontWeight: 600, color: '#334155', margin: 0 }}>
             Chưa có kỳ tính thuế nào được chốt
           </h3>
-          <p style={{ fontSize: '0.82rem', color: '#64748B', marginTop: 6 }}>
-            Bấm "Chốt kỳ sổ mới" để niêm phong kỳ tính thuế với chữ ký số bảo mật HMAC server-side.
-          </p>
         </div>
       ) : (
         <div className="tax-table-wrapper" style={{ overflowX: 'auto' }}>
-          <table className="tax-table" style={{ minWidth: 960 }}>
+          <table className="tax-table" style={{ width: '100%', minWidth: 820 }}>
             <thead>
               <tr>
-                <th>Kỳ thuế</th>
-                <th>Thời điểm chốt</th>
-                <th style={{ textAlign: 'right' }}>Doanh thu phát sinh</th>
-                <th style={{ textAlign: 'right' }}>Thuế GTGT</th>
-                <th style={{ textAlign: 'right' }}>Thuế TNCN</th>
-                <th style={{ textAlign: 'right' }}>Tổng thuế</th>
-                <th>Mã HMAC</th>
+                <th style={{ whiteSpace: 'nowrap' }}>Kỳ thuế</th>
+                <th style={{ whiteSpace: 'nowrap' }}>Thời điểm chốt</th>
+                <th style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>Doanh thu</th>
+                <th style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>GTGT</th>
+                <th style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>TNCN</th>
+                <th style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>Tổng thuế</th>
+                <th style={{ whiteSpace: 'nowrap' }}>Mã niêm phong</th>
                 <th style={{ whiteSpace: 'nowrap' }}>Trạng thái</th>
-                <th style={{ textAlign: 'right', minWidth: 215, whiteSpace: 'nowrap' }}>Thao tác</th>
+                <th style={{ textAlign: 'right', width: 112, whiteSpace: 'nowrap' }}>Thao tác</th>
               </tr>
             </thead>
             <tbody>
@@ -144,98 +139,76 @@ export const TaxSnapshotsHistoryView: FC<TaxSnapshotsHistoryViewProps> = ({
                 const sealedDate = s.finalizedAtUtc || (s as any).generatedAt || s.submittedAt;
                 const dateStr = sealedDate ? new Date(sealedDate).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' }) : '—';
                 const hash = s.auditSignatureHash || (s as any).hmacHash || '';
+                const shortSeal = hash.includes(':') ? hash.split(':').pop() || hash : hash;
+                const isSuperseded = String(s.status ?? '').toLowerCase() === 'superseded' || String(s.status ?? '') === '2';
 
                 return (
                   <tr key={s.id}>
-                    <td style={{ fontWeight: 800, color: '#0F172A' }}>{label}</td>
-                    <td style={{ fontSize: '0.8rem', color: '#475569' }}>{dateStr}</td>
-                    <td style={{ textAlign: 'right', fontWeight: 700 }}>
+                    <td style={{ fontWeight: 600, color: '#0F172A', whiteSpace: 'nowrap' }}>{label}</td>
+                    <td style={{ fontSize: '0.78rem', color: '#64748B', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{dateStr}</td>
+                    <td style={{ textAlign: 'right', fontWeight: 600, color: '#0F172A', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
                       {formatMoney(s.taxableRevenueInPeriod ?? (s as any).taxableRevenue ?? (s as any).revenue ?? 0)}
                     </td>
-                    <td style={{ textAlign: 'right', color: '#0F766E', fontWeight: 600 }}>
+                    <td style={{ textAlign: 'right', color: '#334155', fontWeight: 500, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
                       {formatMoney(s.vatAmount ?? (s as any).vat ?? 0)}
                     </td>
-                    <td style={{ textAlign: 'right', color: '#D97706', fontWeight: 600 }}>
+                    <td style={{ textAlign: 'right', color: '#334155', fontWeight: 500, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
                       {formatMoney(s.pitAmount ?? (s as any).pit ?? 0)}
                     </td>
-                    <td style={{ textAlign: 'right', fontWeight: 800, color: '#EA580C' }}>
+                    <td style={{ textAlign: 'right', fontWeight: 700, color: '#0F172A', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
                       {formatMoney(s.totalTaxAmount ?? ((s as any).vat ?? 0) + ((s as any).pit ?? 0))}
                     </td>
-                    <td>
-                      <code
+                    <td style={{ whiteSpace: 'nowrap' }}>
+                      <span
                         style={{
-                          fontSize: '11px',
-                          background: '#F1F5F9',
-                          padding: '2px 6px',
-                          borderRadius: 4,
-                          color: '#334155',
-                          fontFamily: 'monospace',
+                          fontSize: '0.76rem',
+                          color: '#64748B',
+                          fontFamily: 'var(--font-mono, monospace)',
                         }}
                         title={hash}
                       >
-                        {hash.slice(0, 16)}...
-                      </code>
+                        {shortSeal ? `${shortSeal.slice(0, 8)}…` : '—'}
+                      </span>
                     </td>
-                    <td>
-                      {String(s.status ?? '').toLowerCase() === 'superseded' || String(s.status ?? '') === '2' ? (
+                    <td style={{ whiteSpace: 'nowrap' }}>
+                      <span
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 6,
+                          fontSize: '0.78rem',
+                          fontWeight: 500,
+                          color: isSuperseded ? '#92400E' : '#0F766E',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
                         <span
                           style={{
-                            background: '#FFFBEB',
-                            color: '#B45309',
-                            fontSize: '0.72rem',
-                            fontWeight: 700,
-                            padding: '3px 8px',
-                            borderRadius: 9999,
-                            border: '1px solid #FDE68A',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 4,
+                            width: 6,
+                            height: 6,
+                            borderRadius: '50%',
+                            background: isSuperseded ? '#D97706' : '#0F766E',
+                            flexShrink: 0,
                           }}
-                        >
-                          <span>Đã thay thế{s.revisionNumber ? ` (Lần ${s.revisionNumber})` : ''}</span>
+                        />
+                        <span>
+                          {isSuperseded
+                            ? `Đã thay thế${s.revisionNumber ? ` (Lần ${s.revisionNumber})` : ''}`
+                            : `Đã niêm phong${s.revisionNumber && s.revisionNumber > 1 ? ` (Lần ${s.revisionNumber})` : ''}`}
                         </span>
-                      ) : (
-                        <span
-                          style={{
-                            background: '#ECFDF5',
-                            color: '#065F46',
-                            fontSize: '0.72rem',
-                            fontWeight: 700,
-                            padding: '3px 8px',
-                            borderRadius: 9999,
-                            border: '1px solid #A7F3D0',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 4,
-                          }}
-                        >
-                          <ShieldCheck size={12} color="#059669" />
-                          <span>Đã niêm phong{s.revisionNumber && s.revisionNumber > 1 ? ` (Lần ${s.revisionNumber})` : ''}</span>
-                        </span>
-                      )}
+                      </span>
                     </td>
                     <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                      <div style={{ display: 'inline-flex', alignItems: 'center', flexWrap: 'nowrap', gap: 6 }}>
+                      <div style={{ display: 'inline-flex', alignItems: 'center', flexWrap: 'nowrap', gap: 5 }}>
                         <button
                           type="button"
                           onClick={() => handleOpenVerifyModal(s)}
                           className="tax-action-btn"
-                          style={{
-                            width: 'auto',
-                            minWidth: 'max-content',
-                            height: 30,
-                            color: '#0F766E',
-                            fontWeight: 700,
-                            fontSize: '0.76rem',
-                            padding: '0 10px',
-                            gap: 5,
-                            whiteSpace: 'nowrap',
-                            flexShrink: 0,
-                          }}
-                          title="Kiểm tra tính toàn vẹn chữ ký số HMAC-SHA256"
+                          style={{ color: '#0F766E' }}
+                          title="Kiểm tra toàn vẹn dữ liệu chốt sổ"
+                          aria-label="Kiểm tra toàn vẹn"
                         >
-                          <ShieldCheck size={14} />
-                          <span>Kiểm tra HMAC</span>
+                          <ShieldCheck size={15} />
                         </button>
 
                         {onExport && (
@@ -243,8 +216,9 @@ export const TaxSnapshotsHistoryView: FC<TaxSnapshotsHistoryViewProps> = ({
                             type="button"
                             onClick={() => onExport(s)}
                             className="tax-action-btn"
-                            style={{ color: '#0F766E' }}
+                            style={{ color: '#475569' }}
                             title="Tải biên bản / Xuất Excel"
+                            aria-label="Tải biên bản / Xuất Excel"
                           >
                             <FileSpreadsheet size={15} />
                           </button>
@@ -254,7 +228,9 @@ export const TaxSnapshotsHistoryView: FC<TaxSnapshotsHistoryViewProps> = ({
                           type="button"
                           onClick={() => onViewDetail(s)}
                           className="tax-action-btn"
+                          style={{ color: '#475569' }}
                           title="Xem chi tiết sổ sách kỳ chốt"
+                          aria-label="Xem chi tiết sổ sách kỳ chốt"
                         >
                           <Eye size={15} />
                         </button>
@@ -273,7 +249,7 @@ export const TaxSnapshotsHistoryView: FC<TaxSnapshotsHistoryViewProps> = ({
           (Tương thích prototype openSnapshotVerifyModal)
           ──────────────────────────────────────────────────────────────── */}
       {verifyingSnapshot && (
-        <div className="tax-modal-backdrop">
+        <div className="tax-modal-backdrop tax-modal-backdrop--elevated">
           <div className="tax-modal-card" style={{ maxWidth: 540 }}>
             <div className="tax-modal-header">
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -291,14 +267,9 @@ export const TaxSnapshotsHistoryView: FC<TaxSnapshotsHistoryViewProps> = ({
                 >
                   <ShieldCheck size={20} />
                 </div>
-                <div>
-                  <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: '#0F172A' }}>
-                    Kiểm chứng niêm phong {formatTaxPeriodLabel(verifyingSnapshot.periodType, verifyingSnapshot.periodNumber ?? (verifyingSnapshot as any).quarter, verifyingSnapshot.year)}
-                  </h3>
-                  <span style={{ fontSize: '0.78rem', color: '#64748B' }}>
-                    Xác thực chữ ký số HMAC-SHA256 server-side bất biến
-                  </span>
-                </div>
+                <h3 style={{ margin: 0, fontSize: '1.02rem', fontWeight: 800, color: '#0F172A' }}>
+                  Kiểm chứng niêm phong {formatTaxPeriodLabel(verifyingSnapshot.periodType, verifyingSnapshot.periodNumber ?? (verifyingSnapshot as any).quarter, verifyingSnapshot.year)}
+                </h3>
               </div>
 
               <button
@@ -335,14 +306,14 @@ export const TaxSnapshotsHistoryView: FC<TaxSnapshotsHistoryViewProps> = ({
                         style={{ fontSize: '0.86rem', display: 'block', marginBottom: 2 }}
                       >
                         {verificationResult?.isIntegrityValid === true
-                          ? '✓ Chữ ký HMAC-SHA256 hợp lệ'
-                          : '⚠️ Phát hiện sai lệch chữ ký số!'}
+                          ? 'Dữ liệu chốt sổ nguyên vẹn'
+                          : 'Phát hiện sai lệch dữ liệu chốt sổ'}
                       </strong>
                       <p style={{ margin: 0, fontSize: '0.8rem', lineHeight: 1.45 }}>
                         {verificationResult?.message ||
                           (verificationResult?.isIntegrityValid === true
-                            ? `Dữ liệu 7 sổ TT152 kỳ ${formatTaxPeriodLabel(verifyingSnapshot.periodType, verifyingSnapshot.periodNumber ?? (verifyingSnapshot as any).quarter, verifyingSnapshot.year)} chưa bị chỉnh sửa sau khi chốt.`
-                            : 'Không thể xác minh tính toàn vẹn chữ ký số. Vui lòng thử lại hoặc liên hệ quản trị viên.')}
+                            ? `Dữ liệu 7 sổ kế toán kỳ ${formatTaxPeriodLabel(verifyingSnapshot.periodType, verifyingSnapshot.periodNumber ?? (verifyingSnapshot as any).quarter, verifyingSnapshot.year)} chưa bị chỉnh sửa sau khi chốt.`
+                            : 'Không thể xác minh tính toàn vẹn dữ liệu. Vui lòng thử lại hoặc liên hệ quản trị viên.')}
                       </p>
                     </div>
                   </div>
@@ -384,13 +355,13 @@ export const TaxSnapshotsHistoryView: FC<TaxSnapshotsHistoryViewProps> = ({
 
                     <div style={{ borderTop: '1px solid #E2E8F0', paddingTop: 8, marginTop: 4 }}>
                       <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: '#475569', marginBottom: 4 }}>
-                        Mã niêm phong bất biến (HMAC-SHA256):
+                        Mã niêm phong chống sửa đổi:
                       </label>
                       <div style={{ display: 'flex', gap: 6 }}>
                         <input
                           type="text"
                           readOnly
-                          value={verifyingSnapshot.auditSignatureHash || (verifyingSnapshot as any).hmacHash || 'Chưa có chữ ký HMAC'}
+                          value={verifyingSnapshot.auditSignatureHash || (verifyingSnapshot as any).hmacHash || 'Chưa có mã niêm phong'}
                           style={{
                             flex: 1,
                             fontFamily: 'monospace',
@@ -407,7 +378,7 @@ export const TaxSnapshotsHistoryView: FC<TaxSnapshotsHistoryViewProps> = ({
                           onClick={() => handleCopyHash(verifyingSnapshot.auditSignatureHash || (verifyingSnapshot as any).hmacHash || '')}
                           className="btn-secondary-pill"
                           style={{ padding: '6px 10px', fontSize: '0.78rem' }}
-                          title="Sao chép mã HMAC"
+                          title="Sao chép mã niêm phong"
                         >
                           {isCopied ? <Check size={14} className="text-teal" /> : <Copy size={14} />}
                         </button>

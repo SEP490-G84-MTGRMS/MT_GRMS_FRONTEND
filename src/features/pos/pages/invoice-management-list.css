@@ -99,3 +99,35 @@ main .invoice-management .so-list-table-card .pos-shift-table-responsive,
 .so-main-content .invoice-management .so-list-table-card .pos-shift-table-responsive {
   max-height: calc(100vh - 330px);
 }
+
+@media (max-width: 1366px) {
+  .invoice-management .pos-shift-body-container {
+    padding: 10px 14px 12px 14px;
+  }
+}
+
+@media (max-width: 1024px) {
+  .invoice-management.pos-shift-page-root,
+  main .invoice-management.pos-shift-page-root,
+  .so-main-content .invoice-management.pos-shift-page-root {
+    height: auto;
+    max-height: none;
+    overflow: visible;
+  }
+
+  .invoice-management .pos-shift-body-container {
+    overflow: visible !important;
+    padding: 10px 12px 14px 12px;
+  }
+
+  .invoice-management .so-list-table-card {
+    max-height: none;
+    overflow: visible;
+  }
+
+  .invoice-management .so-list-table-card .pos-shift-table-responsive,
+  main .invoice-management .so-list-table-card .pos-shift-table-responsive,
+  .so-main-content .invoice-management .so-list-table-card .pos-shift-table-responsive {
+    max-height: 62vh;
+  }
+}

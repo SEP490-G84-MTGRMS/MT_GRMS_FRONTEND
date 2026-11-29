@@ -57,7 +57,7 @@ export const FinanceHeader: React.FC<FinanceHeaderProps> = ({
           className={`finance-subtab-btn ${activeTab === 'overview' ? 'active' : ''}`}
           onClick={() => onTabChange('overview')}
         >
-          Sức khỏe tiền mặt
+          Tổng quan quỹ
         </button>
         <button
           type="button"

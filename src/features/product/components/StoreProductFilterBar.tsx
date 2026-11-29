@@ -812,7 +812,7 @@ export const StoreProductFilterBar: FC<StoreProductFilterBarProps> = ({
               minWidth: 0,
             }}
           >
-            <option value="ALL">-- Tất cả trạng thái --</option>
+            <option value="ALL">Tất cả trạng thái</option>
             <option value="Active">Đang bán</option>
             <option value="Inactive">Tạm ngừng</option>
           </select>

@@ -643,7 +643,7 @@ export const SupplierFilterBar: FC<Props> = ({
               minWidth: 0,
             }}
           >
-            <option value="">-- Tất cả trạng thái --</option>
+            <option value="">Tất cả trạng thái</option>
             <option value="Active">Đang hợp tác</option>
             <option value="Inactive">Ngừng hợp tác</option>
           </select>

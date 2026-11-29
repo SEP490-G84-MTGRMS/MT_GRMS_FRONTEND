@@ -13,6 +13,21 @@ import type {
   PnlFilterParams,
   PnlLineItem,
 } from '../types/reportsPnl.types';
+import { printElementById } from '../../../utils/printHtmlDocument';
+import '../reports-pnl.css';
+
+const PNL_PRINT_STYLES = `
+  .pnl-print-header { border-bottom: 2px solid #0f172a; padding-bottom: 12px; margin-bottom: 16px; }
+  .pnl-print-header-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+  .pnl-print-brand { font-size: 12pt; font-weight: 800; text-transform: uppercase; color: #0f766e; margin: 0; }
+  .pnl-print-title { text-align: center; margin-top: 12px; }
+  .pnl-print-title h1 { font-size: 13pt; font-weight: 800; text-transform: uppercase; margin: 0; color: #0f172a; }
+  .pnl-print-kpi-summary { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 16px; padding: 10px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; text-align: center; }
+  .pnl-print-table { width: 100%; border-collapse: collapse; font-size: 9.5pt; margin-bottom: 20px; }
+  .pnl-print-table th, .pnl-print-table td { border: 1px solid #cbd5e1; padding: 6px 8px; }
+  .pnl-print-table th { background: #f1f5f9; font-weight: 700; }
+  .pnl-print-signatures { display: grid; grid-template-columns: repeat(3, 1fr); text-align: center; font-size: 9.5pt; padding-top: 14px; margin-top: 20px; border-top: 1px solid #cbd5e1; break-inside: avoid; page-break-inside: avoid; }
+`;
 
 interface PnlExportModalProps {
   isOpen: boolean;
@@ -88,7 +103,10 @@ export const PnlExportModal: React.FC<PnlExportModalProps> = ({
 
   const handlePrint = () => {
     onShowToast?.('Đang mở hộp thoại in / xuất bản in PDF khổ A4...', 'info');
-    window.print();
+    printElementById('printable-pnl-sheet', {
+      title: `Bao_Cao_PNL_${filter.startDate}_${filter.endDate}`,
+      extraStyles: PNL_PRINT_STYLES,
+    });
   };
 
   return (

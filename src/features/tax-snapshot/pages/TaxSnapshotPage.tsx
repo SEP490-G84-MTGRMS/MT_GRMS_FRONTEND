@@ -11,8 +11,6 @@ import {
   Calendar,
   Scale,
   Download,
-  SlidersHorizontal,
-  KeyRound,
   MoreHorizontal,
   X,
 } from 'lucide-react';
@@ -20,7 +18,6 @@ import { AdminToast, type ToastState } from '../../admin/components';
 import { useTaxSnapshots } from '../hooks/useTaxSnapshots';
 import { TaxSnapshotsHistoryView } from '../components/TaxSnapshotsHistoryView';
 import { CreateTaxSnapshotModal } from '../components/CreateTaxSnapshotModal';
-import { SecurityPinModal } from '../components/SecurityPinModal';
 import { TaxRateConfigModal } from '../components/TaxRateConfigModal';
 import { TaxSnapshotDetailDrawer } from '../components/TaxSnapshotDetailDrawer';
 import { TaxExportModal } from '../components/TaxExportModal';
@@ -79,8 +76,6 @@ export const TaxSnapshotPage: FC = () => {
 
   // Modals & Drawers
   const [isRateConfigOpen, setIsRateConfigOpen] = useState<boolean>(false);
-  const [isPinModalOpen, setIsPinModalOpen] = useState<boolean>(false);
-  const [pinModalInitialTab, setPinModalInitialTab] = useState<'change' | 'reset'>('change');
   const [isCreateOpen, setIsCreateOpen] = useState<boolean>(false);
   const [selectedSnapshot, setSelectedSnapshot] = useState<HouseholdTaxSnapshotDto | null>(null);
   const [isDrawerOpen, setIsDrawerOpen] = useState<boolean>(false);
@@ -102,6 +97,7 @@ export const TaxSnapshotPage: FC = () => {
   // Toast
   const [toast, setToast] = useState<ToastState | null>(null);
   const [isExportingExcel, setIsExportingExcel] = useState<boolean>(false);
+  const [actionMenuPosition, setActionMenuPosition] = useState<{ top: number; left: number } | null>(null);
 
   useEffect(() => {
     if (!linkedSnapshotId || !canManageTax) return;
@@ -121,7 +117,29 @@ export const TaxSnapshotPage: FC = () => {
   useDialogFocusTrap(Boolean(auxiliaryView), auxiliaryDialogRef, () => setAuxiliaryView(null));
 
   useEffect(() => {
-    if (!isActionMenuOpen) return;
+    if (!isActionMenuOpen) {
+      setActionMenuPosition(null);
+      return;
+    }
+
+    const updateMenuPosition = () => {
+      const triggerEl = actionMenuRef.current;
+      if (!triggerEl) return;
+      const rect = triggerEl.getBoundingClientRect();
+      const menuWidth = 256;
+      const padding = 12;
+      const clampedLeft = Math.max(
+        padding,
+        Math.min(rect.left, window.innerWidth - menuWidth - padding)
+      );
+      setActionMenuPosition({
+        top: rect.bottom + 6,
+        left: clampedLeft,
+      });
+    };
+
+    updateMenuPosition();
+
     const closeOnOutside = (event: PointerEvent) => {
       if (!actionMenuRef.current?.contains(event.target as Node)) setIsActionMenuOpen(false);
     };
@@ -130,9 +148,13 @@ export const TaxSnapshotPage: FC = () => {
     };
     document.addEventListener('pointerdown', closeOnOutside);
     document.addEventListener('keydown', closeOnEscape);
+    window.addEventListener('resize', updateMenuPosition);
+    window.addEventListener('scroll', updateMenuPosition, true);
     return () => {
       document.removeEventListener('pointerdown', closeOnOutside);
       document.removeEventListener('keydown', closeOnEscape);
+      window.removeEventListener('resize', updateMenuPosition);
+      window.removeEventListener('scroll', updateMenuPosition, true);
     };
   }, [isActionMenuOpen]);
 
@@ -187,7 +209,6 @@ export const TaxSnapshotPage: FC = () => {
       applyVatReduction2026: req.applyVatReduction2026,
       allowSupersedeExisting: req.allowSupersedeExisting,
       rectificationReason: req.rectificationReason,
-      pinProvided: Boolean(req.pin),
     });
 
     try {
@@ -203,7 +224,7 @@ export const TaxSnapshotPage: FC = () => {
       setToast({
         id: `toast-${Date.now()}`,
         type: 'error',
-        message: err.message || 'Không thể chốt kỳ tính thuế do lỗi bảo mật mã PIN.',
+        message: err.message || 'Không thể chốt kỳ tính thuế. Vui lòng thử lại.',
       });
       throw err;
     }
@@ -379,16 +400,22 @@ export const TaxSnapshotPage: FC = () => {
                   <MoreHorizontal size={18} />
                 </button>
                 {isActionMenuOpen && (
-                  <div className="tax-actions-menu" role="menu">
+                  <div
+                    className="tax-actions-menu"
+                    role="menu"
+                    style={
+                      actionMenuPosition
+                        ? { top: actionMenuPosition.top, left: actionMenuPosition.left }
+                        : undefined
+                    }
+                  >
                     <button type="button" role="menuitem" onClick={() => { setAuxiliaryView('history'); setIsActionMenuOpen(false); }}>
                       <History size={16} /> Lịch sử chốt kỳ <span>{snapshots.length}</span>
                     </button>
                     <button type="button" role="menuitem" onClick={() => { setAuxiliaryView('analytics'); setIsActionMenuOpen(false); }}>
                       <BarChart3 size={16} /> Phân tích doanh thu &amp; thuế
                     </button>
-                    <div className="tax-actions-menu-separator" />
-                    {canManageTax && <button type="button" role="menuitem" onClick={() => { setIsRateConfigOpen(true); setIsActionMenuOpen(false); }}><SlidersHorizontal size={16} /> Cấu hình thuế</button>}
-                    {canManageTax && <button type="button" role="menuitem" onClick={() => { setPinModalInitialTab('change'); setIsPinModalOpen(true); setIsActionMenuOpen(false); }}><KeyRound size={16} /> Mã PIN bảo mật</button>}
+                    {canManageTax && <div className="tax-actions-menu-separator" />}
                     {canManageTax && <button type="button" role="menuitem" disabled={isExportingExcel || isSummaryLoading || !summary || Boolean(summaryError)} onClick={() => { void handleExportExcel(); setIsActionMenuOpen(false); }}><Download size={16} /> {isExportingExcel ? 'Đang xuất…' : 'Xuất báo cáo Excel'}</button>}
                   </div>
                 )}
@@ -497,6 +524,7 @@ export const TaxSnapshotPage: FC = () => {
             customPitRate={filterParams.customPitRate}
             vatReductionPercentage={filterParams.vatReductionPercentage}
             onPreviewDeclaration={() => setIsDeclarationPreviewOpen(true)}
+            onOpenRateConfig={canManageTax ? () => setIsRateConfigOpen(true) : undefined}
             onToggleVatReduction={setApplyVatReduction}
             isLoading={isSummaryLoading}
             isRefreshing={isSummaryRefetching}
@@ -512,6 +540,8 @@ export const TaxSnapshotPage: FC = () => {
             year={filterParams.year}
             periodType={filterParams.periodType}
             periodNumber={filterParams.periodNumber}
+            applyVatReduction={Boolean(filterParams.applyVatReduction2026)}
+            vatReductionPercentage={filterParams.vatReductionPercentage}
           />
           </section>
         )}
@@ -547,6 +577,14 @@ export const TaxSnapshotPage: FC = () => {
         isOpen={isDeclarationPreviewOpen}
         filter={filterParams}
         onClose={() => setIsDeclarationPreviewOpen(false)}
+        onOpenFinalize={
+          canManageTax
+            ? () => {
+                setIsDeclarationPreviewOpen(false);
+                setIsCreateOpen(true);
+              }
+            : undefined
+        }
       />
 
       {/* Finalize Modal */}
@@ -557,31 +595,14 @@ export const TaxSnapshotPage: FC = () => {
           summary={summary}
           calculationMethod={filterParams.calculationMethod}
           applyVatReduction={Boolean(filterParams.applyVatReduction2026)}
+          applyPitReduction={filterParams.applyPitReduction}
           customVatRate={filterParams.customVatRate}
           customPitRate={filterParams.customPitRate}
           vatReductionPercentage={filterParams.vatReductionPercentage}
           existingFinalizedSnapshot={existingFinalizedSnapshot}
-          onOpenPinModal={(tab) => {
-            setPinModalInitialTab(tab || 'change');
-            setIsPinModalOpen(true);
-          }}
           onSubmit={handleCreateSnapshot}
         />
       )}
-
-      {/* Security PIN Modal */}
-      <SecurityPinModal
-        isOpen={isPinModalOpen}
-        onClose={() => setIsPinModalOpen(false)}
-        initialTab={pinModalInitialTab}
-        onSuccess={(msg) => {
-          setToast({
-            id: `toast-${Date.now()}`,
-            type: 'success',
-            message: msg,
-          });
-        }}
-      />
 
       {/* Tax Rate Config Modal */}
       <TaxRateConfigModal
@@ -592,6 +613,7 @@ export const TaxSnapshotPage: FC = () => {
           customPitRate: filterParams.customPitRate,
           vatReductionPercentage: filterParams.vatReductionPercentage,
           applyVatReduction2026: filterParams.applyVatReduction2026,
+          applyPitReduction: filterParams.applyPitReduction ?? true,
         }}
         onSave={(rates) => {
           updateTaxRates(rates);

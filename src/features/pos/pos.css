@@ -237,6 +237,7 @@
 
 .pos-barcode-input {
   flex: 1;
+  min-width: 0;
   height: 34px;
   padding: 0 14px;
   border: 1px solid #cbd5e1;
@@ -3026,8 +3027,43 @@
    Responsive Adaptations: Laptops, Tablets & Mobile
    ========================================================================== */
 
+.pos-cashier-badge {
+  display: flex;
+}
+
+.pos-cash-control-grid {
+  display: grid;
+  grid-template-columns: minmax(340px, 420px) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
 /* 2. Màn hình Laptop nhỏ / Tỷ lệ Windows Scale 125%-150% (<= 1366px) */
 @media (max-width: 1366px) {
+  .pos-header-container {
+    padding: 6px 12px;
+  }
+
+  .pos-header-top-row {
+    gap: 8px;
+  }
+
+  .pos-header-center-search {
+    min-width: 120px;
+  }
+
+  .pos-header-left select {
+    max-width: 185px !important;
+  }
+
+  .pos-cashier-badge {
+    max-width: 165px !important;
+  }
+
+  .pos-barcode-submit-btn {
+    padding: 0 12px;
+  }
+
   .pos-main-body {
     grid-template-columns: minmax(0, 1fr) 430px;
     gap: 10px;
@@ -3045,6 +3081,44 @@
   .pos-checkout-big-btn {
     height: 40px;
     font-size: 13.5px;
+  }
+}
+
+/* 2b. Màn hình Tablet & Laptop hẹp (<= 1080px): không cắt PosHeader & Unified Header */
+@media (max-width: 1080px) {
+  .pos-header-top-row {
+    flex-wrap: wrap;
+    gap: 6px 8px;
+  }
+
+  .pos-header-center-search {
+    order: 3;
+    flex: 1 1 100%;
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .pos-header-right-actions {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .pos-shift-unified-header {
+    flex-wrap: wrap;
+    overflow-x: visible;
+    padding: 8px 12px;
+    gap: 8px;
+  }
+
+  .pos-shift-card-header {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+}
+
+@media (max-width: 960px) {
+  .pos-cash-control-grid {
+    grid-template-columns: 1fr;
   }
 }
 

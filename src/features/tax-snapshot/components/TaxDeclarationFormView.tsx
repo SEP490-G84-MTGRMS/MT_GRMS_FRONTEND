@@ -4,9 +4,9 @@ import {
   Scale,
   FileSpreadsheet,
   AlertCircle,
-  Clock,
   Sparkles,
   Eye,
+  SlidersHorizontal,
 } from 'lucide-react';
 import {
   TaxCalculationMethod,
@@ -25,6 +25,7 @@ interface TaxDeclarationFormViewProps {
   customPitRate?: number | null;
   vatReductionPercentage?: number | null;
   onPreviewDeclaration?: () => void;
+  onOpenRateConfig?: () => void;
   isLoading?: boolean;
   isRefreshing?: boolean;
 }
@@ -39,6 +40,7 @@ export const TaxDeclarationFormView: React.FC<TaxDeclarationFormViewProps> = ({
   customPitRate: _customPitRate,
   vatReductionPercentage,
   onPreviewDeclaration,
+  onOpenRateConfig,
   isLoading,
   isRefreshing,
 }) => {
@@ -54,16 +56,24 @@ export const TaxDeclarationFormView: React.FC<TaxDeclarationFormViewProps> = ({
   }
 
   const isDeclaration = calculationMethod === TaxCalculationMethod.DeclarationBased;
+  const isVatReductionExpired =
+    summary.isVatReductionPolicyActive === false ||
+    (summary.isVatReductionPolicyActive == null && summary.year >= 2027);
+  const effectiveApplyVatReduction = applyVatReduction && !isVatReductionExpired;
 
   const reductionPct: number =
-    summary.vatReductionPercentage != null && summary.vatReductionPercentage > 0
+    vatReductionPercentage != null && vatReductionPercentage > 0
+      ? vatReductionPercentage
+      : summary.vatReductionPercentage != null && summary.vatReductionPercentage > 0
       ? summary.vatReductionPercentage
-      : (vatReductionPercentage ?? 20);
+      : 20;
   const baseVatRate: number =
-    summary.originalVatRate != null && summary.originalVatRate > 0
+    customVatRate != null && customVatRate > 0
+      ? customVatRate
+      : summary.originalVatRate != null && summary.originalVatRate > 0
       ? summary.originalVatRate
-      : (customVatRate ?? 1.0);
-  const effectiveVatRate: number = applyVatReduction
+      : 1.0;
+  const effectiveVatRate: number = effectiveApplyVatReduction
     ? summary.vatRate > 0
       ? summary.vatRate
       : Math.round(baseVatRate * (1 - reductionPct / 100) * 10000) / 10000
@@ -77,9 +87,18 @@ export const TaxDeclarationFormView: React.FC<TaxDeclarationFormViewProps> = ({
       : `Cả năm ${summary.year}`;
 
   const baseVatAmount = Math.round(summary.taxableRevenueInPeriod * (baseVatRate / 100));
-  const vatDiscount = applyVatReduction
-    ? Math.max(0, baseVatAmount - summary.vatAmount)
-    : 0;
+  const vatDiscount =
+    !summary.isTaxExempt && effectiveApplyVatReduction
+      ? Math.max(0, baseVatAmount - summary.vatAmount)
+      : 0;
+
+  const previewBtnLabel = summary.isTaxExempt ? 'Xem Mẫu 01/TKN-CNKD' : 'Xem Mẫu 01/CNKD';
+  const riskyGrns = summary.riskyGoodsReceipts ?? [];
+  const hasComplianceAlert =
+    riskyGrns.length > 0 ||
+    (summary.excludedCashExpensesCount ?? 0) > 0 ||
+    (summary.excludedOwnerSalaryCount ?? 0) > 0 ||
+    Boolean(summary.isCogsEstimated);
 
   return (
     <div className="tax-declaration-card">
@@ -99,14 +118,15 @@ export const TaxDeclarationFormView: React.FC<TaxDeclarationFormViewProps> = ({
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
           <button type="button" className="btn-export-white" onClick={onPreviewDeclaration}>
-            <Eye size={15} /> Xem Mẫu 01/CNKD
+            <Eye size={15} /> {previewBtnLabel}
           </button>
           <label
             style={{
               display: 'flex',
               alignItems: 'center',
               gap: 10,
-              cursor: 'pointer',
+              cursor: isVatReductionExpired ? 'not-allowed' : 'pointer',
+              opacity: isVatReductionExpired ? 0.65 : 1,
               background: 'rgba(255, 255, 255, 0.18)',
               padding: '6px 14px',
               borderRadius: 9999,
@@ -115,22 +135,65 @@ export const TaxDeclarationFormView: React.FC<TaxDeclarationFormViewProps> = ({
           >
             <Sparkles size={16} />
             <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#ffffff' }}>
-              Nghị quyết giảm thuế VAT (Giảm {reductionPct}% VAT)
+              {isVatReductionExpired
+                ? `Giảm ${reductionPct}% GTGT (Hết hiệu lực)`
+                : `Giảm thuế GTGT (${reductionPct}%)`}
             </span>
             <button
               type="button"
               role="switch"
-              aria-checked={applyVatReduction}
-              aria-label="Giảm VAT 20%"
-              className={`switch-toggle-btn ${applyVatReduction ? 'on' : ''}`}
-              onClick={() => onToggleVatReduction(!applyVatReduction)}
-              title="Bật/tắt giảm thuế GTGT theo Nghị quyết"
+              aria-checked={effectiveApplyVatReduction}
+              aria-label={`Giảm thuế GTGT ${reductionPct}%`}
+              disabled={isVatReductionExpired}
+              className={`switch-toggle-btn ${effectiveApplyVatReduction ? 'on' : ''}`}
+              onClick={() => !isVatReductionExpired && onToggleVatReduction(!applyVatReduction)}
+              title={isVatReductionExpired ? 'Ngoài thời hạn áp dụng chính sách giảm thuế GTGT' : `Bật/tắt giảm ${reductionPct}% thuế GTGT theo cấu hình cửa hàng`}
             />
           </label>
+          {onOpenRateConfig && (
+            <button
+              type="button"
+              onClick={onOpenRateConfig}
+              title="Mở cấu hình tỷ lệ giảm GTGT & tham số thuế của Chủ cửa hàng"
+              style={{
+                width: 34,
+                height: 34,
+                borderRadius: 9999,
+                border: '1px solid rgba(255, 255, 255, 0.35)',
+                background: 'rgba(255, 255, 255, 0.16)',
+                color: '#ffffff',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer',
+              }}
+            >
+              <SlidersHorizontal size={15} />
+            </button>
+          )}
         </div>
       </div>
 
       <div className="tax-declaration-body">
+        {/* Cảnh báo Mẫu số 03 (NĐ 398/2026) khi doanh thu năm vượt 10 tỷ */}
+        {summary.requiresPitReductionAdjustmentForm03 && (
+          <div
+            role="alert"
+            style={{
+              padding: '12px 16px',
+              borderRadius: 12,
+              background: '#FEF2F2',
+              border: '1px solid #FCA5A5',
+              color: '#991B1B',
+              marginBottom: 16,
+              fontSize: '0.83rem',
+              lineHeight: 1.5,
+            }}
+          >
+            <strong>Vượt ngưỡng 10 tỷ đồng — Cần nộp Mẫu số 03:</strong> Doanh thu lũy kế năm vượt 10 tỷ đồng nên không thuộc diện giảm 30% thuế TNCN. Hệ thống đã cộng phần thuế TNCN chênh lệch vào kỳ này.
+          </div>
+        )}
+
         {/* Prototype 4 KPI Cards Grid */}
         <div
           className="tax-declaration-kpi-grid"
@@ -153,25 +216,37 @@ export const TaxDeclarationFormView: React.FC<TaxDeclarationFormViewProps> = ({
 
           <div style={{ background: '#F0FDFA', border: '1px solid #99F6E4', borderRadius: 12, padding: '14px 16px' }}>
             <div style={{ fontSize: '0.78rem', color: '#0F766E', fontWeight: 600 }}>
-              Thuế GTGT ({effectiveVatRate}%{applyVatReduction ? ` - giảm ${reductionPct}%` : ''})
+              Thuế GTGT ({effectiveVatRate}%{effectiveApplyVatReduction ? ` - giảm ${reductionPct}%` : ''})
             </div>
             <div style={{ fontSize: '1.25rem', fontWeight: 800, color: '#0F766E', marginTop: 4 }}>
               {formatMoney(summary.vatAmount)}
             </div>
             <div style={{ fontSize: '0.72rem', color: '#0F766E', marginTop: 3 }}>
-              {applyVatReduction ? `Đã giảm -${formatMoney(vatDiscount)} theo Nghị quyết` : 'Chưa bật giảm VAT'}
+              {summary.isTaxExempt
+                ? 'Miễn thuế (Doanh thu năm ≤ 1 tỷ)'
+                : effectiveApplyVatReduction
+                ? `Đã giảm -${formatMoney(vatDiscount)} theo NQ 204/2025`
+                : isVatReductionExpired
+                  ? 'Hết hạn giảm thuế GTGT theo cấu hình chính sách (mức chuẩn 1.0%)'
+                  : 'Chưa bật giảm thuế GTGT'}
             </div>
           </div>
 
           <div style={{ background: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: 12, padding: '14px 16px' }}>
             <div style={{ fontSize: '0.78rem', color: '#92400E', fontWeight: 600 }}>
-              Thuế TNCN ({summary.pitRate}%)
+              {summary.isProvisionalPitPeriod
+                ? `Thuế TNCN tạm nộp (${summary.pitRate}%)`
+                : `Thuế TNCN (${summary.pitRate}%)`}
             </div>
             <div style={{ fontSize: '1.25rem', fontWeight: 800, color: '#D97706', marginTop: 4 }}>
               {formatMoney(summary.pitAmount)}
             </div>
             <div style={{ fontSize: '0.72rem', color: '#B45309', marginTop: 3 }}>
-              Thuế thu nhập cá nhân hộ kinh doanh
+              {summary.isPitReduced && (summary.pitReductionAmount ?? 0) > 0
+                ? `Đã giảm ${summary.pitReductionPercentage ?? 30}% (-${formatMoney(summary.pitReductionAmount ?? 0)}) theo NĐ 398/2026`
+                : summary.isProvisionalPitPeriod
+                  ? `Tạm nộp quý (K2 Đ10 NĐ 68) · Dự kiến quyết toán năm: ${formatMoney(summary.estimatedAnnualSettlementPit ?? 0)}`
+                  : 'Thuế thu nhập cá nhân hộ kinh doanh'}
             </div>
           </div>
 
@@ -183,7 +258,9 @@ export const TaxDeclarationFormView: React.FC<TaxDeclarationFormViewProps> = ({
               {formatMoney(summary.totalTaxAmount)}
             </div>
             <div style={{ fontSize: '0.72rem', color: '#9A3412', marginTop: 3 }}>
-              Đã gồm điều chỉnh VAT theo công tắc
+              {summary.pitReductionFormCode
+                ? `Kèm ${summary.pitReductionFormCode}`
+                : 'Đã gồm chính sách ưu đãi hiện hành'}
             </div>
           </div>
         </div>
@@ -301,7 +378,7 @@ export const TaxDeclarationFormView: React.FC<TaxDeclarationFormViewProps> = ({
               }}
             >
               <Calculator size={16} />
-              <span>Theo tỷ lệ % doanh thu (Thuế khoán / Trực tiếp)</span>
+              <span>Theo tỷ lệ % doanh thu (NĐ 68/2026)</span>
             </button>
             <button
               type="button"
@@ -327,11 +404,6 @@ export const TaxDeclarationFormView: React.FC<TaxDeclarationFormViewProps> = ({
               <Scale size={16} />
               <span>Theo Kê khai (Doanh thu - Chi phí hợp lý)</span>
             </button>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 10, fontSize: '0.76rem', color: '#64748B' }}>
-            <Clock size={12} />
-            <span>⚠️ Số liệu ước tính đối soát. Phương pháp được niêm phong chính thức khi chốt kỳ.</span>
           </div>
         </div>
 
@@ -392,11 +464,25 @@ export const TaxDeclarationFormView: React.FC<TaxDeclarationFormViewProps> = ({
                     </td>
                   </tr>
                   <tr style={{ borderBottom: '1px solid #F1F5F9' }}>
-                    <td style={{ padding: '12px 16px', color: '#475569' }}>5. Thuế TNCN phải nộp ({summary.pitRate}% thu nhập tính thuế):</td>
+                    <td style={{ padding: '12px 16px', color: '#475569' }}>
+                      {summary.isProvisionalPitPeriod
+                        ? `5. Thuế TNCN tạm nộp kỳ này (${summary.pitRate}% doanh thu vượt 1 tỷ — K2 Đ10 NĐ 68${summary.isPitReduced ? `, đã giảm ${summary.pitReductionPercentage ?? 30}% NĐ 398` : ''}):`
+                        : `5. Thuế TNCN quyết toán (${summary.pitRate}% thu nhập tính thuế${summary.isPitReduced ? `, đã giảm ${summary.pitReductionPercentage ?? 30}% NĐ 398` : ''}):`}
+                    </td>
                     <td style={{ padding: '12px 16px', textAlign: 'right', fontWeight: 700, color: '#7C3AED' }}>
                       {formatMoney(summary.pitAmount)}
                     </td>
                   </tr>
+                  {summary.isProvisionalPitPeriod && (
+                    <tr style={{ borderBottom: '1px solid #F1F5F9', background: '#F5F3FF' }}>
+                      <td style={{ padding: '10px 16px 10px 28px', color: '#5B21B6', fontSize: '0.8rem', fontWeight: 600 }}>
+                        • Dự kiến thuế TNCN quyết toán năm ({summary.annualSettlementPitRate ?? 15}% lợi nhuận lũy kế{summary.isPitReduced ? ' - giảm 30% NĐ 398' : ''}, hạn 31/03 năm sau):
+                      </td>
+                      <td style={{ padding: '10px 16px', textAlign: 'right', fontWeight: 700, color: '#5B21B6', fontSize: '0.82rem' }}>
+                        {formatMoney(summary.estimatedAnnualSettlementPit ?? 0)}
+                      </td>
+                    </tr>
+                  )}
                   <tr style={{ background: '#F8FAFC' }}>
                     <td style={{ padding: '14px 16px', fontWeight: 800, color: '#0F172A' }}>Tổng số thuế phải nộp ({periodLabel}):</td>
                     <td style={{ padding: '14px 16px', textAlign: 'right', fontWeight: 900, color: '#0F766E', fontSize: '1.15rem' }}>
@@ -406,6 +492,75 @@ export const TaxDeclarationFormView: React.FC<TaxDeclarationFormViewProps> = ({
                 </tbody>
               </table>
             </div>
+          </div>
+        )}
+
+        {/* Điều 6 NĐ 68/2026 Compliance Warning Panel */}
+        {hasComplianceAlert && (
+          <div
+            style={{
+              border: '1px solid #FCA5A5',
+              background: '#FEF2F2',
+              borderRadius: 12,
+              padding: '14px 18px',
+              marginBottom: 16,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#991B1B', fontWeight: 800, fontSize: '0.9rem', marginBottom: 8 }}>
+              <AlertCircle size={18} />
+              <span>Kiểm soát chi phí hợp lệ theo Điều 6 NĐ 68/2026/NĐ-CP</span>
+            </div>
+            <ul style={{ margin: 0, paddingLeft: 18, fontSize: '0.82rem', color: '#7F1D1D', lineHeight: 1.6 }}>
+              {(summary.excludedCashExpensesCount ?? 0) > 0 && (
+                <li>
+                  Đã tự động loại <strong>{summary.excludedCashExpensesCount}</strong> khoản chi phí vận hành trả tiền mặt ≥ 5.000.000 đ (tổng <strong>{formatMoney(summary.excludedCashExpensesAmount ?? 0)}</strong>) vì thiếu chứng từ thanh toán không dùng tiền mặt.
+                </li>
+              )}
+              {(summary.excludedOwnerSalaryCount ?? 0) > 0 && (
+                <li>
+                  Đã tự động loại <strong>{summary.excludedOwnerSalaryCount}</strong> khoản tiền lương/thù lao của chủ hộ (tổng <strong>{formatMoney(summary.excludedOwnerSalaryAmount ?? 0)}</strong>) khỏi chi phí được trừ.
+                </li>
+              )}
+              {summary.isCogsEstimated && (
+                <li>
+                  Một số mặt hàng bán ra chưa có giá vốn nhập kho (giá trị ước tính tham khảo nội bộ: <strong>{formatMoney(summary.estimatedCogsWarningAmount ?? 0)}</strong>). Hệ thống <strong>KHÔNG</strong> tự cộng 70% ước tính vào chi phí thuế — vui lòng bổ sung giá vốn / hóa đơn đầu vào.
+                </li>
+              )}
+            </ul>
+
+            {riskyGrns.length > 0 && (
+              <div style={{ marginTop: 10 }}>
+                <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#991B1B', marginBottom: 6 }}>
+                  Phiếu nhập kho có rủi ro bị loại khỏi chi phí thuế ({riskyGrns.length} phiếu):
+                </div>
+                <div style={{ overflowX: 'auto', background: '#ffffff', borderRadius: 8, border: '1px solid #FECACA' }}>
+                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.78rem' }}>
+                    <thead>
+                      <tr style={{ background: '#FEE2E2', color: '#991B1B', textAlign: 'left' }}>
+                        <th style={{ padding: '6px 10px' }}>Mã phiếu</th>
+                        <th style={{ padding: '6px 10px' }}>Nhà cung cấp</th>
+                        <th style={{ padding: '6px 10px', textAlign: 'right' }}>Giá trị</th>
+                        <th style={{ padding: '6px 10px' }}>Thanh toán</th>
+                        <th style={{ padding: '6px 10px' }}>Số hóa đơn</th>
+                        <th style={{ padding: '6px 10px' }}>Lý do cảnh báo</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {riskyGrns.map((grn) => (
+                        <tr key={grn.id} style={{ borderTop: '1px solid #FEE2E2' }}>
+                          <td style={{ padding: '6px 10px', fontWeight: 700 }}>{grn.code}</td>
+                          <td style={{ padding: '6px 10px' }}>{grn.supplierName}</td>
+                          <td style={{ padding: '6px 10px', textAlign: 'right', fontWeight: 700 }}>{formatMoney(grn.grandTotal)}</td>
+                          <td style={{ padding: '6px 10px' }}>{grn.paymentMethod}</td>
+                          <td style={{ padding: '6px 10px' }}>{grn.invoiceNo || 'Chưa có'}</td>
+                          <td style={{ padding: '6px 10px', color: '#B91C1C' }}>{grn.riskReason}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
           </div>
         )}
 

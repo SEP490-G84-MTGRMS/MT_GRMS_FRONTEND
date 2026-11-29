@@ -71,7 +71,7 @@ export const ExpenseFilterBar: FC<ExpenseFilterBarProps> = ({
   }, [filters.keyword]);
 
   useEffect(() => {
-    if (!filters.fromDate && !filters.toDate && selectedPeriod !== 'all') {
+    if (!filters.fromDate && !filters.toDate && selectedPeriod !== 'all' && selectedPeriod !== 'custom') {
       setSelectedPeriod('all');
     }
   }, [filters.fromDate, filters.toDate, selectedPeriod]);
@@ -98,7 +98,13 @@ export const ExpenseFilterBar: FC<ExpenseFilterBarProps> = ({
     if (p === 'by-month') {
       applyPeriod('by-month', customMonth);
     } else if (p === 'custom') {
-      applyPeriod('custom', undefined, customFrom, customTo);
+      const nextFrom = customFrom || filters.fromDate || '';
+      const nextTo = customTo || filters.toDate || '';
+      setCustomFrom(nextFrom);
+      setCustomTo(nextTo);
+      if (nextFrom || nextTo) {
+        applyPeriod('custom', undefined, nextFrom, nextTo);
+      }
     } else {
       applyPeriod(p);
     }
@@ -140,6 +146,7 @@ export const ExpenseFilterBar: FC<ExpenseFilterBarProps> = ({
     }
     onFilterChange({
       quickStatus: 'ALL',
+      taxDeductible: 'ALL',
       status: undefined,
       keyword: '',
       category: undefined,
@@ -149,14 +156,6 @@ export const ExpenseFilterBar: FC<ExpenseFilterBarProps> = ({
     });
     onReset();
   };
-
-  const isFiltered =
-    Boolean(searchInput) ||
-    Boolean(filters.category) ||
-    Boolean(filters.branchId) ||
-    Boolean(filters.status) ||
-    (filters.quickStatus && filters.quickStatus !== 'ALL') ||
-    selectedPeriod !== 'this-month';
 
   return (
     <div className="so-list-filter" style={{ marginBottom: 8 }}>
@@ -225,7 +224,7 @@ export const ExpenseFilterBar: FC<ExpenseFilterBarProps> = ({
             }
             title="Lọc theo danh mục chi phí"
           >
-            <option value="">-- Tất cả danh mục chi --</option>
+            <option value="">Tất cả danh mục</option>
             {Array.from(
               new Map(
                 [...(categories || []), ...DEFAULT_CATEGORY_OPTIONS].map((cat) => {
@@ -251,7 +250,7 @@ export const ExpenseFilterBar: FC<ExpenseFilterBarProps> = ({
             onChange={(e) => onFilterChange({ branchId: e.target.value || undefined })}
             title="Lọc theo chi nhánh"
           >
-            <option value="">-- Tất cả chi nhánh --</option>
+            <option value="">Tất cả chi nhánh</option>
             {activeBranches.map((b) => (
               <option key={b.id} value={b.id}>
                 {b.name}
@@ -275,7 +274,7 @@ export const ExpenseFilterBar: FC<ExpenseFilterBarProps> = ({
             }}
             title="Lọc theo trạng thái thanh toán"
           >
-            <option value="">-- Tất cả trạng thái --</option>
+            <option value="">Tất cả trạng thái</option>
             <option value="Pending">Chờ thanh toán</option>
             <option value="Paid">Đã thanh toán</option>
             <option value="Cancelled">Đã hủy</option>
@@ -322,58 +321,30 @@ export const ExpenseFilterBar: FC<ExpenseFilterBarProps> = ({
             }}
             title="Lọc trạng thái duyệt chi hoặc dấu hiệu nghi vấn"
           >
-            <option value="ALL">-- Tất cả duyệt chi --</option>
+            <option value="ALL">Tất cả duyệt chi</option>
             <option value="PENDING_APPROVAL">Chờ duyệt chi</option>
-            <option value="SUSPICIOUS">Nghi vấn chẻ nhỏ (Anti-Splitting)</option>
+            <option value="SUSPICIOUS">Nghi vấn tách nhỏ phiếu chi</option>
           </select>
         </div>
 
-        {/* Col 3: Custom Month / Date range or Filter Badge */}
+        {/* Col 3: Tax deductibility filter */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-          {selectedPeriod === 'by-month' ? (
-            <input
-              type="month"
-              value={customMonth}
-              onChange={(e) => handleCustomMonthChange(e.target.value)}
-              className="so-list-filter-input"
-              style={{ width: '100%', minWidth: 0 }}
-              title="Chọn tháng cụ thể"
-            />
-          ) : selectedPeriod === 'custom' ? (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 4, width: '100%', minWidth: 0 }}>
-              <input
-                type="date"
-                value={customFrom}
-                onChange={(e) => handleCustomDateChange(e.target.value, undefined)}
-                className="so-list-filter-input"
-                style={{ width: '48%', minWidth: 0, height: 28, fontSize: 11 }}
-                title="Từ ngày"
-              />
-              <span style={{ fontSize: 11, color: '#64748b' }}>-</span>
-              <input
-                type="date"
-                value={customTo}
-                onChange={(e) => handleCustomDateChange(undefined, e.target.value)}
-                className="so-list-filter-input"
-                style={{ width: '48%', minWidth: 0, height: 28, fontSize: 11 }}
-                title="Đến ngày"
-              />
-            </div>
-          ) : isFiltered ? (
-            <span
-              style={{
-                fontSize: 11,
-                color: '#0f766e',
-                fontWeight: 700,
-                backgroundColor: '#ccfbf1',
-                padding: '3px 8px',
-                borderRadius: 999,
-                whiteSpace: 'nowrap',
-              }}
-            >
-              Đang lọc
-            </span>
-          ) : null}
+          <span className="so-list-filter-label" style={{ minWidth: 65 }}>Khấu trừ:</span>
+          <select
+            className={`so-list-filter-select ${filters.taxDeductible && filters.taxDeductible !== 'ALL' ? 'so-list-filter-select--active' : ''}`}
+            style={{ width: '100%', minWidth: 0 }}
+            value={filters.taxDeductible || 'ALL'}
+            onChange={(e) =>
+              onFilterChange({
+                taxDeductible: (e.target.value as 'ALL' | 'DEDUCTIBLE' | 'NON_DEDUCTIBLE') || 'ALL',
+              })
+            }
+            title="Lọc chi phí hợp lệ hoặc loại trừ thuế"
+          >
+            <option value="ALL">Tất cả thuế</option>
+            <option value="DEDUCTIBLE">Hợp lệ trừ thuế</option>
+            <option value="NON_DEDUCTIBLE">Loại trừ thuế</option>
+          </select>
         </div>
 
         {/* Col 4: Action buttons */}
@@ -398,6 +369,59 @@ export const ExpenseFilterBar: FC<ExpenseFilterBarProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Dedicated custom month / custom date range row */}
+      {(selectedPeriod === 'by-month' || selectedPeriod === 'custom') && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: 10,
+            paddingTop: 8,
+            borderTop: '1px dashed #e2e8f0',
+            fontSize: '12px',
+            color: '#475569',
+          }}
+        >
+          {selectedPeriod === 'by-month' ? (
+            <>
+              <span style={{ fontWeight: 600 }}>Chọn tháng:</span>
+              <input
+                type="month"
+                value={customMonth}
+                onChange={(e) => handleCustomMonthChange(e.target.value)}
+                className="so-list-filter-input"
+                style={{ height: 30, fontSize: 12 }}
+                title="Chọn tháng cụ thể"
+              />
+            </>
+          ) : (
+            <>
+              <span style={{ fontWeight: 600 }}>Khoảng ngày: Từ</span>
+              <input
+                type="date"
+                value={customFrom}
+                max={customTo || undefined}
+                onChange={(e) => handleCustomDateChange(e.target.value, undefined)}
+                className="so-list-filter-input"
+                style={{ height: 30, fontSize: 12 }}
+                title="Từ ngày"
+              />
+              <span style={{ fontWeight: 600 }}>Đến</span>
+              <input
+                type="date"
+                value={customTo}
+                min={customFrom || undefined}
+                onChange={(e) => handleCustomDateChange(undefined, e.target.value)}
+                className="so-list-filter-input"
+                style={{ height: 30, fontSize: 12 }}
+                title="Đến ngày"
+              />
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 };

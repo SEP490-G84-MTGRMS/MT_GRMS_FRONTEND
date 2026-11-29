@@ -73,8 +73,15 @@ export const TaxOverviewCard: FC<Props> = ({ summary, isLoading }) => {
       </button>
       {expanded && (
         <div className="tax-overview-explanation">
-          {summary.thresholdExceededNote || summary.netVsGrossThresholdWarning ||
-            'Ngưỡng được theo dõi theo doanh thu lũy kế trong năm. Số liệu thuế là ước tính và cần được đối chiếu trước khi lập hồ sơ.'}
+          <div>
+            {summary.thresholdExceededNote || summary.netVsGrossThresholdWarning ||
+              'Ngưỡng miễn thuế: 1 tỷ đồng/năm theo doanh thu lũy kế.'}
+          </div>
+          {summary.eInvoiceRegistrationDeadlineLocal && (
+            <div style={{ marginTop: 6, color: '#991B1B', fontWeight: 700 }}>
+              Hạn đăng ký HĐĐT máy tính tiền: {formatDate(summary.eInvoiceRegistrationDeadlineLocal)}
+            </div>
+          )}
         </div>
       )}
 

@@ -27,8 +27,6 @@ const ERROR_MESSAGE_MAP: Record<string, string> = {
   // Xác thực & Quyền hạn
   UNAUTHORIZED: 'Phiên đăng nhập đã hết hạn hoặc không hợp lệ. Vui lòng đăng nhập lại.',
   FORBIDDEN: 'Bạn không có quyền thực hiện thao tác tài chính này.',
-  INVALID_PIN: 'Mã PIN bảo mật không chính xác.',
-  PIN_LOCKED_15_MIN: 'Mã PIN đã bị khóa 15 phút do nhập sai 5 lần liên tiếp. Vui lòng thử lại sau.',
   
   // Nghiệp vụ Thuế & Chi phí
   CANNOT_APPROVE_OWN_EXPENSE: 'Quy tắc phân tách trách nhiệm: Người lập phiếu không được phép tự duyệt phiếu chi của chính mình.',

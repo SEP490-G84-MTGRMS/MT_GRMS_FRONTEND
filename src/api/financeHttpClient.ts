@@ -17,7 +17,7 @@ export const financeHttpClient = axios.create({
     'Content-Type': 'application/json',
   },
   withCredentials: true,
-  timeout: 15000, // 15s cho các thao tác kế toán, đối soát
+  timeout: 30000, // 30s default timeout for cloud database accounting queries
 });
 
 financeHttpClient.interceptors.request.use((config) => {

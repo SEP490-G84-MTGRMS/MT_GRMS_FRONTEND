@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { X, SlidersHorizontal, Info, RotateCcw, Check, Percent } from 'lucide-react';
+import { X, SlidersHorizontal, RotateCcw, Check, Percent } from 'lucide-react';
 import { useDialogFocusTrap } from '../hooks/useDialogFocusTrap';
 
 interface TaxRateConfigModalProps {
@@ -10,12 +10,14 @@ interface TaxRateConfigModalProps {
     customPitRate?: number | null;
     vatReductionPercentage?: number | null;
     applyVatReduction2026?: boolean;
+    applyPitReduction?: boolean;
   };
   onSave: (rates: {
     customVatRate?: number | null;
     customPitRate?: number | null;
     vatReductionPercentage?: number | null;
     applyVatReduction2026?: boolean;
+    applyPitReduction?: boolean;
   }) => void;
   onResetToDefault: () => void;
 }
@@ -31,6 +33,7 @@ export const TaxRateConfigModal: React.FC<TaxRateConfigModalProps> = ({
   const [vatRate, setVatRate] = useState<string>('1.0');
   const [isVatReduced, setIsVatReduced] = useState<boolean>(false);
   const [vatReductionPct, setVatReductionPct] = useState<string>('20');
+  const [isPitReduced, setIsPitReduced] = useState<boolean>(true);
   const [pitRate, setPitRate] = useState<string>('0.5');
   useDialogFocusTrap(isOpen, dialogRef, onClose);
 
@@ -48,6 +51,7 @@ export const TaxRateConfigModal: React.FC<TaxRateConfigModalProps> = ({
           ? String(currentRates.vatReductionPercentage)
           : '20'
       );
+      setIsPitReduced(currentRates.applyPitReduction !== false);
       setPitRate(
         currentRates.customPitRate != null
           ? String(currentRates.customPitRate)
@@ -71,13 +75,17 @@ export const TaxRateConfigModal: React.FC<TaxRateConfigModalProps> = ({
 
     const isVatCustom = !isNaN(parsedVat) && parsedVat !== 1.0;
     const isPitCustom = !isNaN(parsedPit) && parsedPit !== 0.5;
-    const isReductionCustom = !isNaN(parsedReductionPct) && parsedReductionPct !== 20.0;
+    const normalizedReductionPct =
+      !isNaN(parsedReductionPct) && parsedReductionPct > 0 && parsedReductionPct <= 100
+        ? parsedReductionPct
+        : 20;
 
     onSave({
       customVatRate: isVatCustom ? parsedVat : undefined,
       customPitRate: isPitCustom ? parsedPit : undefined,
-      vatReductionPercentage: isReductionCustom ? parsedReductionPct : undefined,
+      vatReductionPercentage: normalizedReductionPct,
       applyVatReduction2026: isVatReduced,
+      applyPitReduction: isPitReduced,
     });
     onClose();
   };
@@ -86,6 +94,7 @@ export const TaxRateConfigModal: React.FC<TaxRateConfigModalProps> = ({
     setVatRate('1.0');
     setIsVatReduced(false);
     setVatReductionPct('20');
+    setIsPitReduced(true);
     setPitRate('0.5');
     onResetToDefault();
     onClose();
@@ -111,14 +120,9 @@ export const TaxRateConfigModal: React.FC<TaxRateConfigModalProps> = ({
             >
               <SlidersHorizontal size={18} />
             </div>
-            <div>
-              <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: '#0F172A' }}>
-                Cấu Hình Thuế Suất Tham Khảo
-              </h3>
-              <p style={{ margin: '2px 0 0 0', fontSize: '0.78rem', color: '#64748B' }}>
-                Thiết lập tham số tính toán ước tính nghĩa vụ thuế hộ kinh doanh
-              </p>
-            </div>
+            <h3 style={{ margin: 0, fontSize: '1.02rem', fontWeight: 800, color: '#0F172A' }}>
+              Cấu hình thuế suất
+            </h3>
           </div>
           <button
             type="button"
@@ -137,33 +141,11 @@ export const TaxRateConfigModal: React.FC<TaxRateConfigModalProps> = ({
         </div>
 
         {/* Body */}
-        <div className="tax-modal-body" style={{ gap: 18 }}>
-          {/* Legal Note Alert */}
-          <div
-            style={{
-              padding: '10px 14px',
-              borderRadius: 10,
-              background: '#F0FDFA',
-              border: '1px solid #99F6E4',
-              display: 'flex',
-              alignItems: 'flex-start',
-              gap: 10,
-            }}
-          >
-            <Info size={18} style={{ color: '#0F766E', flexShrink: 0, marginTop: 2 }} />
-            <div style={{ fontSize: '0.78rem', color: '#134E4A', lineHeight: 1.5 }}>
-              <strong>Căn cứ mặc định theo Luật định:</strong> Nghị định 68/2026/NĐ-CP, Nghị định 141/2026/NĐ-CP và Thông tư 152/2025/TT-BTC.
-              <br />
-              • Bán lẻ hàng hóa: GTGT <strong>1.0%</strong>, TNCN <strong>0.5%</strong> (tính trên phần vượt 1 tỷ).
-              <br />
-              Chỉ thay đổi khi có thông báo chính thức từ Cơ quan Thuế địa bàn.
-            </div>
-          </div>
-
+        <div className="tax-modal-body" style={{ gap: 14 }}>
           {/* Form Group 1: VAT Base Rate */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <label style={{ fontSize: '0.85rem', fontWeight: 700, color: '#1E293B' }}>
-              1. Thuế suất GTGT bán lẻ gốc (%)
+            <label style={{ fontSize: '0.84rem', fontWeight: 700, color: '#1E293B' }}>
+              1. Thuế suất GTGT gốc (%)
             </label>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <div style={{ position: 'relative', flex: 1 }}>
@@ -197,12 +179,12 @@ export const TaxRateConfigModal: React.FC<TaxRateConfigModalProps> = ({
                 />
               </div>
               <span style={{ fontSize: '0.78rem', color: '#64748B' }}>
-                (Mặc định: <strong>1.0%</strong>)
+                Mặc định: <strong>1.0%</strong>
               </span>
             </div>
           </div>
 
-          {/* Form Group 2: VAT Reduction Policy (NQ 204) */}
+          {/* Form Group 2: VAT Reduction Policy */}
           <div
             style={{
               padding: '12px 14px',
@@ -214,15 +196,10 @@ export const TaxRateConfigModal: React.FC<TaxRateConfigModalProps> = ({
               gap: 10,
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <div>
-                <strong style={{ fontSize: '0.84rem', color: '#0F172A' }}>
-                  2. Chính sách giảm thuế GTGT (Nghị quyết 204/2025/QH15)
-                </strong>
-                <p style={{ margin: '2px 0 0 0', fontSize: '0.76rem', color: '#64748B' }}>
-                  Áp dụng giảm tỷ lệ thuế GTGT cho nhóm hàng hóa tiêu dùng đủ điều kiện
-                </p>
-              </div>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+              <strong style={{ fontSize: '0.84rem', color: '#0F172A' }}>
+                2. Giảm thuế GTGT
+              </strong>
               <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
                 <input
                   type="checkbox"
@@ -278,7 +255,7 @@ export const TaxRateConfigModal: React.FC<TaxRateConfigModalProps> = ({
                   />
                 </div>
                 <span style={{ fontSize: '0.78rem', color: '#0F766E', fontWeight: 700 }}>
-                  → Thuế suất thực tế áp dụng: {effectiveVatRate}%
+                  Thực tế: {effectiveVatRate}%
                 </span>
               </div>
             )}
@@ -286,8 +263,8 @@ export const TaxRateConfigModal: React.FC<TaxRateConfigModalProps> = ({
 
           {/* Form Group 3: PIT Rate */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <label style={{ fontSize: '0.85rem', fontWeight: 700, color: '#1E293B' }}>
-              3. Thuế suất TNCN bán lẻ theo tỷ lệ doanh thu (%)
+            <label style={{ fontSize: '0.84rem', fontWeight: 700, color: '#1E293B' }}>
+              3. Thuế suất TNCN theo doanh thu (%)
             </label>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <div style={{ position: 'relative', flex: 1 }}>
@@ -321,12 +298,38 @@ export const TaxRateConfigModal: React.FC<TaxRateConfigModalProps> = ({
                 />
               </div>
               <span style={{ fontSize: '0.78rem', color: '#64748B' }}>
-                (Mặc định: <strong>0.5%</strong>)
+                Mặc định: <strong>0.5%</strong>
               </span>
             </div>
-            <p style={{ margin: '2px 0 0 0', fontSize: '0.74rem', color: '#64748B' }}>
-              Chỉ tính trên phần doanh thu lũy kế vượt ngưỡng 1 tỷ VNĐ (theo NĐ 141/2026/NĐ-CP).
-            </p>
+          </div>
+
+          {/* Form Group 4: PIT 30% Reduction */}
+          <div
+            style={{
+              padding: '12px 14px',
+              borderRadius: 10,
+              background: '#F8FAFC',
+              border: '1px solid #E2E8F0',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 12,
+            }}
+          >
+            <strong style={{ fontSize: '0.84rem', color: '#0F172A' }}>
+              4. Giảm 30% thuế TNCN
+            </strong>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer', flexShrink: 0 }}>
+              <input
+                type="checkbox"
+                checked={isPitReduced}
+                onChange={(e) => setIsPitReduced(e.target.checked)}
+                style={{ width: 18, height: 18, accentColor: '#0F766E', cursor: 'pointer' }}
+              />
+              <span style={{ fontSize: '0.8rem', fontWeight: 700, color: isPitReduced ? '#0F766E' : '#64748B' }}>
+                {isPitReduced ? 'Đang bật' : 'Tắt'}
+              </span>
+            </label>
           </div>
         </div>
 

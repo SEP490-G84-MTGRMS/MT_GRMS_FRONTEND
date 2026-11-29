@@ -8,19 +8,37 @@ import {
   type CreateTaxSnapshotRequest,
 } from '../types/taxSnapshot';
 
-const STORAGE_KEY = 'mt_grms_tax_rate_config';
+const STORAGE_KEY_PREFIX = 'mt_grms_tax_rate_config';
+
+function resolveTaxConfigStorageKey(): string {
+  try {
+    const raw = localStorage.getItem('auth_user');
+    if (raw) {
+      const parsed = JSON.parse(raw) as { tenantId?: string };
+      if (parsed?.tenantId?.trim()) {
+        return `${STORAGE_KEY_PREFIX}_${parsed.tenantId.trim()}`;
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return STORAGE_KEY_PREFIX;
+}
 
 interface StoredTaxRates {
   customVatRate?: number | null;
   customPitRate?: number | null;
   vatReductionPercentage?: number | null;
   applyVatReduction2026?: boolean;
+  applyPitReduction?: boolean;
 }
 
 const loadStoredTaxRates = (): StoredTaxRates => {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? JSON.parse(raw) : {};
+    const tenantRaw = localStorage.getItem(resolveTaxConfigStorageKey());
+    if (tenantRaw) return JSON.parse(tenantRaw);
+    const legacyRaw = localStorage.getItem(STORAGE_KEY_PREFIX);
+    return legacyRaw ? JSON.parse(legacyRaw) : {};
   } catch {
     return {};
   }
@@ -28,7 +46,9 @@ const loadStoredTaxRates = (): StoredTaxRates => {
 
 const saveStoredTaxRates = (rates: StoredTaxRates) => {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(rates));
+    const serialized = JSON.stringify(rates);
+    localStorage.setItem(resolveTaxConfigStorageKey(), serialized);
+    localStorage.setItem(STORAGE_KEY_PREFIX, serialized);
   } catch {
     // Ignore storage quota errors
   }
@@ -36,7 +56,8 @@ const saveStoredTaxRates = (rates: StoredTaxRates) => {
 
 const clearStoredTaxRates = () => {
   try {
-    localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(resolveTaxConfigStorageKey());
+    localStorage.removeItem(STORAGE_KEY_PREFIX);
   } catch {
     // Ignore errors
   }
@@ -54,6 +75,7 @@ export function useTaxSnapshots(initialYear: number = 2026) {
     branchId: undefined,
     calculationMethod: TaxCalculationMethod.RevenuePercentage,
     applyVatReduction2026: storedRates.applyVatReduction2026 ?? false,
+    applyPitReduction: storedRates.applyPitReduction ?? true,
     customVatRate: storedRates.customVatRate,
     customPitRate: storedRates.customPitRate,
     vatReductionPercentage: storedRates.vatReductionPercentage,
@@ -100,6 +122,7 @@ export function useTaxSnapshots(initialYear: number = 2026) {
         customPitRate: next.customPitRate,
         vatReductionPercentage: next.vatReductionPercentage,
         applyVatReduction2026: apply,
+        applyPitReduction: next.applyPitReduction ?? undefined,
       });
       return next;
     });
@@ -150,6 +173,7 @@ export function useTaxSnapshots(initialYear: number = 2026) {
       customPitRate?: number | null;
       vatReductionPercentage?: number | null;
       applyVatReduction2026?: boolean;
+      applyPitReduction?: boolean;
     }) => {
       saveStoredTaxRates(rates);
       setFilterParams((prev) => ({
@@ -168,6 +192,7 @@ export function useTaxSnapshots(initialYear: number = 2026) {
       customPitRate: undefined,
       vatReductionPercentage: undefined,
       applyVatReduction2026: false,
+      applyPitReduction: true,
     }));
   }, []);
 

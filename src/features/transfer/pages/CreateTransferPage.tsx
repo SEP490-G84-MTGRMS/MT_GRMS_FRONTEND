@@ -5,7 +5,6 @@ import {
   Search,
   Upload,
   Trash2,
-  AlertTriangle,
   User,
   Check,
   Save,
@@ -845,26 +844,6 @@ export const CreateTransferPage: React.FC = () => {
               value={note}
               onChange={(e) => setNote(e.target.value)}
             />
-          </div>
-
-          {/* Cảnh báo khóa sổ */}
-          <div
-            style={{
-              padding: '10px 14px',
-              backgroundColor: '#fef2f2',
-              borderRadius: 12,
-              border: '1px solid #fee2e2',
-              fontSize: 12,
-              color: '#b91c1c',
-              lineHeight: 1.5,
-              display: 'flex',
-              gap: 6,
-            }}
-          >
-            <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: 1 }} />
-            <span>
-              <b>Lưu ý:</b> Hệ thống sẽ không cho phép tạo phiếu nếu ngày chuyển hàng nằm trong khoảng thời gian đã khóa sổ.
-            </span>
           </div>
 
           {/* Hàng nút bấm Lưu tạm & Gửi phiếu */}

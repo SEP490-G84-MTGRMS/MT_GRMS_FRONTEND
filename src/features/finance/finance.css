@@ -143,56 +143,67 @@
 
 .finance-global-filter {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
+  justify-content: space-between;
   flex-wrap: wrap;
-  gap: 12px;
-  padding: 14px 16px;
+  gap: 8px 12px;
+  padding: 8px 14px;
   background: #FFFFFF;
-  border: 1px solid #DCE5EA;
-  border-radius: 14px;
+  border: 1px solid #E2E8F0;
+  border-radius: 10px;
 }
 
 .finance-global-filter label,
 .finance-custom-range label {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
   color: #475569;
-  font-size: 0.76rem;
+  font-size: 0.78rem;
   font-weight: 700;
+  white-space: nowrap;
 }
 
 .finance-global-filter select,
 .finance-custom-range input {
-  min-height: 38px;
-  padding: 0 12px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0 10px;
   border: 1px solid #CBD5E1;
-  border-radius: 9px;
+  border-radius: 7px;
   background: #FFFFFF;
   color: #0F172A;
   font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
 }
 
 .finance-global-filter select {
-  min-width: 230px;
+  min-width: 195px;
 }
 
 .finance-period-options {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px;
+  gap: 4px;
+  background: #F8FAFC;
+  padding: 3px;
+  border-radius: 8px;
+  border: 1px solid #E2E8F0;
 }
 
 .finance-period-options button {
-  min-height: 38px;
-  padding: 0 13px;
-  border: 1px solid #CBD5E1;
-  border-radius: 9px;
-  background: #FFFFFF;
-  color: #334155;
+  min-height: 28px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: #475569;
   font: inherit;
-  font-size: 0.8rem;
-  font-weight: 700;
+  font-size: 0.78rem;
+  font-weight: 600;
   cursor: pointer;
 }
 
@@ -200,10 +211,12 @@
   border-color: #0F766E;
   background: #0F766E;
   color: #FFFFFF;
+  font-weight: 700;
 }
 
 .finance-custom-range {
-  display: flex;
+  display: inline-flex;
+  align-items: center;
   flex-wrap: wrap;
   gap: 8px;
 }

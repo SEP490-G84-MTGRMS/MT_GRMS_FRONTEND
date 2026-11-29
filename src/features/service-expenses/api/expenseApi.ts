@@ -28,7 +28,39 @@ const TAX_BLACKLIST_KEYWORDS = [
 ];
 
 /**
- * Checks whether an expense item matches the non-deductible tax blacklist
+ * Checks whether an expense represents Store Owner or household family salary/compensation
+ * (non-deductible per Art. 6(2)(c) Decree 68/2026, except mandatory insurance contributions).
+ */
+export function isExpenseOwnerOrFamilySalary(
+  category?: string,
+  vendorName?: string,
+  note?: string
+): boolean {
+  const combined = `${category || ''} ${vendorName || ''} ${note || ''}`.toLowerCase();
+  if (
+    combined.includes('bảo hiểm bắt buộc') ||
+    combined.includes('bhxh') ||
+    combined.includes('bhyt') ||
+    combined.includes('bhtn')
+  ) {
+    return false;
+  }
+  const hasSalary =
+    combined.includes('lương') ||
+    combined.includes('thù lao') ||
+    combined.includes('tiền công') ||
+    combined.includes('salary');
+  const hasOwner =
+    combined.includes('chủ hộ') ||
+    combined.includes('chủ tiệm') ||
+    combined.includes('chủ cửa hàng') ||
+    combined.includes('thành viên hộ') ||
+    combined.includes('owner');
+  return hasSalary && hasOwner;
+}
+
+/**
+ * Checks whether an expense item matches the non-deductible tax blacklist or owner salary exclusion
  */
 export function isExpenseTaxBlacklisted(
   category?: string,
@@ -36,7 +68,10 @@ export function isExpenseTaxBlacklisted(
   note?: string
 ): boolean {
   const combined = `${category || ''} ${vendorName || ''} ${note || ''}`.toLowerCase();
-  return TAX_BLACKLIST_KEYWORDS.some((kw) => combined.includes(kw));
+  return (
+    TAX_BLACKLIST_KEYWORDS.some((kw) => combined.includes(kw)) ||
+    isExpenseOwnerOrFamilySalary(category, vendorName, note)
+  );
 }
 
 /**
@@ -53,11 +88,13 @@ function mapVoucherToExpenseDto(v: any): ServiceExpenseDto {
 
   const blacklisted = isExpenseTaxBlacklisted(v.category, v.beneficiaryName, v.note);
   const isTaxDeductible =
-    typeof v.isTaxDeductible === 'boolean' ? v.isTaxDeductible && !blacklisted : !blacklisted;
+    typeof v.isTaxDeductible === 'boolean' ? v.isTaxDeductible : !blacklisted;
 
   return {
     expenseId: v.id || v.voucherCode,
     voucherCode: v.voucherCode || v.id,
+    referenceCode: v.referenceCode || null,
+    paymentSourceType: v.paymentSourceType || null,
     branchId: v.branchId || '',
     branchName: v.branchName || (v.branchId ? undefined : 'Toàn hệ thống'),
     category: v.category || 'Other',
@@ -99,6 +136,8 @@ export const getServiceExpenses = async (
   if (params?.category) queryParams.category = params.category;
   if (params?.status) queryParams.status = params.status;
   if (params?.quickStatus && params.quickStatus !== 'ALL') queryParams.quickStatus = params.quickStatus;
+  if (params?.taxDeductible === 'DEDUCTIBLE') queryParams.isTaxDeductible = true;
+  if (params?.taxDeductible === 'NON_DEDUCTIBLE') queryParams.isTaxDeductible = false;
 
   const res = await financeHttpClient.get<ApiResponse<any[]> & { totalItems?: number }>('/expenses', {
     params: queryParams,
@@ -221,14 +260,15 @@ export const createServiceExpense = async (
   const categoryLabel = EXPENSE_CATEGORY_LABELS[data.category] || data.category;
   const blacklisted = isExpenseTaxBlacklisted(categoryLabel, data.vendorName, data.note);
   const isTaxDeductible =
-    typeof data.isTaxDeductible === 'boolean' ? data.isTaxDeductible && !blacklisted : !blacklisted;
+    typeof data.isTaxDeductible === 'boolean' ? data.isTaxDeductible : !blacklisted;
 
   const payload = {
     branchId: isGuid(data.branchId) ? data.branchId : null,
     beneficiaryName: data.vendorName,
     category: categoryLabel,
     amount: data.amount,
-    paymentSourceType: 1, // FinanceAccountType.Till = 1
+    // Điều 6 NĐ 68/2026: khoản chi >= 5 triệu mặc định định tuyến qua Ngân hàng (Bank = 3) để giữ quyền khấu trừ đến lúc xuất quỹ
+    paymentSourceType: data.amount >= 5_000_000 ? 3 : 1,
     paymentSourceAccountId: null,
     isTaxDeductible,
     invoiceNumber: data.invoiceNumber || null,
@@ -388,4 +428,25 @@ export const rejectServiceExpense = async (
     reason,
   });
   return !!res.data?.success;
+};
+
+/**
+ * Updates tax deductibility classification of an expense voucher (Store Owner decision).
+ */
+export const updateExpenseTaxDeductibility = async (
+  expenseId: string,
+  isTaxDeductible: boolean
+): Promise<ServiceExpenseDto> => {
+  try {
+    const res = await financeHttpClient.patch<ApiResponse<any>>(`/expenses/${expenseId}/tax-deductible`, {
+      isTaxDeductible,
+    });
+    if (res.data?.data) {
+      return mapVoucherToExpenseDto(res.data.data);
+    }
+    throw new Error(res.data?.message || 'Không thể cập nhật trạng thái trừ thuế.');
+  } catch (err: any) {
+    const errMsg = err?.response?.data?.message || err?.message || 'Không thể cập nhật trạng thái trừ thuế.';
+    throw new Error(errMsg);
+  }
 };

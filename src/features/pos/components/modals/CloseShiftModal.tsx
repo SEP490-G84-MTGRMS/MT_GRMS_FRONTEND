@@ -13,6 +13,7 @@ interface Props {
 }
 
 const DENOMINATIONS = [500000, 200000, 100000, 50000, 20000, 10000, 5000, 2000, 1000];
+const DISCREPANCY_REASON_THRESHOLD = 1000;
 
 export const CloseShiftModal: FC<Props> = ({
   isOpen,
@@ -256,6 +257,8 @@ export const CloseShiftModal: FC<Props> = ({
   if (!isOpen) return null;
 
   const discrepancy = actualCashCounted - expectedCash;
+  const requiresDiscrepancyReason = Math.abs(discrepancy) >= DISCREPANCY_REASON_THRESHOLD;
+  const isMinorDiscrepancy = discrepancy !== 0 && !requiresDiscrepancyReason;
 
   // Kiểm tra phiếu pending
   const pendingMovements = movements.filter((m) => m.status === 'PendingApproval' || m.status === 2);
@@ -376,8 +379,8 @@ export const CloseShiftModal: FC<Props> = ({
       return;
     }
 
-    if (discrepancy !== 0 && !discrepancyReason.trim()) {
-      setErrorMsg('Vui lòng nhập lý do chênh lệch tiền trong két.');
+    if (requiresDiscrepancyReason && !discrepancyReason.trim()) {
+      setErrorMsg('Vui lòng nhập lý do chênh lệch tiền trong két (từ 1.000đ trở lên).');
       return;
     }
 
@@ -446,15 +449,15 @@ export const CloseShiftModal: FC<Props> = ({
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div style={{ padding: 8, borderRadius: 8, backgroundColor: '#fee2e2', color: '#b91c1c' }}>
-              <Lock size={20} />
+            <div style={{ padding: 8, borderRadius: 8, backgroundColor: '#f1f5f9', color: '#334155', border: '1px solid #e2e8f0' }}>
+              <Lock size={18} />
             </div>
             <div>
               <h2 className="pos-modal-title" style={{ fontSize: 16, fontWeight: 700, margin: 0, color: '#0f172a' }}>
                 Chốt Ca Bán Hàng &amp; Kết Toán Tiền Mặt
               </h2>
               <p style={{ margin: 0, fontSize: 12, color: '#64748b' }}>
-                Mã ca: <b style={{ color: '#0f766e' }}>{currentShiftData.shiftCode}</b> &bull; Tên ca: <b>{currentShiftData.shiftName}</b>
+                Mã ca: <b style={{ color: '#0f766e' }}>{currentShiftData.shiftCode}</b> &bull; Tên ca: <b style={{ color: '#334155' }}>{currentShiftData.shiftName}</b>
               </p>
             </div>
           </div>
@@ -492,9 +495,10 @@ export const CloseShiftModal: FC<Props> = ({
                 style={{
                   padding: '10px 14px',
                   borderRadius: 8,
-                  backgroundColor: '#fef3c7',
-                  border: '1px solid #f59e0b',
-                  color: '#92400e',
+                  backgroundColor: '#f8fafc',
+                  border: '1px solid #cbd5e1',
+                  borderLeft: '3px solid #0f766e',
+                  color: '#1e293b',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
@@ -502,10 +506,10 @@ export const CloseShiftModal: FC<Props> = ({
                   fontSize: 13,
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <Lock size={16} />
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <Lock size={15} color="#0f766e" />
                   <span>
-                    <strong>Trạng thái: Đang kiểm đếm chốt ca (Closing).</strong> Toàn bộ quầy POS chi nhánh đang tạm khóa thanh toán.
+                    <strong>Đang kiểm đếm chốt ca (Closing).</strong> Toàn bộ quầy POS chi nhánh đang tạm khóa thanh toán.
                   </span>
                 </div>
                 <button
@@ -513,10 +517,10 @@ export const CloseShiftModal: FC<Props> = ({
                   disabled={isLoading}
                   onClick={handleCancelClosing}
                   style={{
-                    padding: '4px 10px',
+                    padding: '5px 10px',
                     backgroundColor: '#ffffff',
-                    border: '1px solid #d97706',
-                    color: '#b45309',
+                    border: '1px solid #cbd5e1',
+                    color: '#334155',
                     borderRadius: 6,
                     fontWeight: 600,
                     cursor: 'pointer',
@@ -589,14 +593,14 @@ export const CloseShiftModal: FC<Props> = ({
             )}
 
             {/* BỐ CỤC 2 CỘT RỘNG RÃI & KHOA HỌC */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(460px, 1fr))', gap: 16 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(460px, 100%), 1fr))', gap: 16 }}>
               {/* CỘT TRÁI: DOANH THU & KIỂM ĐẾM TIỀN MẶT */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                 {/* 1. TỔNG HỢP DOANH THU & PHƯƠNG THỨC THANH TOÁN */}
                 <div
                   style={{
                     borderRadius: 10,
-                    border: '1px solid #cbd5e1',
+                    border: '1px solid #e2e8f0',
                     backgroundColor: '#f8fafc',
                     padding: '12px 14px',
                     display: 'flex',
@@ -606,54 +610,54 @@ export const CloseShiftModal: FC<Props> = ({
                 >
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                     <span style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                      <BarChart3 size={15} color="#0f766e" /> Doanh thu &amp; thanh toán ca
+                      <BarChart3 size={15} color="#475569" /> Doanh thu &amp; thanh toán ca
                     </span>
                     <span style={{ fontSize: 12, color: '#64748b' }}>
-                      Đã hoàn thành: <b style={{ color: '#0f766e' }}>{ordersCount} đơn</b>
+                      Đã hoàn thành: <b style={{ color: '#0f172a' }}>{ordersCount} đơn</b>
                     </span>
                   </div>
 
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 10 }}>
                     {/* Thẻ 1: Tiền mặt đầu ca */}
-                    <div style={{ padding: '8px 10px', backgroundColor: '#fffbeb', borderRadius: 8, border: '1px solid #fde68a' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11.5, color: '#92400e', fontWeight: 600 }}>
-                        <Banknote size={14} className="text-amber-600" />
+                    <div style={{ padding: '10px 12px', backgroundColor: '#ffffff', borderRadius: 8, border: '1px solid #e2e8f0' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11.5, color: '#64748b', fontWeight: 600 }}>
+                        <Banknote size={14} color="#64748b" />
                         <span>Tiền đầu ca</span>
                       </div>
-                      <div style={{ fontSize: 15, fontWeight: 800, color: '#b45309', marginTop: 4 }}>
+                      <div style={{ fontSize: 15, fontWeight: 700, color: '#0f172a', marginTop: 4, fontVariantNumeric: 'tabular-nums' }}>
                         {(currentShiftData.openingFloat || 0).toLocaleString('vi-VN')} đ
                       </div>
                     </div>
 
                     {/* Thẻ 2: Bán tiền mặt */}
-                    <div style={{ padding: '8px 10px', backgroundColor: '#ffffff', borderRadius: 8, border: '1px solid #e2e8f0' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11.5, color: '#475569', fontWeight: 600 }}>
-                        <Banknote size={14} className="text-emerald-600" />
+                    <div style={{ padding: '10px 12px', backgroundColor: '#ffffff', borderRadius: 8, border: '1px solid #e2e8f0' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11.5, color: '#64748b', fontWeight: 600 }}>
+                        <Banknote size={14} color="#64748b" />
                         <span>Bán tiền mặt</span>
                       </div>
-                      <div style={{ fontSize: 15, fontWeight: 800, color: '#059669', marginTop: 4 }}>
+                      <div style={{ fontSize: 15, fontWeight: 700, color: '#0f172a', marginTop: 4, fontVariantNumeric: 'tabular-nums' }}>
                         {cashSales.toLocaleString('vi-VN')} đ
                       </div>
                     </div>
 
                     {/* Thẻ 3: Chuyển khoản VietQR */}
-                    <div style={{ padding: '8px 10px', backgroundColor: '#ffffff', borderRadius: 8, border: '1px solid #bfdbfe' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11.5, color: '#1e40af', fontWeight: 600 }}>
-                        <CreditCard size={14} className="text-blue-600" />
+                    <div style={{ padding: '10px 12px', backgroundColor: '#ffffff', borderRadius: 8, border: '1px solid #e2e8f0' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11.5, color: '#64748b', fontWeight: 600 }}>
+                        <CreditCard size={14} color="#64748b" />
                         <span>Chuyển khoản / QR</span>
                       </div>
-                      <div style={{ fontSize: 15, fontWeight: 800, color: '#2563eb', marginTop: 4 }}>
+                      <div style={{ fontSize: 15, fontWeight: 700, color: '#0f172a', marginTop: 4, fontVariantNumeric: 'tabular-nums' }}>
                         {bankRevenue.toLocaleString('vi-VN')} đ
                       </div>
                     </div>
 
                     {/* Thẻ 4: Tổng doanh thu toàn ca */}
-                    <div style={{ padding: '8px 10px', backgroundColor: '#f0fdf4', borderRadius: 8, border: '1px solid #86efac' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11.5, color: '#166534', fontWeight: 600 }}>
-                        <TrendingUp size={14} className="text-emerald-700" />
+                    <div style={{ padding: '10px 12px', backgroundColor: '#ffffff', borderRadius: 8, border: '1px solid #cbd5e1' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11.5, color: '#475569', fontWeight: 600 }}>
+                        <TrendingUp size={14} color="#0f766e" />
                         <span>Tổng doanh thu</span>
                       </div>
-                      <div style={{ fontSize: 15, fontWeight: 800, color: '#15803d', marginTop: 4 }}>
+                      <div style={{ fontSize: 15, fontWeight: 800, color: '#0f766e', marginTop: 4, fontVariantNumeric: 'tabular-nums' }}>
                         {totalShiftRevenue.toLocaleString('vi-VN')} đ
                       </div>
                     </div>
@@ -661,10 +665,10 @@ export const CloseShiftModal: FC<Props> = ({
                 </div>
 
                 {/* 2. KIỂM ĐẾM TIỀN MẶT THỰC TẾ TRONG KÉT */}
-                <div style={{ border: '1px solid #cbd5e1', borderRadius: 10, padding: '12px 14px', backgroundColor: '#ffffff' }}>
+                <div style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: '12px 14px', backgroundColor: '#ffffff' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
                     <div style={{ fontWeight: 700, fontSize: 13, color: '#0f172a', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                      <Banknote size={15} color="#0f766e" /> Kiểm đếm tiền mặt thực tế trong két
+                      <Banknote size={15} color="#475569" /> Kiểm đếm tiền mặt thực tế trong két
                     </div>
 
                     <div style={{ display: 'flex', gap: 4, backgroundColor: '#f1f5f9', padding: 2, borderRadius: 6 }}>
@@ -710,7 +714,7 @@ export const CloseShiftModal: FC<Props> = ({
                           type="number"
                           min={0}
                           max={Number.MAX_SAFE_INTEGER}
-                          step={1000}
+                          step={1}
                           value={quickCashAmount === 0 ? '' : quickCashAmount}
                           onChange={(e) => setQuickCashAmount(Math.max(0, parseInt(e.target.value, 10) || 0))}
                           placeholder="Nhập tổng số tiền thực đếm..."
@@ -720,17 +724,17 @@ export const CloseShiftModal: FC<Props> = ({
                             padding: '0 36px 0 12px',
                             fontSize: 16,
                             fontWeight: 700,
-                            color: '#0f766e',
+                            color: '#0f172a',
                             borderRadius: 6,
-                            border: '2px solid #0f766e',
+                            border: '1.5px solid #0f766e',
                             outline: 'none',
                             boxSizing: 'border-box',
                             fontFamily: 'inherit',
-                            fontVariantNumeric: 'normal',
+                            fontVariantNumeric: 'tabular-nums',
                           }}
                           autoFocus
                         />
-                        <span style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', fontWeight: 700, color: '#64748b' }}>
+                        <span style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', fontWeight: 600, color: '#64748b' }}>
                           đ
                         </span>
                       </div>
@@ -742,11 +746,11 @@ export const CloseShiftModal: FC<Props> = ({
                           height: 42,
                           padding: '0 12px',
                           borderRadius: 6,
-                          border: '1px solid #10b981',
-                          backgroundColor: '#ecfdf5',
-                          color: '#047857',
+                          border: '1px solid #cbd5e1',
+                          backgroundColor: '#f8fafc',
+                          color: '#334155',
                           fontSize: 12,
-                          fontWeight: 700,
+                          fontWeight: 600,
                           cursor: 'pointer',
                           whiteSpace: 'nowrap',
                           display: 'flex',
@@ -773,8 +777,8 @@ export const CloseShiftModal: FC<Props> = ({
                                 justifyContent: 'space-between',
                                 padding: '4px 6px',
                                 borderRadius: 6,
-                                backgroundColor: count > 0 ? '#f0fdf4' : '#ffffff',
-                                border: count > 0 ? '1px solid #86efac' : '1px solid #e2e8f0',
+                                backgroundColor: count > 0 ? '#f8fafc' : '#ffffff',
+                                border: count > 0 ? '1px solid #94a3b8' : '1px solid #e2e8f0',
                               }}
                             >
                               <span style={{ fontSize: 12, fontWeight: 600, color: '#334155' }}>
@@ -797,10 +801,10 @@ export const CloseShiftModal: FC<Props> = ({
                                     borderRadius: 4,
                                     border: '1px solid #cbd5e1',
                                     fontFamily: 'inherit',
-                                    fontVariantNumeric: 'normal',
+                                    fontVariantNumeric: 'tabular-nums',
                                   }}
                                 />
-                                <span style={{ fontSize: 10.5, color: '#64748b', minWidth: 38, textAlign: 'right' }}>
+                                <span style={{ fontSize: 10.5, color: '#64748b', minWidth: 38, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
                                   {totalLine > 0 ? `${(totalLine / 1000).toLocaleString('vi-VN')}k` : '0'}
                                 </span>
                               </div>
@@ -836,14 +840,14 @@ export const CloseShiftModal: FC<Props> = ({
 
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
                     <span style={{ color: '#475569' }}>Tiền lý thuyết hệ thống:</span>
-                    <span style={{ fontWeight: 700, color: '#1e293b' }}>
+                    <span style={{ fontWeight: 700, color: '#1e293b', fontVariantNumeric: 'tabular-nums' }}>
                       {expectedCash.toLocaleString('vi-VN')} đ
                     </span>
                   </div>
 
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
                     <span style={{ color: '#475569' }}>Tiền thực tế trong két:</span>
-                    <span style={{ fontWeight: 800, color: '#0f766e', fontSize: 15 }}>
+                    <span style={{ fontWeight: 800, color: '#0f172a', fontSize: 15, fontVariantNumeric: 'tabular-nums' }}>
                       {actualCashCounted.toLocaleString('vi-VN')} đ
                     </span>
                   </div>
@@ -859,27 +863,34 @@ export const CloseShiftModal: FC<Props> = ({
                       fontWeight: 700,
                     }}
                   >
-                    <span>Chênh lệch:</span>
+                    <span style={{ color: '#334155' }}>Chênh lệch:</span>
                     <span
                       style={{
                         padding: '3px 8px',
                         borderRadius: 6,
                         fontSize: 12.5,
-                        backgroundColor: discrepancy === 0 ? '#ecfdf5' : discrepancy > 0 ? '#eff6ff' : '#fef2f2',
-                        color: discrepancy === 0 ? '#059669' : discrepancy > 0 ? '#2563eb' : '#dc2626',
-                        border: discrepancy === 0 ? '1px solid #a7f3d0' : discrepancy > 0 ? '1px solid #bfdbfe' : '1px solid #fecaca',
+                        fontVariantNumeric: 'tabular-nums',
+                        backgroundColor: !requiresDiscrepancyReason ? '#ffffff' : discrepancy > 0 ? '#ffffff' : '#fef2f2',
+                        color: !requiresDiscrepancyReason ? '#0f766e' : discrepancy > 0 ? '#1d4ed8' : '#b91c1c',
+                        border: !requiresDiscrepancyReason ? '1px solid #cbd5e1' : discrepancy > 0 ? '1px solid #cbd5e1' : '1px solid #fecaca',
                       }}
                     >
                       {discrepancy > 0 ? `+${discrepancy.toLocaleString('vi-VN')}` : discrepancy.toLocaleString('vi-VN')} đ
-                      {discrepancy === 0 ? ' (Khớp 100%)' : discrepancy > 0 ? ' (Thừa)' : ' (Thiếu)'}
+                      {discrepancy === 0
+                        ? ' (Khớp 100%)'
+                        : isMinorDiscrepancy
+                          ? ' (Lệch nhỏ < 1.000đ)'
+                          : discrepancy > 0
+                            ? ' (Thừa)'
+                            : ' (Thiếu)'}
                     </span>
                   </div>
 
-                  {discrepancy !== 0 && (
+                  {requiresDiscrepancyReason && (
                     <div style={{ marginTop: 4 }}>
-                      <label className="modal-label" style={{ fontSize: 12, color: '#dc2626' }}>
+                      <label className="modal-label" style={{ fontSize: 12, color: '#b91c1c' }}>
                         Lý do chênh lệch (*)
-                        {!discrepancyReason.trim() && <span style={{ fontSize: 11, fontWeight: 500, color: '#dc2626' }}> — Bắt buộc nhập giải trình</span>}
+                        {!discrepancyReason.trim() && <span style={{ fontSize: 11, fontWeight: 500, color: '#b91c1c' }}> — Bắt buộc nhập giải trình (lệch ≥ 1.000đ)</span>}
                       </label>
                       <textarea
                         value={discrepancyReason}
@@ -896,8 +907,8 @@ export const CloseShiftModal: FC<Props> = ({
                 </div>
 
                 {/* 4. PHÂN BỔ BÀN GIAO TIỀN MẶT */}
-                <div style={{ border: '1px solid #cbd5e1', borderRadius: 10, padding: '12px 14px', backgroundColor: '#ffffff' }}>
-                  <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 8, color: '#1e293b' }}>
+                <div style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: '12px 14px', backgroundColor: '#ffffff' }}>
+                  <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 8, color: '#0f172a' }}>
                     Bàn giao tiền sau khi chốt ca
                   </div>
 
@@ -908,11 +919,11 @@ export const CloseShiftModal: FC<Props> = ({
                         type="number"
                         min={0}
                         max={Number.MAX_SAFE_INTEGER}
-                        step={1000}
+                        step={1}
                         value={retainedFloat}
                         onChange={(e) => setRetainedFloat(Math.max(0, parseInt(e.target.value, 10) || 0))}
                         className="modal-input font-bold"
-                        style={{ fontSize: 13, height: 36, fontFamily: 'inherit', fontVariantNumeric: 'normal' }}
+                        style={{ fontSize: 13, height: 36, fontFamily: 'inherit', fontVariantNumeric: 'tabular-nums' }}
                       />
                     </div>
 
@@ -922,18 +933,18 @@ export const CloseShiftModal: FC<Props> = ({
                         type="number"
                         min={0}
                         max={Number.MAX_SAFE_INTEGER}
-                        step={1000}
+                        step={1}
                         value={droppedToSafe}
                         onChange={(e) => setDroppedToSafe(Math.max(0, parseInt(e.target.value, 10) || 0))}
                         className="modal-input font-bold"
-                        style={{ fontSize: 13, height: 36, fontFamily: 'inherit', fontVariantNumeric: 'normal' }}
+                        style={{ fontSize: 13, height: 36, fontFamily: 'inherit', fontVariantNumeric: 'tabular-nums' }}
                       />
                     </div>
                   </div>
 
                   {!isAllocationValid && (
-                    <div style={{ marginTop: 8, fontSize: 12, color: '#dc2626', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 4 }}>
-                      <AlertTriangle size={14} color="#dc2626" style={{ flexShrink: 0 }} />
+                    <div style={{ marginTop: 8, fontSize: 12, color: '#b91c1c', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 4 }}>
+                      <AlertTriangle size={14} color="#b91c1c" style={{ flexShrink: 0 }} />
                       <span>Tổng 2 khoản phải bằng tiền thực đếm ({actualCashCounted.toLocaleString('vi-VN')} đ). Lệch: {Math.abs(allocatedSum - actualCashCounted).toLocaleString('vi-VN')} đ.</span>
                     </div>
                   )}
@@ -945,16 +956,17 @@ export const CloseShiftModal: FC<Props> = ({
                     style={{
                       padding: '10px 12px',
                       borderRadius: 8,
-                      backgroundColor: '#fffbeb',
-                      border: '1px solid #f59e0b',
+                      backgroundColor: '#ffffff',
+                      border: '1px solid #e2e8f0',
+                      borderLeft: shiftTimingStatus.type === 'EARLY' ? '3px solid #d97706' : '3px solid #dc2626',
                       display: 'flex',
                       flexDirection: 'column',
                       gap: 6,
                     }}
                   >
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: 12.5, color: '#b45309' }}>
-                        <Clock size={14} color="#d97706" />
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: 12.5, color: '#0f172a' }}>
+                        <Clock size={14} color={shiftTimingStatus.type === 'EARLY' ? '#b45309' : '#b91c1c'} />
                         <span>Thời gian trực ca: {shiftTimingStatus.label}</span>
                       </div>
                       <span
@@ -963,16 +975,16 @@ export const CloseShiftModal: FC<Props> = ({
                           borderRadius: 999,
                           fontSize: 11,
                           fontWeight: 700,
-                          backgroundColor: shiftTimingStatus.type === 'EARLY' ? '#fef3c7' : '#fee2e2',
+                          backgroundColor: '#f8fafc',
                           color: shiftTimingStatus.type === 'EARLY' ? '#b45309' : '#b91c1c',
-                          border: shiftTimingStatus.type === 'EARLY' ? '1px solid #fcd34d' : '1px solid #fca5a5',
+                          border: '1px solid #e2e8f0',
                         }}
                       >
                         {shiftTimingStatus.type === 'EARLY' ? 'CHỐT CA SỚM' : 'CHỐT CA MUỘN'}
                       </span>
                     </div>
 
-                    <div style={{ fontSize: 11.5, color: '#92400e' }}>
+                    <div style={{ fontSize: 12, color: '#475569' }}>
                       Chốt ca <b>{shiftTimingStatus.type === 'EARLY' ? 'sớm hơn' : 'muộn hơn'}</b> khung giờ ({shiftTimingStatus.targetEndStr}). Bắt buộc nhập lý do giải trình:
                     </div>
                     <input
@@ -985,13 +997,13 @@ export const CloseShiftModal: FC<Props> = ({
                       style={{
                         height: 34,
                         fontSize: 12,
-                        borderColor: !earlyOrLateReason.trim() ? '#f59e0b' : '#10b981',
+                        borderColor: !earlyOrLateReason.trim() ? '#cbd5e1' : '#0f766e',
                         backgroundColor: '#ffffff',
                       }}
                       required={isEarlyOrLate}
                     />
                     {!earlyOrLateReason.trim() && (
-                      <div style={{ fontSize: 11, color: '#b45309', fontWeight: 600, marginTop: 2 }}>
+                      <div style={{ fontSize: 11, color: '#b45309', fontWeight: 500, marginTop: 2 }}>
                         * Vui lòng nhập lý do giải trình để hoàn tất chốt ca.
                       </div>
                     )}
@@ -1078,8 +1090,8 @@ export const CloseShiftModal: FC<Props> = ({
                   gap: 6,
                   padding: '8px 16px',
                   borderRadius: 6,
-                  border: '1px solid #ef4444',
-                  backgroundColor: '#fef2f2',
+                  border: '1px solid #cbd5e1',
+                  backgroundColor: '#ffffff',
                   color: '#b91c1c',
                   fontWeight: 600,
                   cursor: isLoading ? 'not-allowed' : 'pointer',
@@ -1093,18 +1105,18 @@ export const CloseShiftModal: FC<Props> = ({
 
             <button
               type="submit"
-              disabled={!isShiftClosing || isLoading || hasPending || !isAllocationValid || (discrepancy !== 0 && !discrepancyReason.trim()) || (isEarlyOrLate && !earlyOrLateReason.trim())}
+              disabled={!isShiftClosing || isLoading || hasPending || !isAllocationValid || (requiresDiscrepancyReason && !discrepancyReason.trim()) || (isEarlyOrLate && !earlyOrLateReason.trim())}
               style={{
                 display: 'flex',
                 alignItems: 'center',
                 gap: 6,
                 padding: '8px 22px',
                 borderRadius: 6,
-                backgroundColor: !isShiftClosing || hasPending || !isAllocationValid || (discrepancy !== 0 && !discrepancyReason.trim()) || (isEarlyOrLate && !earlyOrLateReason.trim()) ? '#94a3b8' : '#0f766e',
+                backgroundColor: !isShiftClosing || hasPending || !isAllocationValid || (requiresDiscrepancyReason && !discrepancyReason.trim()) || (isEarlyOrLate && !earlyOrLateReason.trim()) ? '#94a3b8' : '#0f766e',
                 color: '#ffffff',
                 border: 'none',
                 fontWeight: 600,
-                cursor: !isShiftClosing || hasPending || !isAllocationValid || (discrepancy !== 0 && !discrepancyReason.trim()) || (isEarlyOrLate && !earlyOrLateReason.trim()) || isLoading ? 'not-allowed' : 'pointer',
+                cursor: !isShiftClosing || hasPending || !isAllocationValid || (requiresDiscrepancyReason && !discrepancyReason.trim()) || (isEarlyOrLate && !earlyOrLateReason.trim()) || isLoading ? 'not-allowed' : 'pointer',
               }}
             >
               <CheckCircle size={16} />

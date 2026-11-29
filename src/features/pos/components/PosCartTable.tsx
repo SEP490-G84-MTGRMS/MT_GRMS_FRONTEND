@@ -1,7 +1,7 @@
 import type { FC } from 'react';
 import { Tag, ShoppingBag, Trash2 } from 'lucide-react';
 import type { CartItem } from '../types/pos.types';
-import { formatPosStockLabel } from '../api/posOrderApi';
+import { formatPosStockByUnit } from '../api/posOrderApi';
 
 interface Props {
   cart: CartItem[];
@@ -58,6 +58,25 @@ export const PosCartTable: FC<Props> = ({
                 const discountPerUnit = Math.max(0, item.unitPrice - item.actualPrice);
                 const lineDiscount = discountPerUnit * item.quantity;
                 const hasFefoDiscount = Boolean((item.fefoDiscountPercent || 0) > 0);
+                const baseAvailableQty =
+                  item.batchId && item.availableQty != null ? item.availableQty : item.product.quantityOnHand;
+                const matchedUnit = item.product.unitPrices?.find(
+                  (u) => (item.unitId && u.unitId === item.unitId) || u.unitName === item.unit
+                );
+                const selectedUnitRate =
+                  Number(matchedUnit?.conversionRate) > 0
+                    ? Number(matchedUnit?.conversionRate)
+                    : item.unit.trim().toLowerCase() === (item.product.stockDisplayUnit || '').trim().toLowerCase() &&
+                        Number(item.product.purchaseToStockRate) > 1
+                      ? Number(item.product.purchaseToStockRate)
+                      : 1;
+                const selectedUnitLabel = (matchedUnit?.unitName || item.unit || item.product.baseUnit || '').trim();
+                const stockLabel = formatPosStockByUnit(
+                  baseAvailableQty,
+                  selectedUnitLabel,
+                  selectedUnitRate,
+                  item.product.baseUnit
+                );
 
                 return (
                   <tr key={item.id} className="pos-cart-row">
@@ -82,15 +101,7 @@ export const PosCartTable: FC<Props> = ({
                       <div style={{ fontWeight: 600, color: '#0f172a' }}>{item.product.name}</div>
                       <div style={{ fontSize: 11, color: '#16a34a', marginTop: 2, display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
                         <span>
-                          &#10003; {item.batchId ? 'Tồn lô:' : 'Tồn khả dụng:'}{' '}
-                          {item.batchId && item.availableQty != null
-                            ? formatPosStockLabel({
-                                quantityOnHand: item.availableQty,
-                                baseUnit: item.product.baseUnit,
-                                stockDisplayUnit: item.product.stockDisplayUnit,
-                                purchaseToStockRate: item.product.purchaseToStockRate,
-                              })
-                            : formatPosStockLabel(item.product)}
+                          &#10003; {item.batchId ? 'Tồn lô:' : 'Tồn khả dụng:'} {stockLabel}
                         </span>
                       </div>
                       {item.batchId && item.batchCode ? (

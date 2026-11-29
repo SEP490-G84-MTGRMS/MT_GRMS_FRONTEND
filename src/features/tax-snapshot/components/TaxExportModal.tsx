@@ -72,7 +72,7 @@ export const TaxExportModal: FC<Props> = ({ snapshot, isOpen, onClose }) => {
   };
 
   return (
-    <div className="tax-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <div className="tax-modal-backdrop tax-modal-backdrop--elevated" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <div ref={dialogRef} className="tax-modal-card" role="dialog" aria-modal="true" aria-label="Xuất hồ sơ khai thuế">
         <div className="tax-modal-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -80,12 +80,9 @@ export const TaxExportModal: FC<Props> = ({ snapshot, isOpen, onClose }) => {
               <Download size={18} />
             </div>
             <div>
-              <h3 style={{ fontSize: '1.1rem', fontWeight: 800, color: '#0F172A', margin: 0 }}>
-                Xuất hồ sơ khai thuế
+              <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: '#0F172A', margin: 0 }}>
+                Xuất hồ sơ khai thuế — {periodTitle}
               </h3>
-              <p style={{ fontSize: '0.78rem', color: '#64748B', margin: '2px 0 0 0' }}>
-                Hồ sơ {periodTitle} (Hồ sơ lưu trữ nội bộ và kê khai điện tử)
-              </p>
             </div>
           </div>
           <button onClick={onClose} className="tax-drawer-close-btn">
@@ -107,7 +104,7 @@ export const TaxExportModal: FC<Props> = ({ snapshot, isOpen, onClose }) => {
                 marginBottom: 12,
               }}
             >
-              ⚠️ {exportError}
+              {exportError}
             </div>
           )}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -154,7 +151,7 @@ export const TaxExportModal: FC<Props> = ({ snapshot, isOpen, onClose }) => {
                 </div>
                 <div style={{ fontSize: '0.78rem', color: '#64748B', marginTop: 2 }}>
                   {canExportXml
-                    ? 'Máy chủ tạo từ snapshot đã chốt và kiểm tra chữ ký HMAC. Cần đối chiếu XSD của cổng thuế trước khi nộp.'
+                    ? 'Máy chủ tạo từ kỳ đã chốt sổ và đối chiếu toàn vẹn dữ liệu. Cần kiểm tra theo chuẩn cổng thuế trước khi nộp.'
                     : 'Chỉ khả dụng sau khi kỳ được chốt thành công và chữ ký toàn vẹn còn hợp lệ.'}
                 </div>
               </div>

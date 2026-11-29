@@ -84,7 +84,7 @@ export const TaxSnapshotTable: FC<Props> = ({
             <tr>
               <th>Kỳ tính thuế</th>
               <th style={{ textAlign: 'right' }}>Doanh thu phát sinh</th>
-              <th style={{ textAlign: 'right' }}>VAT (1%)</th>
+              <th style={{ textAlign: 'right' }}>GTGT (1%)</th>
               <th style={{ textAlign: 'right' }}>PIT (0.5%)</th>
               <th style={{ textAlign: 'right' }}>Tổng thuế phải nộp</th>
               <th style={{ textAlign: 'center' }}>Số hóa đơn</th>
@@ -130,11 +130,11 @@ export const TaxSnapshotTable: FC<Props> = ({
                       >
                         {integrityResults[s.id].isIntegrityValid ? (
                           <>
-                            <ShieldCheck size={11} /> Toàn vẹn HMAC
+                            <ShieldCheck size={11} /> Dữ liệu nguyên vẹn
                           </>
                         ) : (
                           <>
-                            <ShieldAlert size={11} /> Sai lệch chữ ký!
+                            <ShieldAlert size={11} /> Sai lệch dữ liệu!
                           </>
                         )}
                       </span>
@@ -164,7 +164,7 @@ export const TaxSnapshotTable: FC<Props> = ({
                             ? '#DC2626'
                             : '#0F766E',
                       }}
-                      title="Kiểm tra tính toàn vẹn chữ ký số HMAC-SHA256"
+                      title="Kiểm tra dữ liệu chốt sổ có còn nguyên vẹn hay không"
                     >
                       {integrityResults[s.id]?.isIntegrityValid === false ? (
                         <ShieldAlert size={15} />

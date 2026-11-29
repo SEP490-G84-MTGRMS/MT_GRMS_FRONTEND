@@ -3,6 +3,7 @@ import { X, Printer } from 'lucide-react';
 import type { LedgerTransaction } from '../types/cashbook.types';
 import { formatMoney } from '../../finance/utils/formatters';
 import { useAuthStore } from '../../../stores/useAuthStore';
+import { printElementById } from '../../../utils/printHtmlDocument';
 
 interface PrintReceiptModalProps {
   isOpen: boolean;
@@ -52,7 +53,9 @@ export const PrintReceiptModal: FC<PrintReceiptModalProps> = ({
     : 'Hóa đơn';
 
   const handlePrint = () => {
-    window.print();
+    printElementById('cashbook-printable-voucher', {
+      title: `${title} - ${transaction.transactionCode}`,
+    });
   };
 
   return (
@@ -113,8 +116,9 @@ export const PrintReceiptModal: FC<PrintReceiptModalProps> = ({
           </button>
         </div>
 
-        {/* Printable Voucher Card — Marked with .printable-a4-sheet for @media print visibility */}
+        {/* Printable Voucher Card */}
         <div
+          id="cashbook-printable-voucher"
           className="printable-a4-sheet"
           style={{
             border: '1px solid #E2E8F0',

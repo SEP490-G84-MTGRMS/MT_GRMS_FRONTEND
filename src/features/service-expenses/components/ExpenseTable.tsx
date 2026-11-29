@@ -30,7 +30,21 @@ export interface ExpenseTableProps {
   onPay: (item: ServiceExpenseDto) => void;
   onApprove?: (item: ServiceExpenseDto) => void;
   onReject?: (item: ServiceExpenseDto) => void;
+  onToggleTaxDeductible?: (item: ServiceExpenseDto) => void;
   onCancel: (item: ServiceExpenseDto) => void;
+}
+
+function cleanExpenseNote(raw?: string | null): string {
+  if (!raw) return '';
+  return raw
+    .split('|')
+    .map((part) => part.replace(/^\[(ĐÃ HỦY|TỪ CHỐI DUYỆT)\]:\s*/i, '').trim())
+    .filter(
+      (part) =>
+        part &&
+        !/^(Đã duyệt chi|Đã chi thanh toán|Đã giải ngân|Xuất quỹ chi tiền)/i.test(part)
+    )
+    .join(' · ');
 }
 
 export const ExpenseTable: FC<ExpenseTableProps> = ({
@@ -46,6 +60,7 @@ export const ExpenseTable: FC<ExpenseTableProps> = ({
   onPay,
   onApprove,
   onReject,
+  onToggleTaxDeductible,
   onCancel,
 }) => {
   const navigate = useNavigate();
@@ -107,16 +122,23 @@ export const ExpenseTable: FC<ExpenseTableProps> = ({
 
   const tableColGroup = (
     <colgroup>
-      <col style={{ width: '12%' }} />
-      <col style={{ width: '16%' }} />
-      <col style={{ width: '12%' }} />
-      <col style={{ width: '20%' }} />
+      <col style={{ width: '14%' }} />
+      <col style={{ width: '14.5%' }} />
+      <col style={{ width: '13%' }} />
+      <col style={{ width: '19.5%' }} />
+      <col style={{ width: '9%' }} />
       <col style={{ width: '10%' }} />
+      <col style={{ width: '9%' }} />
       <col style={{ width: '11%' }} />
-      <col style={{ width: '11%' }} />
-      <col style={{ width: '8%' }} />
     </colgroup>
   );
+
+  const thPlainStyle: React.CSSProperties = {
+    textTransform: 'none',
+    letterSpacing: '0',
+    fontSize: '11.5px',
+    color: '#475569',
+  };
 
   return (
     <div className="so-list-table-card">
@@ -130,14 +152,14 @@ export const ExpenseTable: FC<ExpenseTableProps> = ({
           {tableColGroup}
           <thead>
             <tr>
-              <th className="so-list-th">Mã phiếu chi</th>
-              <th className="so-list-th">Danh mục chi phí</th>
-              <th className="so-list-th">Chi nhánh</th>
-              <th className="so-list-th">Nhà cung cấp / Diễn giải</th>
-              <th className="so-list-th">Hạn thanh toán</th>
-              <th className="so-list-th" style={{ textAlign: 'right' }}>Số tiền (VNĐ)</th>
-              <th className="so-list-th" style={{ textAlign: 'left' }}>Trạng thái</th>
-              <th className="so-list-th" style={{ textAlign: 'right', paddingRight: '16px' }}>Thao tác</th>
+              <th className="so-list-th" style={thPlainStyle}>Mã phiếu</th>
+              <th className="so-list-th" style={thPlainStyle}>Danh mục</th>
+              <th className="so-list-th" style={thPlainStyle}>Chi nhánh</th>
+              <th className="so-list-th" style={thPlainStyle}>Nhà cung cấp / Nội dung</th>
+              <th className="so-list-th" style={thPlainStyle}>Hạn trả</th>
+              <th className="so-list-th" style={{ ...thPlainStyle, textAlign: 'right' }}>Số tiền</th>
+              <th className="so-list-th" style={{ ...thPlainStyle, textAlign: 'left' }}>Trạng thái</th>
+              <th className="so-list-th" style={{ ...thPlainStyle, textAlign: 'right', paddingRight: '14px' }}>Thao tác</th>
             </tr>
           </thead>
         </table>
@@ -189,19 +211,26 @@ export const ExpenseTable: FC<ExpenseTableProps> = ({
           <table className="so-list-table so-list-table--readable expense-responsive-table">
             {tableColGroup}
             <tbody>
-              {data.map((item) => (
-                <tr key={item.expenseId} className="so-list-row">
+              {data.map((item) => {
+                const isCancelled = item.status === 'Cancelled';
+                const cleanedNote = cleanExpenseNote(item.note);
+
+                return (
+                <tr
+                  key={item.expenseId}
+                  className="so-list-row"
+                  style={{ opacity: isCancelled ? 0.58 : 1 }}
+                >
                   {/* Mã phiếu */}
                   <td className="so-list-td">
                     <span
                       style={{
                         fontFamily: 'var(--font-mono, monospace)',
-                        fontWeight: 700,
+                        fontWeight: 600,
                         fontSize: 12,
-                        backgroundColor: '#f1f5f9',
-                        padding: '2px 6px',
-                        borderRadius: 4,
                         color: '#0f172a',
+                        wordBreak: 'break-all',
+                        textDecoration: isCancelled ? 'line-through' : 'none',
                       }}
                     >
                       {item.voucherCode || item.expenseId}
@@ -210,103 +239,110 @@ export const ExpenseTable: FC<ExpenseTableProps> = ({
 
                   {/* Danh mục chi phí */}
                   <td className="so-list-td">
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                      <span style={{ fontWeight: 600, color: '#0f172a', fontSize: '12.5px' }}>
-                        {EXPENSE_CATEGORY_LABELS[item.category] || item.category}
-                      </span>
-                      {item.isFlaggedAsSuspiciousSplit && (
-                        <span
-                          style={{
-                            fontSize: '0.68rem',
-                            fontWeight: 700,
-                            color: '#b91c1c',
-                            background: '#fef2f2',
-                            border: '1px solid #fecaca',
-                            borderRadius: '9999px',
-                            padding: '1px 6px',
-                          }}
-                          title={item.suspiciousReason || 'Cảnh báo xé nhỏ hạn mức chi (Anti-Splitting)'}
-                        >
-                          ⚠️ Nghi vấn
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        <span style={{ fontWeight: 500, color: '#1e293b', fontSize: '12.5px' }}>
+                          {EXPENSE_CATEGORY_LABELS[item.category] || item.category}
                         </span>
-                      )}
-                      {item.isRecurring && (
-                        <span
-                          style={{
-                            fontSize: '0.68rem',
-                            fontWeight: 600,
-                            color: '#2563eb',
-                            background: '#eff6ff',
-                            border: '1px solid #bfdbfe',
-                            borderRadius: '9999px',
-                            padding: '1px 6px',
+                        {!isCancelled && item.isFlaggedAsSuspiciousSplit && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (item.status === 'Pending' && item.approvalStatus !== 'Approved' && onApprove) {
+                                onApprove(item);
+                              }
+                            }}
+                            style={{
+                              fontSize: '10.5px',
+                              fontWeight: 600,
+                              color: '#b91c1c',
+                              background: '#fef2f2',
+                              border: '1px solid #fecaca',
+                              borderRadius: '4px',
+                              padding: '0 5px',
+                              lineHeight: '16px',
+                              cursor: item.status === 'Pending' && item.approvalStatus !== 'Approved' && onApprove ? 'pointer' : 'default',
+                            }}
+                            title={
+                              item.status === 'Pending' && item.approvalStatus !== 'Approved'
+                                ? `${item.suspiciousReason || 'Nghi vấn xé nhỏ hạn mức chi'} — Bấm để giải trình & phê duyệt`
+                                : item.suspiciousReason || 'Đã gắn cờ nghi vấn xé nhỏ hạn mức chi'
+                            }
+                          >
+                            Nghi vấn
+                          </button>
+                        )}
+                      </div>
+
+                      {!isCancelled && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (canManageExpenses && onToggleTaxDeductible) {
+                              onToggleTaxDeductible(item);
+                            }
                           }}
-                          title={'Chi phí lặp lại định kỳ hàng tháng (ngày ' + (item.recurringDayOfMonth || 1) + ')'}
-                        >
-                          Định kỳ
-                        </span>
-                      )}
-                      {item.isTaxDeductible === false ? (
-                        <span
                           style={{
-                            fontSize: '0.68rem',
-                            fontWeight: 700,
-                            color: '#b45309',
-                            background: '#fef3c7',
-                            border: '1px solid #fde68a',
-                            borderRadius: '9999px',
-                            padding: '1px 6px',
+                            padding: 0,
+                            border: 'none',
+                            background: 'transparent',
+                            fontSize: '11px',
+                            fontWeight: 500,
+                            color: item.isTaxDeductible === false ? '#b45309' : '#64748b',
+                            cursor: canManageExpenses && onToggleTaxDeductible ? 'pointer' : 'default',
+                            textDecoration: canManageExpenses && onToggleTaxDeductible ? 'underline dotted' : 'none',
+                            textUnderlineOffset: '2px',
                           }}
-                          title="Khoản chi nằm trong danh sách loại trừ thuế (Blacklist)"
+                          title={
+                            item.isTaxDeductible === false
+                              ? item.status === 'Paid' && item.amount >= 5_000_000 && item.paymentSourceType !== 'Bank'
+                                ? 'Loại trừ thuế: Chi từ 5.000.000đ trở lên bằng tiền mặt (Điều 6 NĐ 68/2026 yêu cầu chuyển khoản).'
+                                : 'Loại trừ thuế: Đang không tính vào chi phí trừ thuế TNCN. Bấm để chuyển sang Được trừ thuế.'
+                              : 'Được trừ thuế — Bấm để chuyển sang Loại trừ thuế nếu là khoản chi nội bộ/cá nhân.'
+                          }
                         >
-                          Loại trừ thuế
-                        </span>
-                      ) : (
-                        <span
-                          style={{
-                            fontSize: '0.68rem',
-                            fontWeight: 600,
-                            color: '#0f766e',
-                            background: '#f0fdfa',
-                            border: '1px solid #ccfbf1',
-                            borderRadius: '9999px',
-                            padding: '1px 6px',
-                          }}
-                          title="Chi phí hợp lệ phục vụ sản xuất kinh doanh"
-                        >
-                          Hợp lệ thuế
-                        </span>
+                          {item.isTaxDeductible === false ? 'Loại trừ thuế' : 'Được trừ thuế'}
+                        </button>
                       )}
                     </div>
                   </td>
 
                   {/* Chi nhánh */}
-                  <td className="so-list-td" style={{ color: '#475569' }}>
+                  <td className="so-list-td" style={{ color: '#475569', fontSize: '12px', lineHeight: 1.35 }}>
                     {item.branchName || 'Không xác định'}
                   </td>
 
                   {/* NCC / Diễn giải */}
                   <td className="so-list-td">
-                    <div style={{ fontWeight: 600, color: '#0f172a' }}>{item.vendorName}</div>
-                    {item.note && (
+                    <div
+                      style={{
+                        fontWeight: 600,
+                        fontSize: '12.5px',
+                        color: '#0f172a',
+                        textDecoration: isCancelled ? 'line-through' : 'none',
+                      }}
+                    >
+                      {item.vendorName?.trim() || 'Chưa ghi đơn vị'}
+                    </div>
+                    {cleanedNote && (
                       <div
                         style={{
-                          fontSize: '0.74rem',
-                          color: '#94a3b8',
-                          maxWidth: '220px',
+                          fontSize: '11.5px',
+                          color: '#64748b',
+                          marginTop: 1,
                           overflow: 'hidden',
                           textOverflow: 'ellipsis',
                           whiteSpace: 'nowrap',
                         }}
-                        title={item.note}
+                        title={item.note || undefined}
                       >
-                        {item.note}
+                        {cleanedNote}
                       </div>
                     )}
                   </td>
 
                   {/* Hạn thanh toán */}
-                  <td className="so-list-td" style={{ color: '#64748b', fontSize: '0.8rem', whiteSpace: 'nowrap' }}>
+                  <td className="so-list-td" style={{ color: '#475569', fontSize: '12px', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
                     {item.dueDate
                       ? (/^\d{4}-\d{2}-\d{2}/.test(item.dueDate)
                           ? item.dueDate.slice(0, 10).split('-').reverse().join('/')
@@ -315,7 +351,16 @@ export const ExpenseTable: FC<ExpenseTableProps> = ({
                   </td>
 
                   {/* Số tiền */}
-                  <td className="so-list-td" style={{ fontWeight: 800, textAlign: 'right', color: '#0f172a' }}>
+                  <td
+                    className="so-list-td"
+                    style={{
+                      fontWeight: 600,
+                      textAlign: 'right',
+                      color: '#0f172a',
+                      fontVariantNumeric: 'tabular-nums',
+                      textDecoration: isCancelled ? 'line-through' : 'none',
+                    }}
+                  >
                     {formatMoney(item.amount)}
                   </td>
 
@@ -325,8 +370,8 @@ export const ExpenseTable: FC<ExpenseTableProps> = ({
                   </td>
 
                   {/* Thao tác */}
-                  <td className="so-list-td" style={{ textAlign: 'right', paddingRight: '14px' }}>
-                    <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'flex-end', gap: '6px', position: 'relative' }}>
+                  <td className="so-list-td" style={{ textAlign: 'right', paddingRight: '14px', whiteSpace: 'nowrap' }}>
+                    <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'flex-end', gap: '6px', flexWrap: 'nowrap', position: 'relative' }}>
                       {item.attachedBillUrl && (
                         <button
                           type="button"
@@ -337,11 +382,20 @@ export const ExpenseTable: FC<ExpenseTableProps> = ({
                             )
                           }
                           title="Xem hóa đơn đính kèm"
-                          className="po-btn po-btn-secondary"
-                          style={{ height: 28, padding: '0 8px', fontSize: 11.5 }}
+                          className="so-list-action-btn so-list-action-btn--icon"
                         >
-                          <EyeIcon size={12} color="currentColor" />
-                          <span>Hóa đơn</span>
+                          <EyeIcon size={13} color="currentColor" />
+                        </button>
+                      )}
+
+                      {item.status === 'Pending' && item.approvalStatus !== 'Approved' && canManageExpenses && onApprove && (
+                        <button
+                          type="button"
+                          onClick={() => onApprove(item)}
+                          title={item.isFlaggedAsSuspiciousSplit ? 'Giải trình & phê duyệt phiếu chi nghi vấn' : 'Phê duyệt phiếu chi'}
+                          className="so-list-action-btn"
+                        >
+                          <span>Duyệt</span>
                         </button>
                       )}
 
@@ -355,7 +409,7 @@ export const ExpenseTable: FC<ExpenseTableProps> = ({
                             height: 28,
                             padding: '0 10px',
                             fontSize: 12,
-                            fontWeight: 700,
+                            fontWeight: 600,
                             backgroundColor: '#0f766e',
                           }}
                         >
@@ -367,20 +421,19 @@ export const ExpenseTable: FC<ExpenseTableProps> = ({
                         <button
                           type="button"
                           onClick={() => {
-                            const targetSearch = item.voucherCode || item.invoiceNumber || item.expenseId;
-                            navigate('/store-owner/cashbook?search=' + encodeURIComponent(targetSearch));
+                            const isLinkedByRef =
+                              Boolean(item.referenceCode) &&
+                              (item.category === 'Salary' || item.voucherCode?.startsWith('TAX-'));
+                            const targetSearch = isLinkedByRef
+                              ? item.referenceCode!
+                              : (item.voucherCode || item.referenceCode || item.invoiceNumber || item.expenseId);
+                            const targetBranch = item.branchId || 'ALL';
+                            navigate(
+                              `/store-owner/cashbook?branchId=${encodeURIComponent(targetBranch)}&search=${encodeURIComponent(targetSearch)}`
+                            );
                           }}
                           title="Xem phiếu chi dòng tiền trong Sổ quỹ Cashbook"
-                          className="po-btn po-btn-secondary"
-                          style={{
-                            height: 28,
-                            padding: '0 8px',
-                            fontSize: 11.5,
-                            backgroundColor: '#f0fdfa',
-                            borderColor: '#ccfbf1',
-                            color: '#0f766e',
-                            fontWeight: 600,
-                          }}
+                          className="so-list-action-btn"
                         >
                           <ExternalLink size={12} />
                           <span>Sổ quỹ</span>
@@ -521,7 +574,8 @@ export const ExpenseTable: FC<ExpenseTableProps> = ({
                     </div>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         )}

@@ -1,4 +1,5 @@
-import type { FC } from 'react';
+import { useEffect, useRef, type FC } from 'react';
+import { X } from 'lucide-react';
 
 export interface ToastState {
   id: string;
@@ -9,9 +10,28 @@ export interface ToastState {
 interface AdminToastProps {
   toast: ToastState | null;
   onClose: () => void;
+  durationMs?: number;
 }
 
-export const AdminToast: FC<AdminToastProps> = ({ toast, onClose }) => {
+/**
+ * Global toast notification with 10s progressive theme fill animation
+ */
+export const AdminToast: FC<AdminToastProps> = ({
+  toast,
+  onClose,
+  durationMs = 10000,
+}) => {
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => {
+      onCloseRef.current();
+    }, durationMs);
+    return () => clearTimeout(timer);
+  }, [toast?.id, durationMs]);
+
   if (!toast) return null;
 
   const renderIcon = () => {
@@ -60,16 +80,21 @@ export const AdminToast: FC<AdminToastProps> = ({ toast, onClose }) => {
 
   return (
     <div className="admin-toast-container">
-      <div className="admin-toast" role="status" aria-live="polite">
+      <div key={toast.id} className="admin-toast" role="status" aria-live="polite">
+        <div
+          className="admin-toast-progress-fill"
+          style={{ animationDuration: `${durationMs}ms` }}
+          aria-hidden="true"
+        />
         {renderIcon()}
-        <span>{toast.message}</span>
+        <span className="admin-toast-message">{toast.message}</span>
         <button
           type="button"
           className="admin-toast-close"
           onClick={onClose}
           aria-label="Đóng thông báo"
         >
-          &times;
+          <X size={14} />
         </button>
       </div>
     </div>
