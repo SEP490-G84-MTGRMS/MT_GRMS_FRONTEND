@@ -115,7 +115,9 @@ export const StoreOwnerPurchaseOrderListPage: FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
-  const { isBranchLocked, lockedBranchId, scopedBranchId } = useBranchScope();
+  const { isBranchLocked, lockedBranchId, scopedBranchId, isEmployee } = useBranchScope();
+  const poBase = isEmployee ? '/employee/purchase-orders' : '/store-owner/purchase-orders';
+  const grnBase = isEmployee ? '/employee/goods-receipts' : '/store-owner/goods-receipts';
   const supplierIdFromUrl = searchParams.get('supplierId') || searchParams.get('supplier') || '';
   const codeFromUrl = searchParams.get('code') || searchParams.get('keyword') || '';
 
@@ -358,7 +360,7 @@ export const StoreOwnerPurchaseOrderListPage: FC = () => {
       !(isExchange && order.status === 'PARTIALLY_RECEIVED')
     ) {
       showToast(`PO ${order.poCode} đã nhập kho (${order.activeGoodsReceiptCode}). Mở phiếu nhập.`, 'info');
-      navigate(`/store-owner/goods-receipts/${grnId}`);
+      navigate(`${grnBase}/${grnId}`);
       return;
     }
 
@@ -369,7 +371,7 @@ export const StoreOwnerPurchaseOrderListPage: FC = () => {
 
     if (grnId && grnStatus === 'DRAFT') {
       showToast(`Tiếp tục xác nhận phiếu nhập nháp ${order.activeGoodsReceiptCode}.`, 'info');
-      navigate(`/store-owner/goods-receipts/${grnId}/confirm`);
+      navigate(`${grnBase}/${grnId}/confirm`);
       return;
     }
 
@@ -378,7 +380,7 @@ export const StoreOwnerPurchaseOrderListPage: FC = () => {
       poCode: order.poCode,
     });
     showToast(`Tạo phiếu nhập kho từ PO ${order.poCode}.`, 'info');
-    navigate(`/store-owner/goods-receipts/create?${params.toString()}`);
+    navigate(`${grnBase}/create?${params.toString()}`);
   };
 
   return (
@@ -407,24 +409,26 @@ export const StoreOwnerPurchaseOrderListPage: FC = () => {
         </div>
 
         <div className="so-list-header-actions">
-          <button
-            type="button"
-            onClick={() => navigate('/store-owner/purchase-orders/dispatch-hub')}
-            className="po-btn po-btn-outline"
-            title="Chuyển sang Trung tâm chốt đơn & tách PO theo NCC"
-          >
-            <Zap size={14} color="#0d9488" />
-            <span>Chốt đơn với nhà cung cấp</span>
-          </button>
+          {!isEmployee && (
+            <button
+              type="button"
+              onClick={() => navigate('/store-owner/purchase-orders/dispatch-hub')}
+              className="po-btn po-btn-outline"
+              title="Chuyển sang Trung tâm chốt đơn & tách PO theo NCC"
+            >
+              <Zap size={14} color="#0d9488" />
+              <span>Chốt đơn với nhà cung cấp</span>
+            </button>
+          )}
 
           <button
             type="button"
-            onClick={() => navigate('/store-owner/purchase-orders/create-matrix')}
+            onClick={() => navigate(`${poBase}/create-matrix`)}
             className="po-btn po-btn-secondary"
-            title="Mở Bảng lưới đặt hàng ma trận"
+            title="Mở đề xuất đặt hàng"
           >
             <Grid size={14} />
-            <span>Bảng lưới đặt hàng</span>
+            <span>Đề xuất đặt hàng</span>
           </button>
         </div>
       </div>
@@ -475,7 +479,7 @@ export const StoreOwnerPurchaseOrderListPage: FC = () => {
             `Mở ma trận để sửa SL đơn ${order.poCode}${order.revisionNumber && order.revisionNumber > 1 ? ` (Rev ${order.revisionNumber})` : ''}. Chốt lại trước cutoff để cập nhật PO.`,
             'info'
           );
-          navigate(`/store-owner/purchase-orders/create-matrix?${params.toString()}`);
+          navigate(`${poBase}/create-matrix?${params.toString()}`);
         }}
         onReceiveOrder={handleReceiveOrder}
       />

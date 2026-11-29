@@ -376,7 +376,7 @@ export const SupplierOrderDispatchHubPage: FC = () => {
         <div className="so-list-header-actions">
           <Link to="/store-owner/purchase-orders/create-matrix" className="po-btn po-btn-secondary">
             <Grid3x3 size={14} />
-            <span>Ma trận đặt hàng</span>
+            <span>Đề xuất đặt hàng</span>
           </Link>
           <Link to="/store-owner/purchase-orders/list" className="po-btn po-btn-secondary">
             <ListOrdered size={14} />

@@ -71,6 +71,8 @@ function mapBackendEntryToLedgerTransaction(
   const isCompensating =
     entry.sourceType === 'COMPENSATING' || entry.sourceType === 'EXPENSE_REVERSAL';
   const isExpense = entry.sourceType === 'EXPENSE' || entry.sourceType === 'EXPENSE_REVERSAL';
+  const isSupplierPayment =
+    entry.sourceType === 'SUPPLIER_PAYMENT' || entry.sourceType === 'AP_PAYMENT';
   const isSalary =
     entry.sourceType === 'SALARY' ||
     entry.sourceType === 'SALARY_ADVANCE' ||
@@ -96,11 +98,14 @@ function mapBackendEntryToLedgerTransaction(
     TAX_PAYMENT: 'Nộp thuế nhà nước',
     ASSET_PURCHASE: 'Mua sắm trang thiết bị / Tài sản',
     OTHER_PAYMENT: 'Chi khác ngoài hóa đơn',
+    SUPPLIER_PAYMENT: 'Thanh toán công nợ NCC',
   };
   const defaultCategory =
     (entry.categoryCode && categoryLabels[entry.categoryCode]) ||
     (isPos
       ? 'Doanh thu bán hàng POS'
+      : isSupplierPayment
+      ? 'Thanh toán công nợ NCC'
       : isExpense
       ? 'Chi phí vận hành'
       : isSalary
@@ -122,7 +127,7 @@ function mapBackendEntryToLedgerTransaction(
   const counterpartyType =
     isPos || isDebt
       ? 'CUSTOMER'
-      : isExpense
+      : isExpense || isSupplierPayment
       ? 'SUPPLIER'
       : 'INTERNAL';
 
@@ -136,6 +141,8 @@ function mapBackendEntryToLedgerTransaction(
 
   const sourceModuleName: LedgerTransaction['sourceModuleName'] = isPos
     ? 'POS_RETAIL'
+    : isSupplierPayment
+    ? 'SUPPLIER_PO'
     : isExpense
     ? 'SERVICE_OPEX'
     : isDebt
@@ -148,6 +155,8 @@ function mapBackendEntryToLedgerTransaction(
 
   const referenceDocType: LedgerTransaction['referenceDocType'] = isPos
     ? 'POS_ORDER'
+    : isSupplierPayment
+    ? 'PURCHASE_ORDER'
     : isExpense
     ? 'SERVICE_EXPENSE'
     : isDebt
