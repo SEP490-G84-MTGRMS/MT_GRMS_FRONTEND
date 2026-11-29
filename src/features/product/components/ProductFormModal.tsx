@@ -40,6 +40,7 @@ type FormUnitRow = {
   barcode: string;
   costPrice: number;
   sellingPrice: number;
+  sellingPriceDirty?: boolean;
   isBaseUnit: boolean;
   isPurchaseUnit: boolean;
 };
@@ -54,6 +55,7 @@ const createUnitRow = (partial?: Partial<FormUnitRow>): FormUnitRow => ({
   barcode: '',
   costPrice: 0,
   sellingPrice: 0,
+  sellingPriceDirty: false,
   isBaseUnit: false,
   isPurchaseUnit: false,
   ...partial,
@@ -329,6 +331,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
     createUnitRow({ isBaseUnit: true, isPurchaseUnit: true }),
   ]);
   const [deletedUnitIds, setDeletedUnitIds] = useState<string[]>([]);
+  const baseUnitInputRef = useRef<HTMLInputElement>(null);
 
   const handleApplyMasterSuggestion = () => {
     if (!masterSuggestion) return;
@@ -385,6 +388,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   const [warningMsg, setWarningMsg] = useState('');
   const [validationPopupMsg, setValidationPopupMsg] = useState<string>('');
   const [showPriceHistory, setShowPriceHistory] = useState(false);
+  const [hasSubmitted, setHasSubmitted] = useState(false);
   const [touched, setTouched] = useState<{
     productCode?: boolean;
     barcode?: boolean;
@@ -457,6 +461,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
             barcode: u.barcode || '',
             costPrice: baseCost > 0 ? baseCost * rate : 0,
             sellingPrice: u.price || 0,
+            sellingPriceDirty: true,
             isBaseUnit: false,
             isPurchaseUnit: Boolean(u.isPurchaseUnit),
           });
@@ -532,6 +537,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
 
         setWarningMsg('');
         setValidationPopupMsg('');
+        setHasSubmitted(false);
         setTouched({});
       } else {
         setProductCode('');
@@ -557,6 +563,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
 
         setWarningMsg('');
         setValidationPopupMsg('');
+        setHasSubmitted(false);
         setTouched({});
         setPreviewImageModalUrl(null);
       }
@@ -738,55 +745,29 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   };
 
   const handleAddUnitRow = () => {
+    const hasBaseUnitName = Boolean((unitRows[0]?.unitName || '').trim());
+    if (!hasBaseUnitName) {
+      setTouched((prev) => ({ ...prev, baseUnit: true }));
+      triggerValidationError('Vui lòng nhập tên đơn vị cơ bản trước khi thêm đơn vị mới.');
+      baseUnitInputRef.current?.focus();
+      return;
+    }
     setValidationPopupMsg('');
+    setHasSubmitted(false);
     setUnitRows((prev) => {
-      const baseId = prev.find((r) => r.isBaseUnit)?.id ?? null;
+      const base = prev.find((r) => r.isBaseUnit) ?? prev[0];
+      const baseId = base?.id ?? null;
+      const initialQty = 1;
       return [
         ...prev,
         createUnitRow({
           convertsToId: baseId,
-          convertsToQty: 1,
+          convertsToQty: initialQty,
+          costPrice: Math.round((base?.costPrice ?? 0) * initialQty),
+          sellingPrice: Math.round((base?.sellingPrice ?? 0) * initialQty),
+          sellingPriceDirty: false,
         }),
       ];
-    });
-  };
-
-  const handleSelectBaseUnit = (id: string) => {
-    if (hasTransactions) return;
-    const promoted = unitRows.find((r) => r.id === id);
-    if (promoted && !promoted.isBaseUnit && !promoted.id.startsWith('uom-') && promoted.id !== 'base') {
-      setDeletedUnitIds((prev) => (prev.includes(promoted.id) ? prev : [...prev, promoted.id]));
-    }
-    setUnitRows((prev) => {
-      const oldBase = prev.find((r) => r.isBaseUnit);
-      const oldBaseId = oldBase?.id;
-      const demotedNewId = newUnitRowId();
-      const newBaseId = 'base';
-
-      return prev.map((r) => {
-        if (r.id === id) {
-          return {
-            ...r,
-            id: newBaseId,
-            isBaseUnit: true,
-            convertsToQty: 1,
-            convertsToId: null,
-          };
-        }
-        if (r.isBaseUnit) {
-          return {
-            ...r,
-            id: demotedNewId,
-            isBaseUnit: false,
-            convertsToQty: 1,
-            convertsToId: newBaseId,
-          };
-        }
-        let convertsToId = r.convertsToId;
-        if (convertsToId === id) convertsToId = newBaseId;
-        if (convertsToId === oldBaseId) convertsToId = demotedNewId;
-        return { ...r, isBaseUnit: false, convertsToId };
-      });
     });
   };
 
@@ -810,6 +791,9 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       return;
     }
     const row = unitRows.find((r) => r.id === id);
+    if (!row?.isBaseUnit && field === 'costPrice') {
+      return;
+    }
     if (field === 'sellingPrice' && row?.isBaseUnit && allowRepack && !processedPriceDirty) {
       setProcessedSellingPrice(Number(value) || 0);
     }
@@ -824,27 +808,60 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       triggerValidationError('Không thể quy đổi một đơn vị về chính nó.');
       return;
     }
+
+    // Khi sửa giá bán ở Đơn vị cơ bản → tự động cập nhật giá bán cho các ĐVT quy đổi chưa tự sửa tay
+    if (row?.isBaseUnit && field === 'sellingPrice') {
+      const nextBaseSellingPrice = Number(value) || 0;
+      setUnitRows((prev) =>
+        prev.map((r) => {
+          if (r.id === id) return { ...r, sellingPrice: nextBaseSellingPrice };
+          if (!r.isBaseUnit && !r.sellingPriceDirty) {
+            const qty = Number(r.convertsToQty) > 0 ? Number(r.convertsToQty) : 0;
+            return { ...r, sellingPrice: Math.round(nextBaseSellingPrice * qty) };
+          }
+          return r;
+        })
+      );
+      return;
+    }
+
+    // Khi sửa hệ số quy đổi ở ĐVT phụ → tự động tính lại giá bán mặc định nếu chưa tự sửa tay
+    if (!row?.isBaseUnit && field === 'convertsToQty') {
+      const nextQty = Number(value) || 0;
+      const currentBaseSelling = unitRows[0]?.sellingPrice ?? 0;
+      const currentBaseCost = unitRows[0]?.costPrice ?? 0;
+      patchUnitRow(id, {
+        convertsToQty: nextQty,
+        costPrice: Math.round(currentBaseCost * nextQty),
+        ...(!row?.sellingPriceDirty
+          ? { sellingPrice: Math.round(currentBaseSelling * nextQty) }
+          : {}),
+      });
+      return;
+    }
+
+    // Khi người dùng tự nhập giá bán ở ĐVT phụ → đánh dấu đã tùy chỉnh để không bị ghi đè
+    if (!row?.isBaseUnit && field === 'sellingPrice') {
+      patchUnitRow(id, {
+        sellingPrice: Number(value) || 0,
+        sellingPriceDirty: true,
+      });
+      return;
+    }
+
     patchUnitRow(id, { [field]: value } as Partial<FormUnitRow>);
   };
 
   const handleRemoveUnitRow = (id: string) => {
-    if (unitRows.length <= 1) {
-      triggerValidationError('Cần giữ ít nhất một đơn vị.');
+    const removed = unitRows.find((u) => u.id === id);
+    if (!removed || removed.isBaseUnit) {
       return;
     }
-    const removed = unitRows.find((u) => u.id === id);
     if (!id.startsWith('uom-') && id !== 'base') {
       setDeletedUnitIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
     }
     setUnitRows((prev) => {
       let next = prev.filter((u) => u.id !== id);
-      if (!next.some((r) => r.isBaseUnit) && next[0]) {
-        next = next.map((r, idx) =>
-          idx === 0
-            ? { ...r, isBaseUnit: true, convertsToQty: 1, convertsToId: null }
-            : r
-        );
-      }
       const baseId = next.find((r) => r.isBaseUnit)?.id ?? next[0]?.id ?? null;
       next = next.map((r) => {
         if (r.convertsToId === id) {
@@ -857,7 +874,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       }
       return next;
     });
-    if (removed?.isPurchaseUnit && (removed.unitName || '').trim().toLowerCase() === 'kg') {
+    if (removed.isPurchaseUnit && (removed.unitName || '').trim().toLowerCase() === 'kg') {
       setAllowRepack(false);
     }
   };
@@ -904,6 +921,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
 
   // Submit Handler
   const handleSubmit = async (saveAndAddNew: boolean = false) => {
+    setHasSubmitted(true);
     setTouched({
       productCode: true,
       barcode: true,
@@ -1037,7 +1055,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
           triggerValidationError(`Giá bán của đơn vị "${uName}" phải lớn hơn 0 và không vượt quá 1.000.000.000 đ.`);
           return;
         }
-        if (row.costPrice < 0 || row.costPrice > 1_000_000_000) {
+        if (row.isBaseUnit && (row.costPrice < 0 || row.costPrice > 1_000_000_000)) {
           triggerValidationError(`Giá vốn của đơn vị "${uName}" không hợp lệ (0 - 1.000.000.000 đ).`);
           return;
         }
@@ -1095,29 +1113,11 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
         };
       });
 
-      // BE chỉ lưu 1 giá vốn theo ĐVT cơ bản. Ưu tiên giá vốn dòng ĐV nhập (giá nhập) → quy về base.
-      let costToSave = 0;
-      if (userRole === 'StoreOwner') {
-        if (purchase && !purchase.isBaseUnit && purchase.costPrice > 0) {
-          const chain = resolveUnitChain(purchase.id, unitRows);
-          if (chain.rateToBase > 0) costToSave = purchase.costPrice / chain.rateToBase;
-        }
-        if (!(costToSave > 0) && base.costPrice > 0) {
-          costToSave = base.costPrice;
-        }
-        if (!(costToSave > 0)) {
-          for (const r of unitRows) {
-            if (r.isBaseUnit || !(r.costPrice > 0)) continue;
-            const chain = resolveUnitChain(r.id, unitRows);
-            if (chain.rateToBase > 0) {
-              costToSave = r.costPrice / chain.rateToBase;
-              break;
-            }
-          }
-        }
-      } else {
-        costToSave = productToEdit?.costPrice ?? 0;
-      }
+      // BE lưu 1 giá vốn chuẩn theo ĐVT cơ bản (Single Source of Truth)
+      const costToSave =
+        userRole === 'StoreOwner'
+          ? Math.max(0, base?.costPrice ?? 0)
+          : (productToEdit?.costPrice ?? 0);
 
       const payload: Partial<ProductItem> = {
         productCode: productCode.trim() || undefined,
@@ -1168,6 +1168,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
         setAllowRepack(false);
         setWarningMsg('');
         setValidationPopupMsg('');
+        setHasSubmitted(false);
         setTouched({});
         setPreviewImageModalUrl(null);
       }
@@ -2097,24 +2098,20 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
             {/* ───────────────────────────────────────────────────────── */}
             <div style={sectionCardStyle}>
               <h4 style={sectionTitleStyle}>2. Đơn vị &amp; giá</h4>
-              <p style={{ margin: '0 0 12px', fontSize: 12, color: '#64748B', lineHeight: 1.45 }}>
-                Ví dụ: 1 Lốc = 4 Hộp, 1 Thùng = 5 Lốc → hệ thống tự ra 1 Thùng = 20 Hộp (đơn vị cơ bản).
-              </p>
 
               <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, overflowX: 'auto' }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
                   <thead>
                     <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', color: '#475569' }}>
-                      <th style={{ ...thStyle, textAlign: 'left', minWidth: 120 }}>Đơn vị</th>
-                      <th style={{ ...thStyle, textAlign: 'left', minWidth: 320 }}>Quy đổi</th>
+                      <th style={{ ...thStyle, textAlign: 'left', minWidth: 165 }}>Đơn vị</th>
+                      <th style={{ ...thStyle, textAlign: 'left', minWidth: 210 }}>Quy đổi</th>
                       {userRole === 'StoreOwner' && (
-                        <th style={{ ...thStyle, textAlign: 'right', width: 110 }}>Giá vốn</th>
+                        <th style={{ ...thStyle, textAlign: 'right', width: 130, minWidth: 120 }}>Giá vốn</th>
                       )}
-                      <th style={{ ...thStyle, textAlign: 'right', width: 120 }}>
+                      <th style={{ ...thStyle, textAlign: 'right', width: 155, minWidth: 145 }}>
                         Giá bán <span style={{ color: '#EF4444' }}>*</span>
                       </th>
-                      <th style={{ ...thStyle, textAlign: 'center', width: 72 }}>Cơ bản</th>
-                      <th style={{ ...thStyle, textAlign: 'center', width: 72 }}>ĐV nhập</th>
+                      <th style={{ ...thStyle, textAlign: 'center', width: 76 }}>ĐV nhập</th>
                       <th style={{ ...thStyle, width: 44 }}></th>
                     </tr>
                   </thead>
@@ -2122,12 +2119,42 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                     {unitRows.map((row) => {
                       const rowErr = getUnitRowErrors(row);
                       const lockBaseName = hasTransactions && row.isBaseUnit;
-                      const showBaseErr = row.isBaseUnit && baseUnitError;
-                      const convertTargets = unitRows.filter((o) => o.id !== row.id);
+                      const showUnitNameErr = row.isBaseUnit
+                        ? Boolean((hasSubmitted || touched.baseUnit) && (rowErr.unitNameError || baseUnitError))
+                        : Boolean(hasSubmitted && rowErr.unitNameError);
+                      const showConversionErr = Boolean(!row.isBaseUnit && hasSubmitted && rowErr.conversionError);
+                      const showCostErr = Boolean(
+                        row.isBaseUnit && (hasSubmitted || touched.costPrice) && (rowErr.rowCostError || costPriceError)
+                      );
+                      const showPriceErr = row.isBaseUnit
+                        ? Boolean((hasSubmitted || touched.sellingPrice) && (rowErr.priceError || sellingPriceError))
+                        : Boolean(hasSubmitted && rowErr.priceError);
+                      const rateToBase = row.isBaseUnit
+                        ? 1
+                        : Number.isFinite(rowErr.rateToBase) && rowErr.rateToBase > 0
+                          ? rowErr.rateToBase
+                          : 0;
+                      const effectiveCostPrice = row.isBaseUnit
+                        ? costPrice
+                        : Math.round(costPrice * rateToBase);
+
                       return (
                         <tr key={row.id} style={{ borderBottom: '1px solid #F1F5F9', verticalAlign: 'top' }}>
                           <td style={tdStyle}>
+                            <div
+                              style={{
+                                fontSize: 11.5,
+                                lineHeight: '16px',
+                                height: 16,
+                                fontWeight: row.isBaseUnit ? 600 : 500,
+                                color: row.isBaseUnit ? '#0F766E' : '#475569',
+                                marginBottom: 4,
+                              }}
+                            >
+                              {row.isBaseUnit ? 'Tên đơn vị cơ bản' : 'Tên đơn vị'}
+                            </div>
                             <input
+                              ref={row.isBaseUnit ? baseUnitInputRef : undefined}
                               type="text"
                               className="filter-input"
                               placeholder="Hộp, Lốc, Thùng..."
@@ -2143,201 +2170,200 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                               }}
                               style={{
                                 ...cellInputStyle,
+                                width: '100%',
+                                boxSizing: 'border-box',
                                 ...(lockBaseName
                                   ? { backgroundColor: '#F1F5F9', color: '#64748B', cursor: 'not-allowed' }
                                   : {}),
-                                ...(rowErr.unitNameError || showBaseErr ? errorBorderStyle : {}),
+                                ...(showUnitNameErr ? errorBorderStyle : {}),
                               }}
                             />
-                            {(rowErr.unitNameError || showBaseErr) && (
-                              <div style={cellErrorStyle}>{rowErr.unitNameError || baseUnitError}</div>
+                            {showUnitNameErr && (
+                              <div style={{ ...cellErrorStyle, lineHeight: 1.35 }}>
+                                {rowErr.unitNameError || baseUnitError}
+                              </div>
                             )}
                           </td>
                           <td style={tdStyle}>
-                            {row.isBaseUnit ? (
-                              <div style={{ paddingTop: 8, color: '#94A3B8', fontSize: 12.5 }}>
-                                Đơn vị tồn kho (chuẩn = 1)
-                              </div>
-                            ) : (
-                              <div>
-                                <div
-                                  style={{
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    gap: 6,
-                                    flexWrap: 'nowrap',
-                                    whiteSpace: 'nowrap',
-                                  }}
-                                >
-                                  <span style={{ color: '#64748B', fontWeight: 600, flexShrink: 0 }}>
-                                    1 {row.unitName.trim() || '…'} =
-                                  </span>
+                            <div style={{ paddingTop: 20 }}>
+                              {row.isBaseUnit ? (
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                                   <input
-                                    type="number"
+                                    type="text"
                                     className="filter-input"
-                                    min={0.0001}
-                                    step="any"
-                                    placeholder="4"
-                                    value={row.convertsToQty === 0 ? '' : row.convertsToQty}
-                                    onChange={(e) =>
-                                      handleUpdateUnitRow(
-                                        row.id,
-                                        'convertsToQty',
-                                        e.target.value === '' ? 0 : Number(e.target.value)
-                                      )
-                                    }
-                                    onFocus={(e) => e.target.select()}
+                                    value="1"
+                                    disabled
+                                    readOnly
+                                    title="Hệ số quy đổi của đơn vị cơ bản luôn là 1"
                                     style={{
                                       ...cellInputStyle,
                                       width: 64,
-                                      flexShrink: 0,
                                       textAlign: 'center',
-                                      ...(rowErr.conversionError ? errorBorderStyle : {}),
+                                      backgroundColor: '#F1F5F9',
+                                      color: '#64748B',
+                                      cursor: 'not-allowed',
                                     }}
                                   />
-                                  <select
-                                    className="filter-input"
-                                    value={row.convertsToId || ''}
-                                    onChange={(e) =>
-                                      handleUpdateUnitRow(row.id, 'convertsToId', e.target.value || null)
-                                    }
+                                  <span style={{ color: '#94A3B8', fontSize: 12 }}>
+                                    Đơn vị tồn kho (chuẩn = 1)
+                                  </span>
+                                </div>
+                              ) : (
+                                <div>
+                                  <div
                                     style={{
-                                      ...cellInputStyle,
-                                      width: 110,
-                                      flexShrink: 0,
-                                      ...(rowErr.conversionError ? errorBorderStyle : {}),
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      gap: 8,
+                                      flexWrap: 'nowrap',
+                                      whiteSpace: 'nowrap',
                                     }}
                                   >
-                                    <option value="">Chọn ĐVT</option>
-                                    {convertTargets.map((t) => (
-                                      <option key={t.id} value={t.id}>
-                                        {t.unitName.trim() || '(chưa đặt tên)'}
-                                      </option>
-                                    ))}
-                                  </select>
-                                  {rowErr.pathLabel && !rowErr.conversionError && (
-                                    <span
+                                    <input
+                                      type="number"
+                                      className="filter-input"
+                                      min={0.0001}
+                                      step="any"
+                                      placeholder="4"
+                                      value={row.convertsToQty === 0 ? '' : row.convertsToQty}
+                                      onChange={(e) =>
+                                        handleUpdateUnitRow(
+                                          row.id,
+                                          'convertsToQty',
+                                          e.target.value === '' ? 0 : Number(e.target.value)
+                                        )
+                                      }
+                                      onFocus={(e) => e.target.select()}
                                       style={{
-                                        fontSize: 11.5,
-                                        color: '#0F766E',
-                                        fontWeight: 600,
-                                        overflow: 'hidden',
-                                        textOverflow: 'ellipsis',
+                                        ...cellInputStyle,
+                                        width: 80,
+                                        flexShrink: 0,
+                                        textAlign: 'center',
+                                        ...(showConversionErr ? errorBorderStyle : {}),
                                       }}
-                                      title={rowErr.pathLabel}
-                                    >
-                                      · {rowErr.pathLabel}
+                                    />
+                                    <span style={{ color: '#64748B', fontSize: 12.5, fontWeight: 500 }}>
+                                      {baseUnit.trim() || 'đơn vị cơ bản'}
                                     </span>
+                                  </div>
+                                  {showConversionErr && (
+                                    <div style={{ ...cellErrorStyle, lineHeight: 1.35 }}>
+                                      {rowErr.conversionError}
+                                    </div>
                                   )}
                                 </div>
-                                {rowErr.conversionError && (
-                                  <div style={cellErrorStyle}>{rowErr.conversionError}</div>
-                                )}
-                              </div>
-                            )}
+                              )}
+                            </div>
                           </td>
                           {userRole === 'StoreOwner' && (
                             <td style={tdStyle}>
+                              <div style={{ paddingTop: 20 }}>
+                                <input
+                                  type="text"
+                                  inputMode="numeric"
+                                  className="filter-input"
+                                  placeholder="0"
+                                  value={formatCurrencyInput(effectiveCostPrice)}
+                                  disabled={!row.isBaseUnit}
+                                  readOnly={!row.isBaseUnit}
+                                  title={
+                                    !row.isBaseUnit
+                                      ? 'Giá vốn tự động tính theo Đơn vị cơ bản × Quy đổi'
+                                      : undefined
+                                  }
+                                  onChange={(e) => {
+                                    if (!row.isBaseUnit) return;
+                                    handleUpdateUnitRow(row.id, 'costPrice', parseCurrencyInput(e.target.value));
+                                    setTouched((prev) => ({ ...prev, costPrice: true }));
+                                  }}
+                                  onFocus={(e) => {
+                                    if (row.isBaseUnit) e.target.select();
+                                  }}
+                                  style={{
+                                    ...cellInputStyle,
+                                    width: '100%',
+                                    boxSizing: 'border-box',
+                                    textAlign: 'right',
+                                    ...(!row.isBaseUnit
+                                      ? { backgroundColor: '#F1F5F9', color: '#64748B', cursor: 'not-allowed' }
+                                      : {}),
+                                    ...(showCostErr ? errorBorderStyle : {}),
+                                  }}
+                                />
+                                {showCostErr && (
+                                  <div style={{ ...cellErrorStyle, lineHeight: 1.35 }}>
+                                    {rowErr.rowCostError || costPriceError}
+                                  </div>
+                                )}
+                              </div>
+                            </td>
+                          )}
+                          <td style={tdStyle}>
+                            <div style={{ paddingTop: 20 }}>
                               <input
                                 type="text"
                                 inputMode="numeric"
                                 className="filter-input"
                                 placeholder="0"
-                                value={formatCurrencyInput(row.costPrice)}
+                                value={formatCurrencyInput(row.sellingPrice)}
                                 onChange={(e) => {
-                                  handleUpdateUnitRow(row.id, 'costPrice', parseCurrencyInput(e.target.value));
-                                  if (row.isBaseUnit) setTouched((prev) => ({ ...prev, costPrice: true }));
+                                  handleUpdateUnitRow(row.id, 'sellingPrice', parseCurrencyInput(e.target.value));
+                                  if (row.isBaseUnit) setTouched((prev) => ({ ...prev, sellingPrice: true }));
                                 }}
                                 onFocus={(e) => e.target.select()}
                                 style={{
                                   ...cellInputStyle,
+                                  width: '100%',
+                                  boxSizing: 'border-box',
                                   textAlign: 'right',
-                                  ...(rowErr.rowCostError || (row.isBaseUnit && costPriceError) ? errorBorderStyle : {}),
+                                  fontWeight: row.isBaseUnit ? 600 : 400,
+                                  ...(showPriceErr ? errorBorderStyle : {}),
                                 }}
                               />
-                              {(rowErr.rowCostError || (row.isBaseUnit && costPriceError)) && (
-                                <div style={cellErrorStyle}>{rowErr.rowCostError || costPriceError}</div>
+                              {showPriceErr && (
+                                <div style={{ ...cellErrorStyle, lineHeight: 1.35 }}>
+                                  {rowErr.priceError || sellingPriceError}
+                                </div>
                               )}
-                            </td>
-                          )}
-                          <td style={tdStyle}>
-                            <input
-                              type="text"
-                              inputMode="numeric"
-                              className="filter-input"
-                              placeholder="0"
-                              value={formatCurrencyInput(row.sellingPrice)}
-                              onChange={(e) => {
-                                handleUpdateUnitRow(row.id, 'sellingPrice', parseCurrencyInput(e.target.value));
-                                if (row.isBaseUnit) setTouched((prev) => ({ ...prev, sellingPrice: true }));
-                              }}
-                              onFocus={(e) => e.target.select()}
-                              style={{
-                                ...cellInputStyle,
-                                textAlign: 'right',
-                                fontWeight: row.isBaseUnit ? 600 : 400,
-                                ...(rowErr.priceError || (row.isBaseUnit && sellingPriceError) ? errorBorderStyle : {}),
-                              }}
-                            />
-                            {(rowErr.priceError || (row.isBaseUnit && sellingPriceError)) && (
-                              <div style={cellErrorStyle}>{rowErr.priceError || sellingPriceError}</div>
+                              {effectiveCostPrice > 0 &&
+                                row.sellingPrice > 0 &&
+                                row.sellingPrice < effectiveCostPrice && (
+                                  <div style={cellWarnStyle}>Thấp hơn giá vốn</div>
+                                )}
+                            </div>
+                          </td>
+                          <td style={{ ...tdStyle, textAlign: 'center' }}>
+                            <div style={{ paddingTop: 29, display: 'flex', justifyContent: 'center' }}>
+                              <input
+                                type="radio"
+                                name="product-purchase-unit"
+                                checked={row.isPurchaseUnit}
+                                onChange={() => handleSelectPurchaseUnit(row.id)}
+                                title="Đơn vị nhập hàng"
+                                style={radioStyle}
+                              />
+                            </div>
+                          </td>
+                          <td style={{ ...tdStyle, textAlign: 'center' }}>
+                            {!row.isBaseUnit && (
+                              <div style={{ paddingTop: 25, display: 'flex', justifyContent: 'center' }}>
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveUnitRow(row.id)}
+                                  title="Xóa đơn vị"
+                                  style={{
+                                    background: 'none',
+                                    border: 'none',
+                                    cursor: 'pointer',
+                                    color: '#64748B',
+                                    padding: 4,
+                                    display: 'inline-flex',
+                                  }}
+                                >
+                                  <Trash2 size={16} />
+                                </button>
+                              </div>
                             )}
-                            {row.costPrice > 0 &&
-                              row.sellingPrice > 0 &&
-                              row.sellingPrice < row.costPrice && (
-                                <div style={cellWarnStyle}>Thấp hơn giá vốn</div>
-                              )}
-                          </td>
-                          <td style={{ ...tdStyle, textAlign: 'center', paddingTop: 16 }}>
-                            <input
-                              type="radio"
-                              name="product-base-unit"
-                              checked={row.isBaseUnit}
-                              disabled={hasTransactions}
-                              onChange={() => handleSelectBaseUnit(row.id)}
-                              title="Đơn vị cơ bản (tồn kho)"
-                              style={radioStyle}
-                            />
-                          </td>
-                          <td style={{ ...tdStyle, textAlign: 'center', paddingTop: 16 }}>
-                            <input
-                              type="radio"
-                              name="product-purchase-unit"
-                              checked={row.isPurchaseUnit}
-                              onChange={() => handleSelectPurchaseUnit(row.id)}
-                              title="Đơn vị nhập hàng"
-                              style={radioStyle}
-                            />
-                          </td>
-                          <td style={{ ...tdStyle, textAlign: 'center', paddingTop: 12 }}>
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveUnitRow(row.id)}
-                              disabled={unitRows.length <= 1 || (hasTransactions && row.isBaseUnit)}
-                              title={
-                                unitRows.length <= 1
-                                  ? 'Cần ít nhất một đơn vị'
-                                  : hasTransactions && row.isBaseUnit
-                                    ? 'Không xóa đơn vị cơ bản khi đã có giao dịch'
-                                    : 'Xóa đơn vị'
-                              }
-                              style={{
-                                background: 'none',
-                                border: 'none',
-                                cursor:
-                                  unitRows.length <= 1 || (hasTransactions && row.isBaseUnit)
-                                    ? 'not-allowed'
-                                    : 'pointer',
-                                color:
-                                  unitRows.length <= 1 || (hasTransactions && row.isBaseUnit)
-                                    ? '#CBD5E1'
-                                    : '#64748B',
-                                padding: 4,
-                                display: 'inline-flex',
-                              }}
-                            >
-                              <Trash2 size={16} />
-                            </button>
                           </td>
                         </tr>
                       );
