@@ -3,6 +3,7 @@ import type { FC } from 'react';
 import { Download, Printer, FileSpreadsheet, X } from 'lucide-react';
 import type { LedgerTransaction, CashAccount } from '../types/cashbook.types';
 import { cashbookService } from '../services/cashbookService';
+import { printElementById } from '../../../utils/printHtmlDocument';
 
 interface CashbookExportModalProps {
   isOpen: boolean;
@@ -44,7 +45,9 @@ export const CashbookExportModal: FC<CashbookExportModalProps> = ({
   };
 
   const handlePrint = () => {
-    window.print();
+    printElementById('cashbook-export-printable-sheet', {
+      title: `So_Quy_${new Date().toISOString().slice(0, 10)}`,
+    });
   };
 
   return (
@@ -105,6 +108,7 @@ export const CashbookExportModal: FC<CashbookExportModalProps> = ({
             </div>
           ) : (
             <div
+              id="cashbook-export-printable-sheet"
               className="printable-a4-sheet"
               style={{
                 background: '#ffffff',
@@ -149,7 +153,7 @@ export const CashbookExportModal: FC<CashbookExportModalProps> = ({
                   </tr>
                 </thead>
                 <tbody>
-                  {transactions.slice(0, 15).map((tx) => (
+                  {transactions.map((tx) => (
                     <tr key={tx.id} style={{ borderBottom: '1px dotted #ccc' }}>
                       <td style={{ padding: '6px 4px' }}>{tx.transactionCode}</td>
                       <td style={{ padding: '6px 4px' }}>

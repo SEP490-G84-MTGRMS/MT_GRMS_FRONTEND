@@ -22,7 +22,6 @@ export interface CustomerFilterBarProps {
 export const CustomerFilterBar: FC<CustomerFilterBarProps> = ({
   searchTerm,
   onSearchChange,
-  selectedTier = 'ALL',
   onTierChange,
   selectedDebtStatus,
   onDebtStatusChange,
@@ -68,13 +67,12 @@ export const CustomerFilterBar: FC<CustomerFilterBarProps> = ({
   const isFiltered =
     Boolean(searchTerm) ||
     selectedDebtStatus !== 'ALL' ||
-    (selectedTier && selectedTier !== 'ALL') ||
     timeRange !== 'ALL' ||
     sortOrder !== 'name_asc';
 
   return (
     <div className="so-list-filter" style={{ marginBottom: 8 }}>
-      {/* ── ROW 1: Responsive CSS Grid ── */}
+      {/* ── ROW 1: 3-column grid (Search, Debt Status, Sort) ── */}
       <div className="so-filter-grid-3">
         {/* Col 1: Search keyword (name, phone, code) */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
@@ -137,34 +135,13 @@ export const CustomerFilterBar: FC<CustomerFilterBarProps> = ({
             onChange={(e) => onDebtStatusChange(e.target.value as DebtFilterStatus)}
             title="Lọc theo trạng thái công nợ"
           >
-            <option value="ALL">-- Tất cả trạng thái --</option>
-            <option value="DEBT">Có công nợ (&gt; 0)</option>
+            <option value="ALL">Tất cả trạng thái</option>
+            <option value="DEBT">Có công nợ</option>
             <option value="NO_DEBT">Không có nợ</option>
           </select>
         </div>
 
-        {/* Col 3: Membership tier selector */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-          <span className="so-list-filter-label" style={{ minWidth: 65 }}>Hạng thẻ:</span>
-          <select
-            className={`so-list-filter-select ${selectedTier && selectedTier !== 'ALL' ? 'so-list-filter-select--active' : ''}`}
-            style={{ width: '100%', minWidth: 0 }}
-            value={selectedTier}
-            onChange={(e) => onTierChange?.(e.target.value)}
-            title="Lọc theo hạng thành viên"
-          >
-            <option value="ALL">-- Tất cả hạng --</option>
-            <option value="Standard">Standard (Chuẩn)</option>
-            <option value="Silver">Silver (Bạc)</option>
-            <option value="Gold">Gold (Vàng)</option>
-            <option value="VIP">VIP</option>
-          </select>
-        </div>
-      </div>
-
-      {/* ── ROW 2: Responsive CSS Grid ── */}
-      <div className="so-filter-grid-4 so-filter-grid-row2">
-        {/* Col 1: Sort order */}
+        {/* Col 3: Sort order */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
           <span className="so-list-filter-label" style={{ minWidth: 65 }}>Sắp xếp:</span>
           <select
@@ -174,16 +151,19 @@ export const CustomerFilterBar: FC<CustomerFilterBarProps> = ({
             onChange={(e) => onSortOrderChange?.(e.target.value)}
             title="Sắp xếp danh sách khách hàng"
           >
-            <option value="name_asc">Tên khách hàng (A - Z)</option>
-            <option value="name_desc">Tên khách hàng (Z - A)</option>
+            <option value="name_asc">Tên A - Z</option>
+            <option value="name_desc">Tên Z - A</option>
             <option value="debt_desc">Công nợ giảm dần</option>
             <option value="debt_asc">Công nợ tăng dần</option>
             <option value="points_desc">Điểm tích lũy cao nhất</option>
             <option value="created_desc">Mới tạo gần đây</option>
           </select>
         </div>
+      </div>
 
-        {/* Col 2: Created time range */}
+      {/* ── ROW 2: 3-column grid aligned with Row 1 ── */}
+      <div className="so-filter-grid-3 so-filter-grid-row2">
+        {/* Col 1: Created time range */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
           <span className="so-list-filter-label" style={{ minWidth: 65 }}>Thời gian:</span>
           <select
@@ -200,7 +180,7 @@ export const CustomerFilterBar: FC<CustomerFilterBarProps> = ({
           </select>
         </div>
 
-        {/* Col 3: Indicator badge */}
+        {/* Col 2: Indicator badge */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
           {isFiltered && (
             <span
@@ -219,7 +199,7 @@ export const CustomerFilterBar: FC<CustomerFilterBarProps> = ({
           )}
         </div>
 
-        {/* Col 4: Action buttons */}
+        {/* Col 3: Action buttons */}
         <div className="so-list-filter-actions" style={{ justifyContent: 'flex-end', width: '100%', gap: 8 }}>
           <button
             type="button"

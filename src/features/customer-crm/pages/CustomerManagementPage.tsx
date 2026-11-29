@@ -11,6 +11,7 @@ import { CustomerDrawerDetail } from '../components/CustomerDrawerDetail';
 import { CustomerFormModal } from '../components/CustomerFormModal';
 import { DebtCollectionModal } from '../components/DebtCollectionModal';
 import { CustomerDebtLedgerDrawer } from '../components/CustomerDebtLedgerDrawer';
+import { exportCustomersExcel } from '../utils/exportCustomersExcel';
 import type { CollectDebtInput, CreateCustomerInput, UpdateCustomerInput, DebtFilterStatus } from '../types/customer.types';
 import '../../purchase-order/purchase-order.css';
 import '../../../styles/so-list-page.css';
@@ -218,10 +219,9 @@ export const CustomerManagementPage: FC = () => {
     setCurrentPage(1);
   };
 
-  const handleExportExcel = () => {
+  const handleExportExcel = async () => {
     if (isExporting) return;
     setIsExporting(true);
-    showToast('Đang kết xuất danh sách khách hàng & công nợ ra tệp Excel (.csv)...', 'info');
 
     try {
       if (!processedCustomers.length) {
@@ -229,55 +229,25 @@ export const CustomerManagementPage: FC = () => {
         return;
       }
 
-      const escapeCsvCell = (raw: string | number | null | undefined): string => {
-        const str = String(raw ?? '');
-        const neutralized = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
-        return `"${neutralized.replace(/"/g, '""')}"`;
-      };
+      const filterParts: string[] = [];
+      if (selectedDebtStatus === 'DEBT') filterParts.push('Có công nợ');
+      if (selectedDebtStatus === 'NO_DEBT') filterParts.push('Không có nợ');
+      if (timeRange === 'this_month') filterParts.push('Tháng này');
+      if (timeRange === 'last_month') filterParts.push('Tháng trước');
+      if (timeRange === 'this_year') filterParts.push('Năm nay');
+      if (searchTerm.trim()) filterParts.push(`Từ khóa: ${searchTerm.trim()}`);
 
-      const headers = [
-        'Mã Khách Hàng',
-        'Họ và Tên',
-        'Số Điện Thoại',
-        'Hạng Thành Viên',
-        'Email',
-        'Công Nợ Hiện Tại (đ)',
-        'Điểm Tích Lũy',
-        'Trạng Thái',
-      ];
+      const user = useAuthStore.getState().user;
+      await exportCustomersExcel({
+        items: processedCustomers,
+        tenantName: user?.tenantName || user?.fullName || 'Cửa hàng',
+        filterSummary: filterParts.length > 0 ? filterParts.join(' • ') : 'Toàn bộ khách hàng',
+      });
 
-      const csvRows = [headers.join(',')];
-
-      for (const c of processedCustomers) {
-        const code = c.customerCode || c.id.slice(0, 8).toUpperCase();
-        const row = [
-          escapeCsvCell(code),
-          escapeCsvCell(c.fullName || ''),
-          escapeCsvCell(c.phoneNumber || ''),
-          escapeCsvCell(c.membershipTier || 'Standard'),
-          escapeCsvCell(c.email || ''),
-          Math.max(0, Number(c.currentDebtAR) || 0),
-          c.loyaltyPoints || 0,
-          escapeCsvCell(c.status === 'Active' ? 'Hoạt động' : 'Tạm ngừng'),
-        ];
-        csvRows.push(row.join(','));
-      }
-
-      const csvContent = '\uFEFF' + csvRows.join('\r\n');
-      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-      link.href = url;
-      link.setAttribute('download', `KhachHang_CongNo_${dateStr}.csv`);
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-
-      showToast(`Đã xuất thành công ${processedCustomers.length} khách hàng ra tệp Excel (.csv).`);
-    } catch (err: any) {
-      showToast(err.message || 'Lỗi khi xuất file Excel.', 'error');
+      showToast(`Đã xuất thành công ${processedCustomers.length} khách hàng ra tệp Excel (.xlsx).`);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Lỗi khi xuất file Excel.';
+      showToast(message, 'error');
     } finally {
       setIsExporting(false);
     }
@@ -344,7 +314,7 @@ export const CustomerManagementPage: FC = () => {
             className="po-btn po-btn-secondary"
             onClick={handleExportExcel}
             disabled={isExporting}
-            title="Xuất danh sách khách hàng ra tệp Excel (.csv)"
+            title="Xuất danh sách khách hàng ra tệp Excel (.xlsx)"
           >
             {isExporting ? <Loader2 size={14} className="animate-spin" /> : <FileSpreadsheet size={14} />}
             <span>Xuất Excel</span>

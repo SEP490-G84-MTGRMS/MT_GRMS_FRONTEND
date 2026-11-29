@@ -31,9 +31,9 @@ export const BranchCashHealthPanel: React.FC<Props> = ({
       <section className="finance-cash-health-card" aria-labelledby="branch-health-title" aria-busy={isFetching}>
         <div className="finance-section-heading">
           <div>
-            <h2 id="branch-health-title">Sức khỏe tiền mặt theo chi nhánh</h2>
+            <h2 id="branch-health-title">Tổng quỹ theo chi nhánh</h2>
             <p>
-              Số dư tại {new Date(data.positionAsOfUtc).toLocaleDateString('vi-VN')} · Dòng tiền trong kỳ đã chọn
+              Tiền mặt, két sắt &amp; ngân hàng đến {new Date(data.positionAsOfUtc).toLocaleDateString('vi-VN')}
             </p>
           </div>
           {isFetching && <span className="finance-fetching-label">Đang cập nhật…</span>}

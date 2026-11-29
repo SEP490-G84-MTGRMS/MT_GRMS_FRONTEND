@@ -330,7 +330,7 @@ export interface AccountingBookEntryDto {
 
 /**
  * Request to Finalize and Snapshot Tax Period
- * Requires secure PIN and explicitly passes calculationMethod and applyVatReduction2026
+ * Explicitly passes calculationMethod and applyVatReduction2026
  */
 export interface CreateTaxSnapshotRequest {
   year: number;
@@ -346,26 +346,9 @@ export interface CreateTaxSnapshotRequest {
   customPitRate?: number | null;
   confirmEstimatedCogsResponsible?: boolean;
   estimatedCogsConfirmationStatement?: string;
-  pin: string;
   notes?: string;
   allowSupersedeExisting?: boolean;
   rectificationReason?: string;
-}
-
-/**
- * Request DTOs for PIN Management
- */
-export interface ChangeSecurityPinRequest {
-  currentPin?: string;
-  password?: string;
-  newPin: string;
-  confirmNewPin: string;
-}
-
-export interface ResetSecurityPinRequest {
-  password: string;
-  newPin: string;
-  confirmNewPin: string;
 }
 
 /**
@@ -400,7 +383,6 @@ export interface HouseholdTaxSnapshotDto {
   finalizedBy: string;
   finalizedAtUtc: string;
   notes?: string;
-  pinHashAudit?: string;
   revisionNumber?: number;
   supersededSnapshotId?: string | null;
   rectificationReason?: string | null;

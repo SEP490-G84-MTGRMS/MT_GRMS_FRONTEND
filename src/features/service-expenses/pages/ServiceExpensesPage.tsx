@@ -1,7 +1,6 @@
 import { type FC, useState, useMemo, useRef, useEffect } from 'react';
-import { useSearchParams, Link } from 'react-router-dom';
-import { Receipt, FileSpreadsheet, AlertTriangle, Loader2, Plus } from 'lucide-react';
-import * as XLSX from 'xlsx';
+import { useSearchParams } from 'react-router-dom';
+import { Receipt, FileSpreadsheet, AlertTriangle, Loader2, Plus, X } from 'lucide-react';
 import { useAuthStore } from '../../../stores/useAuthStore';
 import { employeeApi } from '../../employee/api/employeeApi';
 import {
@@ -22,10 +21,11 @@ import {
   usePayExpense,
   useRejectExpense,
   useServiceExpenses,
+  useUpdateExpenseTaxDeductibility,
 } from '../hooks/useServiceExpenses';
 import { getServiceExpenses } from '../api/expenseApi';
+import { exportServiceExpensesExcel } from '../utils/exportExpensesExcel';
 import {
-  EXPENSE_CATEGORY_LABELS,
   type CreateExpenseRequest,
   type ExpenseFilterParams,
   type PayExpenseRequest,
@@ -151,7 +151,7 @@ export const ServiceExpensesPage: FC = () => {
     setToast({ id: Date.now().toString(), message, type });
     toastTimerRef.current = setTimeout(() => {
       setToast(null);
-    }, 2800);
+    }, 10000);
   };
 
   // Queries & Mutations
@@ -172,6 +172,26 @@ export const ServiceExpensesPage: FC = () => {
   const cancelExpenseMutation = useCancelExpense();
   const rejectExpenseMutation = useRejectExpense();
   const approveExpenseMutation = useApproveExpense();
+  const updateTaxDeductibilityMutation = useUpdateExpenseTaxDeductibility();
+
+  const handleToggleTaxDeductible = async (item: ServiceExpenseDto) => {
+    const nextVal = item.isTaxDeductible === false;
+    try {
+      await updateTaxDeductibilityMutation.mutateAsync({
+        expenseId: item.expenseId,
+        isTaxDeductible: nextVal,
+      });
+      showToast(
+        nextVal
+          ? `Đã chuyển phiếu ${item.voucherCode || item.expenseId} sang Hợp lệ trừ thuế.`
+          : `Đã chuyển phiếu ${item.voucherCode || item.expenseId} sang Loại trừ thuế.`,
+        'success'
+      );
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Không thể cập nhật trạng thái trừ thuế.';
+      showToast(msg, 'error');
+    }
+  };
 
   const handleCreateSubmit = async (data: CreateExpenseRequest) => {
     try {
@@ -351,15 +371,10 @@ export const ServiceExpensesPage: FC = () => {
     : 0;
   const overdueCount = summaryData?.overdueCount ?? clientOverdueCount;
 
-  const sanitizeExcelCell = (raw: string | number | null | undefined): string => {
-    const str = String(raw ?? '');
-    return /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
-  };
-
   const handleExportExcel = async () => {
     if (isExporting) return;
     setIsExporting(true);
-    showToast('Đang kết xuất danh sách chi phí vận hành ra tệp Excel (.xlsx)...', 'info');
+    showToast('Đang kết xuất báo cáo chi phí vận hành ra tệp Excel (.xlsx)...', 'info');
 
     try {
       const branchNames = new Map(branches.map((branch) => [branch.id, branch.name]));
@@ -377,51 +392,12 @@ export const ServiceExpensesPage: FC = () => {
         return;
       }
 
-      const headers = [
-        'Mã Phiếu Chi',
-        'Danh Mục Chi Phí',
-        'Chi Nhánh',
-        'Nhà Cung Cấp / Đối Tác',
-        'Diễn Giải',
-        'Hạn Thanh Toán',
-        'Số Tiền (đ)',
-        'Trạng Thái',
-        'Thuế Hợp Lệ',
-        'Định Kỳ',
-      ];
-
-      const sheetRows: Array<Array<string | number>> = [headers];
-
-      for (const item of exportItems) {
-        const code = item.voucherCode || item.expenseId;
-        const catLabel = EXPENSE_CATEGORY_LABELS[item.category] || item.category;
-        const statusLabel =
-          item.status === 'Paid'
-            ? 'Đã thanh toán'
-            : item.status === 'Pending'
-            ? 'Chờ thanh toán'
-            : item.status === 'Cancelled'
-            ? 'Đã hủy'
-            : item.status;
-        sheetRows.push([
-          sanitizeExcelCell(code),
-          sanitizeExcelCell(catLabel),
-          sanitizeExcelCell(item.branchName || item.branchId || ''),
-          sanitizeExcelCell(item.vendorName || ''),
-          sanitizeExcelCell(item.note || ''),
-          sanitizeExcelCell(item.dueDate || ''),
-          Number(item.amount || 0),
-          sanitizeExcelCell(statusLabel),
-          sanitizeExcelCell(item.isTaxDeductible === false ? 'Loại trừ' : 'Hợp lệ'),
-          sanitizeExcelCell(item.isRecurring ? 'Định kỳ' : 'Không'),
-        ]);
-      }
-
-      const worksheet = XLSX.utils.aoa_to_sheet(sheetRows);
-      const workbook = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(workbook, worksheet, 'ChiPhiVanHanh');
-      const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-      XLSX.writeFile(workbook, `ChiPhi_VanHanh_${dateStr}.xlsx`);
+      await exportServiceExpensesExcel({
+        items: exportItems,
+        tenantName: user?.tenantName || user?.fullName,
+        fromDate: filters.fromDate,
+        toDate: filters.toDate,
+      });
 
       showToast(`Đã xuất thành công ${exportItems.length} khoản chi ra tệp Excel (.xlsx).`);
     } catch (err: any) {
@@ -488,14 +464,6 @@ export const ServiceExpensesPage: FC = () => {
               <span>{overdueCount} khoản quá hạn</span>
             </button>
           )}
-
-          <Link
-            to="/store-owner/cashbook"
-            className="po-btn po-btn-secondary"
-            title="Xem đối chiếu Sổ quỹ Cashbook"
-          >
-            <span>Đối chiếu Sổ quỹ</span>
-          </Link>
 
           <button
             type="button"
@@ -572,6 +540,7 @@ export const ServiceExpensesPage: FC = () => {
         onPay={(item) => setPayingItem(item)}
         onApprove={handleApproveClick}
         onReject={(item) => setRejectingItem(item)}
+        onToggleTaxDeductible={handleToggleTaxDeductible}
         onCancel={handleCancelClick}
         canManageExpenses={canManageExpenses}
       />
@@ -667,7 +636,7 @@ export const ServiceExpensesPage: FC = () => {
                 }}
                 aria-label="Đóng"
               >
-                ✕
+                <X size={18} />
               </button>
             </div>
             <div style={{ padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: '12px' }}>

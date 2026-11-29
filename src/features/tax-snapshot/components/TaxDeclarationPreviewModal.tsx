@@ -1,17 +1,19 @@
 import { useEffect, useRef, useState, type FC } from 'react';
-import { AlertCircle, Download, Loader2, X } from 'lucide-react';
+import { AlertCircle, Download, Loader2, Lock, X } from 'lucide-react';
 import type { HouseholdTaxDeclarationPreviewDto, HouseholdTaxFilterDto } from '../types/taxSnapshot';
 import { taxSnapshotApi } from '../api/taxSnapshotApi';
 import { formatMoney } from '../../finance/utils/formatters';
 import { useDialogFocusTrap } from '../hooks/useDialogFocusTrap';
+import { printElementById } from '../../../utils/printHtmlDocument';
 
 interface Props {
   isOpen: boolean;
   filter: HouseholdTaxFilterDto;
   onClose: () => void;
+  onOpenFinalize?: () => void;
 }
 
-export const TaxDeclarationPreviewModal: FC<Props> = ({ isOpen, filter, onClose }) => {
+export const TaxDeclarationPreviewModal: FC<Props> = ({ isOpen, filter, onClose, onOpenFinalize }) => {
   const dialogRef = useRef<HTMLElement>(null);
   const [preview, setPreview] = useState<HouseholdTaxDeclarationPreviewDto | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -42,7 +44,9 @@ export const TaxDeclarationPreviewModal: FC<Props> = ({ isOpen, filter, onClose 
       anchor.href = url;
       const prefix = preview.formCode === '01/TKN-CNKD' ? 'ToKhai_01_TKN_CNKD' : 'ToKhai_01_CNKD';
       anchor.download = `${prefix}_${preview.year}_${preview.periodNumber}.xml`;
+      document.body.appendChild(anchor);
       anchor.click();
+      document.body.removeChild(anchor);
       URL.revokeObjectURL(url);
     } catch (reason: unknown) {
       setError(reason instanceof Error ? reason.message : 'Không thể xuất XML tờ khai.');
@@ -51,19 +55,45 @@ export const TaxDeclarationPreviewModal: FC<Props> = ({ isOpen, filter, onClose 
     }
   };
 
+  const handlePrintPreview = () => {
+    printElementById('tax-declaration-printable-sheet', {
+      title: `Mẫu ${preview?.formCode || '01/CNKD'} - ${preview?.periodLabel || ''}`,
+    });
+  };
+
   return (
     <div className="tax-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <section ref={dialogRef} className="tax-declaration-preview-modal" role="dialog" aria-modal="true" aria-labelledby="declaration-preview-title">
         <header className="tax-declaration-preview-toolbar no-print">
           <div>
             <strong id="declaration-preview-title">Xem trước Mẫu {preview?.formCode || '01/CNKD'}</strong>
-            <span>{preview?.isFinalized ? 'Bản đã chốt' : 'Bản tạm tính'}</span>
+            <span>{preview?.isFinalized ? 'Bản đã chốt (Sẵn sàng xuất XML)' : 'Bản tạm tính (Cần chốt kỳ để xuất XML)'}</span>
           </div>
           <div>
-            <button type="button" className="btn-secondary-pill" onClick={() => window.print()}>In bản xem trước</button>
-            <button type="button" className="btn-primary-pill" disabled={!preview?.isFinalized || !preview.snapshotId || isExporting} onClick={exportXml}>
+            <button type="button" className="btn-secondary-pill" onClick={handlePrintPreview}>In bản xem trước</button>
+            <button
+              type="button"
+              className="btn-primary-pill"
+              disabled={!preview?.isFinalized || !preview.snapshotId || isExporting}
+              title={
+                !preview?.isFinalized
+                  ? 'Cần chốt kỳ sổ thuế có chữ ký số trước khi xuất tệp XML nộp Cơ quan Thuế'
+                  : 'Tải tệp XML chuẩn HTKK / Thuế điện tử'
+              }
+              onClick={exportXml}
+            >
               {isExporting ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />} Xuất XML
             </button>
+            {preview && !preview.isFinalized && onOpenFinalize && (
+              <button
+                type="button"
+                className="btn-secondary-pill"
+                style={{ borderColor: '#0F766E', color: '#0F766E', fontWeight: 700 }}
+                onClick={onOpenFinalize}
+              >
+                <Lock size={14} /> Chốt kỳ để xuất XML
+              </button>
+            )}
             <button type="button" className="tax-drawer-close-btn" aria-label="Đóng bản xem trước" onClick={onClose}><X size={18} /></button>
           </div>
         </header>
@@ -72,7 +102,7 @@ export const TaxDeclarationPreviewModal: FC<Props> = ({ isOpen, filter, onClose 
           {isLoading && <div className="tax-preview-state"><Loader2 className="animate-spin" /> Đang lập bản xem trước…</div>}
           {error && <div className="tax-preview-state error"><AlertCircle /> {error}</div>}
           {preview && !isLoading && (
-            <article className="tax-form-sheet">
+            <article id="tax-declaration-printable-sheet" className="tax-form-sheet">
               <div className="tax-form-code">Mẫu số: <strong>{preview.formCode}</strong></div>
               <div className="tax-form-national-title">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM<br /><span>Độc lập - Tự do - Hạnh phúc</span></div>
               <h2>{preview.formTitle.toUpperCase()}</h2>

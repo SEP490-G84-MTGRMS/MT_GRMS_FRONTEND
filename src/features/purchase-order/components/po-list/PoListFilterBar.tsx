@@ -722,7 +722,7 @@ export const PoListFilterBar: FC<PoListFilterBarProps> = ({
               fontWeight: 600,
             }}
           >
-            <option value="all">-- Tất cả trạng thái --</option>
+            <option value="all">Tất cả trạng thái</option>
             <option value="PENDING_APPROVAL">Chờ nhập</option>
             <option value="APPROVED">Đã duyệt</option>
             <option value="DISPATCHED">Đã phát hành NCC</option>

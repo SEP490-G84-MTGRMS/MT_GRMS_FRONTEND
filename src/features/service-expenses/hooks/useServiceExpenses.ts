@@ -7,6 +7,7 @@ import {
   getServiceExpenses,
   payServiceExpense,
   rejectServiceExpense,
+  updateExpenseTaxDeductibility,
 } from '../api/expenseApi';
 import type {
   CreateExpenseRequest,
@@ -148,6 +149,27 @@ export const useRejectExpense = () => {
       expenseId: string;
       reason: string;
     }) => rejectServiceExpense(expenseId, reason),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: expenseKeys.lists() });
+      queryClient.invalidateQueries({ queryKey: expenseKeys.summaries() });
+    },
+  });
+};
+
+/**
+ * Hook mutation for Store Owner to manually toggle tax deductibility of an expense
+ */
+export const useUpdateExpenseTaxDeductibility = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      expenseId,
+      isTaxDeductible,
+    }: {
+      expenseId: string;
+      isTaxDeductible: boolean;
+    }) => updateExpenseTaxDeductibility(expenseId, isTaxDeductible),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: expenseKeys.lists() });
       queryClient.invalidateQueries({ queryKey: expenseKeys.summaries() });

@@ -717,7 +717,7 @@ export const SupplierProductFilterBar: FC<SupplierProductFilterBarProps> = ({
               minWidth: 0,
             }}
           >
-            <option value="ALL">-- Tất cả ngành hàng ({categories.length}) --</option>
+            <option value="ALL">Tất cả ngành hàng ({categories.length})</option>
             {categories.map((c) => (
               <option key={c} value={c}>
                 {c}
@@ -752,7 +752,7 @@ export const SupplierProductFilterBar: FC<SupplierProductFilterBarProps> = ({
               minWidth: 0,
             }}
           >
-            <option value="ALL">-- Tất cả trạng thái --</option>
+            <option value="ALL">Tất cả trạng thái</option>
             <option value="Active">Hoạt động</option>
             <option value="Inactive">Tạm ngưng</option>
           </select>

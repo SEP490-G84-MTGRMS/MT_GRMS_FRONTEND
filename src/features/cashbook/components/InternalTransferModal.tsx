@@ -4,7 +4,7 @@ import { useCashbookSubmissionKey } from '../hooks/useCashbookSubmissionKey';
 import { useState, useEffect } from 'react';
 import type { FC, FormEvent } from 'react';
 import type { CashAccount, FundTransferDTO } from '../types/cashbook.types';
-import { AlertTriangle, ArrowRightLeft, ShieldCheck, X } from 'lucide-react';
+import { AlertTriangle, ArrowRightLeft, X } from 'lucide-react';
 
 interface InternalTransferModalProps {
   isOpen: boolean;
@@ -100,24 +100,21 @@ export const InternalTransferModal: FC<InternalTransferModalProps> = ({
 
   return (
     <div className="cb-modal-backdrop" onClick={onClose}>
-      <div className="cb-modal-container" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '520px' }}>
+      <div className="cb-modal-container" onClick={(e) => e.stopPropagation()}>
         <div className="cb-modal-header cb-modal-header--transfer">
           <div className="cb-modal-heading">
-            <span className="cb-modal-icon"><ArrowRightLeft size={20} /></span>
-            <div>
-              <h2 className="cb-modal-title">Chuyển quỹ nội bộ</h2>
-              <p className="cb-modal-subtitle">Điều chuyển giữa các tài khoản của cửa hàng</p>
-            </div>
+            <span className="cb-modal-icon"><ArrowRightLeft size={18} /></span>
+            <h2 className="cb-modal-title">Chuyển quỹ nội bộ</h2>
           </div>
           <button type="button" className="cb-modal-close-btn" onClick={onClose} aria-label="Đóng">
-            <X size={20} />
+            <X size={18} />
           </button>
         </div>
 
         {errorMessage && (
           <div
             style={{
-              margin: '16px 24px 0',
+              margin: '14px 22px 0',
               padding: '10px 14px',
               backgroundColor: '#FEF2F2',
               color: '#DC2626',
@@ -135,103 +132,125 @@ export const InternalTransferModal: FC<InternalTransferModalProps> = ({
         )}
 
         <form onSubmit={handleSubmit} className="cb-modal-body cb-transfer-form">
-          {/* Nguồn tiền */}
-          <div className="cb-form-group">
-            <label className="cb-form-label">Từ tài khoản *</label>
-            <select
-              className="cb-form-select"
-              value={fromAccountId}
-              onChange={(e) => {
-                const nextFrom = e.target.value;
-                setFromAccountId(nextFrom);
-                if (nextFrom === toAccountId) {
-                  const fallbackDest = accounts.find((a) => a.id !== nextFrom && a.isActive) || accounts.find((a) => a.id !== nextFrom);
-                  setToAccountId(fallbackDest ? fallbackDest.id : '');
-                }
-              }}
-              required
-            >
-              {accounts.map((acc) => (
-                <option key={acc.id} value={acc.id}>
-                  {acc.accountName}{acc.branchName ? ` (${acc.branchName})` : ''} · {acc.currentBalance.toLocaleString('vi-VN')} đ
-                </option>
-              ))}
-            </select>
-            {selectedFromAccount && (
-              <div style={{ fontSize: '12px', color: '#64748b', marginTop: '4px' }}>
-                Khả dụng: <strong style={{ color: availableBalance < 0 ? '#DC2626' : '#059669' }}>{availableBalance.toLocaleString('vi-VN')} đ</strong>
-              </div>
-            )}
-          </div>
-
-          {/* Đích đến */}
-          <div className="cb-form-group">
-            <label className="cb-form-label">Đến tài khoản *</label>
-            <select
-              className="cb-form-select"
-              value={toAccountId}
-              onChange={(e) => setToAccountId(e.target.value)}
-              required
-            >
-              {accounts
-                .filter((a) => a.id !== fromAccountId)
-                .map((acc) => (
+          <div className="cb-form-grid-2">
+            {/* Nguồn tiền */}
+            <div className="cb-form-group">
+              <label className="cb-form-label">
+                <span>Từ tài khoản <span style={{ color: '#dc2626' }}>*</span></span>
+              </label>
+              <select
+                className="cb-form-select"
+                value={fromAccountId}
+                onChange={(e) => {
+                  const nextFrom = e.target.value;
+                  setFromAccountId(nextFrom);
+                  if (nextFrom === toAccountId) {
+                    const fallbackDest =
+                      accounts.find((a) => a.id !== nextFrom && a.isActive) ||
+                      accounts.find((a) => a.id !== nextFrom);
+                    setToAccountId(fallbackDest ? fallbackDest.id : '');
+                  }
+                }}
+                required
+              >
+                {accounts.map((acc) => (
                   <option key={acc.id} value={acc.id}>
-                    {acc.accountName}{acc.branchName ? ` (${acc.branchName})` : ''} · {acc.currentBalance.toLocaleString('vi-VN')} đ
+                    {acc.accountName}{acc.branchName && acc.branchName !== 'Toàn hệ thống' ? ` — ${acc.branchName}` : ''}
                   </option>
                 ))}
-            </select>
-            {selectedToAccount && (
-              <div style={{ fontSize: '12px', color: '#64748b', marginTop: '4px' }}>
-                Số dư hiện tại: <strong>{selectedToAccount.currentBalance.toLocaleString('vi-VN')} đ</strong>
-              </div>
-            )}
+              </select>
+              {selectedFromAccount && (
+                <div className="cb-select-meta">
+                  <span>{selectedFromAccount.branchName || 'Toàn hệ thống'}</span>
+                  <span>
+                    Khả dụng:{' '}
+                    <strong style={{ color: availableBalance <= 0 ? '#dc2626' : '#0f766e' }}>
+                      {availableBalance.toLocaleString('vi-VN')} đ
+                    </strong>
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {/* Đích đến */}
+            <div className="cb-form-group">
+              <label className="cb-form-label">
+                <span>Đến tài khoản <span style={{ color: '#dc2626' }}>*</span></span>
+              </label>
+              <select
+                className="cb-form-select"
+                value={toAccountId}
+                onChange={(e) => setToAccountId(e.target.value)}
+                required
+              >
+                {accounts
+                  .filter((a) => a.id !== fromAccountId)
+                  .map((acc) => (
+                    <option key={acc.id} value={acc.id}>
+                      {acc.accountName}{acc.branchName && acc.branchName !== 'Toàn hệ thống' ? ` — ${acc.branchName}` : ''}
+                    </option>
+                  ))}
+              </select>
+              {selectedToAccount && (
+                <div className="cb-select-meta">
+                  <span>{selectedToAccount.branchName || 'Toàn hệ thống'}</span>
+                  <span>
+                    Số dư: <strong>{selectedToAccount.currentBalance.toLocaleString('vi-VN')} đ</strong>
+                  </span>
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Số tiền */}
           <div className="cb-form-group">
-            <label className="cb-form-label">Số tiền chuyển *</label>
+            <label className="cb-form-label">
+              <span>Số tiền chuyển (VNĐ) <span style={{ color: '#dc2626' }}>*</span></span>
+              {availableBalance > 0 && (
+                <button
+                  type="button"
+                  className="cb-context-link"
+                  style={{ fontSize: '11.5px' }}
+                  onClick={() => setAmount(availableBalance)}
+                >
+                  Chuyển tối đa ({availableBalance.toLocaleString('vi-VN')} đ)
+                </button>
+              )}
+            </label>
             <input
-              type="number"
+              type="text"
+              inputMode="numeric"
               className="cb-form-input cb-amount-input"
-              placeholder="0"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value === '' ? '' : Number(e.target.value))}
-              min={1000}
-              max={availableBalance > 0 ? availableBalance : undefined}
-              step={1000}
+              placeholder="Ví dụ: 1.000.000"
+              value={amount === '' ? '' : Number(amount).toLocaleString('vi-VN')}
+              onChange={(e) => {
+                const raw = e.target.value.replace(/\D/g, '');
+                setAmount(raw === '' ? '' : Number(raw));
+              }}
               required
             />
-            {Number(amount) > 0 && (
-              <div style={{ fontSize: '12px', color: 'var(--blue-primary)', marginTop: '4px', fontWeight: 600 }}>
-                {Number(amount).toLocaleString('vi-VN')} đ
-              </div>
-            )}
           </div>
 
           {/* Ghi chú */}
           <div className="cb-form-group">
-            <label className="cb-form-label">Ghi chú</label>
+            <label className="cb-form-label">
+              <span>Ghi chú</span>
+              <span className="cb-character-count">{note.length}/{MAX_NOTE_LENGTH}</span>
+            </label>
             <textarea
               className="cb-form-textarea"
               rows={2}
               maxLength={MAX_NOTE_LENGTH}
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              placeholder="VD: Nộp tiền mặt cuối ca vào tài khoản MB Bank..."
+              placeholder="VD: Nộp tiền mặt cuối ca vào tài khoản ngân hàng..."
             />
-            <span className="cb-character-count">{note.length}/{MAX_NOTE_LENGTH}</span>
-          </div>
-
-          {/* Quy tắc kế toán đối ứng callout */}
-          <div className="cb-automation-note">
-            <ShieldCheck size={16} /> <span>Hệ thống tự tạo cặp phiếu chi – thu đối ứng.</span>
           </div>
 
           <div className="cb-modal-footer">
             <button
               type="button"
-              className="cb-btn cb-btn-outline"
+              className="po-btn po-btn-secondary cb-btn-outline"
               onClick={onClose}
               disabled={isSubmitting}
             >
@@ -239,8 +258,7 @@ export const InternalTransferModal: FC<InternalTransferModalProps> = ({
             </button>
             <button
               type="submit"
-              className="cb-btn cb-btn-primary"
-              style={{ backgroundColor: '#6366F1', borderColor: '#6366F1', color: '#ffffff' }}
+              className="po-btn po-btn-primary"
               disabled={isSubmitting}
             >
               {isSubmitting ? 'Đang chuyển...' : 'Xác nhận chuyển'}

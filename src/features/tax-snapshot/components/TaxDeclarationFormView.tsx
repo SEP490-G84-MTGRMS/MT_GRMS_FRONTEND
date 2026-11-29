@@ -4,9 +4,9 @@ import {
   Scale,
   FileSpreadsheet,
   AlertCircle,
-  Clock,
   Sparkles,
   Eye,
+  SlidersHorizontal,
 } from 'lucide-react';
 import {
   TaxCalculationMethod,
@@ -25,6 +25,7 @@ interface TaxDeclarationFormViewProps {
   customPitRate?: number | null;
   vatReductionPercentage?: number | null;
   onPreviewDeclaration?: () => void;
+  onOpenRateConfig?: () => void;
   isLoading?: boolean;
   isRefreshing?: boolean;
 }
@@ -39,6 +40,7 @@ export const TaxDeclarationFormView: React.FC<TaxDeclarationFormViewProps> = ({
   customPitRate: _customPitRate,
   vatReductionPercentage,
   onPreviewDeclaration,
+  onOpenRateConfig,
   isLoading,
   isRefreshing,
 }) => {
@@ -60,13 +62,17 @@ export const TaxDeclarationFormView: React.FC<TaxDeclarationFormViewProps> = ({
   const effectiveApplyVatReduction = applyVatReduction && !isVatReductionExpired;
 
   const reductionPct: number =
-    summary.vatReductionPercentage != null && summary.vatReductionPercentage > 0
+    vatReductionPercentage != null && vatReductionPercentage > 0
+      ? vatReductionPercentage
+      : summary.vatReductionPercentage != null && summary.vatReductionPercentage > 0
       ? summary.vatReductionPercentage
-      : (vatReductionPercentage ?? 20);
+      : 20;
   const baseVatRate: number =
-    summary.originalVatRate != null && summary.originalVatRate > 0
+    customVatRate != null && customVatRate > 0
+      ? customVatRate
+      : summary.originalVatRate != null && summary.originalVatRate > 0
       ? summary.originalVatRate
-      : (customVatRate ?? 1.0);
+      : 1.0;
   const effectiveVatRate: number = effectiveApplyVatReduction
     ? summary.vatRate > 0
       ? summary.vatRate
@@ -130,20 +136,41 @@ export const TaxDeclarationFormView: React.FC<TaxDeclarationFormViewProps> = ({
             <Sparkles size={16} />
             <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#ffffff' }}>
               {isVatReductionExpired
-                ? 'Giảm 20% VAT (Hết hiệu lực từ 01/01/2027)'
-                : `Nghị quyết giảm thuế VAT (Giảm ${reductionPct}% VAT)`}
+                ? `Giảm ${reductionPct}% GTGT (Hết hiệu lực)`
+                : `Giảm thuế GTGT (${reductionPct}%)`}
             </span>
             <button
               type="button"
               role="switch"
               aria-checked={effectiveApplyVatReduction}
-              aria-label="Giảm VAT 20%"
+              aria-label={`Giảm thuế GTGT ${reductionPct}%`}
               disabled={isVatReductionExpired}
               className={`switch-toggle-btn ${effectiveApplyVatReduction ? 'on' : ''}`}
               onClick={() => !isVatReductionExpired && onToggleVatReduction(!applyVatReduction)}
-              title={isVatReductionExpired ? 'Ngoài thời hạn VatReductionDeadlineUtc trong TaxSettings:Policy (NQ 204/2025 hết hạn 31/12/2026; cập nhật JSON nếu gia hạn)' : 'Bật/tắt giảm thuế GTGT theo NQ 204/2025/QH15'}
+              title={isVatReductionExpired ? 'Ngoài thời hạn áp dụng chính sách giảm thuế GTGT' : `Bật/tắt giảm ${reductionPct}% thuế GTGT theo cấu hình cửa hàng`}
             />
           </label>
+          {onOpenRateConfig && (
+            <button
+              type="button"
+              onClick={onOpenRateConfig}
+              title="Mở cấu hình tỷ lệ giảm GTGT & tham số thuế của Chủ cửa hàng"
+              style={{
+                width: 34,
+                height: 34,
+                borderRadius: 9999,
+                border: '1px solid rgba(255, 255, 255, 0.35)',
+                background: 'rgba(255, 255, 255, 0.16)',
+                color: '#ffffff',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer',
+              }}
+            >
+              <SlidersHorizontal size={15} />
+            </button>
+          )}
         </div>
       </div>
 
@@ -163,7 +190,7 @@ export const TaxDeclarationFormView: React.FC<TaxDeclarationFormViewProps> = ({
               lineHeight: 1.5,
             }}
           >
-            <strong>⚠️ Vượt ngưỡng 10 tỷ đồng — Cần nộp Mẫu số 03 (NĐ 398/2026/NĐ-CP):</strong> Doanh thu lũy kế năm đã vượt 10 tỷ đồng nên không còn thuộc diện giảm 30% thuế TNCN. Hệ thống đã tự động cộng lại phần thuế TNCN chênh lệch cần nộp bổ sung vào kỳ này (không tính tiền chậm nộp đến hết hạn nộp tờ khai kỳ vượt).
+            <strong>Vượt ngưỡng 10 tỷ đồng — Cần nộp Mẫu số 03:</strong> Doanh thu lũy kế năm vượt 10 tỷ đồng nên không thuộc diện giảm 30% thuế TNCN. Hệ thống đã cộng phần thuế TNCN chênh lệch vào kỳ này.
           </div>
         )}
 
@@ -200,8 +227,8 @@ export const TaxDeclarationFormView: React.FC<TaxDeclarationFormViewProps> = ({
                 : effectiveApplyVatReduction
                 ? `Đã giảm -${formatMoney(vatDiscount)} theo NQ 204/2025`
                 : isVatReductionExpired
-                  ? 'Hết hạn giảm VAT theo cấu hình chính sách (mức chuẩn 1.0%)'
-                  : 'Chưa bật giảm VAT'}
+                  ? 'Hết hạn giảm thuế GTGT theo cấu hình chính sách (mức chuẩn 1.0%)'
+                  : 'Chưa bật giảm thuế GTGT'}
             </div>
           </div>
 
@@ -377,11 +404,6 @@ export const TaxDeclarationFormView: React.FC<TaxDeclarationFormViewProps> = ({
               <Scale size={16} />
               <span>Theo Kê khai (Doanh thu - Chi phí hợp lý)</span>
             </button>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 10, fontSize: '0.76rem', color: '#64748B' }}>
-            <Clock size={12} />
-            <span>⚠️ Số liệu hệ thống chỉ mang tính chất tính toán tham khảo. Chủ hộ cần tự đối soát chứng từ thực tế và chịu trách nhiệm pháp lý khi kê khai với cơ quan thuế.</span>
           </div>
         </div>
 
