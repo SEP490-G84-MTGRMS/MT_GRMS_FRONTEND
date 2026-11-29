@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import axios from 'axios';
+import { ApiError } from '../features/auth/authTypes';
 import type { UserProfile } from '../features/auth/authTypes';
 import { authService } from '../features/auth/authService';
 
@@ -24,6 +24,8 @@ const getStoredUser = (): UserProfile | null => {
     return null;
   }
 };
+
+let pendingSession: Promise<UserProfile | null> | null = null;
 
 const initialUser = getStoredUser();
 
@@ -59,24 +61,24 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       return { user: updatedUser };
     });
   },
-  checkAuth: async () => {
-    try {
-      set({ isLoading: true });
-      const user = await authService.getMe();
-      set({ user, isAuthenticated: true, isLoading: false });
-      window.dispatchEvent(new CustomEvent('session-refreshed'));
-      return user;
-    } catch (error) {
-      if (!axios.isAxiosError(error) || error.response?.status !== 401) {
+  checkAuth: () => {
+    if (pendingSession) return pendingSession;
+    set({ isLoading: true });
+    pendingSession = authService.getMe()
+      .then((user) => {
+        get().setAuth(user);
+        window.dispatchEvent(new CustomEvent('session-refreshed'));
+        return user;
+      })
+      .catch((error: unknown) => {
+        if (error instanceof ApiError && error.status === 401) get().setAuth(null);
+        return null;
+      })
+      .finally(() => {
+        pendingSession = null;
         set({ isLoading: false });
-        return get().user;
-      }
-      localStorage.removeItem('auth_user');
-      localStorage.removeItem('tenant_id');
-      localStorage.removeItem('access_token');
-      set({ user: null, isAuthenticated: false, isLoading: false });
-      return null;
-    }
+      });
+    return pendingSession;
   },
   logout: async () => {
     try {

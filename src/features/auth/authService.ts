@@ -516,7 +516,7 @@ export const authService = {
       return unwrap.user;
     } catch (err: any) {
       if (err instanceof ApiError) throw err;
-      const status = err.response?.status ?? 401;
+      const status = err.response?.status ?? 0;
       const message = err.response?.data?.message || 'Chưa đăng nhập hoặc phiên đã hết hạn.';
       throw new ApiError(status, message, 'UNAUTHORIZED', err.response?.data, err.response);
     }
