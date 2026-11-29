@@ -23,6 +23,7 @@ import { useAuthStore } from '../../../../stores/useAuthStore';
 import { httpClient } from '../../../../api/httpClient';
 import { branchApi } from '../../../purchase-order/api/branchApi';
 import { resolveSePayWebhookUrl } from '../../utils/sePayWebhookUrl';
+import { VIETQR_BANKS } from '../../../../utils/vietQrHelper';
 
 export interface StorePaymentConfigData {
   tenantId: string;
@@ -48,21 +49,11 @@ interface Props {
   onSaveSuccess?: (config: StorePaymentConfigData) => void;
 }
 
-// Danh sách ngân hàng phổ biến tại Việt Nam hỗ trợ VietQR Napas 247
-export const VIETNAMESE_BANKS = [
-  { code: 'MB', name: 'MBBank - Ngân hàng Quân Đội' },
-  { code: 'VCB', name: 'Vietcombank - Ngân hàng Ngoại Thương' },
-  { code: 'TCB', name: 'Techcombank - Ngân hàng Kỹ Thương' },
-  { code: 'ACB', name: 'ACB - Ngân hàng Á Châu' },
-  { code: 'TPB', name: 'TPBank - Ngân hàng Tiên Phong' },
-  { code: 'VPB', name: 'VPBank - Ngân hàng Việt Nam Thịnh Vượng' },
-  { code: 'CTG', name: 'VietinBank - Ngân hàng Công Thương' },
-  { code: 'BIDV', name: 'BIDV - Ngân hàng Đầu tư và Phát triển' },
-  { code: 'STB', name: 'Sacombank - Ngân hàng Sài Gòn Thương Tín' },
-  { code: 'VIB', name: 'VIB - Ngân hàng Quốc tế' },
-  { code: 'OCB', name: 'OCB - Ngân hàng Phương Đông' },
-  { code: 'SHB', name: 'SHB - Ngân hàng Sài Gòn Hà Nội' },
-];
+// Danh sách ngân hàng Việt Nam hỗ trợ VietQR Napas 247 & SePay
+export const VIETNAMESE_BANKS = VIETQR_BANKS.map((bank) => ({
+  code: bank.code,
+  name: `${bank.shortName} - ${bank.name}`,
+}));
 
 export const PaymentConfigModal: FC<Props> = ({ isOpen, onClose, onSaveSuccess }) => {
   const { user } = useAuthStore();

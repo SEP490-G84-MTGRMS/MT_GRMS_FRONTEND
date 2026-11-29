@@ -230,29 +230,29 @@ export const LoyaltyLedgerTable: FC<LoyaltyLedgerTableProps> = ({
       </div>
 
       <div className="table-responsive" style={{ width: '100%', flex: '1 1 auto', minHeight: 0, overflowX: 'auto', overflowY: 'auto' }}>
-        <table className="so-list-table promotion-table" style={{ minWidth: 1240, width: '100%', tableLayout: 'fixed' }}>
+        <table className="so-list-table promotion-table" style={{ minWidth: 1140, width: '100%', tableLayout: 'fixed' }}>
           <colgroup>
+            <col style={{ width: 116 }} />
+            <col style={{ width: 146 }} />
+            <col style={{ width: 110 }} />
+            <col style={{ width: 148 }} />
+            <col style={{ width: 92 }} />
+            <col style={{ width: 98 }} />
+            <col style={{ width: 186 }} />
+            <col style={{ width: 114 }} />
             <col style={{ width: 130 }} />
-            <col style={{ width: 160 }} />
-            <col style={{ width: 120 }} />
-            <col style={{ width: 165 }} />
-            <col style={{ width: 100 }} />
-            <col style={{ width: 105 }} />
-            <col style={{ width: 210 }} />
-            <col style={{ width: 125 }} />
-            <col style={{ width: 145 }} />
           </colgroup>
           <thead style={{ position: 'sticky', top: 0, zIndex: 10, backgroundColor: '#f8fafc' }}>
             <tr>
-              <th style={{ ...thStyle, width: 130 }}><SortableHeader label="Mã GD" active={sort.key === 'transactionCode'} direction={sort.direction} onClick={() => handleSort('transactionCode')} /></th>
-              <th style={{ ...thStyle, width: 160 }}><SortableHeader label="Tên khách hàng" active={sort.key === 'customerName'} direction={sort.direction} onClick={() => handleSort('customerName')} /></th>
-              <th style={{ ...thStyle, width: 120 }}><SortableHeader label="Số điện thoại" active={sort.key === 'customerPhone'} direction={sort.direction} onClick={() => handleSort('customerPhone')} /></th>
-              <th style={{ ...thStyle, width: 165 }}><SortableHeader label="Loại biến động" active={sort.key === 'type'} direction={sort.direction} onClick={() => handleSort('type')} /></th>
-              <th style={{ ...thStyle, width: 100, textAlign: 'right' }}><SortableHeader label="Điểm (+/-)" align="right" active={sort.key === 'pointsChanged'} direction={sort.direction} onClick={() => handleSort('pointsChanged')} /></th>
-              <th style={{ ...thStyle, width: 105, textAlign: 'right' }}><SortableHeader label="Số dư sau" align="right" active={sort.key === 'balanceAfter'} direction={sort.direction} onClick={() => handleSort('balanceAfter')} /></th>
-              <th style={{ ...thStyle, width: 210 }}>Lý do</th>
-              <th style={{ ...thStyle, width: 125 }}><SortableHeader label="Mã đơn" active={sort.key === 'orderCode'} direction={sort.direction} onClick={() => handleSort('orderCode')} /></th>
-              <th style={{ ...thStyle, width: 145 }}><SortableHeader label="Thời gian" active={sort.key === 'createdAt'} direction={sort.direction} onClick={() => handleSort('createdAt')} /></th>
+              <th style={{ ...thStyle, width: 116 }}><SortableHeader label="Mã GD" active={sort.key === 'transactionCode'} direction={sort.direction} onClick={() => handleSort('transactionCode')} /></th>
+              <th style={{ ...thStyle, width: 146 }}><SortableHeader label="Tên khách hàng" active={sort.key === 'customerName'} direction={sort.direction} onClick={() => handleSort('customerName')} /></th>
+              <th style={{ ...thStyle, width: 110 }}><SortableHeader label="Số điện thoại" active={sort.key === 'customerPhone'} direction={sort.direction} onClick={() => handleSort('customerPhone')} /></th>
+              <th style={{ ...thStyle, width: 148 }}><SortableHeader label="Loại biến động" active={sort.key === 'type'} direction={sort.direction} onClick={() => handleSort('type')} /></th>
+              <th style={{ ...thStyle, width: 92, textAlign: 'right' }}><SortableHeader label="Điểm (+/-)" align="right" active={sort.key === 'pointsChanged'} direction={sort.direction} onClick={() => handleSort('pointsChanged')} /></th>
+              <th style={{ ...thStyle, width: 98, textAlign: 'right' }}><SortableHeader label="Số dư sau" align="right" active={sort.key === 'balanceAfter'} direction={sort.direction} onClick={() => handleSort('balanceAfter')} /></th>
+              <th style={{ ...thStyle, width: 186 }}>Lý do</th>
+              <th style={{ ...thStyle, width: 114 }}><SortableHeader label="Mã đơn" active={sort.key === 'orderCode'} direction={sort.direction} onClick={() => handleSort('orderCode')} /></th>
+              <th style={{ ...thStyle, width: 130 }}><SortableHeader label="Thời gian" active={sort.key === 'createdAt'} direction={sort.direction} onClick={() => handleSort('createdAt')} /></th>
             </tr>
           </thead>
           <tbody>

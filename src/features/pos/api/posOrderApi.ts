@@ -16,6 +16,40 @@ export const formatPosStockLabel = (product: Pick<Product, 'quantityOnHand' | 'b
   return unit ? `${qtyText} ${unit}` : qtyText;
 };
 
+/**
+ * Hiển thị tồn kho linh hoạt theo ĐVT đang chọn trên giỏ hàng POS:
+ * - ĐVT cơ bản (rate <= 1): hiển thị tổng tồn theo ĐVT cơ bản (vd: 284 Gói / 284 Chai).
+ * - ĐVT quy đổi lớn (rate > 1): hiển thị số đơn vị nguyên + phần lẻ nếu có (vd: 9 Thùng 30 gói (lẻ 14 Gói)).
+ */
+export const formatPosStockByUnit = (
+  baseQty: number,
+  selectedUnitName: string,
+  conversionRate?: number,
+  baseUnitName?: string
+) => {
+  const safeBaseQty = Math.max(0, Number(baseQty) || 0);
+  const rate = Number(conversionRate) > 0 ? Number(conversionRate) : 1;
+  const unit = (selectedUnitName || baseUnitName || '').trim();
+  const baseUnit = (baseUnitName || '').trim();
+
+  if (rate <= 1) {
+    const qtyText = safeBaseQty.toLocaleString('vi-VN', { maximumFractionDigits: 3 });
+    return unit ? `${qtyText} ${unit}` : qtyText;
+  }
+
+  const wholeUnits = Math.floor(safeBaseQty / rate);
+  const remainder = Math.round((safeBaseQty - wholeUnits * rate) * 1000) / 1000;
+  const wholeText = wholeUnits.toLocaleString('vi-VN');
+  const mainLabel = unit ? `${wholeText} ${unit}` : wholeText;
+
+  if (remainder > 0 && baseUnit && baseUnit.toLowerCase() !== unit.toLowerCase()) {
+    const remText = remainder.toLocaleString('vi-VN', { maximumFractionDigits: 3 });
+    return `${mainLabel} (lẻ ${remText} ${baseUnit})`;
+  }
+
+  return mainLabel;
+};
+
 const mapBranchProductToPos = (p: any): Product => {
   const rawCategory = p.category;
   const categoryId = p.categoryId ?? p.categoryID ?? (typeof rawCategory === 'object' ? rawCategory?.id : undefined);

@@ -668,7 +668,6 @@ export const PosHeader: FC<Props> = ({
           <div
             className="pos-cashier-badge"
             style={{
-              display: 'flex',
               alignItems: 'center',
               gap: 6,
               padding: '4px 10px',

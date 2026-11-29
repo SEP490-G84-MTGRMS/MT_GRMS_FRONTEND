@@ -3,7 +3,6 @@ import type { FC } from "react";
 import { NavLink, Link, useNavigate } from "react-router-dom";
 import {
   Layers,
-  ExternalLink,
   LogOut,
   ChevronUp,
   ShieldCheck,

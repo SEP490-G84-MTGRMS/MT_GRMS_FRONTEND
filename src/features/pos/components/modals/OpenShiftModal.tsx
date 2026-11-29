@@ -303,8 +303,8 @@ export const OpenShiftModal: FC<Props> = ({
             <div
               style={{
                 borderRadius: 12,
-                border: '1.5px solid #ccfbf1',
-                backgroundColor: '#f0fdfa',
+                border: '1px solid #e2e8f0',
+                backgroundColor: '#f8fafc',
                 padding: '16px 18px',
                 display: 'flex',
                 flexDirection: 'column',
@@ -312,8 +312,8 @@ export const OpenShiftModal: FC<Props> = ({
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#0f766e', fontSize: 13, fontWeight: 700 }}>
-                  <Banknote size={17} />
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#334155', fontSize: 13, fontWeight: 700 }}>
+                  <Banknote size={17} color="#0f766e" />
                   <span>Kế thừa tiền bàn giao ca trước:</span>
                 </div>
                 <div
@@ -321,11 +321,12 @@ export const OpenShiftModal: FC<Props> = ({
                     padding: '3px 10px',
                     borderRadius: 6,
                     backgroundColor: '#ffffff',
-                    border: '1px solid #99f6e4',
-                    fontFamily: 'monospace',
-                    fontWeight: 800,
+                    border: '1px solid #cbd5e1',
+                    fontFamily: 'inherit',
+                    fontVariantNumeric: 'tabular-nums',
+                    fontWeight: 700,
                     fontSize: 14,
-                    color: '#0f766e',
+                    color: '#0f172a',
                   }}
                 >
                   {openingFloatExpected.toLocaleString('vi-VN')} đ
@@ -339,7 +340,7 @@ export const OpenShiftModal: FC<Props> = ({
                     display: 'block',
                     fontSize: 13,
                     fontWeight: 700,
-                    color: '#134e4a',
+                    color: '#0f172a',
                     marginBottom: 6,
                   }}
                 >
@@ -350,7 +351,7 @@ export const OpenShiftModal: FC<Props> = ({
                     type="number"
                     min={0}
                     max={Number.MAX_SAFE_INTEGER}
-                    step={1000}
+                    step={1}
                     value={openingFloat === 0 ? '' : openingFloat}
                     onChange={(e) => setOpeningFloat(Number(e.target.value) || 0)}
                     placeholder="0"
@@ -359,21 +360,22 @@ export const OpenShiftModal: FC<Props> = ({
                       height: 48,
                       padding: '0 48px 0 16px',
                       borderRadius: 10,
-                      border: '2px solid #0f766e',
+                      border: '1.5px solid #0f766e',
                       fontSize: 18,
-                      fontWeight: 800,
-                      fontFamily: 'monospace',
-                      color: '#0f766e',
+                      fontWeight: 700,
+                      fontFamily: 'inherit',
+                      fontVariantNumeric: 'tabular-nums',
+                      color: '#0f172a',
                       backgroundColor: '#ffffff',
                       outline: 'none',
                       boxSizing: 'border-box',
-                      boxShadow: '0 2px 4px rgba(15, 118, 110, 0.08)',
+                      boxShadow: '0 1px 2px rgba(15, 23, 42, 0.06)',
                     }}
                     onFocus={(e) => {
-                      e.target.style.boxShadow = '0 0 0 4px rgba(15, 118, 110, 0.2)';
+                      e.target.style.boxShadow = '0 0 0 3px rgba(15, 118, 110, 0.15)';
                     }}
                     onBlur={(e) => {
-                      e.target.style.boxShadow = '0 2px 4px rgba(15, 118, 110, 0.08)';
+                      e.target.style.boxShadow = '0 1px 2px rgba(15, 23, 42, 0.06)';
                     }}
                     required
                   />
@@ -382,8 +384,8 @@ export const OpenShiftModal: FC<Props> = ({
                       position: 'absolute',
                       right: 14,
                       fontSize: 15,
-                      fontWeight: 800,
-                      color: '#0f766e',
+                      fontWeight: 700,
+                      color: '#64748b',
                       pointerEvents: 'none',
                     }}
                   >
@@ -394,7 +396,7 @@ export const OpenShiftModal: FC<Props> = ({
 
               {/* Nút bấm chọn số tiền nhanh */}
               <div>
-                <div style={{ fontSize: 11.5, fontWeight: 600, color: '#115e59', marginBottom: 6 }}>
+                <div style={{ fontSize: 11.5, fontWeight: 600, color: '#64748b', marginBottom: 6 }}>
                   Chọn nhanh số tiền thông dụng:
                 </div>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -408,11 +410,11 @@ export const OpenShiftModal: FC<Props> = ({
                         style={{
                           padding: '6px 12px',
                           fontSize: 12.5,
-                          fontWeight: 700,
+                          fontWeight: 600,
                           borderRadius: 6,
-                          border: isSelected ? '1.5px solid #0f766e' : '1px solid #99f6e4',
+                          border: isSelected ? '1.5px solid #0f766e' : '1px solid #cbd5e1',
                           backgroundColor: isSelected ? '#0f766e' : '#ffffff',
-                          color: isSelected ? '#ffffff' : '#0f766e',
+                          color: isSelected ? '#ffffff' : '#334155',
                           cursor: 'pointer',
                           transition: 'all 0.15s ease',
                         }}
@@ -431,10 +433,10 @@ export const OpenShiftModal: FC<Props> = ({
                   justifyContent: 'space-between',
                   alignItems: 'center',
                   paddingTop: 10,
-                  borderTop: '1px dashed #99f6e4',
+                  borderTop: '1px dashed #cbd5e1',
                 }}
               >
-                <span style={{ fontSize: 12.5, fontWeight: 600, color: '#134e4a' }}>
+                <span style={{ fontSize: 12.5, fontWeight: 600, color: '#475569' }}>
                   Chênh lệch đầu ca:
                 </span>
                 <span
@@ -442,11 +444,12 @@ export const OpenShiftModal: FC<Props> = ({
                     padding: '3px 10px',
                     borderRadius: 6,
                     fontSize: 12.5,
-                    fontWeight: 800,
-                    fontFamily: 'monospace',
-                    backgroundColor: discrepancy === 0 ? '#dcfce7' : discrepancy > 0 ? '#e0f2fe' : '#fee2e2',
-                    color: discrepancy === 0 ? '#15803d' : discrepancy > 0 ? '#0369a1' : '#b91c1c',
-                    border: discrepancy === 0 ? '1px solid #86efac' : discrepancy > 0 ? '1px solid #7dd3fc' : '1px solid #fca5a5',
+                    fontWeight: 700,
+                    fontFamily: 'inherit',
+                    fontVariantNumeric: 'tabular-nums',
+                    backgroundColor: discrepancy === 0 ? '#ffffff' : discrepancy > 0 ? '#ffffff' : '#fef2f2',
+                    color: discrepancy === 0 ? '#0f766e' : discrepancy > 0 ? '#1d4ed8' : '#b91c1c',
+                    border: discrepancy === 0 ? '1px solid #cbd5e1' : discrepancy > 0 ? '1px solid #cbd5e1' : '1px solid #fecaca',
                   }}
                 >
                   {discrepancy === 0 ? (

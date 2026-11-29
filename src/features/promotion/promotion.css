@@ -19,6 +19,26 @@
   box-sizing: border-box;
 }
 
+@media (max-width: 1366px) {
+  .promotion-page {
+    padding: 6px 10px 10px 10px;
+  }
+}
+
+@media (max-width: 1024px) {
+  .promotion-page {
+    height: auto;
+    max-height: none;
+    overflow: visible;
+  }
+
+  .loyalty-page-wrapper {
+    height: auto;
+    max-height: none;
+    overflow: visible;
+  }
+}
+
 /* ── Top Header Bar ── */
 .promotion-topbar {
   display: flex;

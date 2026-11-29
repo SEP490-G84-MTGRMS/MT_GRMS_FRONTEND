@@ -5,7 +5,6 @@ import {
   Search,
   Upload,
   Trash2,
-  AlertTriangle,
   User,
   Check,
   Save,
