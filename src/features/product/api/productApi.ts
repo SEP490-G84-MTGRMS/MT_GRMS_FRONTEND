@@ -22,6 +22,61 @@ function toBackendProductStatus(status?: string | null): string | undefined {
   return s;
 }
 
+export interface ProductExcelImportSummary {
+  totalRows: number;
+  createCount: number;
+  updateCount: number;
+  unchangedCount: number;
+  errorCount: number;
+  validCount: number;
+  applicableCount: number;
+}
+
+export interface ProductExcelImportRow {
+  rowNumber: number;
+  action: 'CREATE' | 'UPDATE' | 'UNCHANGED' | 'ERROR';
+  productCode: string;
+  productName: string;
+  categoryDisplay: string;
+  baseUnit: string;
+  unitsSummary: string;
+  sellingPrice: number;
+  statusDisplay: string;
+  message: string;
+}
+
+export interface ProductExcelImportResult {
+  fileName: string;
+  isPreview: boolean;
+  summary: ProductExcelImportSummary;
+  rows: ProductExcelImportRow[];
+}
+
+function parseContentDispositionFileName(header: unknown, fallback: string): string {
+  const disposition = String(header || '');
+  const utf8Match = disposition.match(/filename\*=UTF-8''([^;]+)/i);
+  if (utf8Match?.[1]) {
+    try {
+      return decodeURIComponent(utf8Match[1]);
+    } catch {
+      return utf8Match[1];
+    }
+  }
+  const plainMatch = disposition.match(/filename="?([^";]+)"?/i);
+  return plainMatch?.[1] || fallback;
+}
+
+function triggerBlobDownload(blob: Blob, fileName: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.setAttribute('download', fileName);
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
 export const productApi = {
   /**
    * Lấy danh sách sản phẩm có phân trang, tìm kiếm đa tiêu chí và lọc theo danh mục
@@ -241,6 +296,73 @@ export const productApi = {
       return res.data.data;
     }
     return { items: [], page: params.page, pageSize: params.pageSize, totalItems: 0 };
+  },
+
+  /**
+   * Xuất danh mục hàng hóa ra file Excel (.xlsx) từ Backend (ClosedXML, đầy đủ ĐVT quy đổi & sheet NhomHang)
+   * Endpoint Backend: GET /api/products/export-excel
+   */
+  async exportProductsExcel(filter: ProductQueryFilter = {}): Promise<string> {
+    const params: Record<string, any> = {};
+    if (filter.searchTerm?.trim()) params.SearchTerm = filter.searchTerm.trim();
+    const skus = filter.skus?.map((s) => s.trim()).filter(Boolean);
+    if (skus && skus.length > 0) params.Skus = skus;
+    const names = filter.names?.map((s) => s.trim()).filter(Boolean);
+    if (names && names.length > 0) params.Names = names;
+    const barcodes = filter.barcodes?.map((s) => s.trim()).filter(Boolean);
+    if (barcodes && barcodes.length > 0) params.Barcodes = barcodes;
+    if (filter.categoryIds && filter.categoryIds.length > 0) {
+      params.CategoryIds = filter.categoryIds;
+    } else if (filter.categoryId && filter.categoryId !== 'ALL') {
+      params.CategoryId = filter.categoryId;
+    }
+    if (filter.status && filter.status.toUpperCase() !== 'ALL') {
+      params.Status = toBackendProductStatus(filter.status) ?? filter.status;
+    }
+
+    const res = await httpClient.get('/products/export-excel', {
+      params,
+      responseType: 'blob',
+    });
+    const fallbackName = `DanhMucHangHoa_${new Date().toISOString().slice(0, 10)}.xlsx`;
+    const fileName = parseContentDispositionFileName(res.headers['content-disposition'], fallbackName);
+    triggerBlobDownload(res.data as Blob, fileName);
+    return fileName;
+  },
+
+  /**
+   * Tải file mẫu Excel (.xlsx) nhập hàng hóa kèm danh sách nhóm hàng hiện có của cửa hàng
+   * Endpoint Backend: GET /api/products/import-template
+   */
+  async downloadImportTemplate(): Promise<string> {
+    const res = await httpClient.get('/products/import-template', {
+      responseType: 'blob',
+    });
+    const fallbackName = `Mau_NhapHangHoa_${new Date().toISOString().slice(0, 10)}.xlsx`;
+    const fileName = parseContentDispositionFileName(res.headers['content-disposition'], fallbackName);
+    triggerBlobDownload(res.data as Blob, fileName);
+    return fileName;
+  },
+
+  /**
+   * Kiểm tra xem trước (previewOnly=true) hoặc thực thi Import Excel danh mục hàng hóa
+   * Endpoint Backend: POST /api/products/import-excel?previewOnly=true|false
+   */
+  async importProductsExcel(file: File, previewOnly = false): Promise<ProductExcelImportResult> {
+    const form = new FormData();
+    form.append('file', file);
+    const res = await httpClient.post<ApiResponse<ProductExcelImportResult>>(
+      '/products/import-excel',
+      form,
+      {
+        params: { previewOnly },
+        headers: { 'Content-Type': 'multipart/form-data' },
+      }
+    );
+    if (res.data?.success && res.data.data) {
+      return res.data.data;
+    }
+    throw new Error(res.data?.message || 'Không thể xử lý file Excel.');
   },
 };
 

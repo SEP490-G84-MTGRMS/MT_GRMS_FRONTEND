@@ -29,6 +29,7 @@ interface MasterProductFilterBarProps {
   onReset: () => void;
   onExport?: () => void;
   onImport?: (file: File) => void;
+  onOpenImportModal?: () => void;
   excelBusy?: boolean;
   onPrintBarcode?: () => void;
 }
@@ -111,6 +112,7 @@ export const MasterProductFilterBar: FC<MasterProductFilterBarProps> = ({
   onReset,
   onExport,
   onImport,
+  onOpenImportModal,
   onPrintBarcode,
   excelBusy = false,
 }) => {
@@ -608,29 +610,37 @@ export const MasterProductFilterBar: FC<MasterProductFilterBarProps> = ({
               <span>{excelBusy ? 'Đang xuất...' : 'Xuất Excel'}</span>
             </button>
           )}
-          {onImport && (
+          {(onOpenImportModal || onImport) && (
             <>
               <button
                 type="button"
                 className="so-list-filter-reset"
-                onClick={() => excelFileInputRef.current?.click()}
+                onClick={() => {
+                  if (onOpenImportModal) {
+                    onOpenImportModal();
+                  } else {
+                    excelFileInputRef.current?.click();
+                  }
+                }}
                 disabled={excelBusy}
                 style={{ opacity: excelBusy ? 0.55 : 1, flexShrink: 0 }}
               >
                 <Upload size={13} />
                 <span>{excelBusy ? 'Đang nhập...' : 'Nhập Excel'}</span>
               </button>
-              <input
-                ref={excelFileInputRef}
-                type="file"
-                accept=".xlsx,.xls"
-                style={{ display: 'none' }}
-                onChange={(event) => {
-                  const file = event.target.files?.[0];
-                  if (file) onImport(file);
-                  event.target.value = '';
-                }}
-              />
+              {!onOpenImportModal && onImport && (
+                <input
+                  ref={excelFileInputRef}
+                  type="file"
+                  accept=".xlsx,.xls"
+                  style={{ display: 'none' }}
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    if (file) onImport(file);
+                    event.target.value = '';
+                  }}
+                />
+              )}
             </>
           )}
           {onPrintBarcode && (
