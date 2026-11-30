@@ -59,6 +59,7 @@ export interface SupplierVisitNearExpiryBatch {
   agreedUnitPrice: number;
   hasMultipleSuppliers: boolean;
   unitOptions?: SupplierVisitUnitOption[];
+  nearExpiryThresholdDays?: number;
 }
 
 export interface SupplierVisitScope {
@@ -155,6 +156,9 @@ export interface ConfirmSupplierVisitPayload {
   supplierId: string;
   branchId?: string | null;
   paymentMethod: 'AP' | 'CASH' | 'BANK';
+  paidAmount?: number;
+  paymentSourceAccountId?: string;
+  paymentSourceType?: 1 | 2 | 3;
   referenceNo?: string;
   attachmentUrl?: string;
   note?: string;
@@ -172,6 +176,7 @@ export interface ConfirmSupplierVisitResult {
   netPayableAmount: number;
   paymentMethod: string;
   supplierDebtAfter: number;
+  settledAmount?: number;
 }
 
 function extractErrorMessage(err: unknown, fallback: string): string {
