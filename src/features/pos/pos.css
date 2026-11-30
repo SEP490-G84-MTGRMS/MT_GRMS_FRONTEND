@@ -1963,7 +1963,7 @@
 
   .printable-receipt,
   .printable-receipt * {
-    visibility: visible;
+    visibility: visible !important;
   }
 
   .printable-receipt {
