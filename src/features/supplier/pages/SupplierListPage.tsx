@@ -44,6 +44,7 @@ const DEFAULT_FILTERS: SupplierFilterState = {
 
 export const SupplierListPage: FC = () => {
   const role = useAuthStore((s) => s.user?.role);
+  const currentUserFullName = useAuthStore((s) => s.user?.fullName);
   const isStoreOwner = role === 'STORE_OWNER' || role === 'ADMIN' || !role;
 
   const [suppliers, setSuppliers] = useState<SupplierSummary[]>([]);
@@ -191,7 +192,9 @@ export const SupplierListPage: FC = () => {
 
       exportSuppliersToExcel(res.items, {
         storeName: 'HỆ THỐNG QUẢN LÝ BÁN LẺ MT-GRMS',
-        exportedBy: isStoreOwner ? 'Quản lý cửa hàng (Store Owner)' : 'Nhân viên chi nhánh',
+        exportedBy:
+          currentUserFullName?.trim() ||
+          (isStoreOwner ? 'Quản lý cửa hàng' : 'Nhân viên chi nhánh'),
         deliveryBySupplierId,
       });
 

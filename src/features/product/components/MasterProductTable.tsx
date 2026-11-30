@@ -46,34 +46,67 @@ const cellTextStyle: CSSProperties = {
   fontSize: 11,
 };
 
-type UnitChip = { name: string; isPurchase: boolean; sellingPrice: number };
+type UnitChip = {
+  name: string;
+  isBase: boolean;
+  isPurchase: boolean;
+  conversionRate: number;
+  sellingPrice: number;
+};
+
+function formatConversionRate(rate: number): string {
+  if (!Number.isFinite(rate) || rate <= 0) return '1';
+  return Number.isInteger(rate) ? String(rate) : rate.toFixed(2).replace(/\.?0+$/, '');
+}
 
 function getUnitChips(p: ProductItem): UnitChip[] {
   const baseName = (p.baseUnit || 'Cái').trim() || 'Cái';
-  const purchaseFromFlag = p.uomConversions?.find((u) => Boolean(u.isPurchaseUnit))?.unitName?.trim();
+  const sortedConversions = [...(p.uomConversions || [])]
+    .filter((u) => Boolean(u.unitName && u.unitName.trim()))
+    .sort((a, b) => (a.conversionRate || 1) - (b.conversionRate || 1));
+
+  const purchaseFromFlag = sortedConversions.find((u) => Boolean(u.isPurchaseUnit))?.unitName?.trim();
   const purchaseUnitName = (
     purchaseFromFlag ||
     p.purchaseUnit ||
     (p.isBaseUnitPurchaseUnit !== false ? baseName : '')
   ).trim();
 
+  const seenNames = new Set<string>([baseName.toLowerCase()]);
   const chips: UnitChip[] = [
     {
       name: baseName,
+      isBase: true,
       isPurchase: purchaseUnitName.toLowerCase() === baseName.toLowerCase(),
+      conversionRate: 1,
       sellingPrice: p.sellingPrice || 0,
     },
   ];
-  for (const u of p.uomConversions || []) {
+
+  for (const u of sortedConversions) {
     const name = (u.unitName || '').trim();
-    if (!name) continue;
+    if (!name || seenNames.has(name.toLowerCase())) continue;
+    seenNames.add(name.toLowerCase());
     chips.push({
       name,
+      isBase: false,
       isPurchase:
         Boolean(u.isPurchaseUnit) || purchaseUnitName.toLowerCase() === name.toLowerCase(),
+      conversionRate: u.conversionRate > 0 ? u.conversionRate : 1,
       sellingPrice: u.price || 0,
     });
   }
+
+  if (purchaseUnitName && !seenNames.has(purchaseUnitName.toLowerCase())) {
+    chips.push({
+      name: purchaseUnitName,
+      isBase: false,
+      isPurchase: true,
+      conversionRate: 1,
+      sellingPrice: p.sellingPrice || 0,
+    });
+  }
+
   return chips;
 }
 
@@ -180,8 +213,8 @@ export const MasterProductTable: FC<MasterProductTableProps> = ({
       <col style={{ width: '2.5%' }} />
       <col style={{ width: '4%' }} />
       <col style={{ width: showCost ? '10%' : '11%' }} />
-      <col style={{ width: showCost ? '18%' : '20%' }} />
-      <col style={{ width: showCost ? '10%' : '11%' }} />
+      <col style={{ width: showCost ? '16.5%' : '18.5%' }} />
+      <col style={{ width: showCost ? '11.5%' : '12.5%' }} />
       <col style={{ width: '5%' }} />
       <col style={{ width: '7%' }} />
       <col style={{ width: showCost ? '13%' : '15%' }} />
@@ -334,8 +367,13 @@ export const MasterProductTable: FC<MasterProductTableProps> = ({
             {sortedProducts.length > 0 ? (
               sortedProducts.map((p, idx) => {
                 const unitChips = getUnitChips(p);
+                const purchaseUnitChip = unitChips.find((u) => u.isPurchase) || unitChips[0];
+                const purchaseUnitDisplay = purchaseUnitChip?.name || (p.baseUnit || 'Cái').trim() || 'Cái';
                 const unitsTitle = unitChips
-                  .map((u) => (u.isPurchase ? `${u.name} (nhập)` : u.name))
+                  .map((u) => {
+                    const ratePart = !u.isBase && u.conversionRate > 1 ? ` (×${formatConversionRate(u.conversionRate)})` : '';
+                    return `${u.name}${ratePart}${u.isPurchase ? ' (nhập)' : ''}`;
+                  })
                   .join(' · ');
                 const priceTitle = unitChips
                   .map((u) => `${u.name}: ${(u.sellingPrice || 0).toLocaleString('vi-VN')} đ`)
@@ -434,22 +472,11 @@ export const MasterProductTable: FC<MasterProductTableProps> = ({
                       </span>
                     </td>
                     <td style={{ padding: '5px 6px', fontSize: 11, borderBottom: '1px solid #f1f5f9' }}>
-                      <span style={cellTextStyle} title={unitsTitle}>
-                        {unitChips.map((u, i) => (
-                          <span key={`${u.name}-${i}`}>
-                            {i > 0 ? ' · ' : ''}
-                            <span
-                              style={
-                                u.isPurchase
-                                  ? { color: '#0F766E', fontWeight: 700 }
-                                  : { color: '#334155', fontWeight: 500 }
-                              }
-                            >
-                              {u.name}
-                              {u.isPurchase ? ' (nhập)' : ''}
-                            </span>
-                          </span>
-                        ))}
+                      <span
+                        style={{ ...cellTextStyle, color: '#0F766E', fontWeight: 700 }}
+                        title={unitsTitle}
+                      >
+                        {purchaseUnitDisplay}
                       </span>
                     </td>
                     <td

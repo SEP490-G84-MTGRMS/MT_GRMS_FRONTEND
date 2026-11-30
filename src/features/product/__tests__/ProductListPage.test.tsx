@@ -229,8 +229,8 @@ describe('ProductListPage - Task T6 BR-SEC-01 Phân quyền Giá vốn theo Vai 
       expect(screen.getByText('Nước ngọt Coca Cola 320ml')).toBeDefined();
     });
 
-    expect(screen.getByText('chai (nhập)')).toBeDefined();
-    expect(screen.getByText('thung')).toBeDefined();
+    expect(screen.getByText('chai')).toBeDefined();
+    expect(screen.queryByText('thung')).toBeNull();
     expect(screen.getByText(/10[.,]000/)).toBeDefined();
     expect(screen.getByText(/220[.,]000/)).toBeDefined();
   });
@@ -374,5 +374,45 @@ describe('ProductListPage - Task T6 BR-SEC-01 Phân quyền Giá vốn theo Vai 
         })
       );
     });
+  });
+
+  it('chỉ hiển thị đơn vị nhập ở cột Đơn vị ngay cả khi sản phẩm có nhiều đơn vị quy đổi', async () => {
+    const multiUnitProduct = {
+      ...mockSampleProduct,
+      id: 'p-milo',
+      productCode: 'SP000008',
+      name: 'Sữa Milo 80ml',
+      baseUnit: 'Hộp',
+      sellingPrice: 10000,
+      isBaseUnitPurchaseUnit: false,
+      purchaseUnit: 'Thùng',
+      unitPrices: [
+        { id: 'u-1', productId: 'p-milo', unitName: 'Hộp', conversionRate: 1, price: 10000, isBaseUnit: true, isPurchaseUnit: false, createdAt: '' },
+        { id: 'u-3', productId: 'p-milo', unitName: 'Thùng', conversionRate: 48, price: 420000, isBaseUnit: false, isPurchaseUnit: true, createdAt: '' },
+        { id: 'u-2', productId: 'p-milo', unitName: 'Lốc', conversionRate: 4, price: 32000, isBaseUnit: false, isPurchaseUnit: false, createdAt: '' },
+      ],
+    };
+
+    (categoryApi.getCategories as any).mockResolvedValueOnce([]);
+    (productApi.getProductsPaged as any).mockResolvedValueOnce({
+      items: [multiUnitProduct],
+      pageIndex: 1,
+      pageSize: 20,
+      totalCount: 1,
+      totalPages: 1,
+      hasPreviousPage: false,
+      hasNextPage: false,
+    });
+
+    render(<MemoryRouter><ProductListPage /></MemoryRouter>);
+
+    await waitFor(() => {
+      expect(screen.getByText('Sữa Milo 80ml')).toBeDefined();
+    });
+
+    expect(screen.getByText('Thùng')).toBeDefined();
+    expect(screen.queryByText('×4')).toBeNull();
+    expect(screen.queryByText('×48')).toBeNull();
+    expect(screen.queryByText('Lốc')).toBeNull();
   });
 });

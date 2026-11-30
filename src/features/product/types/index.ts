@@ -38,6 +38,7 @@ export interface ProductResponse {
   processedSellingPricePerKg?: number | null;
   isBaseUnitPurchaseUnit?: boolean;
   purchaseUnit?: string | null;
+  unitPrices?: ProductUnitResponse[];
   createdAt: string;
   rawCreatedAt?: string;
   updatedAt?: string | null;

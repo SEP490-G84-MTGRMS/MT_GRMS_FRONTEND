@@ -15,13 +15,21 @@ export interface SupplierVisitSupplierOption {
   paymentTermDays: number;
 }
 
+export interface SupplierVisitBranchOption {
+  id: string;
+  code: string;
+  name: string;
+}
+
 export interface SupplierVisitEligibility {
   isSingleBranchTenant: boolean;
+  isEligible?: boolean;
   activeBranchCount: number;
   singleBranchId?: string | null;
   singleBranchCode: string;
   singleBranchName: string;
   suppliers: SupplierVisitSupplierOption[];
+  branches?: SupplierVisitBranchOption[];
 }
 
 export interface SupplierVisitRestockCandidate {

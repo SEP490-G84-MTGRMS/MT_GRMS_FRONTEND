@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import type { FC } from 'react';
 import { X, Truck, AlertTriangle } from 'lucide-react';
+import { useAuthStore } from '../../../stores/useAuthStore';
 import type { SupplierReturnDetail, CompleteHandoverPayload } from '../types/supplierReturn.types';
 
 interface Props {
@@ -16,7 +17,14 @@ export const CompleteHandoverModal: FC<Props> = ({
   returnDetail,
   onSubmit,
 }) => {
-  const [handedBy, setHandedBy] = useState('Nguyễn Văn Kho (Thủ kho)');
+  const currentUserFullName = useAuthStore((s) => s.user?.fullName);
+  const [handedBy, setHandedBy] = useState(() => currentUserFullName?.trim() || '');
+
+  useEffect(() => {
+    if (isOpen && !handedBy.trim() && currentUserFullName?.trim()) {
+      setHandedBy(currentUserFullName.trim());
+    }
+  }, [isOpen, currentUserFullName, handedBy]);
   const [notes, setNotes] = useState('');
   const [lineHanded, setLineHanded] = useState<Record<string, number>>(() => {
     const init: Record<string, number> = {};

@@ -170,6 +170,7 @@ export interface CreateStocktakePayload {
 export interface ReviewStocktakePayload {
   action: 'APPROVE' | 'REJECT' | 'NEEDS_RECOUNT';
   note?: string | null;
+  reviewedByName?: string | null;
   /** RULE-03: bắt buộc khi có hàng thừa (variance &gt; 0) */
   confirmSurplusFound?: boolean;
   /** Quyết định xử lý hư hỏng / hết hạn theo từng dòng trước khi duyệt. */

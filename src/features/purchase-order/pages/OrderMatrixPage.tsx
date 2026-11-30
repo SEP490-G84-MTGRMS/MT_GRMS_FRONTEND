@@ -350,6 +350,7 @@ export const OrderMatrixPage: FC<OrderMatrixPageProps> = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
+  const currentUserFullName = useAuthStore((s) => s.user?.fullName);
 
   const initialSupplier = searchParams.get('supplier') || 'ALL';
   const branchParam =
@@ -1199,7 +1200,9 @@ export const OrderMatrixPage: FC<OrderMatrixPageProps> = () => {
         supplierId: selectedSupplierId,
         viewFrom,
         viewTo: addDaysToDate(viewFrom, durationDays - 1),
-        exportedBy: isStoreOwner ? 'Store Owner' : 'Nhân viên chi nhánh',
+        exportedBy:
+          currentUserFullName?.trim() ||
+          (isStoreOwner ? 'Chủ cửa hàng' : 'Nhân viên chi nhánh'),
         isStoreOwner,
         supplierCodeById: buildSupplierCodeById(),
         dayStatuses,

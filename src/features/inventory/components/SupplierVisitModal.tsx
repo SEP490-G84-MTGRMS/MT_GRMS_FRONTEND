@@ -21,6 +21,7 @@ import { cashbookService } from '../../cashbook/services/cashbookService';
 import type { CashAccount } from '../../cashbook/types/cashbook.types';
 import {
   supplierVisitApi,
+  type SupplierVisitBranchOption,
   type SupplierVisitSupplierOption,
   type SupplierVisitScope,
   type SupplierVisitRestockCandidate,
@@ -36,6 +37,8 @@ interface SupplierVisitModalProps {
   isOpen: boolean;
   onClose: () => void;
   suppliers: SupplierVisitSupplierOption[];
+  branches?: SupplierVisitBranchOption[];
+  isBranchLocked?: boolean;
   branchId?: string;
   branchName?: string;
   onSuccess: () => void;
@@ -275,12 +278,22 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
   isOpen,
   onClose,
   suppliers,
-  branchId,
-  branchName,
+  branches = [],
+  isBranchLocked = false,
+  branchId: initialBranchId,
+  branchName: initialBranchName,
   onSuccess,
 }) => {
   const [step, setStep] = useState<'SCOPE' | 'PREVIEW' | 'PAYMENT' | 'DONE'>('SCOPE');
+  const [selectedBranchId, setSelectedBranchId] = useState<string>(
+    () => initialBranchId || branches[0]?.id || ''
+  );
   const [selectedSupplierId, setSelectedSupplierId] = useState<string>('');
+  const branchId = isBranchLocked
+    ? initialBranchId || selectedBranchId || branches[0]?.id || undefined
+    : selectedBranchId || initialBranchId || branches[0]?.id || undefined;
+  const branchName =
+    branches.find((b) => b.id === branchId)?.name || initialBranchName || '';
   const [scope, setScope] = useState<SupplierVisitScope | null>(null);
   const [isLoadingScope, setIsLoadingScope] = useState(false);
   const [scopeReloadNonce, setScopeReloadNonce] = useState(0);
@@ -376,8 +389,16 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
         if (currentSuppliers.length === 0) return '';
         return currentSuppliers.some((s) => s.id === prev) ? prev : currentSuppliers[0].id;
       });
+      setSelectedBranchId((prev) => {
+        if (isBranchLocked) return initialBranchId || branches[0]?.id || '';
+        if (initialBranchId && (branches.length === 0 || branches.some((b) => b.id === initialBranchId))) {
+          return initialBranchId;
+        }
+        if (prev && branches.some((b) => b.id === prev)) return prev;
+        return branches[0]?.id || initialBranchId || '';
+      });
     }
-  }, [isOpen]);
+  }, [isOpen, isBranchLocked, initialBranchId, branches]);
 
   // 2. Đồng bộ chọn NCC mặc định nếu danh sách suppliers tải về muộn hơn lúc mở popup (không làm mất bước đang thao tác)
   useEffect(() => {
@@ -1470,6 +1491,43 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'flex-end', gap: 10, flexWrap: 'wrap', flex: '1 1 520px' }}>
+                  {!isBranchLocked && branches.length > 1 && (
+                    <div style={{ flex: '0 1 250px', minWidth: 200, maxWidth: 260 }}>
+                      <label
+                        style={{
+                          display: 'block',
+                          fontSize: 12,
+                          fontWeight: 700,
+                          color: '#334155',
+                          marginBottom: 6,
+                        }}
+                      >
+                        Chi nhánh làm việc
+                      </label>
+                      <select
+                        value={branchId || ''}
+                        onChange={(e) => {
+                          setSelectedBranchId(e.target.value);
+                          setScopeSearch('');
+                        }}
+                        style={{
+                          width: '100%',
+                          padding: '8px 12px',
+                          borderRadius: 8,
+                          border: '1px solid #cbd5e1',
+                          fontSize: 13,
+                          fontWeight: 600,
+                        }}
+                      >
+                        {branches.map((b) => (
+                          <option key={b.id} value={b.id}>
+                            {b.code ? `${b.code} — ${b.name}` : b.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
                   <div style={{ flex: '0 1 340px', minWidth: 240, maxWidth: 340 }}>
                     <label
                       style={{
