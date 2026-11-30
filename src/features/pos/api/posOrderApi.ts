@@ -368,11 +368,14 @@ export const posOrderApi = {
     };
 
     // 1. Ưu tiên: Gọi Local Direct Print Server (port 3300 từ start.bat của Test_may_in_may_quet)
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 1500);
     try {
       const res3300 = await fetch('http://localhost:3300/api/print-direct', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
+        signal: controller.signal,
       });
       if (res3300.ok) {
         const data = await res3300.json();
@@ -381,7 +384,9 @@ export const posOrderApi = {
         }
       }
     } catch {
-      // Local server port 3300 chưa bật
+      // Local server port 3300 chưa bật hoặc hết thời gian chờ
+    } finally {
+      window.clearTimeout(timer);
     }
 
     // 2. Thử gọi Backend API MT_GRMS .NET
@@ -402,7 +407,7 @@ export const posOrderApi = {
 
     return {
       success: false,
-      message: 'Máy in chưa sẵn sàng: Hãy nhấp đúp file start.bat (port 3300) hoặc kiểm tra cáp máy in POS-58 nhé!',
+      message: 'Chưa kết nối được máy in trực tiếp POS-58.',
     };
   },
 

@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import type { VoucherBatchItem, VoucherCodeItem } from '../../types/promotion.types';
 import { promotionApi } from '../../api/promotionApi';
+import { printThermalElementById } from '../../../../utils/printHtmlDocument';
 import { useAuthStore } from '../../../../stores/useAuthStore';
 
 interface VoucherPrintModalProps {
@@ -213,6 +214,9 @@ export const VoucherPrintModal: FC<VoucherPrintModalProps> = ({
 
         if (res.success) {
           successCount++;
+        } else if (successCount === 0) {
+          lastMessage = res.message;
+          break;
         }
         lastMessage = res.message;
       }
@@ -228,15 +232,17 @@ export const VoucherPrintModal: FC<VoucherPrintModalProps> = ({
           message: `Đã in thành công ${successCount}/${codesToPrint.length} phiếu voucher. (Thông báo: ${lastMessage})`,
         });
       } else {
+        printThermalElementById('voucher-thermal-print-area', `Phiếu Voucher ${batch.batchCode}`);
         setPrintStatus({
-          type: 'error',
-          message: lastMessage || 'Máy in POS-58 chưa sẵn sàng. Vui lòng kiểm tra nguồn và cáp USB máy in!',
+          type: 'success',
+          message: 'Đã mở hộp thoại in của trình duyệt (giữ nguyên mẫu phiếu voucher khổ 58mm).',
         });
       }
-    } catch (err: any) {
+    } catch {
+      printThermalElementById('voucher-thermal-print-area', `Phiếu Voucher ${batch.batchCode}`);
       setPrintStatus({
-        type: 'error',
-        message: `Lỗi kết nối máy in POS-58: ${err?.message || 'Không thể gửi lệnh in'}. Vui lòng kiểm tra start.bat (port 3300) hoặc driver máy in.`,
+        type: 'success',
+        message: 'Đã mở hộp thoại in của trình duyệt (giữ nguyên mẫu phiếu voucher khổ 58mm).',
       });
     } finally {
       setIsPrinting(false);
@@ -512,7 +518,8 @@ export const VoucherPrintModal: FC<VoucherPrintModalProps> = ({
                 Không có mã nào phù hợp để in.
               </div>
             ) : (
-              codesToPrint.slice(0, 3).map((codeItem, index) => {
+              <div id="voucher-thermal-print-area" style={{ display: 'contents' }}>
+              {codesToPrint.slice(0, 3).map((codeItem, index) => {
                 const isUsed = codeItem.status === 'USED';
                 const isExpired = codeItem.status === 'EXPIRED';
 
@@ -691,7 +698,8 @@ export const VoucherPrintModal: FC<VoucherPrintModalProps> = ({
                     </div>
                   </div>
                 );
-              })
+              })}
+              </div>
             )}
 
             {codesToPrint.length > 3 && (
