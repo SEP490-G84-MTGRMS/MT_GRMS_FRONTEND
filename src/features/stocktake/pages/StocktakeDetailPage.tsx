@@ -91,6 +91,7 @@ export const StocktakeDetailPage: FC<{ defaultRole?: 'store_owner' | 'employee' 
   const navigate = useNavigate();
   const location = useLocation();
   const userRole = useAuthStore((s) => s.user?.role);
+  const currentUserFullName = useAuthStore((s) => s.user?.fullName);
   const isStoreOwner =
     defaultRole === 'store_owner' &&
     (userRole === 'STORE_OWNER' || userRole === 'ADMIN' || !userRole);
@@ -271,6 +272,7 @@ export const StocktakeDetailPage: FC<{ defaultRole?: 'store_owner' | 'employee' 
       const updated = await stocktakeApi.review(detail.id, {
         action: reviewAction,
         note: reviewNote.trim() || null,
+        reviewedByName: currentUserFullName?.trim() || null,
         confirmSurplusFound: reviewAction === 'APPROVE' ? confirmSurplusFound : false,
         lineActions:
           reviewAction === 'APPROVE'

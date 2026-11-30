@@ -214,6 +214,24 @@ export const InventoryListPage: FC = () => {
     window.print();
   };
 
+  const accessibleVisitBranches = visitEligibility?.branches ?? [];
+  const canUseSupplierVisit = Boolean(
+    visitEligibility &&
+      (visitEligibility.isEligible ?? visitEligibility.activeBranchCount > 0) &&
+      (accessibleVisitBranches.length > 0 || visitEligibility.activeBranchCount > 0)
+  );
+  const defaultVisitBranchId =
+    lockedBranch ||
+    applied.branchId ||
+    visitEligibility?.singleBranchId ||
+    accessibleVisitBranches[0]?.id ||
+    undefined;
+  const defaultVisitBranchName =
+    accessibleVisitBranches.find((b) => b.id === defaultVisitBranchId)?.name ||
+    branchOptions.find((b) => b.id === defaultVisitBranchId)?.name ||
+    visitEligibility?.singleBranchName ||
+    '';
+
   return (
     <div
       className="po-matrix-container"
@@ -265,7 +283,7 @@ export const InventoryListPage: FC = () => {
         </div>
 
         <div className="so-list-header-actions">
-          {!isEmployee && visitEligibility?.isSingleBranchTenant && (
+          {canUseSupplierVisit && (
             <button
               type="button"
               className="po-btn po-btn-primary"
@@ -338,13 +356,15 @@ export const InventoryListPage: FC = () => {
         }}
       />
 
-      {!isEmployee && visitEligibility?.isSingleBranchTenant && (
+      {canUseSupplierVisit && visitEligibility && (
         <SupplierVisitModal
           isOpen={isVisitModalOpen}
           onClose={() => setIsVisitModalOpen(false)}
           suppliers={visitEligibility.suppliers}
-          branchId={visitEligibility.singleBranchId || undefined}
-          branchName={visitEligibility.singleBranchName}
+          branches={accessibleVisitBranches}
+          isBranchLocked={isBranchLocked}
+          branchId={defaultVisitBranchId}
+          branchName={defaultVisitBranchName}
           onSuccess={() => {
             void loadData();
             void refreshVisitEligibility();

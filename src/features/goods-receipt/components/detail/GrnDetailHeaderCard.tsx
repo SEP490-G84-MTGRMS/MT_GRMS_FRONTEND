@@ -22,6 +22,7 @@ interface GrnDetailHeaderCardProps {
   supplierCode: string;
   poReference: string;
   receiverName: string;
+  confirmedByName?: string;
   status: GrnStatus;
   goodsTotal: number;
   discount: number;
@@ -64,6 +65,7 @@ export const GrnDetailHeaderCard: FC<GrnDetailHeaderCardProps> = ({
   supplierCode,
   poReference,
   receiverName,
+  confirmedByName,
   status,
   goodsTotal,
   discount,
@@ -413,7 +415,7 @@ export const GrnDetailHeaderCard: FC<GrnDetailHeaderCardProps> = ({
               alignItems: 'center',
             }}
           >
-            <span>{receiverName || 'Đức.DM (Thủ kho)'}</span>
+            <span>{confirmedByName || receiverName || '—'}</span>
           </div>
         </div>
 

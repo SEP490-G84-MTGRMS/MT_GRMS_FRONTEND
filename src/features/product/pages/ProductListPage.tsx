@@ -160,6 +160,7 @@ export const ProductListPage: React.FC = () => {
               }
               uomConversions = rawUnitPrices
                 .filter((u) => !u.isBaseUnit)
+                .sort((a, b) => (a.conversionRate || 1) - (b.conversionRate || 1))
                 .map((u, idx) => ({
                   id: u.id || `${p.id}-u-${idx}`,
                   unitName: u.unitName,

@@ -302,7 +302,7 @@ export const TransferDetailModal: React.FC<TransferDetailModalProps> = ({
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 18px;font-size:9.5pt;margin-bottom:14px;padding:10px 12px;border:1px solid #cbd5e1;background:#f8fafc;">
           <div><strong>Chi nhánh xuất:</strong> ${escapePrintHtml(currentTransfer.fromBranchName)}</div>
           <div><strong>Chi nhánh nhận:</strong> ${escapePrintHtml(currentTransfer.toBranchName)}</div>
-          <div><strong>Người tạo phiếu:</strong> ${escapePrintHtml(currentTransfer.createdBy || 'Hệ thống')}</div>
+          <div><strong>Người tạo phiếu:</strong> ${escapePrintHtml(currentTransfer.createdBy && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(currentTransfer.createdBy.trim()) ? currentTransfer.createdBy : '—')}</div>
           <div><strong>Thời điểm nhận:</strong> ${escapePrintHtml(receiveDateDisplay)}</div>
           ${
             currentTransfer.note
@@ -654,7 +654,7 @@ export const TransferDetailModal: React.FC<TransferDetailModalProps> = ({
                 </span>
               </div>
               <div style={{ fontSize: 13, color: '#64748b', marginTop: 4 }}>
-                Người tạo: <b>{currentTransfer.createdBy}</b>
+                Người tạo: <b>{currentTransfer.createdBy && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(currentTransfer.createdBy.trim()) ? currentTransfer.createdBy : '—'}</b>
               </div>
             </div>
 
@@ -665,7 +665,8 @@ export const TransferDetailModal: React.FC<TransferDetailModalProps> = ({
                   <div key={entry.id} style={{ display: 'grid', gridTemplateColumns: '145px 1fr', gap: 10, padding: '7px 0', fontSize: 12.5 }}>
                     <span style={{ color: '#64748b' }}>{formatDateTimeVN(entry.createdAt)}</span>
                     <span>
-                      <b>{TRANSFER_ACTION_LABELS[entry.action] || entry.action}</b> ·{' '}
+                      <b>{TRANSFER_ACTION_LABELS[entry.action] || entry.action}</b>
+                      {entry.actorName ? ` · ${entry.actorName}` : ''} ·{' '}
                       {entry.fromStatus ? (TRANSFER_STATUS_LABELS[entry.fromStatus] || entry.fromStatus) : 'Khởi tạo'} →{' '}
                       {TRANSFER_STATUS_LABELS[entry.toStatus] || entry.toStatus}
                       {entry.reason ? ` · ${entry.reason}` : ''}

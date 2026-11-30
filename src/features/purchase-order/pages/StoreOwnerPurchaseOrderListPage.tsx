@@ -215,7 +215,11 @@ export const StoreOwnerPurchaseOrderListPage: FC = () => {
           branchId: po.branchId,
           branchCode,
           branchName: po.branchName,
-          createdSource: mapCreatedSource(po.createdByRole),
+          createdSource:
+            po.createdByName?.trim() ||
+            po.submittedByName?.trim() ||
+            po.approvedByName?.trim() ||
+            mapCreatedSource(po.createdByRole),
           lastUpdated: formatVnDateTime(po.lastAmendedAtUtc || po.createdAt),
           expectedDelivery: formatVnDate(po.deliveryDate),
           deliveryDate: toDeliveryDateKey(po.deliveryDate),
