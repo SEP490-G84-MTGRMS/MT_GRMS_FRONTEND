@@ -574,7 +574,9 @@ export const SubscriptionCheckoutModal: FC<SubscriptionCheckoutModalProps> = ({
                     <strong>Thời hạn:</strong>{" "}
                     {isTrialPlan
                       ? "3 ngày trải nghiệm"
-                      : `${months} tháng${bonusMonths > 0 ? " (+1 tháng)" : ""}`}
+                      : isUpgrade && cycle === "keep"
+                        ? "Giữ ngày hết hạn hiện tại"
+                        : `${months} tháng${bonusMonths > 0 ? " (+1 tháng)" : ""}`}
                   </span>
                 </div>
               </div>
