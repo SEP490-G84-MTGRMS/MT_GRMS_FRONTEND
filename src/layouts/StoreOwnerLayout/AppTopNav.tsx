@@ -210,7 +210,7 @@ const NAV_GROUPS: NavGroup[] = [
     icon: WalletNavIcon,
     sections: [
       {
-        title: "Tiền",
+        title: "Tài chính",
         items: [
           { label: "Sổ quỹ", to: "/store-owner/cashbook" },
           {

@@ -86,12 +86,6 @@ export const TaxDeclarationFormView: React.FC<TaxDeclarationFormViewProps> = ({
       ? `Quý ${summary.periodNumber}/${summary.year}`
       : `Cả năm ${summary.year}`;
 
-  const baseVatAmount = Math.round(summary.taxableRevenueInPeriod * (baseVatRate / 100));
-  const vatDiscount =
-    !summary.isTaxExempt && effectiveApplyVatReduction
-      ? Math.max(0, baseVatAmount - summary.vatAmount)
-      : 0;
-
   const previewBtnLabel = summary.isTaxExempt ? 'Xem Mẫu 01/TKN-CNKD' : 'Xem Mẫu 01/CNKD';
   const riskyGrns = summary.riskyGoodsReceipts ?? [];
   const hasComplianceAlert =
@@ -194,77 +188,6 @@ export const TaxDeclarationFormView: React.FC<TaxDeclarationFormViewProps> = ({
           </div>
         )}
 
-        {/* Prototype 4 KPI Cards Grid */}
-        <div
-          className="tax-declaration-kpi-grid"
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-            gap: 14,
-            marginBottom: 20,
-          }}
-        >
-          <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 12, padding: '14px 16px' }}>
-            <div style={{ fontSize: '0.78rem', color: '#64748B', fontWeight: 600 }}>Doanh thu tính thuế ({periodLabel})</div>
-            <div style={{ fontSize: '1.25rem', fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
-              {formatMoney(summary.taxableRevenueInPeriod)}
-            </div>
-            <div style={{ fontSize: '0.72rem', color: '#64748B', marginTop: 3 }}>
-              Lũy kế năm {summary.year}: {formatMoney(summary.annualAccumulatedRevenue)}
-            </div>
-          </div>
-
-          <div style={{ background: '#F0FDFA', border: '1px solid #99F6E4', borderRadius: 12, padding: '14px 16px' }}>
-            <div style={{ fontSize: '0.78rem', color: '#0F766E', fontWeight: 600 }}>
-              Thuế GTGT ({effectiveVatRate}%{effectiveApplyVatReduction ? ` - giảm ${reductionPct}%` : ''})
-            </div>
-            <div style={{ fontSize: '1.25rem', fontWeight: 800, color: '#0F766E', marginTop: 4 }}>
-              {formatMoney(summary.vatAmount)}
-            </div>
-            <div style={{ fontSize: '0.72rem', color: '#0F766E', marginTop: 3 }}>
-              {summary.isTaxExempt
-                ? 'Miễn thuế (Doanh thu năm ≤ 1 tỷ)'
-                : effectiveApplyVatReduction
-                ? `Đã giảm -${formatMoney(vatDiscount)} theo NQ 204/2025`
-                : isVatReductionExpired
-                  ? 'Hết hạn giảm thuế GTGT theo cấu hình chính sách (mức chuẩn 1.0%)'
-                  : 'Chưa bật giảm thuế GTGT'}
-            </div>
-          </div>
-
-          <div style={{ background: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: 12, padding: '14px 16px' }}>
-            <div style={{ fontSize: '0.78rem', color: '#92400E', fontWeight: 600 }}>
-              {summary.isProvisionalPitPeriod
-                ? `Thuế TNCN tạm nộp (${summary.pitRate}%)`
-                : `Thuế TNCN (${summary.pitRate}%)`}
-            </div>
-            <div style={{ fontSize: '1.25rem', fontWeight: 800, color: '#D97706', marginTop: 4 }}>
-              {formatMoney(summary.pitAmount)}
-            </div>
-            <div style={{ fontSize: '0.72rem', color: '#B45309', marginTop: 3 }}>
-              {summary.isPitReduced && (summary.pitReductionAmount ?? 0) > 0
-                ? `Đã giảm ${summary.pitReductionPercentage ?? 30}% (-${formatMoney(summary.pitReductionAmount ?? 0)}) theo NĐ 398/2026`
-                : summary.isProvisionalPitPeriod
-                  ? `Tạm nộp quý (K2 Đ10 NĐ 68) · Dự kiến quyết toán năm: ${formatMoney(summary.estimatedAnnualSettlementPit ?? 0)}`
-                  : 'Thuế thu nhập cá nhân hộ kinh doanh'}
-            </div>
-          </div>
-
-          <div style={{ background: '#FFF7ED', border: '1px solid #FFEDD5', borderRadius: 12, padding: '14px 16px' }}>
-            <div style={{ fontSize: '0.78rem', color: '#C2410C', fontWeight: 600 }}>
-              Tổng thuế dự kiến phải nộp
-            </div>
-            <div style={{ fontSize: '1.35rem', fontWeight: 900, color: '#EA580C', marginTop: 4 }}>
-              {formatMoney(summary.totalTaxAmount)}
-            </div>
-            <div style={{ fontSize: '0.72rem', color: '#9A3412', marginTop: 3 }}>
-              {summary.pitReductionFormCode
-                ? `Kèm ${summary.pitReductionFormCode}`
-                : 'Đã gồm chính sách ưu đãi hiện hành'}
-            </div>
-          </div>
-        </div>
-
         {/* Bảng đối chiếu nhanh theo ngành nghề; không thay thế biểu mẫu 01/CNKD. */}
         <div style={{ border: '1px solid #E2E8F0', borderRadius: 12, overflow: 'hidden', marginBottom: 20 }}>
           <table className="tax-table" style={{ margin: 0 }}>
@@ -274,7 +197,11 @@ export const TaxDeclarationFormView: React.FC<TaxDeclarationFormViewProps> = ({
                 <th style={{ textAlign: 'right' }}>Doanh thu tính thuế</th>
                 <th style={{ textAlign: 'right' }}>Thuế suất GTGT</th>
                 <th style={{ textAlign: 'right' }}>Tiền GTGT (đ)</th>
-                <th style={{ textAlign: 'right' }}>Tiền TNCN {summary.pitRate}% (đ)</th>
+                <th style={{ textAlign: 'right' }}>
+                  {summary.isTaxExempt || summary.pitRate <= 0
+                    ? 'Tiền TNCN (đ)'
+                    : `Tiền TNCN (${summary.pitRate}%)`}
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -286,13 +213,27 @@ export const TaxDeclarationFormView: React.FC<TaxDeclarationFormViewProps> = ({
                   {formatMoney(summary.taxableRevenueInPeriod)}
                 </td>
                 <td style={{ textAlign: 'right', fontWeight: 600, color: '#0F766E' }}>
-                  {applyVatReduction ? `${effectiveVatRate}% (Giảm ${reductionPct}%)` : `${baseVatRate}%`}
+                  {effectiveApplyVatReduction ? `${effectiveVatRate}% (Giảm ${reductionPct}%)` : `${baseVatRate}%`}
+                  {summary.isTaxExempt && (
+                    <div style={{ fontSize: '0.72rem', fontWeight: 500, color: '#64748B', marginTop: 2 }}>
+                      Miễn thuế (≤ 1 tỷ)
+                    </div>
+                  )}
                 </td>
                 <td style={{ textAlign: 'right', fontWeight: 800, color: '#0F766E' }}>
                   {formatMoney(summary.vatAmount)}
                 </td>
                 <td style={{ textAlign: 'right', fontWeight: 800, color: '#D97706' }}>
                   {formatMoney(summary.pitAmount)}
+                  {summary.isTaxExempt ? (
+                    <div style={{ fontSize: '0.72rem', fontWeight: 500, color: '#64748B', marginTop: 2 }}>
+                      Miễn thuế (≤ 1 tỷ)
+                    </div>
+                  ) : summary.isPitReduced && (summary.pitReductionAmount ?? 0) > 0 ? (
+                    <div style={{ fontSize: '0.72rem', fontWeight: 500, color: '#B45309', marginTop: 2 }}>
+                      Đã giảm {summary.pitReductionPercentage ?? 30}% (-{formatMoney(summary.pitReductionAmount ?? 0)})
+                    </div>
+                  ) : null}
                 </td>
               </tr>
             </tbody>
@@ -465,7 +406,9 @@ export const TaxDeclarationFormView: React.FC<TaxDeclarationFormViewProps> = ({
                   </tr>
                   <tr style={{ borderBottom: '1px solid #F1F5F9' }}>
                     <td style={{ padding: '12px 16px', color: '#475569' }}>
-                      {summary.isProvisionalPitPeriod
+                      {summary.isTaxExempt
+                        ? '5. Thuế TNCN phải nộp (Miễn thuế — Doanh thu năm ≤ 1 tỷ):'
+                        : summary.isProvisionalPitPeriod
                         ? `5. Thuế TNCN tạm nộp kỳ này (${summary.pitRate}% doanh thu vượt 1 tỷ — K2 Đ10 NĐ 68${summary.isPitReduced ? `, đã giảm ${summary.pitReductionPercentage ?? 30}% NĐ 398` : ''}):`
                         : `5. Thuế TNCN quyết toán (${summary.pitRate}% thu nhập tính thuế${summary.isPitReduced ? `, đã giảm ${summary.pitReductionPercentage ?? 30}% NĐ 398` : ''}):`}
                     </td>

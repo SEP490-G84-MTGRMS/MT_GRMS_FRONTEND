@@ -176,9 +176,9 @@ export const TaxSnapshotDetailDrawer: FC<Props> = ({
                   <br />
                   Doanh thu lũy kế YTD: <strong>{formatVND(ytdRev)}</strong> | Phần vượt chịu thuế: <strong>{formatVND(taxableExcess)}</strong>
                   <br />
-                  Thuế GTGT: <strong style={{ color: '#0F766E' }}>{snapshot.vatRate}%</strong>
+                  Thuế GTGT: <strong style={{ color: '#0F766E' }}>{snapshot.isTaxExempt && snapshot.vatRate <= 0 ? 'Miễn thuế (≤ 1 tỷ)' : `${snapshot.vatRate}%`}</strong>
                   <br />
-                  Thuế TNCN: <strong style={{ color: '#8B5CF6' }}>{snapshot.pitRate}%</strong>
+                  Thuế TNCN: <strong style={{ color: '#8B5CF6' }}>{snapshot.isTaxExempt && snapshot.pitRate <= 0 ? 'Miễn thuế (≤ 1 tỷ)' : `${snapshot.pitRate}%`}</strong>
                 </div>
               </div>
 
@@ -199,14 +199,18 @@ export const TaxSnapshotDetailDrawer: FC<Props> = ({
                 </div>
 
                 <div className="tax-calc-row">
-                  <span style={{ color: '#64748B' }}>Thuế GTGT phải nộp ({snapshot.vatRate}%)</span>
+                  <span style={{ color: '#64748B' }}>
+                    {snapshot.isTaxExempt && snapshot.vatRate <= 0 ? 'Thuế GTGT phải nộp (Miễn thuế)' : `Thuế GTGT phải nộp (${snapshot.vatRate}%)`}
+                  </span>
                   <span style={{ fontWeight: 700, color: '#0D9488', fontSize: '0.98rem' }}>
                     {formatVND(snapshot.vatAmount)}
                   </span>
                 </div>
 
                 <div className="tax-calc-row">
-                  <span style={{ color: '#64748B' }}>Thuế TNCN phải nộp ({snapshot.pitRate}%)</span>
+                  <span style={{ color: '#64748B' }}>
+                    {snapshot.isTaxExempt && snapshot.pitRate <= 0 ? 'Thuế TNCN phải nộp (Miễn thuế)' : `Thuế TNCN phải nộp (${snapshot.pitRate}%)`}
+                  </span>
                   <span style={{ fontWeight: 700, color: '#8B5CF6', fontSize: '0.98rem' }}>
                     {formatVND(snapshot.pitAmount)}
                   </span>
