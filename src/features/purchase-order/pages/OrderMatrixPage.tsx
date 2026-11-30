@@ -606,7 +606,10 @@ export const OrderMatrixPage: FC<OrderMatrixPageProps> = () => {
         setSupplierConfigs(res.supplierConfigs || []);
         setDayStatuses(res.dayStatuses || []);
         setBranchIsActive(res.branchIsActive ?? true);
-        setServerToday(todayKey(res.serverNow));
+        const resolvedToday = todayKey(res.serverNow);
+        const rangeFromKey = fmtDateStr(viewFrom);
+        const rangeToKey = fmtDateStr(addDaysToDate(viewFrom, durationDays - 1));
+        setServerToday(resolvedToday);
         setDraftPoId(res.draftPoId);
 
         const finalized = new Set<string>();
@@ -633,6 +636,15 @@ export const OrderMatrixPage: FC<OrderMatrixPageProps> = () => {
         }
 
         const sanitizedCells = buildEmptyCellMap(res.products || [], targetCells);
+        // Lọc bỏ các ô cũ ngoài khung ngày đang xem hoặc thuộc quá khứ để tránh gửi ngược gây lỗi PAST_DELIVERY_DATE
+        Object.keys(sanitizedCells).forEach((rk) => {
+          const dayMap = sanitizedCells[rk];
+          Object.keys(dayMap).forEach((dk) => {
+            if (dk < rangeFromKey || dk > rangeToKey || dk < resolvedToday) {
+              delete dayMap[dk];
+            }
+          });
+        });
         setCellMap(sanitizedCells);
         try {
           localStorage.setItem(
