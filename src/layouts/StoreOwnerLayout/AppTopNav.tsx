@@ -147,15 +147,6 @@ const NAV_GROUPS: NavGroup[] = [
           },
         ],
       },
-      {
-        title: "Quy cách & Đóng gói",
-        items: [
-          {
-            label: "In mã vạch & Tem giá",
-            to: "/store-owner/suppliers/products?view=barcodes",
-          },
-        ],
-      },
     ],
   },
   {

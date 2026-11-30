@@ -52,7 +52,9 @@ const mapDtoToReceipt = (dto: BackendGoodsReceiptDto): GoodsReceiptListItem => (
   lineCount: dto.totalItems,
   totalAmount: dto.grandTotal,
   status: mapStatus(dto.status, !!dto.hasMismatch),
-  receiverName: dto.receiverName || dto.receiverUserId || '—',
+  receiverName: dto.receiverName?.trim() || '—',
+  confirmedByName: dto.confirmedByName?.trim() || undefined,
+  cancelledByName: dto.cancelledByName?.trim() || undefined,
   hasMismatch: !!dto.hasMismatch,
   notes: dto.note,
   cancelledReason: dto.cancellationReason,
@@ -435,6 +437,7 @@ export const GoodsReceiptDetailPage: FC<{ defaultRole?: UserRole }> = ({
           supplierCode={receipt.supplierCode}
           poReference={receipt.poReference}
           receiverName={receipt.receiverName}
+          confirmedByName={receipt.confirmedByName}
           status={status}
           goodsTotal={costs.goodsTotal}
           discount={costs.discountAmount}

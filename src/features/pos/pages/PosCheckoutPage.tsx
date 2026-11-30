@@ -33,6 +33,7 @@ import { employeeApi } from '../../employee/api/employeeApi';
 import { repackApi, type PackageScanDto } from '../../batch/api/repackApi';
 import { useAuthStore } from '../../../stores/useAuthStore';
 import { unlockPaymentAudio } from '../utils/paymentVoiceAlert';
+import { printThermalElementById } from '../../../utils/printHtmlDocument';
 import { usePosPaymentVoiceListener } from '../hooks/usePosPaymentVoiceListener';
 import '../pos.css';
 
@@ -1649,7 +1650,10 @@ export const PosCheckoutPage: FC = () => {
                 : `Đã thanh toán đơn ${receipt.orderCode} & in trực tiếp ra máy in POS-58!`
             );
           } else {
-            showToast(res.message || 'Lỗi in hóa đơn', 'error');
+            window.setTimeout(() => {
+              printThermalElementById('pos-receipt-print-area', `Hóa đơn ${receipt.orderCode}`);
+            }, 150);
+            showToast(`Đã thanh toán đơn ${receipt.orderCode} & mở hộp thoại in!`);
           }
         });
       } else if (backendOrder.giftStockWarning) {

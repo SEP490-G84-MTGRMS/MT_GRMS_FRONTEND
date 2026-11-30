@@ -81,7 +81,9 @@ export interface GoodsReceiptListItem {
   lineCount: number;
   totalAmount: number; // VNĐ
   status: GrnStatus;
-  receiverName: string; // Phân công: NV. Văn A, Đức.DM...
+  receiverName: string; // Họ tên người nhận / kiểm đếm
+  confirmedByName?: string; // Họ tên người xác nhận nhập kho
+  cancelledByName?: string; // Họ tên người hủy phiếu
   hasMismatch?: boolean;
   items: GrnItemDetail[];
   notes?: string;

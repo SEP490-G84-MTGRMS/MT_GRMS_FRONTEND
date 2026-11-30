@@ -181,3 +181,98 @@ export function printHtmlMarkup(html: string, options?: PrintDocumentOptions): v
     win.print();
   });
 }
+
+/**
+ * In khổ giấy nhiệt 58mm (POS-58) qua trình duyệt, giữ nguyên 100% mẫu form đang hiển thị trên modal
+ * bằng cách sao chép stylesheet hiện tại của ứng dụng vào iframe in riêng biệt.
+ */
+export function printThermalElementById(elementId: string, title = 'Hóa đơn bán lẻ'): void {
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    return;
+  }
+  const source = document.getElementById(elementId);
+  if (!source || /jsdom/i.test(window.navigator?.userAgent || '')) {
+    window.print();
+    return;
+  }
+
+  const existing = document.getElementById(PRINT_IFRAME_ID);
+  if (existing && existing.parentNode) {
+    existing.parentNode.removeChild(existing);
+  }
+
+  const iframe = document.createElement('iframe');
+  iframe.id = PRINT_IFRAME_ID;
+  iframe.setAttribute('aria-hidden', 'true');
+  iframe.style.position = 'fixed';
+  iframe.style.left = '-10000px';
+  iframe.style.top = '0';
+  iframe.style.width = '320px';
+  iframe.style.height = '800px';
+  iframe.style.border = '0';
+  iframe.style.opacity = '0';
+  iframe.style.pointerEvents = 'none';
+  document.body.appendChild(iframe);
+
+  const doc = iframe.contentDocument || iframe.contentWindow?.document;
+  const win = iframe.contentWindow;
+  if (!doc || !win) {
+    iframe.remove();
+    window.print();
+    return;
+  }
+
+  const headStyles = Array.from(document.querySelectorAll('link[rel="stylesheet"], style'))
+    .map((node) => node.outerHTML)
+    .join('\n');
+
+  const clone = source.cloneNode(true) as HTMLElement;
+  clone.querySelectorAll('.no-print').forEach((node) => node.remove());
+
+  const thermalCss = `
+    @page { size: 58mm auto; margin: 2mm; }
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    html, body {
+      margin: 0 !important;
+      padding: 0 !important;
+      background: #ffffff !important;
+      color: #0f172a !important;
+      width: 100% !important;
+      height: auto !important;
+      overflow: visible !important;
+    }
+    #${elementId}, .printable-receipt {
+      width: 100% !important;
+      max-width: 100% !important;
+      margin: 0 auto !important;
+      box-shadow: none !important;
+      border: none !important;
+    }
+    .pos-58-voucher-paper {
+      break-inside: avoid;
+      page-break-inside: avoid;
+      margin: 0 auto 8px !important;
+    }
+  `;
+
+  const safeTitle = escapePrintHtml(title);
+  doc.open();
+  doc.write(
+    `<!doctype html><html lang="vi"><head><meta charset="utf-8"/><title>${safeTitle}</title>${headStyles}<style>${thermalCss}</style></head><body>${clone.outerHTML}</body></html>`
+  );
+  doc.close();
+
+  win.onafterprint = () => {
+    setTimeout(() => {
+      if (iframe.parentNode) {
+        iframe.parentNode.removeChild(iframe);
+      }
+    }, 1000);
+  };
+
+  void waitForPrintDocumentReady(doc, win).then(() => {
+    if (!iframe.isConnected) return;
+    win.focus();
+    win.print();
+  });
+}

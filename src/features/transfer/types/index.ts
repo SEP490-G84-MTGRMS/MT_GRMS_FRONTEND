@@ -63,7 +63,7 @@ export interface TransferOrder {
   cancelReason?: string;
   isFavorite?: boolean;
   items: TransferItem[];
-  history?: Array<{ id: string; fromStatus?: string; toStatus: string; action: string; actorUserId: string; actorBranchId?: string; actorRole: string; reason?: string; createdAt: string }>;
+  history?: Array<{ id: string; fromStatus?: string; toStatus: string; action: string; actorUserId: string; actorName?: string | null; actorBranchId?: string; actorRole: string; reason?: string; createdAt: string }>;
 }
 
 export interface TransferFilterState {

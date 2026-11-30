@@ -603,6 +603,7 @@ export const stocktakeApi = {
     const command = {
       decision: payload.action,
       reviewNote: payload.note || null,
+      reviewedByName: payload.reviewedByName || null,
       confirmSurplusFound: !!payload.confirmSurplusFound,
       lineActions: (payload.lineActions || []).map((a) => ({
         stocktakeLineId: a.stocktakeLineId,
@@ -629,7 +630,7 @@ export const stocktakeApi = {
           : payload.action === 'NEEDS_RECOUNT'
           ? 'NEEDS_RECOUNT'
           : 'REJECTED';
-      found.approvedByName = 'Chủ cửa hàng (Store Owner)';
+      found.approvedByName = payload.reviewedByName?.trim() || 'Chủ cửa hàng';
       found.approvedAt = new Date().toISOString();
       found.rejectionReason = payload.note || null;
       saveLocalStocktakes(local);

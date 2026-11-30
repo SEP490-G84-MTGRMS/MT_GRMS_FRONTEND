@@ -22,8 +22,10 @@ export interface BackendGoodsReceiptDto {
   receiverUserId: string;
   receiverName?: string;
   confirmedByUserId?: string;
+  confirmedByName?: string;
   confirmedAtUtc?: string;
   cancelledByUserId?: string;
+  cancelledByName?: string;
   cancelledAtUtc?: string;
   cancellationReason?: string;
   subTotal: number;
@@ -109,7 +111,9 @@ const mapDtoToListItem = (dto: BackendGoodsReceiptDto): GoodsReceiptListItem => 
     lineCount: dto.totalItems ?? lines.length,
     totalAmount: dto.grandTotal,
     status: mapBackendStatusToUi(dto.status, !!dto.hasMismatch),
-    receiverName: dto.receiverName || dto.receiverUserId || '—',
+    receiverName: dto.receiverName?.trim() || '—',
+    confirmedByName: dto.confirmedByName?.trim() || undefined,
+    cancelledByName: dto.cancelledByName?.trim() || undefined,
     hasMismatch: !!dto.hasMismatch,
     notes: dto.note,
     cancelledReason: dto.cancellationReason,

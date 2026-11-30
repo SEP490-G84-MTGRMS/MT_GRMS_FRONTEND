@@ -22,6 +22,7 @@ import { GrnFormFooter } from '../components/form/GrnFormFooter';
 import { GrnMismatchConfirmModal } from '../components/form/GrnMismatchConfirmModal';
 import { GrnPrintPreviewModal } from '../components/form/GrnPrintPreviewModal';
 import { AdminToast, type ToastState } from '../../admin/components';
+import { useAuthStore } from '../../../stores/useAuthStore';
 import {
   formatDeliveryDateGateMessage,
   isDeliveryDateReached,
@@ -100,6 +101,7 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
   const roleParam = searchParams.get('role') as UserRole | null;
   const role: UserRole = roleParam || defaultRole;
   const employeeBranchId = searchParams.get('branch') || '';
+  const authUserFullName = useAuthStore((s) => s.user?.fullName);
 
   const isCreateMode = !id || id === 'create';
   const isConfirmMode = location.pathname.endsWith('/confirm');
@@ -142,7 +144,7 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
   });
   const [invoiceNo, setInvoiceNo] = useState('');
   const [createdBy, setCreatedBy] = useState<string>(
-    role === 'employee' ? 'NV. Thủ kho' : 'Quản lý kho'
+    () => authUserFullName?.trim() || (role === 'employee' ? 'Nhân viên kho' : 'Chủ cửa hàng')
   );
   const [paymentTerm, setPaymentTerm] = useState<PaymentTerm>('30');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('Credit');
@@ -191,8 +193,12 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
         const mm = String(d.getMinutes()).padStart(2, '0');
         setReceiptTime(`${day}/${month}/${year} ${hh}:${mm}`);
       }
-      if (dto.receiverName || dto.receiverUserId) {
-        setCreatedBy(dto.receiverName || dto.receiverUserId);
+      if (dto.receiverName || dto.confirmedByName) {
+        setCreatedBy((dto.receiverName || dto.confirmedByName || '').trim() || '—');
+      } else if (authUserFullName?.trim()) {
+        setCreatedBy(authUserFullName.trim());
+      } else {
+        setCreatedBy('—');
       }
       if (dto.paymentMethod) {
         setPaymentMethod(dto.paymentMethod as PaymentMethod);

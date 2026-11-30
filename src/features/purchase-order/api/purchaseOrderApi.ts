@@ -143,6 +143,9 @@ export interface PurchaseOrderListApiItem {
   note?: string;
   createdAt: string;
   createdByRole?: string;
+  createdByName?: string | null;
+  submittedByName?: string | null;
+  approvedByName?: string | null;
   activeGoodsReceiptId?: string | null;
   activeGoodsReceiptCode?: string | null;
   activeGoodsReceiptStatus?: string | null;
@@ -610,7 +613,11 @@ export const purchaseOrderApi = {
         branchId: po.branchId,
         branchCode: po.branchCode || 'BR',
         branchName: po.branchName || 'Chi nhánh',
-        createdSource: po.createdByRole === 'EMPLOYEE' ? 'NV Chi nhánh đề xuất' : 'Chủ cửa hàng (PO Matrix)',
+        createdSource:
+          po.createdByName ||
+          po.submittedByName ||
+          po.approvedByName ||
+          (po.createdByRole === 'EMPLOYEE' ? 'NV Chi nhánh đề xuất' : 'Chủ cửa hàng (PO Matrix)'),
         lastUpdated: po.createdAt ? new Date(po.createdAt).toLocaleString('vi-VN') : '',
         expectedDelivery: po.deliveryDate ? new Date(po.deliveryDate).toLocaleDateString('vi-VN') : '',
         itemCount: po.details?.length || 0,
@@ -660,7 +667,11 @@ export const purchaseOrderApi = {
         branchId: po.branchId,
         branchCode: po.branchCode || 'BR',
         branchName: po.branchName || 'Chi nhánh',
-        createdSource: po.createdByRole === 'EMPLOYEE' ? 'NV Chi nhánh đề xuất' : 'Chủ cửa hàng (PO Matrix)',
+        createdSource:
+          po.createdByName ||
+          po.submittedByName ||
+          po.approvedByName ||
+          (po.createdByRole === 'EMPLOYEE' ? 'NV Chi nhánh đề xuất' : 'Chủ cửa hàng (PO Matrix)'),
         lastUpdated: po.createdAt ? new Date(po.createdAt).toLocaleString('vi-VN') : '',
         expectedDelivery: po.deliveryDate ? new Date(po.deliveryDate).toLocaleDateString('vi-VN') : '',
         itemCount: po.details?.length || 0,

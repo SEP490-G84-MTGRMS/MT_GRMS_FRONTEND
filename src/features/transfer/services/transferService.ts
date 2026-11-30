@@ -55,7 +55,7 @@ export type ApiTransfer = {
     amount: number;
     discrepancyReason?: string;
   }>;
-  history?: Array<{ id: string; fromStatus?: string; toStatus: string; action: string; actorUserId: string; actorBranchId?: string; actorRole: string; reason?: string; createdAt: string }>;
+  history?: Array<{ id: string; fromStatus?: string; toStatus: string; action: string; actorUserId: string; actorName?: string | null; actorBranchId?: string; actorRole: string; reason?: string; createdAt: string }>;
 };
 
 const unwrap = <T,>(response: ApiEnvelope<T>): T => (response?.data ?? response?.Data ?? response) as T;
