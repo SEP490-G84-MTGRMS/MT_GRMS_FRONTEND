@@ -72,6 +72,23 @@ export function escapePrintHtml(value: string | number | null | undefined): stri
  * Waits for images and layout paint inside the print iframe before invoking print().
  */
 async function waitForPrintDocumentReady(doc: Document, win: Window): Promise<void> {
+  const stylesheets = Array.from(doc.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]'));
+  if (stylesheets.length > 0) {
+    await Promise.race([
+      Promise.all(
+        stylesheets.map((link) =>
+          link.sheet
+            ? Promise.resolve()
+            : new Promise<void>((resolve) => {
+                link.addEventListener('load', () => resolve(), { once: true });
+                link.addEventListener('error', () => resolve(), { once: true });
+              })
+        )
+      ),
+      new Promise<void>((resolve) => setTimeout(resolve, 2000)),
+    ]);
+  }
+
   const images = Array.from(doc.images || []);
   if (images.length > 0) {
     await Promise.race([
@@ -229,8 +246,9 @@ export function printThermalElementById(elementId: string, title = 'Hóa đơn b
   const clone = source.cloneNode(true) as HTMLElement;
   clone.querySelectorAll('.no-print').forEach((node) => node.remove());
 
+  const baseHref = escapePrintHtml(`${window.location.origin}/`);
   const thermalCss = `
-    @page { size: 58mm auto; margin: 2mm; }
+    @page { size: 80mm auto; margin: 3mm; }
     * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
     html, body {
       margin: 0 !important;
@@ -242,23 +260,79 @@ export function printThermalElementById(elementId: string, title = 'Hóa đơn b
       overflow: visible !important;
     }
     #${elementId}, .printable-receipt {
+      display: block !important;
+      position: static !important;
+      left: auto !important;
+      top: auto !important;
       width: 100% !important;
       max-width: 100% !important;
       margin: 0 auto !important;
+      padding: 4px !important;
       box-shadow: none !important;
       border: none !important;
     }
     .pos-58-voucher-paper {
+      position: relative !important;
+      left: auto !important;
+      top: auto !important;
+      width: 100% !important;
+      max-width: 100% !important;
       break-inside: avoid;
       page-break-inside: avoid;
       margin: 0 auto 8px !important;
+      box-shadow: none !important;
+    }
+    @media print {
+      @page {
+        size: 80mm auto;
+        margin: 3mm;
+      }
+      html,
+      html body,
+      html body *,
+      #${elementId},
+      #${elementId} *,
+      .printable-receipt,
+      .printable-receipt *,
+      .pos-58-voucher-paper,
+      .pos-58-voucher-paper * {
+        visibility: visible !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+      #${elementId}, .printable-receipt {
+        display: block !important;
+        position: static !important;
+        left: auto !important;
+        top: auto !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        margin: 0 auto !important;
+        padding: 2mm !important;
+        border: none !important;
+        box-shadow: none !important;
+        font-size: 9pt !important;
+        line-height: 1.3 !important;
+      }
+      .pos-58-voucher-paper {
+        position: relative !important;
+        left: auto !important;
+        top: auto !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        margin: 0 auto 5mm auto !important;
+        padding: 2mm 1mm !important;
+        border: none !important;
+        box-shadow: none !important;
+      }
     }
   `;
 
   const safeTitle = escapePrintHtml(title);
   doc.open();
   doc.write(
-    `<!doctype html><html lang="vi"><head><meta charset="utf-8"/><title>${safeTitle}</title>${headStyles}<style>${thermalCss}</style></head><body>${clone.outerHTML}</body></html>`
+    `<!doctype html><html lang="vi"><head><meta charset="utf-8"/><base href="${baseHref}"/><title>${safeTitle}</title>${headStyles}<style>${thermalCss}</style></head><body>${clone.outerHTML}</body></html>`
   );
   doc.close();
 
