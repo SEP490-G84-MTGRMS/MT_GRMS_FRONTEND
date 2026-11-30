@@ -13,8 +13,12 @@ import {
   Plus,
   Edit3,
   ArrowLeft,
+  ArrowRight,
+  Search,
   Loader2,
 } from 'lucide-react';
+import { cashbookService } from '../../cashbook/services/cashbookService';
+import type { CashAccount } from '../../cashbook/types/cashbook.types';
 import {
   supplierVisitApi,
   type SupplierVisitSupplierOption,
@@ -58,8 +62,14 @@ const priceToDisplay = (basePrice: number, rate?: number) => {
 
 const priceToBase = (displayPrice: number, rate?: number) => {
   const r = normalizeRate(rate);
-  return Math.round(((Number(displayPrice) || 0) / r) * 100) / 100;
+  return Math.round(((Number(displayPrice) || 0) / r) * 10000) / 10000;
 };
+
+function resolvePaymentSourceType(account: CashAccount): 1 | 2 | 3 {
+  if (account.accountType === 'BANK') return 3;
+  if (account.isSafeDeposit) return 2;
+  return 1;
+}
 
 const resolveUnitOptions = (
   baseUnit: string,
@@ -109,7 +119,7 @@ const toBaseApiLines = (lines: SupplierVisitLineInput[]): SupplierVisitLineInput
       branchStockId: line.branchStockId ?? null,
       oldBatchCode: line.oldBatchCode ?? null,
       restockQty,
-      importUnitPrice: Math.max(0, Math.round((Number(line.importUnitPrice) || 0) * 100) / 100),
+      importUnitPrice: Math.max(0, Math.round((Number(line.importUnitPrice) || 0) * 10000) / 10000),
       newExpiryDate: restockQty > 0 ? receivedExpiryDate : null,
       returnQty: Math.max(0, Math.round((Number(line.returnQty) || 0) * 1000) / 1000),
       exchangeReceivedQty,
@@ -279,6 +289,7 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
   const [selectedBatchIds, setSelectedBatchIds] = useState<Set<string>>(new Set());
   const [showOtherProducts, setShowOtherProducts] = useState(false);
   const [showOtherBatches, setShowOtherBatches] = useState(false);
+  const [scopeSearch, setScopeSearch] = useState('');
 
   const [editableLines, setEditableLines] = useState<SupplierVisitLineInput[]>([]);
   const [preview, setPreview] = useState<SupplierVisitPreviewResult | null>(null);
@@ -288,6 +299,10 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
   const [toastMessage, setToastMessage] = useState<string>('');
 
   const [paymentMethod, setPaymentMethod] = useState<'AP' | 'CASH' | 'BANK'>('AP');
+  const [paidAmount, setPaidAmount] = useState<number>(0);
+  const [cashAccounts, setCashAccounts] = useState<CashAccount[]>([]);
+  const [selectedCashAccountId, setSelectedCashAccountId] = useState<string>('');
+  const [isLoadingCashAccounts, setIsLoadingCashAccounts] = useState(false);
   const [referenceNo, setReferenceNo] = useState('');
   const [attachmentUrl, setAttachmentUrl] = useState('');
   const [visitNote, setVisitNote] = useState('');
@@ -345,6 +360,9 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
       setToastMessage('');
       setDoneResult(null);
       setPaymentMethod('AP');
+      setPaidAmount(0);
+      setSelectedCashAccountId('');
+      setScopeSearch('');
       setReferenceNo('');
       setAttachmentUrl('');
       setVisitNote('');
@@ -424,6 +442,52 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
     };
   }, [isOpen, selectedSupplierId, branchId, scopeReloadNonce]);
 
+  // 4. Tải danh sách tài khoản quỹ khi vào bước thanh toán để đồng bộ Sổ quỹ
+  useEffect(() => {
+    if (!isOpen || step !== 'PAYMENT') return;
+    let cancelled = false;
+    setIsLoadingCashAccounts(true);
+    cashbookService
+      .getCashAccounts(branchId)
+      .then((accounts) => {
+        if (!cancelled) {
+          setCashAccounts(accounts.filter((a) => a.isActive));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setCashAccounts([]);
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingCashAccounts(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, step, branchId]);
+
+  const matchingCashAccounts = useMemo(
+    () =>
+      cashAccounts.filter((a) =>
+        paymentMethod === 'CASH' ? a.accountType === 'CASH' : a.accountType === 'BANK'
+      ),
+    [cashAccounts, paymentMethod]
+  );
+
+  useEffect(() => {
+    if (paymentMethod === 'AP') return;
+    if (matchingCashAccounts.length === 0) {
+      setSelectedCashAccountId('');
+      return;
+    }
+    setSelectedCashAccountId((prev) => {
+      if (prev && matchingCashAccounts.some((a) => a.id === prev)) return prev;
+      const preferred =
+        matchingCashAccounts.find((a) => (paymentMethod === 'BANK' ? a.isDefault : a.isSafeDeposit)) ||
+        matchingCashAccounts[0];
+      return preferred.id;
+    });
+  }, [paymentMethod, matchingCashAccounts]);
+
   const productMetaById = useMemo(() => {
     const map = new Map<string, SupplierVisitRestockCandidate>();
     if (!scope) return map;
@@ -455,16 +519,19 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
     return new Set(Array.from(selectedBatchIds).filter((id) => visibleIds.has(id)));
   }, [allBatchPool, selectedBatchIds]);
 
-  // Tập productId đã xuất hiện ở bảng B -> tuyệt đối không hiển thị thêm dòng riêng ở bảng A
+  // Chỉ loại khỏi bảng A những sản phẩm thuộc lô cận hạn thật sự hoặc lô đã được tick chọn ở bảng B
+  // (mở "+ Hiện thêm lô/tồn khác" để xem không làm biến mất SP ở bảng A)
   const tableBProductIds = useMemo(() => {
     const ids = new Set<string>();
-    allBatchPool.forEach((b) => ids.add(b.productId));
+    if (scope) {
+      scope.nearExpiryBatches.forEach((b) => ids.add(b.productId));
+    }
     visibleSelectedBatchIds.forEach((sid) => {
       const b = allScopeBatchesById.get(sid);
       if (b) ids.add(b.productId);
     });
     return ids;
-  }, [allBatchPool, visibleSelectedBatchIds, allScopeBatchesById]);
+  }, [scope, visibleSelectedBatchIds, allScopeBatchesById]);
 
   const filteredLowStockItems = useMemo(
     () => (scope ? scope.lowStockItems.filter((item) => !tableBProductIds.has(item.productId)) : []),
@@ -487,6 +554,27 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
     [showOtherProducts, filteredLowStockItems, filteredOtherProducts]
   );
 
+  const normalizedScopeQuery = scopeSearch.trim().toLowerCase();
+
+  const displayedRestockPool = useMemo(() => {
+    if (!normalizedScopeQuery) return allRestockPool;
+    return allRestockPool.filter(
+      (item) =>
+        item.productCode.toLowerCase().includes(normalizedScopeQuery) ||
+        item.productName.toLowerCase().includes(normalizedScopeQuery)
+    );
+  }, [allRestockPool, normalizedScopeQuery]);
+
+  const displayedBatchPool = useMemo(() => {
+    if (!normalizedScopeQuery) return allBatchPool;
+    return allBatchPool.filter(
+      (b) =>
+        b.productCode.toLowerCase().includes(normalizedScopeQuery) ||
+        b.productName.toLowerCase().includes(normalizedScopeQuery) ||
+        b.batchCode.toLowerCase().includes(normalizedScopeQuery)
+    );
+  }, [allBatchPool, normalizedScopeQuery]);
+
   const visibleSelectedRestockIds = useMemo(() => {
     const visibleIds = new Set(allRestockPool.map((item) => item.productId));
     return new Set(
@@ -495,6 +583,8 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
       )
     );
   }, [allRestockPool, selectedRestockIds, tableBProductIds]);
+
+  const totalSelectedCount = visibleSelectedRestockIds.size + visibleSelectedBatchIds.size;
 
   // Tính toán tổng tiền trực tiếp theo thời gian thực khi người dùng gõ trên bảng
   const liveFinancials = useMemo(() => {
@@ -534,6 +624,40 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
       const next = new Set(prev);
       if (next.has(stockId)) next.delete(stockId);
       else next.add(stockId);
+      return next;
+    });
+  };
+
+  const allDisplayedRestockSelected =
+    displayedRestockPool.length > 0 &&
+    displayedRestockPool.every((item) => visibleSelectedRestockIds.has(item.productId));
+
+  const toggleAllDisplayedRestock = () => {
+    setSelectedRestockIds((prev) => {
+      const next = new Set(prev);
+      if (allDisplayedRestockSelected) {
+        displayedRestockPool.forEach((item) => next.delete(item.productId));
+      } else {
+        displayedRestockPool.forEach((item) => {
+          if (!tableBProductIds.has(item.productId)) next.add(item.productId);
+        });
+      }
+      return next;
+    });
+  };
+
+  const allDisplayedBatchesSelected =
+    displayedBatchPool.length > 0 &&
+    displayedBatchPool.every((b) => visibleSelectedBatchIds.has(b.branchStockId));
+
+  const toggleAllDisplayedBatches = () => {
+    setSelectedBatchIds((prev) => {
+      const next = new Set(prev);
+      if (allDisplayedBatchesSelected) {
+        displayedBatchPool.forEach((b) => next.delete(b.branchStockId));
+      } else {
+        displayedBatchPool.forEach((b) => next.add(b.branchStockId));
+      }
       return next;
     });
   };
@@ -1017,6 +1141,10 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
         notifyValidationError(blockingMsg);
         return;
       }
+      setPaidAmount(Math.round(Math.abs(recheck.summary.netPayableAmount)));
+      if (Math.abs(recheck.summary.netPayableAmount) < 0.01) {
+        setPaymentMethod('AP');
+      }
       setStep('PAYMENT');
     } catch (err: any) {
       notifyValidationError(err?.message || 'Không kiểm tra được dữ liệu trước khi thanh toán.');
@@ -1027,6 +1155,30 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
 
   const handleConfirm = async () => {
     if (!selectedSupplierId) return;
+    const absNet = Math.round(Math.abs(liveFinancials.netPayableAmount));
+    const effectiveMethod: 'AP' | 'CASH' | 'BANK' = absNet < 1 ? 'AP' : paymentMethod;
+    const effectivePaid =
+      effectiveMethod === 'AP' ? 0 : Math.min(absNet, Math.max(0, Math.round(paidAmount || 0)));
+
+    let selectedAccount: CashAccount | undefined;
+    if (effectiveMethod !== 'AP' && effectivePaid > 0) {
+      selectedAccount = matchingCashAccounts.find((a) => a.id === selectedCashAccountId);
+      if (!selectedAccount) {
+        setErrorBanner(
+          effectiveMethod === 'CASH'
+            ? 'Vui lòng chọn tài khoản quỹ tiền mặt để ghi nhận Sổ quỹ.'
+            : 'Vui lòng chọn tài khoản ngân hàng để ghi nhận Sổ quỹ.'
+        );
+        return;
+      }
+      if (liveFinancials.netPayableAmount > 0 && effectivePaid > selectedAccount.currentBalance) {
+        setErrorBanner(
+          `Số dư tài khoản "${selectedAccount.accountName}" (${formatVnd(selectedAccount.currentBalance)}) không đủ để chi ${formatVnd(effectivePaid)}. Vui lòng giảm số tiền trả ngay hoặc chọn tài khoản khác.`
+        );
+        return;
+      }
+    }
+
     setIsProcessing(true);
     setErrorBanner('');
     try {
@@ -1051,7 +1203,10 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
       const result = await supplierVisitApi.confirm({
         supplierId: selectedSupplierId,
         branchId,
-        paymentMethod,
+        paymentMethod: effectiveMethod,
+        paidAmount: effectiveMethod === 'AP' ? undefined : effectivePaid,
+        paymentSourceAccountId: selectedAccount?.id,
+        paymentSourceType: selectedAccount ? resolvePaymentSourceType(selectedAccount) : undefined,
         referenceNo: referenceNo.trim() || undefined,
         attachmentUrl: attachmentUrl.trim() || undefined,
         note: visitNote.trim() || undefined,
@@ -1192,6 +1347,71 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
           </button>
         </div>
 
+        {/* Stepper 4 bước */}
+        <div
+          style={{
+            padding: '8px 20px',
+            background: '#f8fafc',
+            borderBottom: '1px solid #e2e8f0',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            flexWrap: 'wrap',
+            fontSize: 12,
+            flexShrink: 0,
+          }}
+        >
+          {(
+            [
+              { key: 'SCOPE', num: 1, label: 'Chọn sản phẩm & lô' },
+              { key: 'PREVIEW', num: 2, label: 'Nhập số liệu & đối soát' },
+              { key: 'PAYMENT', num: 3, label: 'Thanh toán & công nợ' },
+              { key: 'DONE', num: 4, label: 'Hoàn tất' },
+            ] as const
+          ).map((s, idx, arr) => {
+            const stepOrder: Record<'SCOPE' | 'PREVIEW' | 'PAYMENT' | 'DONE', number> = {
+              SCOPE: 0,
+              PREVIEW: 1,
+              PAYMENT: 2,
+              DONE: 3,
+            };
+            const currentIdx = stepOrder[step];
+            const isCurrent = s.key === step;
+            const isCompleted = currentIdx > idx;
+            return (
+              <div key={s.key} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <span
+                  style={{
+                    width: 20,
+                    height: 20,
+                    borderRadius: '50%',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontSize: 11,
+                    fontWeight: 700,
+                    background: isCurrent ? '#0f766e' : isCompleted ? '#ccfbf1' : '#e2e8f0',
+                    color: isCurrent ? '#ffffff' : isCompleted ? '#0f766e' : '#64748b',
+                  }}
+                >
+                  {s.num}
+                </span>
+                <span
+                  style={{
+                    fontWeight: isCurrent ? 700 : 500,
+                    color: isCurrent ? '#0f172a' : isCompleted ? '#0f766e' : '#64748b',
+                  }}
+                >
+                  {s.label}
+                </span>
+                {idx < arr.length - 1 && (
+                  <span style={{ color: '#cbd5e1', margin: '0 4px' }}>›</span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
         {errorBanner && (
           <div
             style={{
@@ -1249,71 +1469,123 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
                   flexShrink: 0,
                 }}
               >
-                <div style={{ flex: '0 1 360px', minWidth: 260, maxWidth: 360 }}>
-                  <label
-                    style={{
-                      display: 'block',
-                      fontSize: 12,
-                      fontWeight: 700,
-                      color: '#334155',
-                      marginBottom: 6,
-                    }}
-                  >
-                    1. Chọn Nhà cung cấp đang ghé cửa hàng
-                  </label>
-                  <select
-                    value={selectedSupplierId}
-                    onChange={(e) => setSelectedSupplierId(e.target.value)}
-                    disabled={suppliers.length === 0}
-                    style={{
-                      width: '100%',
-                      padding: '8px 12px',
-                      borderRadius: 8,
-                      border: '1px solid #cbd5e1',
-                      fontSize: 13,
-                      fontWeight: 600,
-                    }}
-                  >
-                    {suppliers.length === 0 ? (
-                      <option value="">Chưa có nhà cung cấp hàng hóa đang hoạt động</option>
-                    ) : (
-                      suppliers.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.code} — {s.name}
-                        </option>
-                      ))
-                    )}
-                  </select>
+                <div style={{ display: 'flex', alignItems: 'flex-end', gap: 10, flexWrap: 'wrap', flex: '1 1 520px' }}>
+                  <div style={{ flex: '0 1 340px', minWidth: 240, maxWidth: 340 }}>
+                    <label
+                      style={{
+                        display: 'block',
+                        fontSize: 12,
+                        fontWeight: 700,
+                        color: '#334155',
+                        marginBottom: 6,
+                      }}
+                    >
+                      1. Chọn Nhà cung cấp đang ghé cửa hàng
+                    </label>
+                    <select
+                      value={selectedSupplierId}
+                      onChange={(e) => {
+                        setSelectedSupplierId(e.target.value);
+                        setScopeSearch('');
+                      }}
+                      disabled={suppliers.length === 0}
+                      style={{
+                        width: '100%',
+                        padding: '8px 12px',
+                        borderRadius: 8,
+                        border: '1px solid #cbd5e1',
+                        fontSize: 13,
+                        fontWeight: 600,
+                      }}
+                    >
+                      {suppliers.length === 0 ? (
+                        <option value="">Chưa có nhà cung cấp hàng hóa đang hoạt động</option>
+                      ) : (
+                        suppliers.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.code} — {s.name}
+                          </option>
+                        ))
+                      )}
+                    </select>
+                  </div>
+
+                  <div style={{ flex: '0 1 260px', minWidth: 200, maxWidth: 280 }}>
+                    <label
+                      style={{
+                        display: 'block',
+                        fontSize: 12,
+                        fontWeight: 600,
+                        color: '#64748b',
+                        marginBottom: 6,
+                      }}
+                    >
+                      Tìm nhanh sản phẩm / mã lô
+                    </label>
+                    <div style={{ position: 'relative' }}>
+                      <Search
+                        size={14}
+                        color="#94a3b8"
+                        style={{
+                          position: 'absolute',
+                          left: 10,
+                          top: '50%',
+                          transform: 'translateY(-50%)',
+                          pointerEvents: 'none',
+                        }}
+                      />
+                      <input
+                        type="text"
+                        value={scopeSearch}
+                        onChange={(e) => setScopeSearch(e.target.value)}
+                        placeholder="Mã hàng, tên SP, mã lô..."
+                        style={{
+                          width: '100%',
+                          padding: '8px 10px 8px 30px',
+                          borderRadius: 8,
+                          border: '1px solid #cbd5e1',
+                          fontSize: 13,
+                          background: '#ffffff',
+                        }}
+                      />
+                    </div>
+                  </div>
                 </div>
 
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   <button
                     type="button"
-                    className="po-btn po-btn-primary"
+                    className="po-btn po-btn-secondary"
                     onClick={handlePrintAndOpenEntry}
-                    disabled={isProcessing || isLoadingScope || !scope}
-                    style={{ background: '#0f766e', color: '#fff', border: 'none' }}
-                    title="In phiếu giấy A4 cho Sales đi kiểm quầy ghi số lượng, sau đó nhập lại ngay trên màn hình"
+                    disabled={isProcessing || isLoadingScope || !scope || totalSelectedCount === 0}
+                    style={{
+                      opacity: totalSelectedCount === 0 ? 0.5 : 1,
+                      cursor: totalSelectedCount === 0 ? 'not-allowed' : 'pointer',
+                    }}
+                    title={
+                      totalSelectedCount === 0
+                        ? 'Vui lòng tick chọn ít nhất 1 sản phẩm hoặc lô hàng'
+                        : 'In phiếu giấy A4 cho Sales đi kiểm quầy ghi số lượng, sau đó nhập lại ngay trên màn hình'
+                    }
                   >
                     <Printer size={14} />
-                    <span>In phiếu giấy A4 &amp; Nhập lại</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    className="po-btn po-btn-secondary"
-                    onClick={handleOpenManualEntry}
-                    disabled={isProcessing || isLoadingScope || !scope}
-                  >
-                    <Edit3 size={14} />
-                    <span>Nhập số liệu trực tiếp</span>
+                    <span>In phiếu A4{totalSelectedCount > 0 ? ` (${totalSelectedCount})` : ''}</span>
                   </button>
 
                   <button
                     type="button"
                     className="po-btn po-btn-secondary"
                     onClick={handleExportExcel}
-                    disabled={isProcessing || isLoadingScope || !scope}
+                    disabled={isProcessing || isLoadingScope || !scope || totalSelectedCount === 0}
+                    style={{
+                      opacity: totalSelectedCount === 0 ? 0.5 : 1,
+                      cursor: totalSelectedCount === 0 ? 'not-allowed' : 'pointer',
+                    }}
+                    title={
+                      totalSelectedCount === 0
+                        ? 'Vui lòng tick chọn ít nhất 1 sản phẩm hoặc lô hàng'
+                        : 'Xuất file Excel mẫu theo các dòng đã chọn'
+                    }
                   >
                     <Download size={14} />
                     <span>Xuất Excel</span>
@@ -1466,7 +1738,15 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
                       <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
                         <thead style={{ position: 'sticky', top: 0, zIndex: 1 }}>
                           <tr style={{ background: '#f8fafc', color: '#475569' }}>
-                            <th style={{ ...nowrapThLeft, width: 44 }}>Chọn</th>
+                            <th style={{ ...nowrapThLeft, width: 44 }}>
+                              <input
+                                type="checkbox"
+                                checked={allDisplayedRestockSelected}
+                                disabled={displayedRestockPool.length === 0}
+                                onChange={toggleAllDisplayedRestock}
+                                title="Chọn / bỏ chọn tất cả dòng đang hiển thị ở Bảng A"
+                              />
+                            </th>
                             <th style={nowrapThLeft}>Mã hàng</th>
                             <th style={nowrapThLeft}>Tên sản phẩm</th>
                             <th style={nowrapThLeft}>ĐVT cơ bản</th>
@@ -1477,17 +1757,23 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
                           </tr>
                         </thead>
                         <tbody>
-                          {allRestockPool.length === 0 ? (
+                          {displayedRestockPool.length === 0 ? (
                             <tr>
                               <td
                                 colSpan={8}
                                 style={{ padding: 16, textAlign: 'center', color: '#64748b' }}
                               >
-                                Không có sản phẩm cần nhập thêm riêng ngoài danh sách đổi/trả ở bảng B.
+                                {normalizedScopeQuery
+                                  ? 'Không tìm thấy sản phẩm phù hợp với từ khóa tìm kiếm.'
+                                  : allBatchPool.length === 0 && filteredOtherProducts.length > 0
+                                    ? 'Hiện chưa có sản phẩm nào dưới mức tồn tối thiểu. Bấm "+ Thêm SP khác của NCC" nếu muốn chọn nhập bổ sung chủ động.'
+                                    : allBatchPool.length === 0
+                                      ? `Hiện chưa có sản phẩm cần nhập bổ sung của ${scope.supplierName}.`
+                                      : 'Không có sản phẩm cần nhập thêm riêng ngoài danh sách đổi/trả ở bảng B.'}
                               </td>
                             </tr>
                           ) : (
-                            allRestockPool.map((item) => (
+                            displayedRestockPool.map((item) => (
                               <tr key={item.productId} style={{ borderTop: '1px solid #f1f5f9' }}>
                                 <td style={{ padding: '7px 12px' }}>
                                   <input
@@ -1605,7 +1891,15 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
                       <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
                         <thead style={{ position: 'sticky', top: 0, zIndex: 1 }}>
                           <tr style={{ background: '#fefce8', color: '#713f12' }}>
-                            <th style={{ ...nowrapThLeft, width: 44 }}>Chọn</th>
+                            <th style={{ ...nowrapThLeft, width: 44 }}>
+                              <input
+                                type="checkbox"
+                                checked={allDisplayedBatchesSelected}
+                                disabled={displayedBatchPool.length === 0}
+                                onChange={toggleAllDisplayedBatches}
+                                title="Chọn / bỏ chọn tất cả lô đang hiển thị ở Bảng B"
+                              />
+                            </th>
                             <th style={nowrapThLeft}>Mã hàng</th>
                             <th style={nowrapThLeft}>Tên sản phẩm</th>
                             <th style={nowrapThLeft}>Mã lô</th>
@@ -1615,18 +1909,24 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
                           </tr>
                         </thead>
                         <tbody>
-                          {allBatchPool.length === 0 ? (
+                          {displayedBatchPool.length === 0 ? (
                             <tr>
                               <td
                                 colSpan={7}
                                 style={{ padding: 16, textAlign: 'center', color: '#64748b' }}
                               >
-                                Không có lô hàng cận hạn nào của {scope.supplierName}.
+                                {normalizedScopeQuery
+                                  ? 'Không tìm thấy lô hàng phù hợp với từ khóa tìm kiếm.'
+                                  : `Không có lô hàng cận hạn nào của ${scope.supplierName} (theo ngưỡng cận hạn từng sản phẩm).`}
                               </td>
                             </tr>
                           ) : (
-                            allBatchPool.map((b) => {
+                            displayedBatchPool.map((b) => {
                               const prodMeta = productMetaById.get(b.productId);
+                              const thresholdDays =
+                                b.nearExpiryThresholdDays && b.nearExpiryThresholdDays > 0
+                                  ? b.nearExpiryThresholdDays
+                                  : 30;
                               return (
                                 <tr key={b.branchStockId} style={{ borderTop: '1px solid #fef3c7' }}>
                                   <td style={{ padding: '7px 12px' }}>
@@ -1686,18 +1986,27 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
                                       fontWeight: 700,
                                       whiteSpace: 'nowrap',
                                       color:
-                                        !b.expiryDate || b.daysLeft > 30
+                                        !b.expiryDate || b.daysLeft > thresholdDays
                                           ? '#475569'
-                                          : b.daysLeft <= 0
+                                          : b.daysLeft < 0
                                             ? '#dc2626'
                                             : '#d97706',
                                     }}
                                   >
-                                    {!b.expiryDate
-                                      ? 'Tồn thường'
-                                      : b.daysLeft <= 0
-                                        ? `Quá hạn ${Math.abs(b.daysLeft)} ngày`
-                                        : `${b.daysLeft} ngày`}
+                                    <div>
+                                      {!b.expiryDate
+                                        ? 'Tồn thường'
+                                        : b.daysLeft < 0
+                                          ? `Quá hạn ${Math.abs(b.daysLeft)} ngày`
+                                          : b.daysLeft === 0
+                                            ? 'Hết hạn hôm nay'
+                                            : `${b.daysLeft} ngày`}
+                                    </div>
+                                    {b.expiryDate && (
+                                      <div style={{ fontSize: 10.5, fontWeight: 500, color: '#94a3b8' }}>
+                                        Ngưỡng cận hạn: ≤ {thresholdDays} ngày
+                                      </div>
+                                    )}
                                   </td>
                                   <td style={{ padding: '7px 10px', textAlign: 'right', fontWeight: 700, whiteSpace: 'nowrap' }}>
                                     {b.maxReturnableQty} {b.baseUnit}
@@ -2245,265 +2554,437 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
             </div>
           )}
 
-          {step === 'PAYMENT' && preview && (
-            <div
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 14,
-                minHeight: 0,
-                overflowY: 'auto',
-                paddingRight: 4,
-              }}
-            >
+          {step === 'PAYMENT' && preview && (() => {
+            const absNet = Math.round(Math.abs(netPayable));
+            const isZeroNet = absNet < 1;
+            const effectiveSettled =
+              isZeroNet || paymentMethod === 'AP'
+                ? 0
+                : Math.min(absNet, Math.max(0, Math.round(paidAmount || 0)));
+            const debtDelta =
+              isZeroNet
+                ? 0
+                : netPayable > 0
+                  ? netPayable - effectiveSettled
+                  : netPayable + effectiveSettled;
+            const selectedAccount = matchingCashAccounts.find((a) => a.id === selectedCashAccountId);
+            const isInsufficientCash =
+              !isZeroNet &&
+              paymentMethod !== 'AP' &&
+              netPayable > 0 &&
+              effectiveSettled > 0 &&
+              selectedAccount != null &&
+              effectiveSettled > selectedAccount.currentBalance;
+
+            return (
               <div
                 style={{
                   display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  flexWrap: 'wrap',
-                  gap: 8,
+                  flexDirection: 'column',
+                  gap: 14,
+                  minHeight: 0,
+                  overflowY: 'auto',
+                  paddingRight: 4,
                 }}
               >
-                <button type="button" className="po-btn po-btn-secondary" onClick={() => setStep('PREVIEW')}>
-                  <ArrowLeft size={14} />
-                  <span>Quay lại nhập số liệu</span>
-                </button>
-              </div>
-
-              {preview.globalErrors.length > 0 && (
                 <div
                   style={{
-                    padding: '10px 14px',
-                    background: '#fef2f2',
-                    border: '1px solid #fecaca',
-                    borderRadius: 8,
-                    color: '#991b1b',
-                    fontSize: 12.5,
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    flexWrap: 'wrap',
+                    gap: 8,
                   }}
                 >
-                  {preview.globalErrors.map((g, idx) => (
-                    <div key={idx}>• {g}</div>
-                  ))}
+                  <button type="button" className="po-btn po-btn-secondary" onClick={() => setStep('PREVIEW')}>
+                    <ArrowLeft size={14} />
+                    <span>Quay lại nhập số liệu</span>
+                  </button>
                 </div>
-              )}
 
-              {/* Khối đối soát tài chính thời gian thực */}
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-                  gap: 12,
-                  background: '#f8fafc',
-                  padding: 14,
-                  borderRadius: 10,
-                  border: '1px solid #cbd5e1',
-                }}
-              >
-                <div>
-                  <div style={{ fontSize: 12, color: '#64748b' }}>Tổng giá trị hàng nhập thêm</div>
-                  <div style={{ fontSize: 18, fontWeight: 700, color: '#0f172a' }}>
-                    {formatVnd(liveFinancials.totalRestockAmount)}
-                  </div>
-                </div>
-                <div>
-                  <div style={{ fontSize: 12, color: '#64748b' }}>Phụ thu / Chênh lệch đổi trả</div>
+                {preview.globalErrors.length > 0 && (
                   <div
                     style={{
-                      fontSize: 18,
-                      fontWeight: 700,
-                      color:
-                        liveFinancials.totalExchangeAdjustment > 0
-                          ? '#dc2626'
-                          : liveFinancials.totalExchangeAdjustment < 0
-                            ? '#16a34a'
-                            : '#0f172a',
-                    }}
-                  >
-                    {liveFinancials.totalExchangeAdjustment > 0 ? '+' : ''}
-                    {formatVnd(liveFinancials.totalExchangeAdjustment)}
-                  </div>
-                </div>
-                <div>
-                  <div style={{ fontSize: 12, color: '#64748b' }}>
-                    {netPayable >= 0 ? 'Tổng thực tế cần thanh toán / ghi nợ' : 'Tổng NCC giảm nợ / hoàn lại'}
-                  </div>
-                  <div style={{ fontSize: 20, fontWeight: 800, color: '#0f766e' }}>
-                    {formatVnd(Math.abs(netPayable))}
-                  </div>
-                </div>
-                <div>
-                  <div style={{ fontSize: 12, color: '#64748b' }}>Công nợ phát sinh lần này</div>
-                  <div
-                    style={{
-                      fontSize: 18,
-                      fontWeight: 700,
-                      color:
-                        paymentMethod !== 'AP' || netPayable === 0
-                          ? '#334155'
-                          : netPayable > 0
-                            ? '#dc2626'
-                            : '#16a34a',
-                    }}
-                  >
-                    {paymentMethod === 'AP'
-                      ? `${netPayable > 0 ? '+' : ''}${formatVnd(netPayable)}`
-                      : '0đ (Đã thanh toán ngay)'}
-                  </div>
-                </div>
-              </div>
-
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-                  gap: 12,
-                }}
-              >
-                <div>
-                  <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 4 }}>
-                    Hình thức thanh toán
-                  </label>
-                  <select
-                    value={paymentMethod}
-                    onChange={(e) => setPaymentMethod(e.target.value as 'AP' | 'CASH' | 'BANK')}
-                    style={{
-                      width: '100%',
-                      padding: '8px 10px',
+                      padding: '10px 14px',
+                      background: '#fef2f2',
+                      border: '1px solid #fecaca',
                       borderRadius: 8,
-                      border: '1px solid #cbd5e1',
+                      color: '#991b1b',
+                      fontSize: 12.5,
+                    }}
+                  >
+                    {preview.globalErrors.map((g, idx) => (
+                      <div key={idx}>• {g}</div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Khối đối soát tài chính thời gian thực */}
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+                    gap: 12,
+                    background: '#f8fafc',
+                    padding: 14,
+                    borderRadius: 10,
+                    border: '1px solid #cbd5e1',
+                  }}
+                >
+                  <div>
+                    <div style={{ fontSize: 12, color: '#64748b' }}>Tổng giá trị hàng nhập thêm</div>
+                    <div style={{ fontSize: 18, fontWeight: 700, color: '#0f172a' }}>
+                      {formatVnd(liveFinancials.totalRestockAmount)}
+                    </div>
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 12, color: '#64748b' }}>Phụ thu / Chênh lệch đổi trả</div>
+                    <div
+                      style={{
+                        fontSize: 18,
+                        fontWeight: 700,
+                        color:
+                          liveFinancials.totalExchangeAdjustment > 0
+                            ? '#dc2626'
+                            : liveFinancials.totalExchangeAdjustment < 0
+                              ? '#16a34a'
+                              : '#0f172a',
+                      }}
+                    >
+                      {liveFinancials.totalExchangeAdjustment > 0 ? '+' : ''}
+                      {formatVnd(liveFinancials.totalExchangeAdjustment)}
+                    </div>
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 12, color: '#64748b' }}>
+                      {netPayable >= 0 ? 'Tổng thực tế cần thanh toán / ghi nợ' : 'Tổng NCC giảm nợ / hoàn lại'}
+                    </div>
+                    <div style={{ fontSize: 20, fontWeight: 800, color: '#0f766e' }}>
+                      {formatVnd(Math.abs(netPayable))}
+                    </div>
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 12, color: '#64748b' }}>Công nợ phát sinh lần này</div>
+                    <div
+                      style={{
+                        fontSize: 18,
+                        fontWeight: 700,
+                        color:
+                          Math.abs(debtDelta) < 1
+                            ? '#334155'
+                            : debtDelta > 0
+                              ? '#dc2626'
+                              : '#16a34a',
+                      }}
+                    >
+                      {Math.abs(debtDelta) < 1
+                        ? isZeroNet
+                          ? '0đ (Đổi ngang giá)'
+                          : '0đ (Đã thanh toán hết)'
+                        : `${debtDelta > 0 ? '+' : ''}${formatVnd(debtDelta)}`}
+                    </div>
+                  </div>
+                </div>
+
+                {isZeroNet ? (
+                  <div
+                    style={{
+                      padding: '12px 14px',
+                      borderRadius: 10,
+                      background: '#f0fdf4',
+                      border: '1px solid #bbf7d0',
+                      color: '#166534',
                       fontSize: 13,
                       fontWeight: 600,
                     }}
                   >
-                    {netPayable >= 0 ? (
+                    Đổi hàng ngang giá (0đ) — không phát sinh thanh toán Sổ quỹ hay biến động công nợ NCC.
+                  </div>
+                ) : (
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+                      gap: 12,
+                      padding: 14,
+                      borderRadius: 10,
+                      border: '1px solid #e2e8f0',
+                      background: '#ffffff',
+                    }}
+                  >
+                    <div>
+                      <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 4 }}>
+                        Hình thức thanh toán
+                      </label>
+                      <select
+                        value={paymentMethod}
+                        onChange={(e) => {
+                          const next = e.target.value as 'AP' | 'CASH' | 'BANK';
+                          setPaymentMethod(next);
+                          if (next !== 'AP' && paidAmount <= 0) {
+                            setPaidAmount(absNet);
+                          }
+                        }}
+                        style={{
+                          width: '100%',
+                          padding: '8px 10px',
+                          borderRadius: 8,
+                          border: '1px solid #cbd5e1',
+                          fontSize: 13,
+                          fontWeight: 600,
+                        }}
+                      >
+                        {netPayable >= 0 ? (
+                          <>
+                            <option value="AP">Ghi nợ công nợ NCC (100%)</option>
+                            <option value="CASH">Trả ngay — Tiền mặt (Sổ quỹ)</option>
+                            <option value="BANK">Trả ngay — Chuyển khoản (Sổ quỹ)</option>
+                          </>
+                        ) : (
+                          <>
+                            <option value="AP">Giảm trừ công nợ NCC (100%)</option>
+                            <option value="CASH">NCC hoàn tiền mặt tại quầy (Sổ quỹ)</option>
+                            <option value="BANK">NCC hoàn tiền chuyển khoản (Sổ quỹ)</option>
+                          </>
+                        )}
+                      </select>
+                    </div>
+
+                    {paymentMethod !== 'AP' && (
                       <>
-                        <option value="AP">Ghi nợ công nợ NCC</option>
-                        <option value="CASH">Đã trả ngay — Tiền mặt</option>
-                        <option value="BANK">Đã trả ngay — Chuyển khoản</option>
-                      </>
-                    ) : (
-                      <>
-                        <option value="AP">Giảm trừ công nợ NCC</option>
-                        <option value="CASH">NCC hoàn tiền mặt tại quầy</option>
-                        <option value="BANK">NCC hoàn tiền chuyển khoản</option>
+                        <div>
+                          <div
+                            style={{
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              alignItems: 'center',
+                              marginBottom: 4,
+                            }}
+                          >
+                            <label style={{ fontSize: 12, fontWeight: 700 }}>
+                              {netPayable > 0 ? 'Số tiền trả ngay (hỗ trợ trả 1 phần)' : 'Số tiền NCC hoàn ngay'}
+                            </label>
+                            <div style={{ display: 'inline-flex', gap: 4 }}>
+                              <button
+                                type="button"
+                                onClick={() => setPaidAmount(Math.round(absNet / 2))}
+                                style={{
+                                  fontSize: 11,
+                                  padding: '1px 6px',
+                                  borderRadius: 4,
+                                  border: '1px solid #cbd5e1',
+                                  background: '#f8fafc',
+                                  cursor: 'pointer',
+                                  fontWeight: 600,
+                                }}
+                              >
+                                50%
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setPaidAmount(absNet)}
+                                style={{
+                                  fontSize: 11,
+                                  padding: '1px 6px',
+                                  borderRadius: 4,
+                                  border: '1px solid #99f6e4',
+                                  background: '#f0fdfa',
+                                  color: '#0f766e',
+                                  cursor: 'pointer',
+                                  fontWeight: 600,
+                                }}
+                              >
+                                100%
+                              </button>
+                            </div>
+                          </div>
+                          <input
+                            type="number"
+                            min={0}
+                            max={absNet}
+                            step={1000}
+                            value={paidAmount}
+                            onChange={(e) => {
+                              const raw = sanitizeNonNegativeNumber(e.target.value);
+                              setPaidAmount(Math.min(absNet, Math.round(raw)));
+                            }}
+                            style={{
+                              width: '100%',
+                              padding: '8px 10px',
+                              borderRadius: 8,
+                              border: '1px solid #cbd5e1',
+                              fontSize: 13,
+                              fontWeight: 700,
+                              color: '#0f766e',
+                            }}
+                          />
+                          {effectiveSettled < absNet && (
+                            <div style={{ fontSize: 11, color: '#64748b', marginTop: 3 }}>
+                              Phần còn lại ({formatVnd(absNet - effectiveSettled)}) sẽ tự động{' '}
+                              {netPayable > 0 ? 'ghi vào Công nợ NCC.' : 'giảm trừ Công nợ NCC.'}
+                            </div>
+                          )}
+                        </div>
+
+                        <div>
+                          <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 4 }}>
+                            {netPayable > 0 ? 'Tài khoản quỹ xuất chi *' : 'Tài khoản quỹ nhận tiền *'}
+                          </label>
+                          <select
+                            value={selectedCashAccountId}
+                            onChange={(e) => setSelectedCashAccountId(e.target.value)}
+                            disabled={isLoadingCashAccounts || matchingCashAccounts.length === 0}
+                            style={{
+                              width: '100%',
+                              padding: '8px 10px',
+                              borderRadius: 8,
+                              border: isInsufficientCash ? '1.5px solid #dc2626' : '1px solid #cbd5e1',
+                              fontSize: 13,
+                              fontWeight: 600,
+                            }}
+                          >
+                            {isLoadingCashAccounts ? (
+                              <option value="">Đang tải tài khoản quỹ...</option>
+                            ) : matchingCashAccounts.length === 0 ? (
+                              <option value="">
+                                {paymentMethod === 'CASH'
+                                  ? 'Chưa có tài khoản Tiền mặt đang hoạt động'
+                                  : 'Chưa có tài khoản Ngân hàng đang hoạt động'}
+                              </option>
+                            ) : (
+                              matchingCashAccounts.map((acc) => (
+                                <option key={acc.id} value={acc.id}>
+                                  {acc.accountName} — Số dư: {formatVnd(acc.currentBalance)}
+                                </option>
+                              ))
+                            )}
+                          </select>
+                          {isInsufficientCash && selectedAccount && (
+                            <div style={{ fontSize: 11.5, color: '#dc2626', fontWeight: 600, marginTop: 3 }}>
+                              ⚠️ Số dư không đủ để chi {formatVnd(effectiveSettled)} (thiếu{' '}
+                              {formatVnd(effectiveSettled - selectedAccount.currentBalance)}).
+                            </div>
+                          )}
+                        </div>
                       </>
                     )}
-                  </select>
-                </div>
-
-                <div>
-                  <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 4 }}>
-                    Số phiếu giấy / Mã tham chiếu
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="VD: PG-VNM-2711"
-                    value={referenceNo}
-                    onChange={(e) => setReferenceNo(e.target.value)}
-                    style={{
-                      width: '100%',
-                      padding: '8px 10px',
-                      borderRadius: 8,
-                      border: '1px solid #cbd5e1',
-                      fontSize: 13,
-                    }}
-                  />
-                </div>
-
-                <div>
-                  <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 4 }}>
-                    Link ảnh chụp phiếu ký nhận (tùy chọn)
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="https://..."
-                    value={attachmentUrl}
-                    onChange={(e) => setAttachmentUrl(e.target.value)}
-                    style={{
-                      width: '100%',
-                      padding: '8px 10px',
-                      borderRadius: 8,
-                      border: '1px solid #cbd5e1',
-                      fontSize: 13,
-                    }}
-                  />
-                </div>
-
-                <div>
-                  <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 4 }}>
-                    Ghi chú giao dịch
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="Ghi chú thêm nếu có..."
-                    value={visitNote}
-                    onChange={(e) => setVisitNote(e.target.value)}
-                    style={{
-                      width: '100%',
-                      padding: '8px 10px',
-                      borderRadius: 8,
-                      border: '1px solid #cbd5e1',
-                      fontSize: 13,
-                    }}
-                  />
-                </div>
-              </div>
-            </div>
-          )}
-
-          {step === 'DONE' && doneResult && (
-            <div style={{ padding: '24px 12px', textAlign: 'center' }}>
-              <CheckCircle2 size={48} color="#16a34a" style={{ margin: '0 auto 12px' }} />
-              <h3 style={{ fontSize: 18, fontWeight: 800, color: '#0f172a', marginBottom: 6 }}>
-                Đã hoàn tất cập nhật Tồn kho, Lô FEFO &amp; Công nợ NCC!
-              </h3>
-              <p style={{ fontSize: 13.5, color: '#475569', marginBottom: 16 }}>
-                Toàn bộ dữ liệu nhập hàng bổ sung và đổi trả đã được ghi nhận đồng bộ.
-              </p>
-              <div
-                style={{
-                  maxWidth: 520,
-                  margin: '0 auto',
-                  background: '#f8fafc',
-                  border: '1px solid #e2e8f0',
-                  borderRadius: 10,
-                  padding: 16,
-                  textAlign: 'left',
-                  fontSize: 13,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 8,
-                }}
-              >
-                {doneResult.goodsReceiptCode && (
-                  <div>
-                    • Phiếu nhập kho trực tiếp: <strong>{doneResult.goodsReceiptCode}</strong>
                   </div>
                 )}
-                {doneResult.supplierReturnCode && (
+
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+                    gap: 12,
+                  }}
+                >
                   <div>
-                    • Phiếu đổi/trả hàng NCC: <strong>{doneResult.supplierReturnCode}</strong>
+                    <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 4 }}>
+                      Số phiếu giấy / Mã tham chiếu
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="VD: PG-VNM-2711"
+                      value={referenceNo}
+                      onChange={(e) => setReferenceNo(e.target.value)}
+                      style={{
+                        width: '100%',
+                        padding: '8px 10px',
+                        borderRadius: 8,
+                        border: '1px solid #cbd5e1',
+                        fontSize: 13,
+                      }}
+                    />
                   </div>
-                )}
-                <div>
-                  • Tiền hàng nhập mới: <strong>{formatVnd(doneResult.totalRestockAmount)}</strong>
-                </div>
-                <div>
-                  • Phụ thu / Bù trừ đổi trả:{' '}
-                  <strong>{formatVnd(doneResult.totalExchangeAdjustment)}</strong>
-                </div>
-                <div>
-                  • Công nợ phát sinh lần này:{' '}
-                  <strong>
-                    {doneResult.paymentMethod === 'AP'
-                      ? `${doneResult.netPayableAmount > 0 ? '+' : ''}${formatVnd(doneResult.netPayableAmount)}`
-                      : '0đ (Đã thanh toán ngay)'}
-                  </strong>
+
+                  <div>
+                    <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 4 }}>
+                      Ghi chú giao dịch
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Ghi chú thêm nếu có..."
+                      value={visitNote}
+                      onChange={(e) => setVisitNote(e.target.value)}
+                      style={{
+                        width: '100%',
+                        padding: '8px 10px',
+                        borderRadius: 8,
+                        border: '1px solid #cbd5e1',
+                        fontSize: 13,
+                      }}
+                    />
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
+
+          {step === 'DONE' && doneResult && (() => {
+            const settled = Number(doneResult.settledAmount || 0);
+            const debtChange =
+              doneResult.netPayableAmount > 0
+                ? doneResult.netPayableAmount - settled
+                : doneResult.netPayableAmount + settled;
+            return (
+              <div style={{ padding: '24px 12px', textAlign: 'center' }}>
+                <CheckCircle2 size={48} color="#16a34a" style={{ margin: '0 auto 12px' }} />
+                <h3 style={{ fontSize: 18, fontWeight: 800, color: '#0f172a', marginBottom: 6 }}>
+                  Đã hoàn tất cập nhật Tồn kho, Lô FEFO, Sổ quỹ &amp; Công nợ NCC!
+                </h3>
+                <p style={{ fontSize: 13.5, color: '#475569', marginBottom: 16 }}>
+                  Toàn bộ dữ liệu nhập hàng bổ sung và đổi trả đã được ghi nhận đồng bộ.
+                </p>
+                <div
+                  style={{
+                    maxWidth: 520,
+                    margin: '0 auto',
+                    background: '#f8fafc',
+                    border: '1px solid #e2e8f0',
+                    borderRadius: 10,
+                    padding: 16,
+                    textAlign: 'left',
+                    fontSize: 13,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 8,
+                  }}
+                >
+                  {doneResult.goodsReceiptCode && (
+                    <div>
+                      • Phiếu nhập kho trực tiếp: <strong>{doneResult.goodsReceiptCode}</strong>
+                    </div>
+                  )}
+                  {doneResult.supplierReturnCode && (
+                    <div>
+                      • Phiếu đổi/trả hàng NCC: <strong>{doneResult.supplierReturnCode}</strong>
+                    </div>
+                  )}
+                  <div>
+                    • Tiền hàng nhập mới: <strong>{formatVnd(doneResult.totalRestockAmount)}</strong>
+                  </div>
+                  <div>
+                    • Phụ thu / Bù trừ đổi trả:{' '}
+                    <strong>{formatVnd(doneResult.totalExchangeAdjustment)}</strong>
+                  </div>
+                  {settled > 0 && (
+                    <div>
+                      • Đã {doneResult.netPayableAmount >= 0 ? 'thanh toán ngay' : 'nhận hoàn tiền ngay'} (đồng bộ Sổ quỹ):{' '}
+                      <strong style={{ color: '#0f766e' }}>{formatVnd(settled)}</strong>
+                    </div>
+                  )}
+                  <div>
+                    • Công nợ phát sinh lần này:{' '}
+                    <strong>
+                      {Math.abs(debtChange) < 1
+                        ? '0đ'
+                        : `${debtChange > 0 ? '+' : ''}${formatVnd(debtChange)}`}
+                    </strong>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
         </div>
 
         {/* Footer */}
@@ -2513,60 +2994,112 @@ export const SupplierVisitModal: FC<SupplierVisitModalProps> = ({
             borderTop: '1px solid #e2e8f0',
             background: '#f8fafc',
             display: 'flex',
-            justifyContent: 'flex-end',
+            justifyContent: 'space-between',
+            alignItems: 'center',
             gap: 10,
             flexShrink: 0,
           }}
         >
-          {step === 'PREVIEW' && (
-            <button
-              type="button"
-              onClick={handleProceedToPayment}
-              disabled={isProcessing}
-              style={{
-                background: '#0f766e',
-                color: '#ffffff',
-                border: 'none',
-                borderRadius: 8,
-                padding: '9px 18px',
-                fontWeight: 700,
-                fontSize: 13.5,
-                cursor: isProcessing ? 'not-allowed' : 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6,
-              }}
-            >
-              {isProcessing && <Loader2 size={15} className="animate-spin" />}
-              <span>Tiếp tục đến thanh toán</span>
+          <div style={{ fontSize: 12.5, color: '#64748b' }}>
+            {step === 'SCOPE' && scope && (
+              <span>
+                Đã chọn:{' '}
+                <strong style={{ color: '#0f172a' }}>
+                  {visibleSelectedRestockIds.size} SP nhập thêm
+                </strong>{' '}
+                •{' '}
+                <strong style={{ color: '#92400e' }}>
+                  {visibleSelectedBatchIds.size} lô đổi/trả
+                </strong>
+              </span>
+            )}
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            {step === 'SCOPE' && (
+              <button
+                type="button"
+                onClick={handleOpenManualEntry}
+                disabled={isProcessing || isLoadingScope || !scope || totalSelectedCount === 0}
+                style={{
+                  background: totalSelectedCount === 0 ? '#94a3b8' : '#0f766e',
+                  color: '#ffffff',
+                  border: 'none',
+                  borderRadius: 8,
+                  padding: '9px 18px',
+                  fontWeight: 700,
+                  fontSize: 13.5,
+                  cursor:
+                    isProcessing || isLoadingScope || !scope || totalSelectedCount === 0
+                      ? 'not-allowed'
+                      : 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                }}
+                title={
+                  totalSelectedCount === 0
+                    ? 'Vui lòng tick chọn ít nhất 1 sản phẩm hoặc lô hàng để tiếp tục'
+                    : 'Chuyển sang bước nhập số lượng & đối soát'
+                }
+              >
+                {isProcessing ? <Loader2 size={15} className="animate-spin" /> : <Edit3 size={15} />}
+                <span>
+                  Tiếp tục nhập số liệu{totalSelectedCount > 0 ? ` (${totalSelectedCount} dòng)` : ''}
+                </span>
+                <ArrowRight size={15} />
+              </button>
+            )}
+            {step === 'PREVIEW' && (
+              <button
+                type="button"
+                onClick={handleProceedToPayment}
+                disabled={isProcessing}
+                style={{
+                  background: '#0f766e',
+                  color: '#ffffff',
+                  border: 'none',
+                  borderRadius: 8,
+                  padding: '9px 18px',
+                  fontWeight: 700,
+                  fontSize: 13.5,
+                  cursor: isProcessing ? 'not-allowed' : 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                }}
+              >
+                {isProcessing && <Loader2 size={15} className="animate-spin" />}
+                <span>Tiếp tục đến thanh toán</span>
+                <ArrowRight size={15} />
+              </button>
+            )}
+            {step === 'PAYMENT' && (
+              <button
+                type="button"
+                onClick={handleConfirm}
+                disabled={isProcessing}
+                style={{
+                  background: '#0f766e',
+                  color: '#ffffff',
+                  border: 'none',
+                  borderRadius: 8,
+                  padding: '9px 18px',
+                  fontWeight: 700,
+                  fontSize: 13.5,
+                  cursor: isProcessing ? 'not-allowed' : 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                }}
+              >
+                {isProcessing && <Loader2 size={15} className="animate-spin" />}
+                <span>Xác nhận hoàn tất &amp; Ghi sổ</span>
+              </button>
+            )}
+            <button type="button" className="po-btn po-btn-secondary" onClick={onClose}>
+              {step === 'DONE' ? 'Đóng' : 'Hủy'}
             </button>
-          )}
-          {step === 'PAYMENT' && (
-            <button
-              type="button"
-              onClick={handleConfirm}
-              disabled={isProcessing}
-              style={{
-                background: '#0f766e',
-                color: '#ffffff',
-                border: 'none',
-                borderRadius: 8,
-                padding: '9px 18px',
-                fontWeight: 700,
-                fontSize: 13.5,
-                cursor: isProcessing ? 'not-allowed' : 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6,
-              }}
-            >
-              {isProcessing && <Loader2 size={15} className="animate-spin" />}
-              <span>Xác nhận hoàn tất &amp; Ghi sổ</span>
-            </button>
-          )}
-          <button type="button" className="po-btn po-btn-secondary" onClick={onClose}>
-            {step === 'DONE' ? 'Đóng' : 'Hủy'}
-          </button>
+          </div>
         </div>
       </div>
     </div>
