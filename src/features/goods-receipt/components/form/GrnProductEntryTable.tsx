@@ -535,31 +535,42 @@ export const GrnProductEntryTable: FC<GrnProductEntryTableProps> = ({
                     <td style={{ padding: '6px 8px' }}>
                       {!manageBatch ? (
                         <span style={{ color: '#94a3b8', fontSize: 11 }}>—</span>
-                      ) : (
-                        <input
-                          type="date"
-                          value={row.manufactureDate || ''}
-                          disabled={readOnly}
-                          max={row.expiryDate || undefined}
-                          onChange={(e) => onItemChange(row.id, 'manufactureDate', e.target.value)}
-                          style={{
-                            width: '100%',
-                            height: 28,
-                            padding: '0 4px',
-                            borderRadius: 4,
-                            border: readOnly
-                              ? '1px solid #cbd5e1'
-                              : !row.manufactureDate
-                              ? '1.5px solid #f59e0b'
-                              : '1px solid #cbd5e1',
-                            fontSize: 11,
-                            color: readOnly ? '#475569' : '#0f172a',
-                            backgroundColor: readOnly ? '#f1f5f9' : '#ffffff',
-                            cursor: readOnly ? 'not-allowed' : 'text',
-                            boxSizing: 'border-box',
-                          }}
-                        />
-                      )}
+                      ) : (() => {
+                        const todayVn = new Date(Date.now() + 7 * 60 * 60 * 1000)
+                          .toISOString()
+                          .slice(0, 10);
+                        const maxMfgDate =
+                          row.expiryDate && row.expiryDate < todayVn ? row.expiryDate : todayVn;
+                        const isFutureMfg = Boolean(row.manufactureDate && row.manufactureDate > todayVn);
+                        return (
+                          <input
+                            type="date"
+                            value={row.manufactureDate || ''}
+                            disabled={readOnly}
+                            max={maxMfgDate}
+                            title="Ngày sản xuất không được ở tương lai (chỉ chọn hôm nay trở về trước)"
+                            onChange={(e) => onItemChange(row.id, 'manufactureDate', e.target.value)}
+                            style={{
+                              width: '100%',
+                              height: 28,
+                              padding: '0 4px',
+                              borderRadius: 4,
+                              border: readOnly
+                                ? '1px solid #cbd5e1'
+                                : isFutureMfg
+                                ? '1.5px solid #dc2626'
+                                : !row.manufactureDate
+                                ? '1.5px solid #f59e0b'
+                                : '1px solid #cbd5e1',
+                              fontSize: 11,
+                              color: readOnly ? '#475569' : isFutureMfg ? '#dc2626' : '#0f172a',
+                              backgroundColor: readOnly ? '#f1f5f9' : isFutureMfg ? '#fff1f2' : '#ffffff',
+                              cursor: readOnly ? 'not-allowed' : 'text',
+                              boxSizing: 'border-box',
+                            }}
+                          />
+                        );
+                      })()}
                     </td>
 
                     {/* 14. Hạn SD (EXP) */}

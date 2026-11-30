@@ -448,9 +448,14 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
             updated.expiryDate = '';
           }
         }
-        // HSD không được trước ngày SX — clear nếu lệch
+        // Ngày SX không được lớn hơn ngày hiện tại (không chọn ngày tương lai); HSD không được trước ngày SX
         if (field === 'manufactureDate') {
           const mfg = String(value || '');
+          const todayVn = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
+          if (mfg && mfg > todayVn) {
+            showToast('Ngày sản xuất không được chọn ngày trong tương lai (chỉ chọn hôm nay trở về trước).', 'error');
+            return it;
+          }
           if (mfg && updated.expiryDate && updated.expiryDate < mfg) {
             updated.expiryDate = '';
           }
@@ -575,11 +580,19 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
       }
     }
 
+    const todayVn = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
     for (const it of items) {
       const isBatch = Boolean(it.hasBatches ?? it.manageBatch);
       if (isBatch && (it.receivedQty || 0) > 0) {
         if (!it.manufactureDate?.trim()) {
           showToast(`${it.productCode}: đang quản lý theo lô — bắt buộc Ngày sản xuất.`, 'error');
+          return false;
+        }
+        if (it.manufactureDate.trim() > todayVn) {
+          showToast(
+            `${it.productCode}: Ngày sản xuất không được chọn ngày trong tương lai (chỉ chọn hôm nay trở về trước).`,
+            'error'
+          );
           return false;
         }
         if (!it.expiryDate?.trim()) {

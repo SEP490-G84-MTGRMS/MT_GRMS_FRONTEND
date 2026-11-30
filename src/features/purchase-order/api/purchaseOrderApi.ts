@@ -404,6 +404,7 @@ export const purchaseOrderApi = {
 
       const guidRe =
         /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+      const vnTodayKey = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
       Object.entries(cellMap).forEach(([rowKey, dayMap]) => {
         const sep = rowKey.indexOf('__');
@@ -415,6 +416,10 @@ export const purchaseOrderApi = {
             ? rowSupplierId
             : undefined;
         Object.entries(dayMap).forEach(([dateKey, cell]) => {
+          // Chỉ gửi ô trong khung ngày đang xem và không thuộc quá khứ (tránh gửi ô tồn dư cũ gây lỗi PAST_DELIVERY_DATE)
+          if (dateKey < vnTodayKey) return;
+          if (viewFrom && dateKey < viewFrom) return;
+          if (viewTo && dateKey > viewTo) return;
           // Chỉ coi là Owner chốt khi flag/storeQty còn hiệu lực — không suy diễn lại sau khi đã gỡ chốt.
           const isOwnerAdjusted = Boolean(
             (cell.isOwnerAdjusted || cell.isOwnerOverridden) &&
