@@ -1,6 +1,7 @@
 import type { FC } from 'react';
 import { Printer, X } from 'lucide-react';
 import type { ShiftInfo, PaymentMethodRevenue } from '../../types/pos.types';
+import { printThermalElementById } from '../../../../utils/printHtmlDocument';
 
 interface Props {
   isOpen: boolean;
@@ -27,7 +28,7 @@ export const ZReportModal: FC<Props> = ({
   const diff = actualCash - theoreticalCash;
 
   const handlePrint = () => {
-    window.print();
+    printThermalElementById('z-report-print-area', `Báo cáo kết ca ${shiftInfo.shiftCode}`);
   };
 
   return (
