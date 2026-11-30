@@ -11,7 +11,6 @@ interface Props {
   totalItemAmount: number;
   orderDiscountPercent: number;
   orderDiscountAmount?: number;
-  onOpenOrderDiscountModal: () => void;
   couponCode: string;
   onCouponCodeChange: (code: string) => void;
   couponDiscountAmount?: number;
@@ -40,6 +39,21 @@ interface Props {
   customerSearchList: Customer[];
   isCheckoutDisabled?: boolean;
   disabledReason?: string;
+  disabledTooltip?: string;
+}
+
+const FIXED_CASH_DENOMINATIONS = [50_000, 100_000, 200_000, 500_000];
+
+function buildQuickCashOptions(finalAmount: number): Array<{ key: string; label: string; value: number; disabled?: boolean }> {
+  const exact = Number.isFinite(finalAmount) && finalAmount > 0 ? Math.round(finalAmount) : 0;
+  return [
+    { key: 'exact', label: 'Đủ tiền', value: exact, disabled: exact <= 0 },
+    ...FIXED_CASH_DENOMINATIONS.map((value) => ({
+      key: String(value),
+      label: value.toLocaleString('vi-VN'),
+      value,
+    })),
+  ];
 }
 
 export const PosPaymentPanel: FC<Props> = ({
@@ -49,7 +63,6 @@ export const PosPaymentPanel: FC<Props> = ({
   totalItemAmount,
   orderDiscountPercent,
   orderDiscountAmount: externalOrderDiscount,
-  onOpenOrderDiscountModal,
   couponCode,
   onCouponCodeChange,
   couponDiscountAmount: externalCouponDiscount,
@@ -78,6 +91,7 @@ export const PosPaymentPanel: FC<Props> = ({
   customerSearchList,
   isCheckoutDisabled = false,
   disabledReason,
+  disabledTooltip,
 }) => {
   const { user } = useAuthStore();
   const isStoreOwner = user?.role === 'STORE_OWNER';
@@ -167,9 +181,6 @@ export const PosPaymentPanel: FC<Props> = ({
       <div className="pos-panel-top-row">
         <div>
           <b>Quầy #01</b>
-        </div>
-        <div style={{ fontSize: 13, color: '#64748b' }}>
-          {new Date().toLocaleDateString('vi-VN')} {new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}
         </div>
       </div>
 
@@ -307,32 +318,33 @@ export const PosPaymentPanel: FC<Props> = ({
               </td>
             </tr>
             <tr>
-              <td>
-                <span
-                  className="pos-link"
-                  onClick={onOpenOrderDiscountModal}
-                  title="Nhấp để tùy chỉnh chiết khấu đơn"
-                >
-                  {orderDiscountPercent > 0
-                    ? `Giảm giá (${orderDiscountPercent}%) [KM]:`
-                    : orderDiscountAmount > 0
-                    ? 'Giảm giá tự động [KM]:'
-                    : 'Giảm giá (0%) [KM]:'}
-                </span>
-                {appliedPromotions && appliedPromotions.length > 0 && (
-                  <div style={{ fontSize: 12, color: '#0d9488', marginTop: 2 }}>
-                    {appliedPromotions.map((p, idx) => (
-                      <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                        <Gift size={12} color="#0d9488" /> {p}
-                      </div>
-                    ))}
-                  </div>
-                )}
+              <td style={appliedPromotions && appliedPromotions.length > 0 ? { borderBottom: 'none', paddingBottom: 2 } : undefined}>
+                Giảm giá tự động [KM]:
               </td>
-              <td style={{ textAlign: 'right', color: '#dc2626' }}>
+              <td
+                style={{
+                  textAlign: 'right',
+                  color: orderDiscountAmount > 0 ? '#dc2626' : '#64748b',
+                  ...(appliedPromotions && appliedPromotions.length > 0 ? { borderBottom: 'none', paddingBottom: 2 } : {}),
+                }}
+              >
                 -{orderDiscountAmount.toLocaleString('vi-VN')} đ
               </td>
             </tr>
+            {appliedPromotions && appliedPromotions.length > 0 && (
+              <tr>
+                <td colSpan={2} style={{ paddingTop: 0, paddingBottom: 6 }}>
+                  <div style={{ fontSize: 12, color: '#0d9488', display: 'flex', flexDirection: 'column', gap: 2 }}>
+                    {appliedPromotions.map((p, idx) => (
+                      <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                        <Gift size={12} color="#0d9488" style={{ flexShrink: 0 }} />
+                        <span>{p}</span>
+                      </div>
+                    ))}
+                  </div>
+                </td>
+              </tr>
+            )}
             {giftItems && giftItems.length > 0 && (
               <tr>
                 <td colSpan={2} style={{ background: '#f0fdf4', padding: '5px 8px', borderRadius: 4 }}>
@@ -527,40 +539,83 @@ export const PosPaymentPanel: FC<Props> = ({
         </div>
 
         {/* Nhập tiền khách đưa & tiền thừa (ở chế độ tiền mặt) */}
-        {paymentMethod === 'cash' && (
-          <table className="pos-calc-table" style={{ marginTop: 4 }}>
-            <tbody>
-              <tr>
-                <td>Tiền khách đưa:</td>
-                <td style={{ textAlign: 'right' }}>
-                  <input
-                    type="number"
-                    min={0}
-                    max={Number.MAX_SAFE_INTEGER}
-                    step={1000}
-                    value={cashTendered || ''}
-                    onChange={(e) => onCashTenderedChange(Number(e.target.value) || 0)}
-                    className="pos-input"
-                    style={{
-                      width: 136,
-                      textAlign: 'right',
-                      fontWeight: 800,
-                      fontSize: 15,
-                      padding: '4px 10px',
-                    }}
-                  />{' '}
-                  đ
-                </td>
-              </tr>
-              <tr style={{ backgroundColor: '#f8fafc' }}>
-                <td><b>Tiền thừa trả khách:</b></td>
-                <td style={{ textAlign: 'right', fontWeight: 800, fontSize: 15, color: '#16a34a' }}>
-                  {changeAmount.toLocaleString('vi-VN')} đ
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        )}
+        {paymentMethod === 'cash' && (() => {
+          const quickCashOptions = buildQuickCashOptions(finalAmount);
+          return (
+            <table className="pos-calc-table" style={{ marginTop: 4 }}>
+              <tbody>
+                <tr>
+                  <td>Tiền khách đưa:</td>
+                  <td style={{ textAlign: 'right' }}>
+                    <input
+                      type="number"
+                      min={0}
+                      max={Number.MAX_SAFE_INTEGER}
+                      step={1000}
+                      value={cashTendered || ''}
+                      onChange={(e) => onCashTenderedChange(Number(e.target.value) || 0)}
+                      className="pos-input"
+                      style={{
+                        width: 136,
+                        textAlign: 'right',
+                        fontWeight: 800,
+                        fontSize: 15,
+                        padding: '4px 10px',
+                      }}
+                    />{' '}
+                    đ
+                  </td>
+                </tr>
+                {quickCashOptions.length > 0 && (
+                  <tr>
+                    <td colSpan={2} style={{ paddingTop: 2, paddingBottom: 6 }}>
+                      <div
+                        style={{
+                          display: 'grid',
+                          gridTemplateColumns: 'repeat(5, minmax(0, 1fr))',
+                          gap: 5,
+                        }}
+                      >
+                        {quickCashOptions.map((opt) => {
+                          const isSelected = !opt.disabled && cashTendered === opt.value;
+                          return (
+                            <button
+                              key={opt.key}
+                              type="button"
+                              disabled={opt.disabled}
+                              onClick={() => onCashTenderedChange(opt.value)}
+                              style={{
+                                padding: '4px 4px',
+                                fontSize: 11.5,
+                                fontWeight: 600,
+                                borderRadius: 6,
+                                border: isSelected ? '1px solid #0f766e' : '1px solid #cbd5e1',
+                                backgroundColor: opt.disabled ? '#f8fafc' : isSelected ? '#f0fdfa' : '#ffffff',
+                                color: opt.disabled ? '#94a3b8' : isSelected ? '#0f766e' : '#334155',
+                                cursor: opt.disabled ? 'not-allowed' : 'pointer',
+                                textAlign: 'center',
+                                whiteSpace: 'nowrap',
+                                fontVariantNumeric: 'tabular-nums',
+                              }}
+                            >
+                              {opt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </td>
+                  </tr>
+                )}
+                <tr style={{ backgroundColor: '#f8fafc' }}>
+                  <td><b>Tiền thừa trả khách:</b></td>
+                  <td style={{ textAlign: 'right', fontWeight: 800, fontSize: 15, color: '#16a34a' }}>
+                    {changeAmount.toLocaleString('vi-VN')} đ
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          );
+        })()}
 
         {/* Hiển thị thông tin sổ nợ khi chọn Ghi nợ (chỉ cho Chủ cửa hàng - không giới hạn hạn mức) */}
         {isStoreOwner && paymentMethod === 'debt' && (
@@ -617,12 +672,20 @@ export const PosPaymentPanel: FC<Props> = ({
         className={`pos-checkout-big-btn ${paymentMethod === 'debt' ? 'pos-btn-debt' : ''}`}
         style={
           isCheckoutDisabled
-            ? { backgroundColor: '#9ca3af', borderColor: '#6b7280', cursor: 'not-allowed', opacity: 0.7 }
+            ? {
+                backgroundColor: '#e2e8f0',
+                borderColor: '#cbd5e1',
+                color: '#475569',
+                cursor: 'not-allowed',
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+              }
             : paymentMethod === 'debt'
             ? { backgroundColor: '#d97706', borderColor: '#b45309' }
             : undefined
         }
-        title={disabledReason}
+        title={disabledTooltip || disabledReason}
         onClick={() => {
           if (isCheckoutDisabled) return;
           if (paymentMethod === 'vietqr') {
@@ -633,7 +696,7 @@ export const PosPaymentPanel: FC<Props> = ({
         }}
       >
         {isCheckoutDisabled && disabledReason
-          ? `KHÓA BÁN HÀNG (${disabledReason})`
+          ? disabledReason
           : paymentMethod === 'debt'
           ? `GHI NỢ ĐƠN HÀNG (${finalAmount.toLocaleString('vi-VN')} đ)`
           : `THANH TOÁN (${finalAmount.toLocaleString('vi-VN')} đ)`}

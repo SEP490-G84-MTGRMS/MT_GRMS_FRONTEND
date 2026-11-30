@@ -7,7 +7,7 @@ import { VietQrDisplayCard } from './VietQrDisplayCard';
 import { cashbookService } from '../../cashbook/services/cashbookService';
 import { MoneyInput } from '../../../components/common/MoneyInput';
 import { formatMoney } from '../../finance/utils/formatters';
-import { buildVietQrUrl, normalizeVietQrContent } from '../../../utils/vietQrHelper';
+import { buildVietQrUrl, normalizeVietQrContent, resolveBankDisplayName } from '../../../utils/vietQrHelper';
 
 interface DebtCollectionModalProps {
   isOpen: boolean;
@@ -320,7 +320,7 @@ export const DebtCollectionModal: FC<DebtCollectionModalProps> = ({
                       key={qrUrl}
                       config={{
                         bankId: selectedAccount.bankCode!,
-                        bankName: selectedAccount.bankName || selectedAccount.bankCode!,
+                        bankName: resolveBankDisplayName(selectedAccount.bankCode, selectedAccount.bankName),
                         accountNo: selectedAccount.accountNumber!,
                         accountName: selectedAccount.accountHolderName!,
                         amount,

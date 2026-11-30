@@ -3,16 +3,19 @@
  */
 
 .finance-overview-container {
-  min-height: 100vh;
+  width: calc(100% + 32px);
+  margin: -4px -16px 0;
+  min-height: 100%;
   background-color: #F8FAFC;
   font-family: var(--font-family-finance, 'Be Vietnam Pro', system-ui, sans-serif);
   box-sizing: border-box;
 }
 
 .finance-overview-main {
-  max-width: 1480px;
-  margin: 0 auto;
-  padding: 24px 20px 48px;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 12px 16px 40px;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -264,42 +267,46 @@
 }
 
 .finance-table-scroll {
+  width: 100%;
   max-width: 100%;
-  overflow-x: auto;
+  overflow-x: hidden;
   border: 1px solid #E2E8F0;
   border-radius: 10px;
 }
 
 .finance-branch-health-table {
   width: 100%;
-  min-width: 1080px;
+  min-width: 0;
   border-collapse: collapse;
   font-variant-numeric: tabular-nums;
 }
 
 .finance-branch-health-table th,
 .finance-branch-health-table td {
-  padding: 11px 12px;
+  padding: 11px 10px;
   border-bottom: 1px solid #E2E8F0;
   text-align: right;
   white-space: nowrap;
-  font-size: 0.78rem;
+  font-size: 0.79rem;
 }
 
 .finance-branch-health-table th {
   background: #F8FAFC;
   color: #475569;
   font-size: 0.7rem;
+  line-height: 1.25;
   text-transform: uppercase;
+  white-space: normal;
+  vertical-align: middle;
 }
 
 .finance-branch-health-table th:first-child,
 .finance-branch-health-table td:first-child {
   text-align: left;
-  position: sticky;
-  left: 0;
-  z-index: 1;
   background: #FFFFFF;
+  white-space: normal;
+  width: 24%;
+  min-width: 150px;
 }
 
 .finance-branch-health-table th:first-child {
@@ -359,14 +366,14 @@
 
 .finance-position-grid {
   display: grid;
-  grid-template-columns: minmax(300px, 1.5fr) repeat(4, minmax(145px, 1fr));
+  grid-template-columns: minmax(260px, 1.45fr) repeat(4, minmax(120px, 1fr));
   padding: 0 4px;
 }
 
 .finance-position-main,
 .finance-flow-card {
   min-width: 0;
-  padding: 18px 20px;
+  padding: 16px 18px;
   border-right: 1px solid #E2E8F0;
 }
 
@@ -410,15 +417,123 @@
 .finance-balance-allocation b { color: #334155; }
 .finance-position-main p { margin: 9px 0 0; color: #64748B; font-size: 0.68rem; }
 
-@media (max-width: 1180px) {
-  .finance-position-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .finance-position-main { grid-column: 1 / -1; }
-  .finance-position-main,
-  .finance-flow-card { border-bottom: 1px solid #E2E8F0; }
-  .finance-flow-card:nth-child(odd) { border-right: 0; }
+@media (max-width: 1200px) {
+  .finance-branch-health-table th,
+  .finance-branch-health-table td {
+    padding: 9px 7px;
+    font-size: 0.74rem;
+  }
+  .finance-branch-health-table th {
+    font-size: 0.66rem;
+  }
+  .finance-branch-health-table th:first-child,
+  .finance-branch-health-table td:first-child {
+    width: 22%;
+    min-width: 130px;
+  }
 }
 
-@media (max-width: 720px) {
+@media (max-width: 1024px) {
+  .finance-overview-container {
+    width: calc(100% + 48px);
+    margin: -8px -24px 0;
+  }
+  .finance-overview-main {
+    padding: 10px 10px 32px;
+    gap: 12px;
+  }
+  .finance-cash-health-card {
+    padding: 14px;
+  }
+  .finance-position-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .finance-position-main {
+    grid-column: 1 / -1;
+    border-right: 0;
+  }
+  .finance-position-main,
+  .finance-flow-card {
+    border-bottom: 1px solid #E2E8F0;
+  }
+  .finance-flow-card:nth-child(odd) {
+    border-right: 0;
+  }
+}
+
+/* Chuyển bảng Tổng quỹ sang dạng card 2 cột khi bề rộng hẹp (<= 860px) để tuyệt đối không tràn ngang */
+@media (max-width: 860px) {
+  .finance-table-scroll {
+    border: 0;
+    border-radius: 0;
+    overflow: visible;
+  }
+  .finance-branch-health-table,
+  .finance-branch-health-table tbody {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
+  }
+  .finance-branch-health-table thead {
+    display: none;
+  }
+  .finance-branch-health-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 12px;
+    padding: 12px 14px;
+    border: 1px solid #E2E8F0;
+    border-radius: 12px;
+    background: #FFFFFF;
+  }
+  .finance-branch-health-table tbody tr.total-row {
+    background: #F0FDFA;
+    border-color: #99F6E4;
+  }
+  .finance-branch-health-table tbody td {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    padding: 0;
+    border: 0;
+    text-align: left;
+    white-space: normal;
+    font-size: 0.82rem;
+    font-weight: 700;
+    background: transparent !important;
+  }
+  .finance-branch-health-table tbody td::before {
+    content: attr(data-label);
+    font-size: 0.68rem;
+    font-weight: 600;
+    color: #64748B;
+    text-transform: uppercase;
+  }
+  .finance-branch-health-table tbody td:first-child {
+    grid-column: 1 / -1;
+    width: 100%;
+    min-width: 0;
+    padding-bottom: 8px;
+    border-bottom: 1px solid #E2E8F0;
+  }
+  .finance-branch-health-table tbody td:first-child::before {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .finance-overview-container {
+    width: calc(100% + 56px);
+    margin: -10px -28px 0;
+  }
+  .finance-overview-main {
+    padding: 8px 6px 28px;
+  }
+  .finance-global-filter {
+    padding: 8px 10px;
+  }
   .finance-global-filter select { min-width: 0; width: 100%; }
   .finance-global-filter > label { width: 100%; }
   .finance-position-grid { grid-template-columns: 1fr; }

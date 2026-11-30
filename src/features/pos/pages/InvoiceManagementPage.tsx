@@ -246,6 +246,35 @@ const parseReturnOrderNote = (note?: string | null) => {
   };
 };
 
+const stripInternalOrderTags = (value?: string | null): string =>
+  (value || '')
+    .replace(/\[ĐÃ VÀO KÉT SẮT\]/gi, '')
+    .replace(/\[ĐÃ VÀO NGÂN HÀNG\]/gi, '')
+    .replace(/\[CHỐT CUỐI NGÀY:[^\]]+\]/gi, '')
+    .trim();
+
+const parseCancelOrderNote = (rawNote?: string | null): {
+  reason: string | null;
+  detailNote: string | null;
+  previousNote: string | null;
+} => {
+  const raw = (rawNote || '').trim();
+  if (!raw) return { reason: null, detailNote: null, previousNote: null };
+  const [mainPart, prevPart] = raw.split(/\s*\|\s*Trước đó:\s*/i);
+  const cleanedPrev = stripInternalOrderTags(prevPart);
+  const previousNote = cleanedPrev.length > 0 ? cleanedPrev : null;
+  const cleanedMain = stripInternalOrderTags((mainPart || '').replace(/^Đã hủy:\s*/i, ''));
+  if (!cleanedMain) return { reason: null, detailNote: null, previousNote };
+
+  const dotIdx = cleanedMain.indexOf('.');
+  if (dotIdx !== -1) {
+    const reason = cleanedMain.slice(0, dotIdx).trim() || null;
+    const detail = cleanedMain.slice(dotIdx + 1).trim() || null;
+    return { reason, detailNote: detail, previousNote };
+  }
+  return { reason: cleanedMain, detailNote: null, previousNote };
+};
+
 const resolveItemConversionRate = (allocations?: any[], orderQty?: number, explicitRate?: number): number => {
   const rate = Number(explicitRate || 0);
   if (rate > 0) return rate;
@@ -970,12 +999,14 @@ export const InvoiceManagementPage: FC = () => {
       showToast('Lý do hủy bắt buộc, tối đa 300 ký tự; ghi chú tối đa 500 ký tự.', 'warning');
       return;
     }
+    let updatedNoteFromServer: string | undefined;
     try {
-      await posOrderApi.cancelOrder(cancelModalInvoice.orderUuid || cancelModalInvoice.invoiceId, {
+      const cancelRes = await posOrderApi.cancelOrder(cancelModalInvoice.orderUuid || cancelModalInvoice.invoiceId, {
         reason: cancelReason,
         note: cancelNote,
         userRole: user?.role || 'CASHIER',
       });
+      updatedNoteFromServer = cancelRes?.data?.note ?? cancelRes?.note;
     } catch (e: any) {
       console.warn('Backend cancelOrder error:', e);
       if (e?.response?.status === 403) {
@@ -986,10 +1017,14 @@ export const InvoiceManagementPage: FC = () => {
       showToast(e?.response?.data?.message || 'Không thể hủy hóa đơn. Vui lòng thử lại.', 'error');
       return;
     }
+    const fallbackNote = cancelNote.trim()
+      ? `Đã hủy: ${cancelReason.trim()}. ${cancelNote.trim()}`
+      : `Đã hủy: ${cancelReason.trim()}`;
+    const resolvedCancelNote = updatedNoteFromServer || fallbackNote;
     setInvoices((prev) =>
       prev.map((i) =>
         i.invoiceId === cancelModalInvoice.invoiceId
-          ? { ...i, status: 'CANCELLED', statusLabel: 'Đã hủy' }
+          ? { ...i, status: 'CANCELLED', statusLabel: 'Đã hủy', note: resolvedCancelNote }
           : i
       )
     );
@@ -1977,7 +2012,18 @@ export const InvoiceManagementPage: FC = () => {
                                 </button>
                               )}
                               {isCompleted ? null : inv.status === 'PENDING_PAYMENT' ? (
-                                <button type="button" className="pos-btn-secondary-pill" onClick={() => setCancelModalInvoice(inv)}>Hủy đơn chờ</button>
+                                <button
+                                  type="button"
+                                  className="pos-btn-secondary-pill"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setCancelReason('Khách không chuyển khoản / hủy đơn chờ');
+                                    setCancelNote('');
+                                    setCancelModalInvoice(inv);
+                                  }}
+                                >
+                                  Hủy đơn chờ
+                                </button>
                               ) : isDebt ? null : (
                                 <span style={{ fontSize: 11, color: '#94a3b8', fontStyle: 'italic', alignSelf: 'center' }}>
                                   Đã hủy
@@ -2010,6 +2056,42 @@ export const InvoiceManagementPage: FC = () => {
                                   </div>
 
                                 </div>
+
+                                {inv.status === 'CANCELLED' && (() => {
+                                  const cancelInfo = parseCancelOrderNote(inv.note);
+                                  return (
+                                    <div
+                                      style={{
+                                        marginBottom: 10,
+                                        padding: '8px 12px',
+                                        borderRadius: 6,
+                                        backgroundColor: '#fef2f2',
+                                        border: '1px solid #fecaca',
+                                        fontSize: 12,
+                                        color: '#7f1d1d',
+                                        display: 'flex',
+                                        flexDirection: 'column',
+                                        gap: 3,
+                                      }}
+                                    >
+                                      <div>
+                                        <span style={{ fontWeight: 700, color: '#b91c1c' }}>Lý do hủy đơn:</span>{' '}
+                                        <span>{cancelInfo.reason || 'Không ghi nhận lý do'}</span>
+                                      </div>
+                                      {cancelInfo.detailNote && (
+                                        <div style={{ color: '#991b1b' }}>
+                                          <span style={{ fontWeight: 600 }}>Ghi chú giải trình:</span>{' '}
+                                          <span>{cancelInfo.detailNote}</span>
+                                        </div>
+                                      )}
+                                      {cancelInfo.previousNote && (
+                                        <div style={{ color: '#64748b', fontSize: 11.5 }}>
+                                          <span>Ghi chú trước khi hủy:</span> {cancelInfo.previousNote}
+                                        </div>
+                                      )}
+                                    </div>
+                                  );
+                                })()}
 
                                 {(returnRecordsByOrder[inv.invoiceId] || []).length > 0 && (
                                   <div style={{ marginBottom: 10, padding: '8px 12px', border: '1px solid #bfdbfe', borderRadius: 6, background: '#eff6ff', fontSize: 12 }}>
@@ -2724,8 +2806,11 @@ export const InvoiceManagementPage: FC = () => {
         onClose={() => setPrintingInvoice(null)}
       />
 
-      {/* MODAL XÁC NHẬN HỦY HÓA ĐƠN & HOÀN TIỀN QUẦY */}
-      {cancelModalInvoice && (
+      {/* MODAL XÁC NHẬN HỦY HÓA ĐƠN / ĐƠN CHỜ THANH TOÁN */}
+      {cancelModalInvoice && (() => {
+        const isUnpaidPending =
+          cancelModalInvoice.status === 'PENDING_PAYMENT' || cancelModalInvoice.finalPaidAmount <= 0;
+        return (
         <div className="pos-modal-overlay" onClick={() => setCancelModalInvoice(null)}>
           <div
             className="pos-modal-dialog"
@@ -2735,7 +2820,9 @@ export const InvoiceManagementPage: FC = () => {
             <div className="pos-modal-header">
               <div className="flex items-center gap-2">
                 <XCircle size={18} className="text-red-600" />
-                <h2 className="pos-modal-title">Hủy Hóa Đơn &amp; Hoàn Tiền Khách</h2>
+                <h2 className="pos-modal-title">
+                  {isUnpaidPending ? 'Hủy Đơn Chờ Thanh Toán' : 'Hủy Hóa Đơn & Hoàn Tiền Khách'}
+                </h2>
               </div>
               <button
                 type="button"
@@ -2776,13 +2863,16 @@ export const InvoiceManagementPage: FC = () => {
                     alignItems: 'center',
                   }}
                 >
-                  <span style={{ fontWeight: 600, color: '#991b1b' }}>Số tiền hoàn lại cho khách:</span>
+                  <span style={{ fontWeight: 600, color: '#991b1b' }}>
+                    {isUnpaidPending ? 'Số tiền đã thu:' : 'Số tiền hoàn lại cho khách:'}
+                  </span>
                   <span style={{ fontSize: 16, fontWeight: 700, color: '#dc2626' }}>
                     {cancelModalInvoice.finalPaidAmount.toLocaleString('vi-VN')} đ
                   </span>
                 </div>
                 <div style={{ color: '#64748b', fontSize: 11.5, marginTop: 4 }}>
                   Hình thức thanh toán gốc: <b>{cancelModalInvoice.paymentMethodLabel}</b>
+                  {isUnpaidPending && ' · Chưa phát sinh thanh toán (hoàn tồn kho giữ tạm)'}
                 </div>
               </div>
 
@@ -2795,6 +2885,7 @@ export const InvoiceManagementPage: FC = () => {
                   value={cancelReason}
                   onChange={(e) => setCancelReason(e.target.value)}
                 >
+                  <option value="Khách không chuyển khoản / hủy đơn chờ">Khách không chuyển khoản / hủy đơn chờ</option>
                   <option value="Khách đổi ý trả lại hàng">Khách đổi ý trả lại hàng</option>
                   <option value="Thu ngân tính nhầm số lượng / mặt hàng">Thu ngân tính nhầm số lượng / mặt hàng</option>
                   <option value="Áp dụng sai chương trình chiết khấu / voucher">Áp dụng sai chương trình chiết khấu / voucher</option>
@@ -2832,12 +2923,13 @@ export const InvoiceManagementPage: FC = () => {
                 onClick={handleConfirmCancelInvoice}
               >
                 <XCircle size={14} />
-                <span>Xác Nhận Hủy &amp; Hoàn Tiền</span>
+                <span>{isUnpaidPending ? 'Xác Nhận Hủy Đơn' : 'Xác Nhận Hủy & Hoàn Tiền'}</span>
               </button>
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* MODAL CHI TIẾT PHIẾU ĐỔI / TRẢ */}
       {detailReturnRecord && (
