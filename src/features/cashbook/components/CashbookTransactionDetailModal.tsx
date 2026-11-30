@@ -90,7 +90,13 @@ export const CashbookTransactionDetailModal: FC<CashbookTransactionDetailModalPr
     ? TAX_TREATMENT_LABELS[transaction.taxTreatment] || transaction.taxTreatment
     : 'Không áp dụng';
 
-  const counterpartyTypeLabel = transaction.counterpartyType
+  const isShiftCounterparty =
+    /^CA-/i.test((transaction.counterpartyName || '').trim()) ||
+    /^CA-/i.test((transaction.referenceDocId || '').trim());
+
+  const counterpartyTypeLabel = isShiftCounterparty
+    ? 'Ca bán hàng'
+    : transaction.counterpartyType
     ? COUNTERPARTY_TYPE_LABELS[transaction.counterpartyType] || transaction.counterpartyType
     : '';
 

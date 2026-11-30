@@ -10,13 +10,12 @@ import {
   createInitialCartItem,
 } from '../mock/posMockData';
 import { PosHeader } from '../components/PosHeader';
-import { PosCartTable } from '../components/PosCartTable';
+import { PosCartTable, getCartStockViolations } from '../components/PosCartTable';
 import { PosPaymentPanel } from '../components/PosPaymentPanel';
 import { PosCatalogModal } from '../components/modals/PosCatalogModal';
 import { AddCustomerModal } from '../components/modals/AddCustomerModal';
 import { VietQrModal } from '../components/modals/VietQrModal';
 import { BelowCostWarningModal } from '../components/modals/BelowCostWarningModal';
-import { OrderDiscountModal } from '../components/modals/OrderDiscountModal';
 import { PosReceiptModal } from '../components/PosReceiptModal';
 import { PosInventoryLookupModal } from '../components/modals/PosInventoryLookupModal';
 import { useBarcodeScanner } from '../../../hooks/useBarcodeScanner';
@@ -405,13 +404,25 @@ export const PosCheckoutPage: FC = () => {
   type PendingOrderRecord = Awaited<ReturnType<typeof posOrderApi.createOrder>> & {
     qrExpiresAtMs?: number;
     verificationMode?: 'SEPAY_AUTO' | 'MANUAL';
+    shiftId?: string | null;
+    branchId?: string;
   };
   const [pendingPaymentOrdersByTab, setPendingPaymentOrdersByTab] = useState<Record<number, PendingOrderRecord | null>>(() => {
     try {
       const saved = localStorage.getItem(`mtgrms_pos_pending_qr_${getPosStorageScope(currentTenantId, currentUserId)}`);
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (parsed && typeof parsed === 'object') return parsed;
+        if (parsed && typeof parsed === 'object') {
+          const now = Date.now();
+          const cleaned: Record<number, PendingOrderRecord | null> = {};
+          for (const [k, v] of Object.entries(parsed)) {
+            const rec = v as PendingOrderRecord | null;
+            if (rec && rec.qrExpiresAtMs && rec.qrExpiresAtMs > now) {
+              cleaned[Number(k)] = rec;
+            }
+          }
+          return cleaned;
+        }
       }
     } catch {
       // ignore
@@ -419,7 +430,6 @@ export const PosCheckoutPage: FC = () => {
     return {};
   });
   const [belowCostWarningItem, setBelowCostWarningItem] = useState<CartItem | null>(null);
-  const [isOrderDiscountOpen, setIsOrderDiscountOpen] = useState(false);
   const [receiptData, setReceiptData] = useState<ReceiptData | null>(null);
   const [isReceiptModalOpen, setIsReceiptModalOpen] = useState(false);
   const autoPrint = typeof window !== 'undefined' && localStorage.getItem('mtgrms_pos_auto_print') === 'true';
@@ -642,7 +652,6 @@ export const PosCheckoutPage: FC = () => {
         setIsAddCustomerOpen(false);
         setIsVietQrOpen(false);
         setBelowCostWarningItem(null);
-        setIsOrderDiscountOpen(false);
         setIsReceiptModalOpen(false);
       }
     };
@@ -846,6 +855,11 @@ export const PosCheckoutPage: FC = () => {
         quantity: newQty,
         totalAmount: target.actualPrice * newQty,
       };
+      const violations = getCartStockViolations(updatedCart);
+      if (violations[target.id]) {
+        showToast(violations[target.id].message, 'error');
+        return false;
+      }
       updateCurrentTab({ cart: updatedCart });
     } else {
       const prodToInsert: Product = targetBatch
@@ -876,7 +890,15 @@ export const PosCheckoutPage: FC = () => {
         actualPrice: packageItem?.sellingPrice ?? product.basePrice * (1 - effectiveDiscountPercent / 100),
         totalAmount: packageItem?.sellingPrice ?? product.basePrice * (1 - effectiveDiscountPercent / 100),
       };
-      updateCurrentTab({ cart: [...currentTab.cart, newItem] });
+      const proposedCart = [...currentTab.cart, newItem];
+      if (!packageItem) {
+        const violations = getCartStockViolations(proposedCart);
+        if (violations[newItem.id]) {
+          showToast(violations[newItem.id].message, 'error');
+          return false;
+        }
+      }
+      updateCurrentTab({ cart: proposedCart });
     }
     return true;
   };
@@ -893,6 +915,10 @@ export const PosCheckoutPage: FC = () => {
       }
       return item;
     });
+    const violations = getCartStockViolations(updatedCart);
+    if (violations[id]) {
+      showToast(violations[id].message, 'error');
+    }
     updateCurrentTab({ cart: updatedCart });
   };
 
@@ -920,6 +946,10 @@ export const PosCheckoutPage: FC = () => {
       }
       return item;
     });
+    const violations = getCartStockViolations(updatedCart);
+    if (violations[id]) {
+      showToast(violations[id].message, 'error');
+    }
     updateCurrentTab({ cart: updatedCart });
   };
 
@@ -1419,6 +1449,12 @@ export const PosCheckoutPage: FC = () => {
       showToast('Giỏ hàng đang trống! Vui lòng thêm sản phẩm trước khi tạo mã VietQR.', 'warning');
       return;
     }
+    const cartViolations = getCartStockViolations(currentTab.cart);
+    const firstViolation = Object.values(cartViolations)[0];
+    if (firstViolation) {
+      showToast(firstViolation.message, 'error');
+      return;
+    }
 
     // Kiểm tra cấu hình VietQR của chi nhánh TRƯỚC khi tạo đơn PendingPayment (tránh sinh đơn rác & giữ tồn sai - DEF-SC19-002)
     let resolvedVerificationMode: 'SEPAY_AUTO' | 'MANUAL' = 'SEPAY_AUTO';
@@ -1443,24 +1479,41 @@ export const PosCheckoutPage: FC = () => {
       return;
     }
 
-    // Nếu đã có đơn chờ thanh toán trước đó cho giỏ hiện tại thì mở lại modal QR
-    if (pendingPaymentOrder && pendingPaymentOrder.finalAmount === finalAmount) {
-      if (pendingPaymentOrder.verificationMode !== resolvedVerificationMode) {
-        setPendingPaymentOrder({ ...pendingPaymentOrder, verificationMode: resolvedVerificationMode });
-      }
-      setIsVietQrOpen(true);
-      return;
-    }
-
-    // Nếu có đơn pending cũ khác số tiền thì hủy đơn cũ hoàn kho trước khi tạo đơn mới
+    // Kiểm tra đơn chờ thanh toán lưu trên tab còn hiệu lực (chưa hết hạn, đúng chi nhánh/ca & vẫn PendingPayment trên server - fix R13-BUG-01)
     if (pendingPaymentOrder) {
-      try {
-        await posOrderApi.cancelOrder(pendingPaymentOrder.id, {
-          reason: 'Cập nhật lại giỏ hàng trước khi thanh toán QR',
-          userRole: user?.role,
-        });
-      } catch {
-        // ignore
+      const isPendingNotExpired = Boolean(pendingPaymentOrder.qrExpiresAtMs && pendingPaymentOrder.qrExpiresAtMs > Date.now());
+      const isSameBranch = !pendingPaymentOrder.branchId || pendingPaymentOrder.branchId === activeBranch.id;
+      const isSameShift = !pendingPaymentOrder.shiftId || pendingPaymentOrder.shiftId === (currentShift?.id ?? null);
+      let isServerStillPending = false;
+
+      if (isPendingNotExpired && isSameBranch && isSameShift) {
+        try {
+          const statusRes = await httpClient.get(`/payments/check-order/${encodeURIComponent(pendingPaymentOrder.orderCode)}`);
+          const serverStatus = String(statusRes.data?.status || '').toLowerCase();
+          isServerStillPending = serverStatus === 'pendingpayment' && !statusRes.data?.isPaid;
+        } catch {
+          isServerStillPending = false;
+        }
+      }
+
+      if (isServerStillPending && pendingPaymentOrder.finalAmount === finalAmount) {
+        if (pendingPaymentOrder.verificationMode !== resolvedVerificationMode) {
+          setPendingPaymentOrder({ ...pendingPaymentOrder, verificationMode: resolvedVerificationMode });
+        }
+        setIsVietQrOpen(true);
+        return;
+      }
+
+      // Chỉ gọi hủy lên server nếu đơn cũ thật sự vẫn đang PendingPayment trên server (khác số tiền)
+      if (isServerStillPending) {
+        try {
+          await posOrderApi.cancelOrder(pendingPaymentOrder.id, {
+            reason: 'Cập nhật lại giỏ hàng trước khi thanh toán QR',
+            userRole: user?.role,
+          });
+        } catch {
+          // ignore
+        }
       }
       setPendingPaymentOrder(null);
     }
@@ -1472,6 +1525,8 @@ export const PosCheckoutPage: FC = () => {
         ...heldOrder,
         qrExpiresAtMs: Date.now() + 5 * 60 * 1000,
         verificationMode: resolvedVerificationMode,
+        shiftId: currentShift?.id ?? null,
+        branchId: activeBranch.id,
       });
       setIsVietQrOpen(true);
       showToast(`Đã giữ hàng cho đơn ${heldOrder.orderCode} chờ xác nhận thanh toán VietQR!`, 'info');
@@ -1500,7 +1555,7 @@ export const PosCheckoutPage: FC = () => {
     try {
       await posOrderApi.cancelOrder(orderToCancel.id, {
         reason: 'Chưa xác nhận thanh toán / Khách hủy chuyển khoản VietQR',
-        note: 'Tự động hoàn trả tồn kho giữ tạm (PendingPayment)',
+        note: 'Hệ thống đã hoàn trả tồn kho giữ tạm.',
         userRole: user?.role,
       });
       setPendingPaymentOrder(null);
@@ -1511,10 +1566,17 @@ export const PosCheckoutPage: FC = () => {
         }).catch(() => {});
       }
     } catch (err: any) {
+      const statusCode = err?.response?.status;
       const msg = err?.response?.data?.message || 'Không thể hủy đơn chờ thanh toán. Vui lòng kiểm tra quyền hoặc thử lại.';
-      if (String(msg).toLowerCase().includes('đã bị hủy')) {
+      const lowerMsg = String(msg).toLowerCase();
+      const isStaleOrder =
+        lowerMsg.includes('đã bị hủy') ||
+        lowerMsg.includes('không tìm thấy') ||
+        statusCode === 404 ||
+        (statusCode === 403 && Boolean(orderToCancel.qrExpiresAtMs && orderToCancel.qrExpiresAtMs <= Date.now()));
+      if (isStaleOrder) {
         setPendingPaymentOrder(null);
-        showToast(`Đơn chờ ${orderToCancel.orderCode} đã được hệ thống tự động hủy và hoàn tồn kho.`, 'info');
+        showToast(`Đơn chờ ${orderToCancel.orderCode} đã hết hiệu lực hoặc đã bị hủy trước đó.`, 'info');
         if (isValidGuid(activeBranch.id)) {
           posOrderApi.getAllProducts(activeBranch.id).then((fresh) => {
             if (fresh && fresh.length > 0) setProducts(fresh);
@@ -1539,8 +1601,18 @@ export const PosCheckoutPage: FC = () => {
 
       let backendOrder: Awaited<ReturnType<typeof posOrderApi.createOrder>>;
       if (isBank && pendingPaymentOrder) {
-        backendOrder = await posOrderApi.confirmOrderPayment(pendingPaymentOrder.id);
-        setPendingPaymentOrder(null);
+        try {
+          backendOrder = await posOrderApi.confirmOrderPayment(pendingPaymentOrder.id);
+          setPendingPaymentOrder(null);
+        } catch (confirmErr: any) {
+          const confirmStatus = confirmErr?.response?.status;
+          if (confirmStatus === 400 || confirmStatus === 404) {
+            setPendingPaymentOrder(null);
+            showToast('Đơn chờ chuyển khoản đã hết hạn hoặc bị hủy. Vui lòng bấm THANH TOÁN để tạo mã QR mới.', 'warning');
+            return;
+          }
+          throw confirmErr;
+        }
       } else {
         const payload = buildCreateOrderPayload(debtNote, managerBypass, false);
         backendOrder = await posOrderApi.createOrder(payload);
@@ -1667,6 +1739,12 @@ export const PosCheckoutPage: FC = () => {
 
     if (currentTab.cart.length === 0) {
       showToast('Giỏ hàng đang trống! Vui lòng thêm sản phẩm trước khi thanh toán.', 'warning');
+      return;
+    }
+    const cartViolations = getCartStockViolations(currentTab.cart);
+    const firstViolation = Object.values(cartViolations)[0];
+    if (firstViolation) {
+      showToast(firstViolation.message, 'error');
       return;
     }
 
@@ -1883,6 +1961,23 @@ export const PosCheckoutPage: FC = () => {
       )}
 
       {/* 2. Main Body Split */}
+      {(() => {
+        const cartStockViolations = getCartStockViolations(currentTab.cart);
+        const shiftBlockedReason = !isStoreOwner
+          ? isShiftClosing
+            ? 'Ca đang kiểm đếm chốt ca'
+            : cashierEligibility && !cashierEligibility.isAllowed
+            ? 'Ngoài lịch trực ca hiện tại'
+            : undefined
+          : undefined;
+        const shiftBlockedTooltip = !isStoreOwner
+          ? isShiftClosing
+            ? 'Ca bán hàng đang trong trạng thái kiểm đếm chốt ca (Closing).'
+            : cashierEligibility && !cashierEligibility.isAllowed
+            ? cashierEligibility.reason || 'Bạn không có lịch làm việc trong ca hiện tại của chi nhánh.'
+            : undefined
+          : undefined;
+        return (
       <div className="pos-main-body">
         {/* Cột trái: Giỏ hàng + Catalog */}
         <div className="pos-left-column">
@@ -1897,6 +1992,7 @@ export const PosCheckoutPage: FC = () => {
             orderNote={currentTab.note}
             onOrderNoteChange={(note) => updateCurrentTab({ note })}
             appliedPromotions={effectivePromoLabels}
+            stockViolations={cartStockViolations}
           />
         </div>
 
@@ -1909,7 +2005,6 @@ export const PosCheckoutPage: FC = () => {
             totalItemAmount={totalItemAmount}
             orderDiscountPercent={currentTab.orderDiscountPercent}
             orderDiscountAmount={orderDiscountAmount}
-            onOpenOrderDiscountModal={() => setIsOrderDiscountOpen(true)}
             couponCode={currentTab.couponCode}
             onCouponCodeChange={(code) => {
               updateCurrentTab({ couponCode: code });
@@ -1945,19 +2040,14 @@ export const PosCheckoutPage: FC = () => {
             onOpenVietQrModal={handleStartVietQrPayment}
             onSubmitCheckout={handleCheckoutSubmit}
             customerSearchList={customers}
-            isCheckoutDisabled={!isStoreOwner && (isShiftClosing || (cashierEligibility !== null && !cashierEligibility.isAllowed))}
-            disabledReason={
-              !isStoreOwner
-                ? isShiftClosing
-                  ? 'Ca đang kiểm đếm chốt ca (Closing)'
-                  : cashierEligibility && !cashierEligibility.isAllowed
-                  ? cashierEligibility.reason || 'Bạn không có lịch làm việc trong ca hiện tại của chi nhánh.'
-                  : undefined
-                : undefined
-            }
+            isCheckoutDisabled={Boolean(shiftBlockedReason)}
+            disabledReason={shiftBlockedReason}
+            disabledTooltip={shiftBlockedTooltip}
           />
         </div>
       </div>
+        );
+      })()}
 
       {/* 3. Các Modals Nghiệp Vụ */}
       <PosCatalogModal
@@ -2009,15 +2099,6 @@ export const PosCheckoutPage: FC = () => {
           updateCurrentTab({ cart: updated });
           showToast('Quản lý đã phê duyệt thành công xuất đơn dưới giá vốn!', 'success');
         }}
-      />
-
-      <OrderDiscountModal
-        isOpen={isOrderDiscountOpen}
-        totalItemAmount={totalItemAmount}
-        currentDiscountPercent={currentTab.orderDiscountPercent}
-        autoPromoDiscount={autoPromoDiscount}
-        onClose={() => setIsOrderDiscountOpen(false)}
-        onApply={(percent) => updateCurrentTab({ orderDiscountPercent: percent })}
       />
 
             <PosInventoryLookupModal

@@ -395,7 +395,7 @@ export const CashMovementModal: FC<Props> = ({
                         <div
                           style={{
                             fontWeight: 700,
-                            fontFamily: 'monospace',
+                            fontVariantNumeric: 'tabular-nums',
                             fontSize: 14,
                             color: m.movementType === 'IN' || m.movementType === 1 ? '#10b981' : '#ef4444',
                           }}

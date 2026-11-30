@@ -24,6 +24,7 @@ import {
   subscribePaymentVoiceSetting,
   unlockPaymentAudio,
 } from '../../utils/paymentVoiceAlert';
+import { resolveBankDisplayName } from '../../../../utils/vietQrHelper';
 
 function resolveHubUrl(): string {
   const apiBase = import.meta.env.VITE_API_BASE_URL as string | undefined;
@@ -110,11 +111,13 @@ export const VietQrModal: FC<Props> = ({
 
   // Đọc cấu hình ngân hàng công khai của cửa hàng (Zero-Plaintext: Không chứa API Key)
   const [bankCode, setBankCode] = useState('');
+  const [bankName, setBankName] = useState('');
   const [bankAccountNumber, setBankAccountNumber] = useState('');
   const [bankAccountName, setBankAccountName] = useState('');
   const [customTenantPrefix, setCustomTenantPrefix] = useState('');
   // Mặc định MANUAL cho tới khi API xác nhận SEPAY_AUTO để không khởi động SignalR ở frame 1 khi mở lại modal
   const [verificationMode, setVerificationMode] = useState<'SEPAY_AUTO' | 'MANUAL'>('MANUAL');
+  const [checkNotice, setCheckNotice] = useState<{ tone: 'info' | 'error'; text: string } | null>(null);
 
   useEffect(() => {
     if (!isOpen) {
@@ -132,10 +135,12 @@ export const VietQrModal: FC<Props> = ({
     setCountdown(expiresAtMs ? Math.max(0, Math.ceil((expiresAtMs - Date.now()) / 1000)) : 300);
     setIsSuccessPaid(false);
     setIsChecking(false);
+    setCheckNotice(null);
     setIsConfigLoading(true);
     setConfigError(null);
     setPartialPayment(null);
     setBankCode('');
+    setBankName('');
     setBankAccountNumber('');
     setBankAccountName('');
     setCustomTenantPrefix('');
@@ -159,6 +164,7 @@ export const VietQrModal: FC<Props> = ({
           return;
         }
         if (data.bankCode) setBankCode(data.bankCode);
+        if (data.bankName) setBankName(data.bankName);
         if (data.bankAccountNumber) setBankAccountNumber(data.bankAccountNumber);
         if (data.bankAccountName) setBankAccountName(data.bankAccountName);
         if (data.tenantPrefix) setCustomTenantPrefix(data.tenantPrefix);
@@ -347,6 +353,7 @@ export const VietQrModal: FC<Props> = ({
   const handleCheckPayment = async () => {
     unlockPaymentAudio();
     setIsChecking(true);
+    setCheckNotice(null);
     try {
       const res = await httpClient.get(`/payments/check-order/${encodeURIComponent(orderCode)}`);
       if (res.data?.isPaid) {
@@ -372,9 +379,17 @@ export const VietQrModal: FC<Props> = ({
           paidAmount: paidSoFar,
           remainingAmount: remainingAmt,
         });
+        return;
       }
+      setCheckNotice({
+        tone: 'info',
+        text: 'Chưa ghi nhận tiền tự động từ SePay — nếu khách đã chuyển, hãy kiểm tra app ngân hàng và bấm "Xác Nhận Đã Nhận Tiền & In Bill".',
+      });
     } catch {
-      // Backend offline
+      setCheckNotice({
+        tone: 'error',
+        text: 'Không kết nối được máy chủ đối soát — vui lòng kiểm tra app ngân hàng và bấm xác nhận thủ công.',
+      });
     } finally {
       setIsChecking(false);
     }
@@ -564,7 +579,7 @@ export const VietQrModal: FC<Props> = ({
                 </div>
                 <div style={{ padding: '5px 10px' }}>
                   <div style={{ padding: '4px 8px', border: '1px solid #e2e8f0', borderRadius: 5, backgroundColor: '#ffffff', fontSize: 12.5, fontWeight: 700, color: '#0f172a' }}>
-                    {bankCode} - {bankAccountNumber} - {bankAccountName}
+                    {resolveBankDisplayName(bankCode, bankName)} - {bankAccountNumber} - {bankAccountName}
                   </div>
                 </div>
               </div>
@@ -622,7 +637,7 @@ export const VietQrModal: FC<Props> = ({
               <div style={{ padding: '12px 16px', backgroundColor: '#f8fafc', textAlign: 'center', borderBottom: '1px solid #cbd5e1' }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
                   <div style={{ fontSize: 13, fontWeight: 700, color: '#1e293b' }}>
-                    {bankAccountName} &bull; {bankCode} - {bankAccountNumber}
+                    {bankAccountName} &bull; {resolveBankDisplayName(bankCode, bankName)} - {bankAccountNumber}
                   </div>
                   <div style={{ display: 'inline-flex', gap: 5 }}>
                     <button
@@ -774,11 +789,27 @@ export const VietQrModal: FC<Props> = ({
                 )}
               </div>
 
-              {/* Dòng ghi chú chuẩn mẫu thiết kế */}
-              <div style={{ padding: '8px 14px', fontSize: 12, fontStyle: 'italic', color: '#475569', backgroundColor: '#ffffff' }}>
+              {/* Ghi chú ngắn gọn */}
+              <div style={{ padding: '7px 14px', fontSize: 12, color: '#64748b', backgroundColor: '#ffffff' }}>
+                {checkNotice && (
+                  <div
+                    style={{
+                      marginBottom: 6,
+                      padding: '6px 10px',
+                      borderRadius: 6,
+                      fontSize: 11.5,
+                      fontWeight: 600,
+                      backgroundColor: checkNotice.tone === 'error' ? '#fef2f2' : '#fffbeb',
+                      border: `1px solid ${checkNotice.tone === 'error' ? '#fecaca' : '#fde68a'}`,
+                      color: checkNotice.tone === 'error' ? '#b91c1c' : '#92400e',
+                    }}
+                  >
+                    {checkNotice.text}
+                  </div>
+                )}
                 {isManualMode
-                  ? 'Chế độ VietQR xác nhận thủ công — Kiểm tra loa Tingbox hoặc ứng dụng ngân hàng của cửa hàng, sau đó bấm "Xác Nhận Đã Nhận Tiền & In Bill" để hoàn tất đơn và cộng tiền vào sổ quỹ.'
-                  : 'Hệ thống tự động xác nhận khi nhận tiền từ Napas 247 qua SePay.'}
+                  ? 'Kiểm tra tiền đã vào tài khoản ngân hàng trước khi bấm xác nhận.'
+                  : 'Hệ thống tự động xác nhận khi nhận tiền qua SePay.'}
               </div>
             </div>
           )}

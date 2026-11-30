@@ -167,8 +167,8 @@ export const SUBSCRIPTION_PLANS: SubscriptionPlanItem[] = [
     id: "plan-standard",
     code: "STANDARD",
     name: "Gói Thường (Cửa Hàng Độc Lập)",
-    monthlyPrice: 99000,
-    yearlyPrice: 99000 * 12,
+    monthlyPrice: 100000,
+    yearlyPrice: 100000 * 12,
     tagline: "Dành cho tiệm tạp hóa, siêu thị mini độc lập.",
     branchNote: "1 chi nhánh kiêm kho hàng",
     features: [
@@ -189,8 +189,8 @@ export const SUBSCRIPTION_PLANS: SubscriptionPlanItem[] = [
     id: "plan-pro",
     code: "PRO",
     name: "Gói Pro (Chuỗi Cửa Hàng)",
-    monthlyPrice: 249000,
-    yearlyPrice: 249000 * 12,
+    monthlyPrice: 250000,
+    yearlyPrice: 250000 * 12,
     tagline:
       "Dành cho chuỗi siêu thị bán lẻ, chuyên môn hóa quy trình và điều chuyển kho chuỗi.",
     branchNote: "Mặc định sẵn 2 chi nhánh (Mua thêm: +80k/chi nhánh/tháng)",
