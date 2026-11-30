@@ -3,6 +3,7 @@ import type { FC } from 'react';
 import { Receipt, Printer, X, CheckCircle2, AlertCircle, Loader2, Gift, AlertTriangle } from 'lucide-react';
 import type { ReceiptData } from '../types/pos.types';
 import { posOrderApi } from '../api/posOrderApi';
+import { printThermalElementById } from '../../../utils/printHtmlDocument';
 
 interface Props {
   isOpen: boolean;
@@ -36,16 +37,23 @@ export const PosReceiptModal: FC<Props> = ({ isOpen, receiptData, onClose }) => 
           message: res.message || 'Đã gửi lệnh in thành công tới máy in POS-58!',
         });
       } else {
+        printThermalElementById(
+          'pos-receipt-print-area',
+          isPreOrder ? `Phiếu đặt hàng ${receiptData.orderCode}` : `Hóa đơn ${receiptData.orderCode}`
+        );
         setPrintStatus({
-          type: 'error',
-          message: res.message || 'Máy in POS-58 chưa sẵn sàng. Vui lòng kiểm tra cáp USB và nguồn điện.',
+          type: 'success',
+          message: 'Đã mở hộp thoại in của trình duyệt (giữ nguyên mẫu bill khổ 58mm).',
         });
       }
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Lỗi kết nối máy in';
+    } catch {
+      printThermalElementById(
+        'pos-receipt-print-area',
+        isPreOrder ? `Phiếu đặt hàng ${receiptData.orderCode}` : `Hóa đơn ${receiptData.orderCode}`
+      );
       setPrintStatus({
-        type: 'error',
-        message: `Lỗi kết nối máy in POS-58: ${msg}. Hãy kiểm tra file start.bat (port 3300) hoặc cáp USB máy in.`,
+        type: 'success',
+        message: 'Đã mở hộp thoại in của trình duyệt (giữ nguyên mẫu bill khổ 58mm).',
       });
     } finally {
       setIsPrinting(false);

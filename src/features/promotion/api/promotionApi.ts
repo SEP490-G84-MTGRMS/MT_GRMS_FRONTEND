@@ -338,10 +338,13 @@ export const promotionApi = {
     printerName?: string;
   }): Promise<{ success: boolean; message: string }> {
     // 1. Thử gửi qua Local Print Server (port 3300 của start.bat)
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 1500);
     try {
       const res3300 = await fetch('http://localhost:3300/api/print-direct', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
         body: JSON.stringify({
           type: 'VOUCHER',
           storeName: payload.storeName || '',
@@ -372,7 +375,9 @@ export const promotionApi = {
         }
       }
     } catch {
-      // Local port 3300 chưa bật
+      // Local port 3300 chưa bật hoặc hết thời gian chờ
+    } finally {
+      window.clearTimeout(timer);
     }
 
     // 2. Thử gọi Backend API MT_GRMS .NET
@@ -407,7 +412,7 @@ export const promotionApi = {
 
     return {
       success: false,
-      message: 'Máy in chưa sẵn sàng: Hãy nhấp đúp file start.bat (port 3300) hoặc kiểm tra cáp máy in POS-58 nhé!',
+      message: 'Chưa kết nối được máy in trực tiếp POS-58.',
     };
   },
 
