@@ -4,7 +4,6 @@ import {
   Scale,
   FileSpreadsheet,
   AlertCircle,
-  Sparkles,
   Eye,
   SlidersHorizontal,
 } from 'lucide-react';
@@ -35,7 +34,7 @@ export const TaxDeclarationFormView: React.FC<TaxDeclarationFormViewProps> = ({
   calculationMethod,
   onSelectCalculationMethod,
   applyVatReduction,
-  onToggleVatReduction,
+  onToggleVatReduction: _onToggleVatReduction,
   customVatRate,
   customPitRate: _customPitRate,
   vatReductionPercentage,
@@ -114,36 +113,6 @@ export const TaxDeclarationFormView: React.FC<TaxDeclarationFormViewProps> = ({
           <button type="button" className="btn-export-white" onClick={onPreviewDeclaration}>
             <Eye size={15} /> {previewBtnLabel}
           </button>
-          <label
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 10,
-              cursor: isVatReductionExpired ? 'not-allowed' : 'pointer',
-              opacity: isVatReductionExpired ? 0.65 : 1,
-              background: 'rgba(255, 255, 255, 0.18)',
-              padding: '6px 14px',
-              borderRadius: 9999,
-              border: '1px solid rgba(255, 255, 255, 0.3)',
-            }}
-          >
-            <Sparkles size={16} />
-            <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#ffffff' }}>
-              {isVatReductionExpired
-                ? `Giảm ${reductionPct}% GTGT (Hết hiệu lực)`
-                : `Giảm thuế GTGT (${reductionPct}%)`}
-            </span>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={effectiveApplyVatReduction}
-              aria-label={`Giảm thuế GTGT ${reductionPct}%`}
-              disabled={isVatReductionExpired}
-              className={`switch-toggle-btn ${effectiveApplyVatReduction ? 'on' : ''}`}
-              onClick={() => !isVatReductionExpired && onToggleVatReduction(!applyVatReduction)}
-              title={isVatReductionExpired ? 'Ngoài thời hạn áp dụng chính sách giảm thuế GTGT' : `Bật/tắt giảm ${reductionPct}% thuế GTGT theo cấu hình cửa hàng`}
-            />
-          </label>
           {onOpenRateConfig && (
             <button
               type="button"
