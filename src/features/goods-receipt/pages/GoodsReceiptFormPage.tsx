@@ -21,6 +21,7 @@ import { GrnProductEntryTable } from '../components/form/GrnProductEntryTable';
 import { GrnFormFooter } from '../components/form/GrnFormFooter';
 import { GrnMismatchConfirmModal } from '../components/form/GrnMismatchConfirmModal';
 import { GrnPrintPreviewModal } from '../components/form/GrnPrintPreviewModal';
+import { GrnCreateBatchModal } from '../components/form/GrnCreateBatchModal';
 import { AdminToast, type ToastState } from '../../admin/components';
 import { useAuthStore } from '../../../stores/useAuthStore';
 import {
@@ -147,10 +148,12 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
     () => authUserFullName?.trim() || (role === 'employee' ? 'Nhân viên kho' : 'Chủ cửa hàng')
   );
   const [paymentTerm, setPaymentTerm] = useState<PaymentTerm>('30');
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('Credit');
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('Cash');
   const [notes, setNotes] = useState('');
   const [poDeliveryDate, setPoDeliveryDate] = useState<string | null>(null);
   const [items, setItems] = useState<GrnItemDetail[]>([]);
+  const [newBatchItemId, setNewBatchItemId] = useState<string>();
+  const newBatchItem = items.find((item) => item.id === newBatchItemId);
   // GRN không nhập CK/VAT lúc nhận — luôn 0; BE còn field nên vẫn gửi 0.
   const discountAmount = 0;
   const vatPercent = 0;
@@ -472,12 +475,19 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
     );
   };
 
-  const handleSplitLot = (itemId: string) => {
+  const handleSplitLot = (itemId: string, batch: {
+    batchCode: string;
+    manufactureDate: string;
+    expiryDate: string;
+  }) => {
+    if (items.some((item) => item.productId === newBatchItem?.productId &&
+      item.batchCode?.trim().toLowerCase() === batch.batchCode.toLowerCase())) {
+      showToast('Mã lô đã có trên phiếu nhập này.', 'warning');
+      return;
+    }
     setItems((prev) => {
       const src = prev.find((it) => it.id === itemId);
       if (!src) return prev;
-      const key = String(src.purchaseOrderDetailId || src.productId);
-      const lotIndex = prev.filter((it) => String(it.purchaseOrderDetailId || it.productId) === key).length + 1;
       const isManaged = Boolean(src.hasBatches ?? src.manageBatch);
       const newRow: GrnItemDetail = {
         ...src,
@@ -491,9 +501,7 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
         shortageQty: src.orderedQty,
         differenceQty: -src.orderedQty,
         lineTotal: 0,
-        batchCode: isManaged ? generateBatchCode(src.productCode, lotIndex) : '',
-        manufactureDate: '',
-        expiryDate: '',
+        ...batch,
         rejectionReason: undefined,
       };
       const idx = prev.findIndex((it) => it.id === itemId);
@@ -501,6 +509,7 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
       next.splice(idx + 1, 0, newRow);
       return next;
     });
+    setNewBatchItemId(undefined);
     showToast('Đã thêm dòng lô cùng mã hàng. Điều chỉnh SL từng dòng (tổng ≤ SL đặt).', 'success');
   };
 
@@ -874,7 +883,7 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
           readOnly={isReadOnly}
           onItemChange={handleItemChange}
           onRemoveRow={handleRemoveRow}
-          onSplitLot={handleSplitLot}
+          onSplitLot={setNewBatchItemId}
         />
 
         <GrnFormFooter
@@ -902,6 +911,16 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
         }}
       />
 
+      {newBatchItem && (
+        <GrnCreateBatchModal
+          isOpen
+          productCode={newBatchItem.productCode}
+          productName={newBatchItem.productName}
+          existingCount={items.filter((item) => item.productId === newBatchItem.productId).length}
+          onClose={() => setNewBatchItemId(undefined)}
+          onSubmit={(batch) => handleSplitLot(newBatchItem.id, batch)}
+        />
+      )}
       <GrnPrintPreviewModal
         isOpen={isPrintModalOpen}
         grnNo={grnNo}

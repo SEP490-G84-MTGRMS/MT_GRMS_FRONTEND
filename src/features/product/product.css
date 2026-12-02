@@ -15,6 +15,19 @@
   overflow: hidden;
 }
 
+.master-product-table--centered .so-list-table th,
+.master-product-table--centered .so-list-table-body .so-list-table tbody td {
+  vertical-align: middle !important;
+}
+
+.master-product-filter .so-list-chip-box,
+.master-product-filter select,
+.master-product-filter .so-list-filter-search,
+.master-product-filter .so-list-filter-reset,
+.master-product-table--centered .table-pagination-size-select {
+  border-radius: 9999px;
+}
+
 .product-header-toolbar {
   display: flex;
   justify-content: space-between;

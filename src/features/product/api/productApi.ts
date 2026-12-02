@@ -160,6 +160,12 @@ export const productApi = {
   },
 
   /** Lấy toàn bộ danh mục theo filter, dùng cho xuất/đối chiếu Excel. */
+  async getProduct(id: string): Promise<ProductResponse> {
+    const { data } = await httpClient.get<ApiResponse<ProductResponse>>(`/products/${id}`);
+    if (data?.success && data.data) return data.data;
+    throw new Error(data?.message || 'Không thể tải thông tin hàng hóa.');
+  },
+
   async getAllProducts(filter: ProductQueryFilter = {}): Promise<ProductResponse[]> {
     const pageSize = 200;
     const firstPage = await this.getProductsPaged({ ...filter, pageIndex: 1, pageSize });

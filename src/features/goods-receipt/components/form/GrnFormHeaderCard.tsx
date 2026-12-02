@@ -245,7 +245,7 @@ export const GrnFormHeaderCard: FC<GrnFormHeaderCardProps> = ({
           />
         </FieldCol>
 
-        <FieldCol label="Hạn thanh toán" span={2}>
+        {paymentMethod === 'Credit' && <FieldCol label="Hạn thanh toán" span={2}>
           <select
             value={paymentTerm}
             onChange={(e) => onPaymentTermChange(e.target.value as PaymentTerm)}
@@ -261,7 +261,7 @@ export const GrnFormHeaderCard: FC<GrnFormHeaderCardProps> = ({
             <option value="15">15 Ngày</option>
             <option value="0">Thanh toán ngay (0 Ngày)</option>
           </select>
-        </FieldCol>
+        </FieldCol>}
 
         <FieldCol label="Hình thức thanh toán" span={2}>
           <select

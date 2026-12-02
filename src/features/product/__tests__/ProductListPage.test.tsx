@@ -8,6 +8,7 @@ import { useAuthStore } from '../../../stores/useAuthStore';
 
 vi.mock('../api/productApi', () => ({
   productApi: {
+    getAllProducts: vi.fn().mockResolvedValue([]),
     getProductsPaged: vi.fn(),
     getProductUnits: vi.fn().mockResolvedValue([]),
     createProduct: vi.fn(),
@@ -183,7 +184,7 @@ describe('ProductListPage - Task T6 BR-SEC-01 Phân quyền Giá vốn theo Vai 
     expect(screen.getByText(sellingPriceRegex)).toBeDefined();
   });
 
-  it('hiển thị đồng thời đơn vị và giá bán theo từng đơn vị (REQ-07)', async () => {
+  it('đổi giá bán và giá vốn theo đơn vị được chọn', async () => {
     useAuthStore.setState({
       user: {
         id: 'usr-owner',
@@ -229,10 +230,12 @@ describe('ProductListPage - Task T6 BR-SEC-01 Phân quyền Giá vốn theo Vai 
       expect(screen.getByText('Nước ngọt Coca Cola 320ml')).toBeDefined();
     });
 
-    expect(screen.getByText('chai')).toBeDefined();
-    expect(screen.queryByText('thung')).toBeNull();
+    const unitSelect = screen.getByRole('combobox', { name: 'Đơn vị tính Nước ngọt Coca Cola 320ml' });
+    expect((unitSelect as HTMLSelectElement).value).toBe('chai');
     expect(screen.getByText(/10[.,]000/)).toBeDefined();
+    fireEvent.change(unitSelect, { target: { value: 'thung' } });
     expect(screen.getByText(/220[.,]000/)).toBeDefined();
+    expect(screen.getByText(/84[.,]000/)).toBeDefined();
   });
 
   it('cập nhật hàng hóa và đồng bộ đơn vị tính qua API khi lưu chỉnh sửa (REQ-09)', async () => {
@@ -320,7 +323,7 @@ describe('ProductListPage - Task T6 BR-SEC-01 Phân quyền Giá vốn theo Vai 
     await waitFor(() => expect(screen.getByText(mockSampleProduct.name)).toBeDefined());
     expect(screen.queryByTitle('Xóa hàng hóa')).toBeNull();
     expect(screen.queryByText('Xóa đã chọn')).toBeNull();
-    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(screen.getByRole('checkbox', { name: 'Chọn tất cả sản phẩm trang hiện tại' })).toBeDefined();
     expect(productApi.deleteProduct).not.toHaveBeenCalled();
   });
 
@@ -376,7 +379,7 @@ describe('ProductListPage - Task T6 BR-SEC-01 Phân quyền Giá vốn theo Vai 
     });
   });
 
-  it('chỉ hiển thị đơn vị nhập ở cột Đơn vị ngay cả khi sản phẩm có nhiều đơn vị quy đổi', async () => {
+  it('cho phép chọn đơn vị cơ bản, đơn vị nhập và đơn vị quy đổi khác', async () => {
     const multiUnitProduct = {
       ...mockSampleProduct,
       id: 'p-milo',
@@ -410,9 +413,10 @@ describe('ProductListPage - Task T6 BR-SEC-01 Phân quyền Giá vốn theo Vai 
       expect(screen.getByText('Sữa Milo 80ml')).toBeDefined();
     });
 
-    expect(screen.getByText('Thùng')).toBeDefined();
-    expect(screen.queryByText('×4')).toBeNull();
-    expect(screen.queryByText('×48')).toBeNull();
-    expect(screen.queryByText('Lốc')).toBeNull();
+    const unitSelect = screen.getByRole('combobox', { name: 'Đơn vị tính Sữa Milo 80ml' });
+    expect((unitSelect as HTMLSelectElement).value).toBe('Hộp');
+    expect(screen.getByRole('option', { name: 'Thùng' })).toBeDefined();
+    fireEvent.change(unitSelect, { target: { value: 'Lốc' } });
+    expect(screen.getByText(/32[.,]000/)).toBeDefined();
   });
 });

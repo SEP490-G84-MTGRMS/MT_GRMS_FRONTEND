@@ -43,7 +43,6 @@ export const GrnFormFooter: FC<GrnFormFooterProps> = ({
             flexDirection: 'column',
             gap: 4,
             width: '100%',
-            maxWidth: 720,
           }}
         >
           <span style={{ fontSize: 12, fontWeight: 600, color: '#475569' }}>Ghi chú</span>

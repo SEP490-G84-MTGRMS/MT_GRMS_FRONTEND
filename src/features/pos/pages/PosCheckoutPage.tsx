@@ -13,6 +13,11 @@ import { PosHeader } from '../components/PosHeader';
 import { PosCartTable, getCartStockViolations } from '../components/PosCartTable';
 import { PosPaymentPanel } from '../components/PosPaymentPanel';
 import { PosCatalogModal } from '../components/modals/PosCatalogModal';
+import {
+  PosUnitSelectModal,
+  getProductUnitOptions,
+  type PosUnitOption,
+} from '../components/modals/PosUnitSelectModal';
 import { AddCustomerModal } from '../components/modals/AddCustomerModal';
 import { VietQrModal } from '../components/modals/VietQrModal';
 import { BelowCostWarningModal } from '../components/modals/BelowCostWarningModal';
@@ -396,6 +401,7 @@ export const PosCheckoutPage: FC = () => {
 
   // Chế độ bán hàng (fast vs normal) & Modal danh mục sản phẩm cảm ứng (F3)
   const [isCatalogModalOpen, setIsCatalogModalOpen] = useState(false);
+  const [unitSelectProduct, setUnitSelectProduct] = useState<Product | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [packageHits, setPackageHits] = useState<PackageScanDto[]>([]);
 
@@ -822,7 +828,16 @@ export const PosCheckoutPage: FC = () => {
   };
 
   // Cart operations
-  const handleAddToCart = (product: Product, batchId?: string, batchCode?: string, expiryDate?: string, discountPercent = 0, packageItem?: { id: string; netWeight: number; sellingPrice: number }, availableQty?: number): boolean => {
+  const handleAddToCart = (
+    product: Product,
+    batchId?: string,
+    batchCode?: string,
+    expiryDate?: string,
+    discountPercent = 0,
+    packageItem?: { id: string; netWeight: number; sellingPrice: number },
+    availableQty?: number,
+    selectedUnit?: PosUnitOption
+  ): boolean => {
     if (packageItem && currentTab.cart.some((item) => item.packageId === packageItem.id)) {
       showToast(`Khay của sản phẩm "${product.name}" đã có trong đơn.`, 'warning');
       return false;
@@ -836,6 +851,16 @@ export const PosCheckoutPage: FC = () => {
       setIsOpenShiftModalOpen(true);
       return false;
     }
+
+    // Sản phẩm có > 1 đơn vị tính → hiển thị popup chọn đơn vị riêng trước khi thêm vào giỏ
+    if (!selectedUnit && !batchId && !packageItem) {
+      const unitOptions = getProductUnitOptions(product);
+      if (unitOptions.length > 1) {
+        setUnitSelectProduct(product);
+        return false;
+      }
+    }
+
     // Chỉ coi là đã chọn lô khi có batchId thật. Hàng thêm trực tiếp từ
     // danh mục sẽ để backend tự phân bổ FEFO lúc thanh toán, nhưng vẫn xem trước giảm giá cận date của lô FEFO ưu tiên.
     const effectiveDiscountPercent = packageItem
@@ -844,8 +869,16 @@ export const PosCheckoutPage: FC = () => {
         ? discountPercent
         : (!batchId ? (product.fefoDiscountPercent || 0) : 0);
     const targetBatch = batchId ? (batchCode || product.batchCode) : undefined;
+    const chosenUnitName = packageItem ? 'Khay' : (selectedUnit?.unitName || product.baseUnit);
+    const chosenUnitId = packageItem ? undefined : selectedUnit?.unitId;
+    const chosenConversionRate = packageItem ? 1 : (selectedUnit?.conversionRate || 1);
+    const chosenUnitPrice = packageItem?.sellingPrice ?? (selectedUnit ? selectedUnit.price : product.basePrice);
+
     const existingIndex = packageItem ? -1 : currentTab.cart.findIndex(
-      (item) => item.product.id === product.id && (item.batchId || null) === (batchId || null)
+      (item) =>
+        item.product.id === product.id &&
+        (item.batchId || null) === (batchId || null) &&
+        (!selectedUnit || item.unit === chosenUnitName)
     );
     if (existingIndex >= 0) {
       const updatedCart = [...currentTab.cart];
@@ -870,8 +903,13 @@ export const PosCheckoutPage: FC = () => {
         ? `${product.id}_pkg_${packageItem.id}`
         : batchId
           ? `${product.id}_batch_${batchId}`
-          : product.id;
+          : selectedUnit && !selectedUnit.isBaseUnit
+            ? `${product.id}_u_${selectedUnit.unitId || selectedUnit.unitName}`
+            : product.id;
       const baseLine = createInitialCartItem(prodToInsert, 1, 0);
+      const effectiveActualPrice = packageItem
+        ? packageItem.sellingPrice
+        : chosenUnitPrice * (1 - effectiveDiscountPercent / 100);
       const newItem = {
         ...baseLine,
         id: lineId,
@@ -884,12 +922,13 @@ export const PosCheckoutPage: FC = () => {
         discountType: 'percent' as const,
         discountPerItem: effectiveDiscountPercent,
         // Khay: ĐVT riêng, không gắn unitId KG để tránh BE quy đổi nhầm khi thiếu packageId
-        unit: packageItem ? 'Khay' : baseLine.unit,
-        unitId: packageItem ? undefined : baseLine.unitId,
+        unit: packageItem ? 'Khay' : (selectedUnit ? chosenUnitName : baseLine.unit),
+        unitId: packageItem ? undefined : (selectedUnit ? chosenUnitId : baseLine.unitId),
+        conversionRate: packageItem ? 1 : (selectedUnit ? chosenConversionRate : baseLine.conversionRate),
         quantity: 1,
-        unitPrice: packageItem?.sellingPrice ?? product.basePrice,
-        actualPrice: packageItem?.sellingPrice ?? product.basePrice * (1 - effectiveDiscountPercent / 100),
-        totalAmount: packageItem?.sellingPrice ?? product.basePrice * (1 - effectiveDiscountPercent / 100),
+        unitPrice: chosenUnitPrice,
+        actualPrice: effectiveActualPrice,
+        totalAmount: effectiveActualPrice,
       };
       const proposedCart = [...currentTab.cart, newItem];
       if (!packageItem) {
@@ -2060,6 +2099,16 @@ export const PosCheckoutPage: FC = () => {
         products={products}
         categories={branchCategories}
         onAddToCart={handleAddToCart}
+      />
+
+      <PosUnitSelectModal
+        isOpen={Boolean(unitSelectProduct)}
+        product={unitSelectProduct}
+        onClose={() => setUnitSelectProduct(null)}
+        onSelectUnit={(prod, unit) => {
+          setUnitSelectProduct(null);
+          handleAddToCart(prod, undefined, undefined, undefined, 0, undefined, undefined, unit);
+        }}
       />
 
       <AddCustomerModal

@@ -7,7 +7,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   AlertCircle,
-  SplitSquareVertical,
+  Plus,
 } from 'lucide-react';
 import type { GrnItemDetail, RejectionReason } from '../../types/grn.types';
 import { REJECTION_REASON_LABELS } from '../../types/grn.types';
@@ -642,9 +642,9 @@ export const GrnProductEntryTable: FC<GrnProductEntryTableProps> = ({
                                 padding: 4,
                                 borderRadius: 4,
                               }}
-                              title="Tách lô (thêm dòng cùng mã hàng)"
+                              title="Tạo lô mới"
                             >
-                              <SplitSquareVertical size={14} />
+                              <Plus size={14} />
                             </button>
                           )}
                           {onRemoveRow && canRemove(row) && (
