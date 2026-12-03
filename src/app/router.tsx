@@ -126,10 +126,6 @@ export const router = createBrowserRouter([
         path: 'tenants/:id',
         element: <TenantDetailPage />,
       },
-      {
-        path: 'master-catalog',
-        element: <Navigate to="/admin/dashboard" replace />,
-      },
       // ─── Chuyển hướng các nghiệp vụ bán lẻ cửa hàng sang /store-owner ───
       {
         path: 'transfers',

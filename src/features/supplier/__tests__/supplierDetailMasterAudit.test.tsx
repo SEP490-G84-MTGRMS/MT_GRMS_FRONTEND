@@ -5,12 +5,10 @@ import { EditSupplierModal } from '../components/EditSupplierModal';
 import { SupplierBankModal, normalizeAccountHolderName } from '../components/detail/SupplierBankModal';
 import { SupplierVatModal } from '../components/detail/SupplierVatModal';
 import { SupplierVietQrCard } from '../components/detail/SupplierVietQrCard';
-import { SupplierDeliveryConfigTab } from '../components/detail/SupplierDeliveryConfigTab';
-import { SupplierHolidaysTab } from '../components/detail/SupplierHolidaysTab';
 import { SupplierPayablesTab } from '../components/detail/SupplierPayablesTab';
 import { SupplierHistoryTab } from '../components/detail/SupplierHistoryTab';
 import { getVietQrUrl, resolveBankCodeOrBin } from '../lib/vietQrHelper';
-import type { SupplierSummary, SupplierDeliveryConfig, APLedgerEntry, PurchaseOrderItem } from '../types/supplier.types';
+import type { SupplierSummary, APLedgerEntry, PurchaseOrderItem } from '../types/supplier.types';
 
 // Fixture: Standard supplier
 const baseSupplier: SupplierSummary = {
@@ -39,25 +37,6 @@ const baseSupplier: SupplierSummary = {
 };
 
 // Fixture: Delivery Config
-const baseDeliveryConfig: SupplierDeliveryConfig = {
-  minOrderQuantity: 10,
-  activeDeliveryDays: [1, 2, 3, 4, 5],
-  cutoffDayOffset: 1,
-  cutoffTime: '17:00',
-  allowStoreEdit: true,
-  editWindowType: 'BEFORE_CUTOFF',
-  hoursBeforeDelivery: 24,
-  hoursAfterOrder: 2,
-  holidays: [
-    {
-      id: 'hol-01',
-      fromDate: '2026-04-30',
-      toDate: '2026-05-02',
-      reason: 'Nghỉ lễ 30/4 - 1/5',
-    },
-  ],
-};
-
 // Fixture: AP Ledgers
 const baseApLedgers: APLedgerEntry[] = [
   {
@@ -699,36 +678,9 @@ describe('MASTER AUDIT SUITE – Supplier Detail Management', () => {
   });
 
   // =========================================================================
-  // SECTION 7-10: TABS AUDIT (Delivery, Holidays, Payables, History)
+  // SUPPLIER DETAIL TABS (Payables, History)
   // =========================================================================
-  describe('7-10. Supplier Detail Tabs Functionality', () => {
-    it('Tab 2: Delivery & Cutoff Tab renders schedule and allows weekday toggling', () => {
-      const onSaveConfigMock = vi.fn();
-      render(
-        <SupplierDeliveryConfigTab
-          supplier={baseSupplier}
-          initialConfig={baseDeliveryConfig}
-          onSaveConfig={onSaveConfigMock}
-        />
-      );
-
-      // Verify active delivery days
-      expect(screen.getByText(/Thứ 2 \(T2\)/i)).toBeDefined();
-      expect(screen.getByText(/Thứ 6 \(T6\)/i)).toBeDefined();
-    });
-
-    it('Tab 3: Holidays Tab renders scheduled blackout dates', () => {
-      render(
-        <SupplierHolidaysTab
-          supplier={baseSupplier}
-          initialConfig={baseDeliveryConfig}
-        />
-      );
-
-      expect(screen.getByText(/Nghỉ lễ 30\/4 - 1\/5/i)).toBeDefined();
-      expect(screen.getByText(/30\/04\/2026/i)).toBeDefined();
-    });
-
+  describe('Supplier Detail Tabs Functionality', () => {
     it('Tab 4: Debt & Payment Tab renders aging buckets and financial ledgers', () => {
       render(
         <SupplierPayablesTab
