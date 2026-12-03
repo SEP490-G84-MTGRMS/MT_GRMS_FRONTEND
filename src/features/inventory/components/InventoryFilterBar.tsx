@@ -3,7 +3,6 @@ import type { FC, FormEvent, KeyboardEvent } from 'react';
 import { Search, RotateCcw, X, Filter } from 'lucide-react';
 import type { InventoryFilterState, InventoryStockStatus } from '../types/inventory.types';
 import { DEFAULT_INVENTORY_FILTERS } from '../types/inventory.types';
-import { INVENTORY_LOCATIONS } from '../lib/mockInventoryData';
 import { httpClient } from '../../../api/httpClient';
 
 type FieldKey = 'sku' | 'name' | 'branchCode' | 'branchName';
@@ -22,7 +21,6 @@ const FIELDS: FieldConfig[] = [
   { key: 'sku', label: 'Mã hàng', placeholder: 'Nhập mã hàng, Enter để thêm...' },
   { key: 'name', label: 'Tên SP', placeholder: 'Nhập tên SP, Enter để thêm...' },
   { key: 'branchCode', label: 'Mã CN', placeholder: 'Nhập mã CN, Enter để thêm...' },
-  { key: 'branchName', label: 'Chi nhánh', placeholder: 'Nhập tên CN, Enter để thêm...' },
 ];
 
 const EMPTY_TOKENS: TokenMap = {
@@ -642,7 +640,7 @@ export const InventoryFilterBar: FC<InventoryFilterBarProps> = ({
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+          gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
           gap: '10px 12px',
           marginBottom: 10,
         }}
@@ -689,27 +687,6 @@ export const InventoryFilterBar: FC<InventoryFilterBarProps> = ({
             {categoryOptions.map((c) => (
               <option key={c} value={c}>
                 {c}
-              </option>
-            ))}
-          </select>
-
-          <label style={{ fontSize: 12, fontWeight: 700, color: '#475569', whiteSpace: 'nowrap' }}>
-            Vị trí kệ:
-          </label>
-          <select
-            value={location}
-            onChange={(e) => {
-              const next = e.target.value;
-              setLocation(next);
-              onSearch(buildValuesFrom(tokens, queries, category, next, stockStatus));
-            }}
-            className={`so-list-filter-select ${location ? 'so-list-filter-select--active' : ''}`}
-            style={{ height: 32, minWidth: 120, fontSize: 12.5, fontWeight: 600 }}
-          >
-            <option value="">Tất cả vị trí</option>
-            {INVENTORY_LOCATIONS.map((l) => (
-              <option key={l} value={l}>
-                {l}
               </option>
             ))}
           </select>

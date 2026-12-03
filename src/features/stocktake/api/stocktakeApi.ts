@@ -1,5 +1,4 @@
 import { httpClient } from '../../../api/httpClient';
-import { supplierReturnApi } from '../../supplier-return/api/supplierReturnApi';
 import type {
   StocktakeListItem,
   StocktakeDetail,
@@ -7,7 +6,6 @@ import type {
   StocktakeFilterState,
   CreateStocktakePayload,
   ReviewStocktakePayload,
-  CreateReturnFromStocktakePayload,
   LinkedSupplierReturnSummary,
 } from '../types/stocktake.types';
 
@@ -306,28 +304,7 @@ export const stocktakeApi = {
       const totalDamagedAndExpiredQty = lines.reduce((s, l) => s + l.damagedQty + l.expiredQty, 0);
       const totalVarianceQty = lines.reduce((s, l) => s + l.varianceQty, 0);
 
-      let linkedSupplierReturns: LinkedSupplierReturnSummary[] = [];
-      try {
-        const srRes = await httpClient.get(
-          `/supplier-returns?keyword=${encodeURIComponent(dto.code || '')}&pageIndex=1&pageSize=20`
-        );
-        const srItems = srRes.data?.data?.items || [];
-        linkedSupplierReturns = srItems
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          .filter((r: any) => r.stocktakeId === dto.id || r.stocktakeCode === dto.code)
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          .map((r: any) => ({
-            id: r.id,
-            code: r.code,
-            supplierName: r.supplierName,
-            status: r.status,
-            totalRequestedQty: Number(r.totalRequestedQty || 0),
-            totalEstimatedAmount: Number(r.totalEstimatedAmount || 0),
-            createdAt: r.createdAt,
-          }));
-      } catch {
-        // ignore if supplier-returns lookup fails
-      }
+      const linkedSupplierReturns: LinkedSupplierReturnSummary[] = [];
 
       return {
         ...mapListItemDto(dto),
@@ -638,81 +615,7 @@ export const stocktakeApi = {
     }
   },
 
-  async createReturnFromStocktake(
-    id: string,
-    payload: CreateReturnFromStocktakePayload
-  ): Promise<string[]> {
-    const command = {
-      goodsReceiptId: payload.goodsReceiptId || '00000000-0000-0000-0000-000000000000',
-      resolutionType: payload.resolutionType,
-      reasonNotes: payload.note || null,
-      attachmentUrl: null,
-      lines: payload.lines.map((l) => ({
-        stocktakeLineId: l.stocktakeLineId,
-        goodsReceiptId: l.goodsReceiptId || null,
-        goodsReceiptLineId: l.goodsReceiptLineId || null,
-        requestedQty: l.requestedQty,
-        notes: l.note || null,
-      })),
-      autoSubmit: payload.submitImmediately,
-    };
-    try {
-      const res = await httpClient.post(`/stocktakes/${id}/create-return`, command);
-      if (!res.data?.data) {
-        throw new Error(res.data?.message || 'Không thể tạo phiếu trả hàng từ phiếu kiểm kê.');
-      }
-      const created = res.data.data;
-      if (Array.isArray(created)) {
-        return created.map((c: string | { id: string }) =>
-          typeof c === 'string' ? c : c.id
-        );
-      }
-      return [created.id];
-    } catch (err: unknown) {
-      if (!is404OrNetworkError(err)) {
-        throw err;
-      }
-      const local = loadLocalStocktakes();
-      const found = local.find((s) => s.id === id);
-      if (!found) throw new Error('Không tìm thấy phiếu kiểm kê.');
-
-      const firstLine = found.lines[0];
-      const createdReturn = await supplierReturnApi.create({
-        goodsReceiptId: payload.goodsReceiptId || firstLine?.goodsReceiptId || 'grn-001',
-        supplierId: firstLine?.supplierId || 'sup-vinamilk',
-        branchId: found.branchId,
-        reason: 'Hàng hư hỏng, lỗi chất lượng',
-        reasonNotes: payload.note || `Khởi tạo từ Phiếu kiểm kê ${found.code}`,
-        submitImmediately: payload.submitImmediately,
-        lines: payload.lines.map((pl) => {
-          const stLine = found.lines.find((l) => l.id === pl.stocktakeLineId);
-          if (stLine) {
-            stLine.returnedQty += pl.requestedQty;
-            stLine.returnableQty = Math.max(0, stLine.returnableQty - pl.requestedQty);
-          }
-          return {
-            productId: stLine?.productId || 'prod-01',
-            goodsReceiptLineId: pl.goodsReceiptLineId || stLine?.goodsReceiptLineId || undefined,
-            batchCode: stLine?.batchCode || undefined,
-            expiryDate: stLine?.expiryDate || undefined,
-            requestedQty: pl.requestedQty,
-            unitCost: stLine?.unitCost || 0,
-            notes: `Từ phiếu kiểm kê ${found.code}`,
-          };
-        }),
-      });
-
-      found.linkedSupplierReturns.push({
-        id: createdReturn.id,
-        code: createdReturn.code,
-        supplierName: createdReturn.supplierName,
-        status: createdReturn.status,
-        totalRequestedQty: createdReturn.totalRequestedQty,
-        totalEstimatedAmount: createdReturn.totalEstimatedAmount,
-        createdAt: createdReturn.createdAt,
-      });
-      saveLocalStocktakes(local);
-      return [createdReturn.id];
-    }
+  async createReturnFromStocktake(): Promise<string[]> {
+    throw new Error('Chức năng trả hàng nhà cung cấp đã được gỡ bỏ.');
   },
 };

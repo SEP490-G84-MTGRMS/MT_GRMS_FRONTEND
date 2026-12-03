@@ -434,7 +434,7 @@ export const SupplierFormModal: FC<Props> = ({
                           <span>Mã QR VietQR Tự Động Sinh (Napas 247)</span>
                         </div>
                         {formData.bankAccount && formData.bankAccount.trim().length >= 3 && (
-                          <span style={{ fontSize: '0.72rem', color: '#16a34a', fontWeight: 600, background: '#dcfce7', padding: '2px 8px', borderRadius: 9999 }}>
+                          <span style={{ fontSize: '0.72rem', color: '#16a34a', fontWeight: 600, background: '#dcfce7', padding: '2px 8px', borderRadius: 6 }}>
                             ✓ Đã tạo mã QR
                           </span>
                         )}

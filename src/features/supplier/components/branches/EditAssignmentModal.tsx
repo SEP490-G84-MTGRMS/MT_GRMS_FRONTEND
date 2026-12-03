@@ -217,7 +217,7 @@ export const EditAssignmentModal: FC<EditAssignmentModalProps> = ({
                     onClick={() => toggleDay(day.val)}
                     style={{
                       padding: '8px 14px',
-                      borderRadius: 999,
+                      borderRadius: 6,
                       fontSize: 13,
                       fontWeight: 600,
                       cursor: 'pointer',

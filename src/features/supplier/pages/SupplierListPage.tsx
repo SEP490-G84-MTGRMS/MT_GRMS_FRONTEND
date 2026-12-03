@@ -1,7 +1,6 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import type { FC } from 'react';
-import { Link } from 'react-router-dom';
-import { Building2, Package, Store, Plus, Loader2 } from 'lucide-react';
+import { Building2, Plus, Loader2 } from 'lucide-react';
 import { useAuthStore } from '../../../stores/useAuthStore';
 import type {
   SupplierSummary,
@@ -18,7 +17,6 @@ import { AdminToast, type ToastState } from '../../admin/components';
 import { supplierApi } from '../api/supplierApi';
 import {
   exportSuppliersToExcel,
-  formatDeliveryDaysForExcel,
   type SupplierExportDeliveryInfo,
 } from '../lib/supplierExcelExporter';
 import '../../purchase-order/purchase-order.css';
@@ -172,23 +170,7 @@ export const SupplierListPage: FC = () => {
         return;
       }
 
-      const deliveryResults = await Promise.allSettled(
-        res.items.map((s) => supplierApi.getDeliveryConfig(s.id))
-      );
       const deliveryBySupplierId: Record<string, SupplierExportDeliveryInfo> = {};
-      res.items.forEach((s, idx) => {
-        const result = deliveryResults[idx];
-        if (result.status !== 'fulfilled' || !result.value) return;
-        const cfg = result.value;
-        const deliveryDays: string[] = Array.isArray(cfg.deliveryDays) ? cfg.deliveryDays : [];
-        deliveryBySupplierId[s.id] = {
-          deliveryDays,
-          deliveryDaysDisplay: formatDeliveryDaysForExcel(deliveryDays),
-          cutoffDayOffset: typeof cfg.cutoffDayOffset === 'number' ? cfg.cutoffDayOffset : null,
-          cutoffTime: cfg.cutoffTime || cfg.orderCutoffTime || null,
-          minOrderQuantity: typeof cfg.minOrderQuantity === 'number' ? cfg.minOrderQuantity : null,
-        };
-      });
 
       exportSuppliersToExcel(res.items, {
         storeName: 'HỆ THỐNG QUẢN LÝ BÁN LẺ MT-GRMS',
@@ -270,30 +252,6 @@ export const SupplierListPage: FC = () => {
         </div>
 
         <div className="so-list-header-actions">
-          <Link
-            to="/store-owner/suppliers/products"
-            className="po-btn po-btn-secondary"
-            title="Quản lý danh mục sản phẩm theo từng Nhà cung cấp"
-          >
-            <Package size={14} />
-            <span>Sản phẩm theo NCC</span>
-          </Link>
-          <Link
-            to="/store-owner/stores/products"
-            className="po-btn po-btn-secondary"
-            title="Quản lý sản phẩm theo cửa hàng / chi nhánh"
-          >
-            <Store size={14} />
-            <span>Sản phẩm theo Cửa hàng</span>
-          </Link>
-          <Link
-            to="/store-owner/suppliers/branches"
-            className="po-btn po-btn-secondary"
-            title="Gán nhà cung cấp phân bổ tới các cửa hàng / chi nhánh"
-          >
-            <Store size={14} />
-            <span>Gán NCC với Cửa hàng</span>
-          </Link>
           {isStoreOwner && (
             <button
               type="button"

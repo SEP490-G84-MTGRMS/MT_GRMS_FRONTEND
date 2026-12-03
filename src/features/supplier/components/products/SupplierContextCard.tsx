@@ -22,7 +22,7 @@ export const SupplierContextCard: FC<SupplierContextCardProps> = ({
     <div
       style={{
         background: '#ffffff',
-        borderRadius: 24,
+        borderRadius: 10,
         padding: '20px 24px',
         border: '1px solid rgba(15, 118, 110, 0.12)',
         boxShadow: '0 4px 20px rgba(15, 118, 110, 0.05)',
@@ -67,7 +67,7 @@ export const SupplierContextCard: FC<SupplierContextCardProps> = ({
                 style={{
                   fontSize: '0.75rem',
                   padding: '2px 10px',
-                  borderRadius: 9999,
+                  borderRadius: 6,
                   fontWeight: 600,
                   backgroundColor: supplier.status === 'Active' ? '#e6f4ea' : '#f1f5f9',
                   color: supplier.status === 'Active' ? '#008800' : '#64748b',
@@ -120,7 +120,7 @@ export const SupplierContextCard: FC<SupplierContextCardProps> = ({
               fontWeight: 600,
               color: 'var(--blue-primary)',
               padding: '8px 14px',
-              borderRadius: 9999,
+              borderRadius: 6,
               backgroundColor: 'var(--blue-light)',
               border: '1px solid var(--blue-border)',
               textDecoration: 'none',
@@ -139,7 +139,7 @@ export const SupplierContextCard: FC<SupplierContextCardProps> = ({
               fontWeight: 500,
               color: '#64748b',
               padding: '8px 14px',
-              borderRadius: 9999,
+              borderRadius: 6,
               backgroundColor: '#f8fafc',
               border: '1px solid #e2e8f0',
               textDecoration: 'none',

@@ -311,7 +311,7 @@ export const SupplierPayablesTab: FC<Props> = ({
         </div>
 
         {/* Aging table (6 columns bound directly from BE AP Aging) */}
-        <div className="admin-table-card" style={{ borderRadius: 16, border: '1px solid var(--border-light)' }}>
+        <div className="admin-table-card" style={{ borderRadius: 8, border: '1px solid var(--border-light)' }}>
           <table className="admin-data-table" style={{ width: '100%' }}>
             <thead>
               <tr>
@@ -504,7 +504,7 @@ export const SupplierPayablesTab: FC<Props> = ({
           </div>
         )}
 
-        <div className="admin-table-card" style={{ borderRadius: 16, border: '1px solid var(--border-light)' }}>
+        <div className="admin-table-card" style={{ borderRadius: 8, border: '1px solid var(--border-light)' }}>
           <table className="admin-data-table" style={{ width: '100%' }}>
             <thead>
               <tr>

@@ -154,7 +154,7 @@ export const GrnDetailDrawer: FC<GrnDetailDrawerProps> = ({
                 </span>
               </div>
               <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
-                Hình thức: <b>Nhập từ PO ({receipt.poReference})</b> • Ngày: {receipt.receiveDate}
+                Hình thức: <b>Nhập kho trực tiếp</b> • Ngày: {receipt.receiveDate}
               </div>
             </div>
           </div>
@@ -217,10 +217,10 @@ export const GrnDetailDrawer: FC<GrnDetailDrawerProps> = ({
             <div>
               <span style={{ color: '#64748b', display: 'flex', alignItems: 'center', gap: 4 }}>
                 <FileText size={13} />
-                Mã PO tham chiếu:
+                Hình thức nhập:
               </span>
               <div style={{ fontWeight: 700, color: '#0066cc', marginTop: 2 }}>
-                {receipt.poReference}
+                Nhập trực tiếp từ NCC
               </div>
             </div>
 

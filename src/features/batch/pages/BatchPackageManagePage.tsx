@@ -96,7 +96,7 @@ const badgeStyle = (status: string): CSSProperties => {
   return {
     display: 'inline-block',
     padding: '3px 8px',
-    borderRadius: 999,
+    borderRadius: 6,
     fontSize: 11,
     fontWeight: 700,
     background: m.bg,

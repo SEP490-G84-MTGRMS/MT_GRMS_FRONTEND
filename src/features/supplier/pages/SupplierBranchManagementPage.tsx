@@ -318,7 +318,7 @@ export const SupplierBranchManagementPage: FC = () => {
                 color: '#0f766e',
                 backgroundColor: '#f0fdfa',
                 padding: '4px 12px',
-                borderRadius: 20,
+                borderRadius: 10,
                 border: '1px solid #ccfbf1',
               }}
             >

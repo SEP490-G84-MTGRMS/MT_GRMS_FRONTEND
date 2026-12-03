@@ -35,7 +35,7 @@ export const SupplierStatusBadge: FC<{ status: SupplierStatus }> = ({ status }) 
         display: 'inline-flex',
         alignItems: 'center',
         padding: '3px 10px',
-        borderRadius: 9999,
+        borderRadius: 6,
         fontSize: '12px',
         fontWeight: 600,
         backgroundColor: isActive ? '#f0fdf4' : '#f8fafc',

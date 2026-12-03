@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import axios from 'axios';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Boxes, CalendarDays, ChartNoAxesCombined, ClipboardList, RefreshCw, ShoppingCart, Store, Users } from 'lucide-react';
+import { ArrowRight, Boxes, ChartNoAxesCombined, ClipboardList, RefreshCw, ShoppingCart, Store, Users } from 'lucide-react';
 import { useAuthStore } from '../../../stores/useAuthStore';
 import { getStoreOwnerDashboard, type DashboardBranch, type DashboardPeriod, type StoreOwnerDashboardData } from '../api/dashboardApi';
 import './storeOwnerDashboard.css';
@@ -12,7 +12,6 @@ const periods: { value: DashboardPeriod; label: string }[] = [
 ];
 const money = (value: number) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(value);
 const number = (value: number) => new Intl.NumberFormat('vi-VN').format(value);
-const dateTime = (value: string) => new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(value));
 const shortDate = (value: string) => new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit' }).format(new Date(value));
 const hourLabel = (value: string) => new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(value));
 
@@ -70,24 +69,10 @@ export const StoreOwnerDashboardPage = () => {
       </div>
     </header>
 
-    {data && <div className="owner-dash-meta"><CalendarDays size={15} /> Dữ liệu {periodLabel.toLowerCase()} · Cập nhật lúc {dateTime(data.scope.asOfUtc)} · Kho, PO đang chờ và nhân viên là số liệu hiện tại</div>}
     {loading && <div className="owner-dash-loading" role="status">Đang tải dữ liệu tổng quan…</div>}
     {!loading && error && <div className="owner-dash-error" role="alert"><span>{error}</span><button type="button" onClick={() => { startLoad(); setReload((value) => value + 1); }}>Thử lại</button></div>}
 
     {data && !loading && <>
-      {data.tasks && data.tasks.length > 0 && (
-        <section className="owner-dash-card">
-          <div className="owner-dash-section-heading"><h2>Việc cần xử lý</h2></div>
-          <div className="owner-dash-issue-list">
-            {data.tasks.map((task) => (
-              <div key={task.actionUrl}>
-                <Link className="owner-dash-secondary-link" to={task.actionUrl}>{task.title}<ArrowRight size={15} /></Link>
-                <b>{task.code}</b>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
       <div className="owner-dash-kpis">
         <article className="owner-dash-kpi"><div className="owner-dash-kpi-icon"><ChartNoAxesCombined size={19} /></div><p>Doanh thu thuần</p><strong>{money(data.sales.netRevenue)}</strong><small>{data.sales.revenueGrowthPercent === null ? 'Chưa đủ dữ liệu so sánh' : `${data.sales.revenueGrowthPercent > 0 ? '+' : ''}${number(data.sales.revenueGrowthPercent)}% so với kỳ trước`}</small></article>
         <article className="owner-dash-kpi"><div className="owner-dash-kpi-icon"><ShoppingCart size={19} /></div><p>Hóa đơn trong kỳ</p><strong>{number(data.sales.totalOrders)}</strong><small>Trung bình {money(data.sales.averageOrderValue)} / đơn</small></article>
@@ -119,7 +104,7 @@ export const StoreOwnerDashboardPage = () => {
       </div>
 
       <div className="owner-dash-operations-grid">
-        <section className="owner-dash-card"><SectionTitle title="Nhập hàng" to="/store-owner/purchase-orders/list" /><p className="owner-dash-card-caption">PO đang chờ · Hiện tại</p>
+        <section className="owner-dash-card"><SectionTitle title="Nhập hàng" to="/store-owner/goods-receipts" /><p className="owner-dash-card-caption">Phiếu nhập kho · Hiện tại</p>
           <div className="owner-dash-stat-pair"><div><strong>{number(data.procurement.pendingApprovalCount)}</strong><span>Chờ duyệt</span></div><div><strong>{number(data.procurement.awaitingReceiptCount)}</strong><span>Chờ nhận</span></div></div>
           <div className="owner-dash-metric owner-dash-metric-last"><span>Giá trị phiếu nhập đã hoàn tất · {periodLabel}</span><strong>{money(data.procurement.receivedAmountInPeriod)}</strong></div>
           <Link className="owner-dash-secondary-link" to="/store-owner/goods-receipts">Xem phiếu nhập <ArrowRight size={15} /></Link></section>

@@ -12,8 +12,6 @@ vi.mock('../api/supplierApi', () => ({
     getSuppliers: vi.fn(),
     getSupplierById: vi.fn(),
     getSupplierTransactions: vi.fn().mockResolvedValue([]),
-    getReturnPolicy: vi.fn().mockResolvedValue(null),
-    getDeliveryConfig: vi.fn().mockResolvedValue(null),
     createSupplier: vi.fn(),
     updateBasicSupplier: vi.fn(),
     updateSupplierStatus: vi.fn(),
@@ -95,9 +93,6 @@ describe('Master Supplier Management — SupplierListPage Component Tests', () =
     renderComponent();
 
     expect(screen.getByText('Quản lý Nhà Cung Cấp')).toBeDefined();
-    expect(screen.getByText('Sản phẩm theo NCC')).toBeDefined();
-    expect(screen.getByText('Gán NCC với Cửa hàng')).toBeDefined();
-    expect(screen.getByText('Xuất Excel')).toBeDefined();
     expect(screen.getByText('Thêm Nhà Cung Cấp')).toBeDefined();
 
     await waitFor(() => {
@@ -274,7 +269,7 @@ describe('Master Supplier Management — SupplierListPage Component Tests', () =
       expect(screen.getByText('Công Ty Sữa Vinamilk')).toBeDefined();
     });
 
-    const resetBtn = screen.getByTitle('Đặt lại toàn bộ tiêu chí lọc');
+    const resetBtn = screen.getByText('Đặt lại');
     expect(resetBtn).toBeDefined();
     fireEvent.click(resetBtn);
     expect(resetBtn).toBeTruthy();

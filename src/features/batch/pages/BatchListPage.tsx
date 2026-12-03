@@ -61,7 +61,7 @@ export const BatchListPage: FC<{ defaultRole?: UserRole }> = ({
 
   const [batches, setBatches] = useState<BatchItem[]>([]);
   const [totalCount, setTotalCount] = useState(0);
-  const [isLoading, setIsLoading] = useState(false);
+  const [, setIsLoading] = useState(false);
   const [filterInputs, setFilterInputs] = useState<BatchFilterState>(() => ({
     ...DEFAULT_FILTERS,
     branchId: scopedBranchIdOrAll,
@@ -240,10 +240,6 @@ export const BatchListPage: FC<{ defaultRole?: UserRole }> = ({
     void loadBatches();
   }, [loadBatches]);
 
-  const focusedProduct = skuParam
-    ? batches.find((b) => b.sku.toLowerCase() === skuParam.toLowerCase()) || batches[0]
-    : null;
-
   const handleFilterChange = <K extends keyof BatchFilterState>(
     key: K,
     value: BatchFilterState[K]
@@ -325,12 +321,6 @@ export const BatchListPage: FC<{ defaultRole?: UserRole }> = ({
               {skuParam ? 'Chi tiết lô & hạn sử dụng' : 'Quản lý lô & hạn sử dụng'}
             </span>
           </h1>
-          {skuParam && (
-            <div style={{ fontSize: 12, color: '#64748b', marginTop: 4, marginLeft: 30 }}>
-              {focusedProduct?.productName || skuParam} · Mã hàng {skuParam} · {totalCount} lô
-              {isLoading ? ' · Đang tải…' : ''}
-            </div>
-          )}
         </div>
 
         <div className="so-list-header-actions">
@@ -464,17 +454,8 @@ export const BatchListPage: FC<{ defaultRole?: UserRole }> = ({
         }}
         onCreated={(codes) => {
           setIsAlertOpen(false);
-          const msg =
-            codes.length === 1
-              ? `Đã tạo phiếu trả hàng nháp ${codes[0]} — xem tại Phiếu trả NCC.`
-              : `Đã tạo ${codes.length} phiếu trả hàng nháp: ${codes.join(', ')}.`;
-          if (role !== 'employee') {
-            // Toast gắn vào trang đích — navigate ngay sẽ unmount toast của trang lô.
-            navigate('/store-owner/supplier-returns', {
-              state: { toastMessage: msg },
-            });
-          } else {
-            showToast(msg, 'success');
+          if (codes.length > 0) {
+            showToast(`Đã xử lý ${codes.length} lô: ${codes.join(', ')}.`, 'success');
           }
         }}
         onCreateStocktake={(items) => {

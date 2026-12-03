@@ -219,7 +219,7 @@ export const AdminSidebar: FC<AdminSidebarProps> = ({
                     left: 12,
                     right: 12,
                     background: "#ffffff",
-                    borderRadius: 18,
+                    borderRadius: 8,
                     boxShadow:
                       "0 14px 34px rgba(0, 30, 90, 0.18), 0 2px 10px rgba(0, 0, 0, 0.05)",
                     border: "1px solid var(--border-light, #EDF2F9)",
@@ -233,7 +233,7 @@ export const AdminSidebar: FC<AdminSidebarProps> = ({
                     left: 78,
                     width: 250,
                     background: "#ffffff",
-                    borderRadius: 18,
+                    borderRadius: 8,
                     boxShadow:
                       "0 14px 34px rgba(0, 30, 90, 0.18), 0 2px 10px rgba(0, 0, 0, 0.05)",
                     border: "1px solid var(--border-light, #EDF2F9)",

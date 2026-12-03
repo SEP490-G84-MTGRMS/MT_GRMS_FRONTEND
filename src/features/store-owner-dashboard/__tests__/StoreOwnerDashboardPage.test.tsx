@@ -15,6 +15,7 @@ vi.mock('../api/dashboardApi', () => ({
     procurement: { pendingApprovalCount: 2, awaitingReceiptCount: 1, receivedAmountInPeriod: 500000 },
     inventory: { lowStockCount: 0, outOfStockCount: 0, expiryWarningCount: 0, lowStockItems: [], expiringBatches: [] },
     employees: { activeCount: 5, totalCount: 5 },
+    tasks: [{ actionUrl: '/store-owner/finance', title: 'Phiếu chi cần duyệt', code: 'DM-pro-CP-1' }],
   }),
 }));
 
@@ -59,5 +60,14 @@ describe('StoreOwnerDashboardPage', () => {
     const negativeBar = chart.querySelector<HTMLElement>('.owner-dash-bar--negative');
     expect(negativeBar?.style.height).toBe('100%');
     expect(negativeBar?.parentElement?.style.gridTemplateRows).toContain('minmax(0, 100000fr) minmax(0, 50000fr)');
+  });
+
+  it('omits the update summary and pending tasks after dashboard data loads', async () => {
+    render(<MemoryRouter><StoreOwnerDashboardPage /></MemoryRouter>);
+
+    await screen.findByText('Doanh thu thuần');
+    expect(screen.queryByText(/Cập nhật lúc/i)).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Việc cần xử lý' })).toBeNull();
+    expect(screen.queryByText('DM-pro-CP-1')).toBeNull();
   });
 });

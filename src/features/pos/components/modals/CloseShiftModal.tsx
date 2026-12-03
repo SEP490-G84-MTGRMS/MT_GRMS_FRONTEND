@@ -972,7 +972,7 @@ export const CloseShiftModal: FC<Props> = ({
                       <span
                         style={{
                           padding: '2px 8px',
-                          borderRadius: 999,
+                          borderRadius: 6,
                           fontSize: 11,
                           fontWeight: 700,
                           backgroundColor: '#f8fafc',

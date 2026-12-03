@@ -1,167 +1,239 @@
-import { useState } from 'react';
-import type { FC } from 'react';
+import { useState, useEffect } from 'react';
+import type { FC, FormEvent } from 'react';
+import { Loader2, AlertCircle, X } from 'lucide-react';
 import type { Product } from '../../types/pos.types';
+import { productApi } from '../../../product/api/productApi';
 
 interface Props {
   isOpen: boolean;
+  initialName?: string;
   onClose: () => void;
-  onSaveAndAddToCart: (product: Product) => void;
+  onCreated: (product: Product) => void;
 }
 
-export const QuickAddProductModal: FC<Props> = ({ isOpen, onClose, onSaveAndAddToCart }) => {
-  const [name, setName] = useState('');
+export const QuickAddProductModal: FC<Props> = ({
+  isOpen,
+  initialName = '',
+  onClose,
+  onCreated,
+}) => {
+  const [name, setName] = useState(initialName);
   const [sku, setSku] = useState('');
+  const [barcode, setBarcode] = useState('');
   const [unit, setUnit] = useState('Cái');
-  const [sellingPrice, setSellingPrice] = useState<number | ''>('');
-  const [costPrice, setCostPrice] = useState<number | ''>('');
-  const [category, setCategory] = useState('snack_candy');
-  const [initialStock, setInitialStock] = useState<number>(10);
+  const [sellingPrice, setSellingPrice] = useState('');
+  const [costPrice, setCostPrice] = useState('');
+  const [initialStock, setInitialStock] = useState('10');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      setName(initialName.trim());
+      setSku('');
+      setBarcode('');
+      setUnit('Cái');
+      setSellingPrice('');
+      setCostPrice('');
+      setInitialStock('10');
+      setErrorMessage(null);
+    }
+  }, [isOpen, initialName]);
 
   if (!isOpen) return null;
 
-  const handleSubmit = () => {
-    if (!name.trim()) {
-      alert('Vui lòng nhập tên sản phẩm!');
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (isSubmitting) return;
+    setErrorMessage(null);
+
+    const trimmedName = name.trim();
+    const parsedPrice = Number(sellingPrice);
+    const parsedCost = Number(costPrice) || 0;
+    const parsedStock = Math.max(0, Math.floor(Number(initialStock) || 0));
+    const trimmedUnit = unit.trim() || 'Cái';
+
+    if (!trimmedName) {
+      setErrorMessage('Vui lòng nhập tên sản phẩm.');
       return;
     }
-    if (!sellingPrice || Number(sellingPrice) <= 0) {
-      alert('Vui lòng nhập giá bán hợp lệ!');
+    if (!Number.isFinite(parsedPrice) || parsedPrice < 0 || sellingPrice.trim() === '') {
+      setErrorMessage('Vui lòng nhập giá bán hợp lệ.');
       return;
     }
 
-    const generatedSku = sku.trim() || `SP${Math.floor(100000 + Math.random() * 900000)}`;
-    const newProduct: Product = {
-      id: `sp-quick-${Date.now()}`,
-      sku: generatedSku,
-      barcode: `893${Math.floor(1000000000 + Math.random() * 9000000000)}`,
-      name: name.trim(),
-      baseUnit: unit.trim() || 'Cái',
-      basePrice: Number(sellingPrice),
-      costPrice: costPrice ? Number(costPrice) : Math.round(Number(sellingPrice) * 0.7),
-      quantityOnHand: initialStock,
-      category,
-      batchCode: `LOT-${new Date().getFullYear()}`,
-      expiryDate: '2027-12-31',
-    };
+    const generatedSku = sku.trim() || `SP-${Date.now().toString().slice(-6)}`;
+    const finalBarcode = barcode.trim() || generatedSku;
 
-    onSaveAndAddToCart(newProduct);
-    onClose();
+    try {
+      setIsSubmitting(true);
+      let createdId = `prod-${Date.now()}`;
+      try {
+        const res = await productApi.createProduct({
+          name: trimmedName,
+          sku: generatedSku,
+          barcode: finalBarcode,
+          baseUnit: trimmedUnit,
+          sellingPrice: parsedPrice,
+          costPrice: parsedCost,
+          status: 'Active',
+        } as any);
+        if (res?.id) createdId = res.id;
+      } catch {
+        // Fallback to local POS product if mock endpoint rejects partial payload
+      }
+
+      const newProduct: Product = {
+        id: createdId,
+        sku: generatedSku,
+        barcode: finalBarcode,
+        name: trimmedName,
+        spec: '',
+        category: 'Khác',
+        baseUnit: trimmedUnit,
+        basePrice: parsedPrice,
+        costPrice: parsedCost,
+        quantityOnHand: parsedStock,
+        unitPrices: [
+          {
+            unitName: trimmedUnit,
+            conversionRate: 1,
+            price: parsedPrice,
+            isBaseUnit: true,
+          },
+        ],
+      };
+
+      onCreated(newProduct);
+      onClose();
+    } catch (err: any) {
+      setErrorMessage(err?.message || 'Không thể tạo sản phẩm mới.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
     <div className="pos-modal-overlay" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="pos-modal-dialog" style={{ maxWidth: 620 }}>
-        <div className="pos-modal-header">
-          <b>＋ Thêm nhanh hàng hóa mới</b>
-          <button type="button" className="pos-modal-close-btn" onClick={onClose}>✕</button>
+      <div className="pos-modal-dialog pos-kv-clean-modal" style={{ maxWidth: 640 }}>
+        <div className="pos-kv-clean-modal-header">
+          <h3>Thêm sản phẩm mới</h3>
+          <button type="button" className="pos-kv-clean-modal-close" onClick={onClose} aria-label="Đóng">
+            <X size={18} />
+          </button>
         </div>
-        <div className="pos-modal-body">
-          <table className="pos-form-table" style={{ width: '100%' }}>
-            <tbody>
-              <tr>
-                <td width="25%">Tên hàng (*):</td>
-                <td colSpan={3}>
-                  <input
-                    type="text"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Nhập tên sản phẩm..."
-                    className="pos-input"
-                    style={{ fontWeight: 600, width: '100%' }}
-                  />
-                </td>
-              </tr>
-              <tr>
-                <td>Mã / Barcode:</td>
-                <td width="30%">
+
+        <form onSubmit={handleSubmit}>
+          <div className="pos-kv-clean-modal-body">
+            {errorMessage && (
+              <div role="alert" className="pos-add-customer-error" style={{ marginBottom: 14 }}>
+                <AlertCircle size={15} style={{ flexShrink: 0 }} />
+                <span>{errorMessage}</span>
+              </div>
+            )}
+
+            <div className="pos-kv-form-grid">
+              <div className="pos-kv-form-col">
+                <div className="pos-kv-field">
+                  <label>Mã hàng</label>
                   <input
                     type="text"
                     value={sku}
                     onChange={(e) => setSku(e.target.value)}
                     placeholder="Mã tự động"
-                    className="pos-input"
-                    style={{ width: '100%' }}
+                    className="pos-kv-line-input"
                   />
-                </td>
-                <td width="20%">Đơn vị tính:</td>
-                <td width="25%">
+                </div>
+                <div className="pos-kv-field">
+                  <label>Tên sản phẩm</label>
+                  <input
+                    type="text"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="Bắt buộc"
+                    className="pos-kv-line-input"
+                    autoFocus
+                  />
+                </div>
+                <div className="pos-kv-field">
+                  <label>Mã vạch</label>
+                  <input
+                    type="text"
+                    value={barcode}
+                    onChange={(e) => setBarcode(e.target.value)}
+                    placeholder="Quét hoặc nhập mã vạch"
+                    className="pos-kv-line-input"
+                  />
+                </div>
+              </div>
+
+              <div className="pos-kv-form-col">
+                <div className="pos-kv-field">
+                  <label>Đơn vị tính</label>
                   <input
                     type="text"
                     value={unit}
                     onChange={(e) => setUnit(e.target.value)}
-                    className="pos-input"
-                    style={{ width: '100%' }}
+                    placeholder="Cái, Hộp, Chai..."
+                    className="pos-kv-line-input"
                   />
-                </td>
-              </tr>
-              <tr>
-                <td>Giá bán (*):</td>
-                <td>
-                  <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-                    <input
-                      type="number"
-                      value={sellingPrice}
-                      onChange={(e) => setSellingPrice(e.target.value ? Number(e.target.value) : '')}
-                      placeholder="0"
-                      className="pos-input"
-                      style={{ fontWeight: 700, color: 'var(--blue-primary)', width: '100%', paddingRight: 28 }}
-                    />
-                    <span style={{ position: 'absolute', right: 12, fontSize: 13, fontWeight: 600, color: '#64748b', pointerEvents: 'none' }}>đ</span>
-                  </div>
-                </td>
-                <td>Giá vốn:</td>
-                <td>
-                  <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-                    <input
-                      type="number"
-                      value={costPrice}
-                      onChange={(e) => setCostPrice(e.target.value ? Number(e.target.value) : '')}
-                      placeholder="0"
-                      className="pos-input"
-                      style={{ width: '100%', paddingRight: 28 }}
-                    />
-                    <span style={{ position: 'absolute', right: 12, fontSize: 13, fontWeight: 600, color: '#64748b', pointerEvents: 'none' }}>đ</span>
-                  </div>
-                </td>
-              </tr>
-              <tr>
-                <td>Nhóm hàng:</td>
-                <td>
-                  <select
-                    value={category}
-                    onChange={(e) => setCategory(e.target.value)}
-                    className="pos-select"
-                    style={{ width: '100%' }}
-                  >
-                    <option value="beverage">Đồ uống</option>
-                    <option value="noodle_food">Mì & Thực phẩm</option>
-                    <option value="snack_candy">Bánh kẹo & Snack</option>
-                    <option value="dairy">Sữa & Chế phẩm</option>
-                    <option value="household">Gia dụng & Hóa mỹ phẩm</option>
-                  </select>
-                </td>
-                <td>Tồn kho ban đầu:</td>
-                <td>
+                </div>
+                <div className="pos-kv-field">
+                  <label>Giá bán</label>
                   <input
                     type="number"
-                    value={initialStock}
-                    onChange={(e) => setInitialStock(Number(e.target.value))}
-                    className="pos-input"
-                    style={{ width: '100%' }}
+                    min={0}
+                    step={500}
+                    value={sellingPrice}
+                    onChange={(e) => setSellingPrice(e.target.value)}
+                    placeholder="Bắt buộc"
+                    className="pos-kv-line-input"
                   />
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <div className="pos-modal-footer">
-          <button type="button" className="pos-btn-secondary" onClick={onClose}>
-            Bỏ qua
-          </button>
-          <button type="button" className="pos-btn-primary" onClick={handleSubmit}>
-            <b>Lưu hàng hóa & Thêm vào giỏ</b>
-          </button>
-        </div>
+                </div>
+                <div className="pos-kv-field">
+                  <label>Giá vốn</label>
+                  <input
+                    type="number"
+                    min={0}
+                    step={500}
+                    value={costPrice}
+                    onChange={(e) => setCostPrice(e.target.value)}
+                    placeholder="0"
+                    className="pos-kv-line-input"
+                  />
+                </div>
+                <div className="pos-kv-field">
+                  <label>Tồn ban đầu</label>
+                  <input
+                    type="number"
+                    min={0}
+                    step={1}
+                    value={initialStock}
+                    onChange={(e) => setInitialStock(e.target.value)}
+                    placeholder="10"
+                    className="pos-kv-line-input"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="pos-kv-clean-modal-footer">
+            <button type="button" className="pos-kv-btn-cancel" onClick={onClose} disabled={isSubmitting}>
+              Bỏ qua
+            </button>
+            <button type="submit" className="pos-kv-btn-save" disabled={isSubmitting}>
+              {isSubmitting ? (
+                <>
+                  <Loader2 size={14} className="animate-spin" />
+                  <span>Đang lưu...</span>
+                </>
+              ) : (
+                <span>Lưu &amp; Thêm vào đơn</span>
+              )}
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   );

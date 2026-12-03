@@ -1,18 +1,28 @@
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { productApi } from '../api/productApi';
+import { storeProductApi } from '../api/storeProductApi';
 import {
   Plus,
-  Package,
   Folder,
   Layers,
-  Store,
   Loader2,
+  ArrowRightLeft,
+  Edit3,
+  ChevronDown,
+  ChevronRight,
+  RefreshCw,
+  CheckCircle2,
+  Ban,
+  Package,
+  Factory,
 } from 'lucide-react';
 import type { ProductItem, Category, UomConversion } from '../types';
 import { categoryApi } from '../api/categoryApi';
 import { CategoryModal } from '../components/CategoryModal';
 import { ProductFormModal } from '../components/ProductFormModal';
+import { ManufacturedProductFormModal } from '../components/ManufacturedProductFormModal';
+import type { ComponentProductOption } from '../components/ProductComponentsSection';
 import { ProductDetailModal } from '../components/ProductDetailModal';
 import { ProductDeleteConfirmModal } from '../components/ProductDeleteConfirmModal';
 import { ProductImportModal } from '../components/ProductImportModal';
@@ -22,8 +32,13 @@ import {
   type MasterProductSuggestionSource,
 } from '../components/MasterProductFilterBar';
 import { MasterProductTable } from '../components/MasterProductTable';
+import {
+  BranchProductMappingDialog,
+  type SelectedMappingProduct,
+} from '../components/BranchProductMappingDialog';
 import { NotificationModal } from '../../../components/common';
 import { useAuthStore } from '../../../stores/useAuthStore';
+import { useBranchScope } from '../../../hooks/useBranchScope';
 import { AdminToast, type ToastState } from '../../admin/components';
 import '../../purchase-order/purchase-order.css';
 import '../../supplier/supplier.css';
@@ -58,9 +73,11 @@ export const ProductListPage: React.FC = () => {
   const [totalCount, setTotalCount] = useState<number>(0);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [excelBusy, setExcelBusy] = useState<boolean>(false);
+  const [isBranchMappingOpen, setIsBranchMappingOpen] = useState<boolean>(false);
 
   // RBAC switch (StoreOwner vs Staff) for BR-SEC-01 verification
   const currentUser = useAuthStore((state) => state.user);
+  const { scopedBranchId, topbarBranch } = useBranchScope();
   const isOwnerRole = (role?: string | null) =>
     role === 'STORE_OWNER' || role === 'ADMIN';
   const initialRole: 'StoreOwner' | 'Cashier' =
@@ -77,6 +94,7 @@ export const ProductListPage: React.FC = () => {
     useState<MasterProductFilterValues>(DEFAULT_PRODUCT_FILTERS);
   /** Nguồn gợi ý filter — toàn bộ SP, không phụ thuộc trang bảng */
   const [suggestionProducts, setSuggestionProducts] = useState<MasterProductSuggestionSource[]>([]);
+  const [componentProducts, setComponentProducts] = useState<ComponentProductOption[]>([]);
 
   // 1. Tải danh mục thực tế từ backend
   const fetchCategories = useCallback(async () => {
@@ -98,7 +116,9 @@ export const ProductListPage: React.FC = () => {
 
   const fetchSuggestionProducts = useCallback(async () => {
     try {
-      const all = await productApi.getAllProducts();
+      const all = await productApi.getAllProducts(
+        scopedBranchId ? { branchId: scopedBranchId } : undefined
+      );
       setSuggestionProducts(
         all.map((p) => ({
           id: p.id,
@@ -107,10 +127,23 @@ export const ProductListPage: React.FC = () => {
           barcode: p.barcode || '',
         }))
       );
+      setComponentProducts(
+        all.map((p) => ({
+          id: p.id,
+          productCode: p.productCode || (p as { sku?: string }).sku || p.barcode || '',
+          productName: p.name || (p as { productName?: string }).productName || '',
+          barcode: p.barcode || '',
+          baseUnit: p.baseUnit || (p as { unitName?: string }).unitName || 'Cái',
+          costPrice: p.costPrice != null ? Number(p.costPrice) : 0,
+          sellingPrice: p.sellingPrice ?? (p as { basePrice?: number }).basePrice ?? 0,
+          isRawMaterial: Boolean(p.isRawMaterial),
+          sellRawByWeight: Boolean(p.sellRawByWeight),
+        }))
+      );
     } catch (err) {
       console.error('Lỗi khi tải danh sách gợi ý filter sản phẩm:', err);
     }
-  }, []);
+  }, [scopedBranchId]);
 
   useEffect(() => {
     fetchCategories();
@@ -122,6 +155,7 @@ export const ProductListPage: React.FC = () => {
     setIsLoading(true);
     try {
       const res = await productApi.getProductsPaged({
+        ...(scopedBranchId ? { branchId: scopedBranchId } : {}),
         pageIndex,
         pageSize,
         skus: appliedFilters.skus.length > 0 ? appliedFilters.skus : undefined,
@@ -227,6 +261,7 @@ export const ProductListPage: React.FC = () => {
               hasBatches: Boolean(p.hasBatches),
               nearExpiryThresholdDays: p.nearExpiryThresholdDays ?? null,
               allowRepack: Boolean((p as { allowRepack?: boolean }).allowRepack),
+              isRawMaterial: Boolean((p as { isRawMaterial?: boolean }).isRawMaterial),
               sellRawByWeight: p.sellRawByWeight ?? true,
               processedSellingPricePerKg:
                 (p as { processedSellingPricePerKg?: number | null }).processedSellingPricePerKg ?? null,
@@ -234,6 +269,7 @@ export const ProductListPage: React.FC = () => {
               isBaseUnitPurchaseUnit,
               purchaseUnit,
               uomConversions,
+              comboComponents: Array.isArray((p as any).comboComponents) ? (p as any).comboComponents : [],
             };
           })
         );
@@ -250,7 +286,13 @@ export const ProductListPage: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
-  }, [pageIndex, pageSize, appliedFilters]);
+  }, [scopedBranchId, pageIndex, pageSize, appliedFilters]);
+
+  useEffect(() => {
+    setPageIndex(1);
+    setSelectedProductIds([]);
+    setIsBulkEditMenuOpen(false);
+  }, [scopedBranchId]);
 
   useEffect(() => {
     fetchProducts();
@@ -262,13 +304,54 @@ export const ProductListPage: React.FC = () => {
 
   const [isProductFormOpen, setIsProductFormOpen] = useState(false);
   const [productToEdit, setProductToEdit] = useState<ProductItem | null>(null);
+  const [isManufacturedModalOpen, setIsManufacturedModalOpen] = useState(false);
+  const [manufacturedProductToEdit, setManufacturedProductToEdit] = useState<ProductItem | null>(null);
 
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<ProductItem | null>(null);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
 
-  // Table selection
+  // Table selection & bulk modals
   const [selectedProductIds, setSelectedProductIds] = useState<string[]>([]);
+  const [isBulkEditMenuOpen, setIsBulkEditMenuOpen] = useState<boolean>(false);
+  const [isStatusSubmenuOpen, setIsStatusSubmenuOpen] = useState<boolean>(false);
+  const bulkEditMenuRef = useRef<HTMLDivElement | null>(null);
+  const [isAddProductMenuOpen, setIsAddProductMenuOpen] = useState<boolean>(false);
+  const addProductMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!isBulkEditMenuOpen) {
+      setIsStatusSubmenuOpen(false);
+      return;
+    }
+    const onOutside = (e: MouseEvent) => {
+      if (bulkEditMenuRef.current && !bulkEditMenuRef.current.contains(e.target as Node)) {
+        setIsBulkEditMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onOutside);
+    return () => document.removeEventListener('mousedown', onOutside);
+  }, [isBulkEditMenuOpen]);
+
+  useEffect(() => {
+    if (!isAddProductMenuOpen) return;
+    const onOutside = (e: MouseEvent) => {
+      if (addProductMenuRef.current && !addProductMenuRef.current.contains(e.target as Node)) {
+        setIsAddProductMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsAddProductMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onOutside);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onOutside);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isAddProductMenuOpen]);
 
   // Delete product modal states
   const [productToDelete, setProductToDelete] = useState<ProductItem | null>(null);
@@ -370,40 +453,51 @@ export const ProductListPage: React.FC = () => {
   const handleSaveProduct = async (
     data: Partial<ProductItem>,
     saveAndAddNew?: boolean,
-    deletedUnitIds?: string[]
+    deletedUnitIds?: string[],
+    overrideProductToEdit?: ProductItem | null
   ) => {
+    const targetToEdit = overrideProductToEdit !== undefined ? overrideProductToEdit : productToEdit;
     try {
-      if (productToEdit) {
-        // Cập nhật sản phẩm qua PUT /api/products/{id}
-        await productApi.updateProduct(productToEdit.id, {
-          name: data.productName || productToEdit.productName,
-          categoryId: data.categoryId || productToEdit.categoryId,
-          sellingPrice: data.sellingPrice ?? productToEdit.sellingPrice,
-          barcode: data.barcode?.trim() || undefined,
-          baseUnit: data.baseUnit?.trim() || productToEdit.baseUnit || 'Cái',
-          costPrice: data.costPrice,
-          vatRate: data.vatRate ?? productToEdit.vatRate ?? 0,
-          status: data.status ?? productToEdit.status,
-          imageUrl: data.imageUrl,
-          imageUrls: data.imageUrls || (data.imageUrl ? [data.imageUrl] : []),
-          description: data.description,
-          internalNote: data.internalNote,
-          isFavorite: data.isFavorite ?? productToEdit.isFavorite,
-          hasBatches: data.hasBatches !== undefined ? data.hasBatches : Boolean(productToEdit.hasBatches),
-          nearExpiryThresholdDays:
-            data.nearExpiryThresholdDays !== undefined
-              ? data.nearExpiryThresholdDays
-              : productToEdit.nearExpiryThresholdDays ?? null,
-          allowRepack: data.allowRepack !== undefined ? data.allowRepack : Boolean(productToEdit.allowRepack),
-          processedSellingPricePerKg:
-            data.processedSellingPricePerKg !== undefined
-              ? data.processedSellingPricePerKg
-              : productToEdit.processedSellingPricePerKg ?? null,
-          eligibleForVatReduction: data.eligibleForVatReduction ?? productToEdit.eligibleForVatReduction ?? false,
-          taxCategory: data.taxCategory ?? productToEdit.taxCategory ?? 'STANDARD_1PCT',
-          sellRawByWeight: data.sellRawByWeight ?? productToEdit.sellRawByWeight ?? true,
-          isBaseUnitPurchaseUnit: data.isBaseUnitPurchaseUnit ?? productToEdit.isBaseUnitPurchaseUnit,
-        });
+      if (targetToEdit) {
+        if (scopedBranchId) {
+          await storeProductApi.updateProduct(scopedBranchId, targetToEdit.id, {
+            name: data.productName || targetToEdit.productName,
+            retailPrice: data.sellingPrice ?? targetToEdit.sellingPrice,
+            status: (data.status ?? targetToEdit.status) === 'Active' ? 'Active' : 'Inactive',
+          });
+        } else {
+          // Cập nhật sản phẩm qua PUT /api/products/{id}
+          await productApi.updateProduct(targetToEdit.id, {
+            name: data.productName || targetToEdit.productName,
+            categoryId: data.categoryId || targetToEdit.categoryId,
+            sellingPrice: data.sellingPrice ?? targetToEdit.sellingPrice,
+            barcode: data.barcode?.trim() || undefined,
+            baseUnit: data.baseUnit?.trim() || targetToEdit.baseUnit || 'Cái',
+            costPrice: data.costPrice,
+            vatRate: data.vatRate ?? targetToEdit.vatRate ?? 0,
+            status: data.status ?? targetToEdit.status,
+            imageUrl: data.imageUrl,
+            imageUrls: data.imageUrls || (data.imageUrl ? [data.imageUrl] : []),
+            description: data.description,
+            internalNote: data.internalNote,
+            isFavorite: data.isFavorite ?? targetToEdit.isFavorite,
+            hasBatches: data.hasBatches !== undefined ? data.hasBatches : Boolean(targetToEdit.hasBatches),
+            nearExpiryThresholdDays:
+              data.nearExpiryThresholdDays !== undefined
+                ? data.nearExpiryThresholdDays
+                : targetToEdit.nearExpiryThresholdDays ?? null,
+            allowRepack: data.allowRepack !== undefined ? data.allowRepack : Boolean(targetToEdit.allowRepack),
+            isRawMaterial: data.isRawMaterial !== undefined ? data.isRawMaterial : Boolean(targetToEdit.isRawMaterial),
+            processedSellingPricePerKg:
+              data.processedSellingPricePerKg !== undefined
+                ? data.processedSellingPricePerKg
+                : targetToEdit.processedSellingPricePerKg ?? null,
+            eligibleForVatReduction: data.eligibleForVatReduction ?? targetToEdit.eligibleForVatReduction ?? false,
+            taxCategory: data.taxCategory ?? targetToEdit.taxCategory ?? 'STANDARD_1PCT',
+            sellRawByWeight: data.sellRawByWeight ?? targetToEdit.sellRawByWeight ?? true,
+            isBaseUnitPurchaseUnit: data.isBaseUnitPurchaseUnit ?? targetToEdit.isBaseUnitPurchaseUnit,
+          });
+        }
 
         // 1. Xóa các đơn vị quy đổi đã bị người dùng gỡ bỏ qua DELETE /api/product-units/{id}
         if (deletedUnitIds && deletedUnitIds.length > 0) {
@@ -422,7 +516,7 @@ export const ProductListPage: React.FC = () => {
           for (const uom of validUnits) {
             if (uom.id.startsWith('uom-')) {
               try {
-                await productApi.createProductUnit(productToEdit.id, {
+                await productApi.createProductUnit(targetToEdit.id, {
                   unitName: uom.unitName,
                   conversionRate: uom.conversionRate,
                   price: uom.price,
@@ -454,7 +548,7 @@ export const ProductListPage: React.FC = () => {
         showToast(`Cập nhật hàng hóa "${data.productName}" thành công.`);
         setProducts((prev) =>
           prev.map((p) =>
-            p.id === productToEdit.id
+            p.id === targetToEdit.id
               ? {
                   ...p,
                   ...data,
@@ -464,7 +558,7 @@ export const ProductListPage: React.FC = () => {
               : p
           )
         );
-        if (selectedProduct && selectedProduct.id === productToEdit.id) {
+        if (selectedProduct && selectedProduct.id === targetToEdit.id) {
           setSelectedProduct({
             ...selectedProduct,
             ...data,
@@ -491,11 +585,14 @@ export const ProductListPage: React.FC = () => {
           hasBatches: data.hasBatches ?? false,
           nearExpiryThresholdDays: data.nearExpiryThresholdDays ?? null,
           allowRepack: data.allowRepack ?? false,
+          isRawMaterial: data.isRawMaterial ?? false,
           processedSellingPricePerKg: data.processedSellingPricePerKg ?? null,
           eligibleForVatReduction: data.eligibleForVatReduction ?? false,
           taxCategory: data.taxCategory ?? 'STANDARD_1PCT',
           sellRawByWeight: data.sellRawByWeight ?? true,
           isBaseUnitPurchaseUnit: data.isBaseUnitPurchaseUnit ?? true,
+          comboComponents: data.comboComponents,
+          productType: data.comboComponents?.length ? 'MANUFACTURED' : undefined,
         });
 
         // Thêm các đơn vị quy đổi cho sản phẩm vừa tạo qua POST /api/products/{id}/units
@@ -617,29 +714,38 @@ export const ProductListPage: React.FC = () => {
   const handleToggleStatus = async (product: ProductItem) => {
     const nextStatus = product.status === 'Active' ? 'Discontinued' : 'Active';
     try {
-      await productApi.updateProduct(product.id, {
-        name: product.productName,
-        categoryId: product.categoryId,
-        sellingPrice: product.sellingPrice,
-        barcode: product.barcode?.trim() || undefined,
-        baseUnit: product.baseUnit || 'Cái',
-        costPrice: product.costPrice,
-        vatRate: product.vatRate ?? 0,
-        status: nextStatus,
-        imageUrl: product.imageUrl,
-        imageUrls: product.imageUrls,
-        description: product.description,
-        internalNote: product.internalNote,
-        isFavorite: product.isFavorite ?? false,
-        hasBatches: product.hasBatches ?? false,
-        nearExpiryThresholdDays: product.nearExpiryThresholdDays ?? null,
-        allowRepack: product.allowRepack ?? false,
-        processedSellingPricePerKg: product.processedSellingPricePerKg ?? null,
-        eligibleForVatReduction: product.eligibleForVatReduction ?? false,
-        taxCategory: product.taxCategory ?? 'STANDARD_1PCT',
-        sellRawByWeight: product.sellRawByWeight ?? true,
-        isBaseUnitPurchaseUnit: product.isBaseUnitPurchaseUnit,
-      });
+      if (scopedBranchId) {
+        await storeProductApi.toggleStatus(
+          scopedBranchId,
+          product.id,
+          nextStatus === 'Active' ? 'Active' : 'Inactive'
+        );
+      } else {
+        await productApi.updateProduct(product.id, {
+          name: product.productName,
+          categoryId: product.categoryId,
+          sellingPrice: product.sellingPrice,
+          barcode: product.barcode?.trim() || undefined,
+          baseUnit: product.baseUnit || 'Cái',
+          costPrice: product.costPrice,
+          vatRate: product.vatRate ?? 0,
+          status: nextStatus,
+          imageUrl: product.imageUrl,
+          imageUrls: product.imageUrls,
+          description: product.description,
+          internalNote: product.internalNote,
+          isFavorite: product.isFavorite ?? false,
+          hasBatches: product.hasBatches ?? false,
+          nearExpiryThresholdDays: product.nearExpiryThresholdDays ?? null,
+          allowRepack: product.allowRepack ?? false,
+          isRawMaterial: product.isRawMaterial ?? false,
+          processedSellingPricePerKg: product.processedSellingPricePerKg ?? null,
+          eligibleForVatReduction: product.eligibleForVatReduction ?? false,
+          taxCategory: product.taxCategory ?? 'STANDARD_1PCT',
+          sellRawByWeight: product.sellRawByWeight ?? true,
+          isBaseUnitPurchaseUnit: product.isBaseUnitPurchaseUnit,
+        });
+      }
       setProducts((current) =>
         current.map((item) => (item.id === product.id ? { ...item, status: nextStatus } : item))
       );
@@ -673,6 +779,7 @@ export const ProductListPage: React.FC = () => {
         hasBatches: nextVal,
         nearExpiryThresholdDays: product.nearExpiryThresholdDays ?? null,
         allowRepack: product.allowRepack ?? false,
+        isRawMaterial: product.isRawMaterial ?? false,
         processedSellingPricePerKg: product.processedSellingPricePerKg ?? null,
         eligibleForVatReduction: Boolean(product.eligibleForVatReduction),
         taxCategory: product.taxCategory ?? 'STANDARD_1PCT',
@@ -716,6 +823,7 @@ export const ProductListPage: React.FC = () => {
         hasBatches: product.hasBatches ?? false,
         nearExpiryThresholdDays: product.nearExpiryThresholdDays ?? null,
         allowRepack: product.allowRepack ?? false,
+        isRawMaterial: product.isRawMaterial ?? false,
         processedSellingPricePerKg: product.processedSellingPricePerKg ?? null,
         eligibleForVatReduction: product.eligibleForVatReduction ?? false,
         taxCategory: product.taxCategory ?? 'STANDARD_1PCT',
@@ -805,6 +913,76 @@ export const ProductListPage: React.FC = () => {
     }
   };
 
+  const handleBulkChangeStatus = async (nextStatus: 'Active' | 'Discontinued') => {
+    if (selectedProductIds.length === 0) return;
+    const targets = products.filter((p) => selectedProductIds.includes(p.id));
+    if (targets.length === 0) return;
+    try {
+      await Promise.all(
+        targets.map((product) =>
+          scopedBranchId
+            ? storeProductApi.toggleStatus(
+                scopedBranchId,
+                product.id,
+                nextStatus === 'Active' ? 'Active' : 'Inactive'
+              )
+            : productApi.updateProduct(product.id, {
+                name: product.productName,
+                categoryId: product.categoryId,
+                sellingPrice: product.sellingPrice,
+                barcode: product.barcode?.trim() || undefined,
+                baseUnit: product.baseUnit || 'Cái',
+                costPrice: product.costPrice,
+                vatRate: product.vatRate ?? 0,
+                status: nextStatus,
+                imageUrl: product.imageUrl,
+                imageUrls: product.imageUrls,
+                description: product.description,
+                internalNote: product.internalNote,
+                isFavorite: product.isFavorite ?? false,
+                hasBatches: product.hasBatches ?? false,
+                nearExpiryThresholdDays: product.nearExpiryThresholdDays ?? null,
+                allowRepack: product.allowRepack ?? false,
+                isRawMaterial: product.isRawMaterial ?? false,
+                processedSellingPricePerKg: product.processedSellingPricePerKg ?? null,
+                eligibleForVatReduction: product.eligibleForVatReduction ?? false,
+                taxCategory: product.taxCategory ?? 'STANDARD_1PCT',
+                sellRawByWeight: product.sellRawByWeight ?? true,
+                isBaseUnitPurchaseUnit: product.isBaseUnitPurchaseUnit,
+              })
+        )
+      );
+      setProducts((current) =>
+        current.map((item) =>
+          selectedProductIds.includes(item.id) ? { ...item, status: nextStatus } : item
+        )
+      );
+      setSelectedProductIds([]);
+      showToast(
+        `Đã chuyển ${targets.length} sản phẩm sang trạng thái: ${nextStatus === 'Active' ? 'Đang bán' : 'Ngừng kinh doanh'}`
+      );
+    } catch (err: any) {
+      showToast(err?.response?.data?.message || err?.message || 'Không thể cập nhật trạng thái hàng loạt.', 'error');
+    }
+  };
+
+  const selectedProductsForMapping = useMemo<SelectedMappingProduct[]>(
+    () =>
+      products
+        .filter((p) => selectedProductIds.includes(p.id))
+        .map((p) => ({
+          id: p.id,
+          productCode: p.productCode,
+          productName: p.productName,
+          barcode: p.barcode,
+          baseUnit: p.baseUnit,
+          sellingPrice: p.sellingPrice,
+          costPrice: p.costPrice,
+          status: p.status,
+        })),
+    [products, selectedProductIds]
+  );
+
   const handleExcelImported = async (result: { summary: { createCount: number; updateCount: number; errorCount: number } }) => {
     await fetchCategories();
     await fetchProducts();
@@ -847,6 +1025,175 @@ export const ProductListPage: React.FC = () => {
           </div>
 
         <div className="so-list-header-actions">
+          {selectedProductIds.length > 0 && (
+            <div ref={bulkEditMenuRef} style={{ position: 'relative' }}>
+              <button
+                type="button"
+                className="po-btn po-btn-secondary"
+                onClick={() => setIsBulkEditMenuOpen((prev) => !prev)}
+                style={{
+                  borderColor: '#0066FF',
+                  color: '#0066FF',
+                  backgroundColor: '#F0F6FF',
+                }}
+              >
+                <Edit3 size={14} />
+                <span>Chỉnh sửa ({selectedProductIds.length})</span>
+                <ChevronDown size={14} />
+              </button>
+
+              {isBulkEditMenuOpen && (
+                <div
+                  role="menu"
+                  style={{
+                    position: 'absolute',
+                    top: 'calc(100% + 6px)',
+                    right: 0,
+                    zIndex: 600,
+                    minWidth: 224,
+                    backgroundColor: '#FFFFFF',
+                    border: '1px solid #DBE9FE',
+                    borderRadius: 12,
+                    boxShadow: '0 14px 34px rgba(0, 30, 90, 0.14)',
+                    padding: 6,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 2,
+                  }}
+                >
+                  {isOwnerRole(currentUser?.role) && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setIsBulkEditMenuOpen(false);
+                        setIsBranchMappingOpen(true);
+                      }}
+                      style={{
+                        width: '100%',
+                        padding: '8px 10px',
+                        borderRadius: 8,
+                        border: 'none',
+                        backgroundColor: 'transparent',
+                        color: '#0f172a',
+                        fontSize: 12.5,
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 8,
+                        textAlign: 'left',
+                      }}
+                    >
+                      <ArrowRightLeft size={14} color="#0f766e" />
+                      <span>Gán sang chi nhánh</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    aria-expanded={isStatusSubmenuOpen}
+                    onClick={() => setIsStatusSubmenuOpen((prev) => !prev)}
+                    style={{
+                      width: '100%',
+                      padding: '8px 10px',
+                      borderRadius: 8,
+                      border: 'none',
+                      backgroundColor: isStatusSubmenuOpen ? '#f0fdfa' : 'transparent',
+                      color: isStatusSubmenuOpen ? '#0f766e' : '#0f172a',
+                      fontSize: 12.5,
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 8,
+                      textAlign: 'left',
+                    }}
+                  >
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                      <RefreshCw size={14} color="#0f766e" />
+                      <span>Chuyển trạng thái</span>
+                    </span>
+                    {isStatusSubmenuOpen ? (
+                      <ChevronDown size={14} color="#0f766e" />
+                    ) : (
+                      <ChevronRight size={14} color="#64748b" />
+                    )}
+                  </button>
+
+                  {isStatusSubmenuOpen && (
+                    <div
+                      style={{
+                        marginTop: 2,
+                        marginLeft: 10,
+                        paddingLeft: 8,
+                        borderLeft: '2px solid #ccfbf1',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 2,
+                      }}
+                    >
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setIsBulkEditMenuOpen(false);
+                          void handleBulkChangeStatus('Active');
+                        }}
+                        style={{
+                          width: '100%',
+                          padding: '7px 10px',
+                          borderRadius: 7,
+                          border: 'none',
+                          backgroundColor: 'transparent',
+                          color: '#15803d',
+                          fontSize: 12.5,
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 8,
+                          textAlign: 'left',
+                        }}
+                      >
+                        <CheckCircle2 size={14} color="#16a34a" />
+                        <span>Đang bán</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setIsBulkEditMenuOpen(false);
+                          void handleBulkChangeStatus('Discontinued');
+                        }}
+                        style={{
+                          width: '100%',
+                          padding: '7px 10px',
+                          borderRadius: 7,
+                          border: 'none',
+                          backgroundColor: 'transparent',
+                          color: '#475569',
+                          fontSize: 12.5,
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 8,
+                          textAlign: 'left',
+                        }}
+                      >
+                        <Ban size={14} color="#64748b" />
+                        <span>Ngừng kinh doanh</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
           <Link
             to="/store-owner/categories"
             className="po-btn po-btn-secondary"
@@ -855,35 +1202,65 @@ export const ProductListPage: React.FC = () => {
             <Folder size={14} />
             <span>Nhóm hàng</span>
           </Link>
-          <Link
-            to="/store-owner/stores/products"
-            className="po-btn po-btn-secondary"
-            title="Sản phẩm theo cửa hàng"
-          >
-            <Store size={14} />
-            <span>Sản phẩm theo Cửa hàng</span>
-          </Link>
-          <Link
-            to="/store-owner/suppliers/products"
-            className="po-btn po-btn-secondary"
-            title="Sản phẩm theo nhà cung cấp"
-          >
-            <Package size={14} />
-            <span>SP theo NCC</span>
-          </Link>
-          <button
-            type="button"
-            className="po-btn po-btn-primary"
-            onClick={() => {
-              setProductToEdit(null);
-              setIsProductFormOpen(true);
-            }}
-          >
-            <Plus size={14} />
-            <span>Thêm hàng hóa</span>
+          <div ref={addProductMenuRef} style={{ position: 'relative' }}>
+            <button
+              type="button"
+              className="po-btn po-btn-primary"
+              aria-haspopup="menu"
+              aria-expanded={isAddProductMenuOpen}
+              onClick={() => setIsAddProductMenuOpen((prev) => !prev)}
+            >
+              <Plus size={14} />
+              <span>Thêm hàng hóa</span>
+              <ChevronDown size={14} />
+            </button>
+
+            {isAddProductMenuOpen && (
+              <div role="menu" className="product-add-dropdown-menu">
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="product-add-dropdown-item"
+                  onClick={() => {
+                    setIsAddProductMenuOpen(false);
+                    setProductToEdit(null);
+                    setIsProductFormOpen(true);
+                  }}
+                >
+                  <Package size={15} color="#0F766E" />
+                  <span>Tạo hàng hóa</span>
                 </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="product-add-dropdown-item"
+                  onClick={() => {
+                    setIsAddProductMenuOpen(false);
+                    setManufacturedProductToEdit(null);
+                    setIsManufacturedModalOpen(true);
+                  }}
+                >
+                  <Factory size={15} color="#0F766E" />
+                  <span>Tạo hàng sản xuất</span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
+
+      {isBranchMappingOpen && isOwnerRole(currentUser?.role) && selectedProductsForMapping.length > 0 && (
+        <BranchProductMappingDialog
+          initialSourceId={topbarBranch.id}
+          activeBranchName={topbarBranch.name}
+          selectedProducts={selectedProductsForMapping}
+          onClose={() => setIsBranchMappingOpen(false)}
+          onAssigned={() => {
+            showToast('Đã gán sản phẩm sang chi nhánh đích (mặc định Ngừng bán, tồn 0, giá vốn 0 đ).');
+            void fetchProducts();
+          }}
+        />
+      )}
 
       <div style={{ flexShrink: 0, marginBottom: 8, minWidth: 0, maxWidth: '100%' }}>
         <MasterProductFilterBar
@@ -897,6 +1274,8 @@ export const ProductListPage: React.FC = () => {
           }}
           onReset={() => {
             setAppliedFilters(DEFAULT_PRODUCT_FILTERS);
+            setSelectedProductIds([]);
+            setIsBulkEditMenuOpen(false);
             setPageIndex(1);
           }}
           onExport={handleExport}
@@ -910,18 +1289,30 @@ export const ProductListPage: React.FC = () => {
         products={filteredProducts}
         totalCount={totalCount}
         pageIndex={pageIndex}
-          pageSize={pageSize}
+        pageSize={pageSize}
         userRole={userRole}
         isLoading={isLoading}
-          onPageChange={(page) => setPageIndex(page)}
-          onPageSizeChange={(newSize) => {
-            setPageSize(newSize);
-            setPageIndex(1);
-          }}
+        selectedIds={selectedProductIds}
+        onSelectionChange={setSelectedProductIds}
+        onPageChange={(page) => setPageIndex(page)}
+        onPageSizeChange={(newSize) => {
+          setPageSize(newSize);
+          setPageIndex(1);
+        }}
         onEdit={(prod) => {
-          setProductToEdit(prod);
           setIsDetailModalOpen(false);
-          setIsProductFormOpen(true);
+          if (prod.comboComponents?.length) {
+            setManufacturedProductToEdit(prod);
+            setIsManufacturedModalOpen(true);
+          } else {
+            setProductToEdit(prod);
+            setIsProductFormOpen(true);
+          }
+        }}
+        onChangeStatus={(prod, nextStatus) => {
+          if (prod.status !== nextStatus) {
+            void handleToggleStatus(prod);
+          }
         }}
         onOpenCreate={() => {
           setProductToEdit(null);
@@ -936,6 +1327,42 @@ export const ProductListPage: React.FC = () => {
         categories={categories}
         onClose={() => setIsProductFormOpen(false)}
         onSave={handleSaveProduct}
+        onOpenCreateCategoryModal={() => {
+          setCategoryToEdit(null);
+          setIsCategoryModalOpen(true);
+        }}
+        userRole={userRole}
+      />
+
+      {/* 3b. Manufactured Product Form Modal (Tạo / Sửa hàng sản xuất riêng biệt) */}
+      <ManufacturedProductFormModal
+        isOpen={isManufacturedModalOpen}
+        productToEdit={manufacturedProductToEdit}
+        categories={categories}
+        availableProducts={
+          componentProducts.length > 0
+            ? componentProducts
+            : products.map((p) => ({
+                id: p.id,
+                productCode: p.productCode,
+                productName: p.productName,
+                barcode: p.barcode,
+                baseUnit: p.baseUnit,
+                costPrice: p.costPrice ?? 0,
+                sellingPrice: p.sellingPrice ?? 0,
+                isRawMaterial: Boolean(p.isRawMaterial),
+                sellRawByWeight: Boolean(p.sellRawByWeight),
+              }))
+        }
+        onClose={() => {
+          setIsManufacturedModalOpen(false);
+          setManufacturedProductToEdit(null);
+        }}
+        onSave={async (data, deletedUnitIds) => {
+          await handleSaveProduct(data, false, deletedUnitIds, manufacturedProductToEdit);
+          setIsManufacturedModalOpen(false);
+          setManufacturedProductToEdit(null);
+        }}
         onOpenCreateCategoryModal={() => {
           setCategoryToEdit(null);
           setIsCategoryModalOpen(true);

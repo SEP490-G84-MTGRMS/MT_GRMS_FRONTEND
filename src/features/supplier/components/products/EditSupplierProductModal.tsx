@@ -80,7 +80,7 @@ const StatusToggle: FC<{
     style={{
       width: 52,
       height: 28,
-      borderRadius: 999,
+      borderRadius: 6,
       border: 'none',
       padding: 3,
       cursor: 'pointer',

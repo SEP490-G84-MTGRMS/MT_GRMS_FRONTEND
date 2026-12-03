@@ -138,7 +138,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
           maxHeight: '88vh',
           display: 'flex',
           flexDirection: 'column',
-          borderRadius: 16,
+          borderRadius: 8,
           overflow: 'hidden',
           backgroundColor: '#FFFFFF',
         }}
@@ -175,7 +175,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                     fontSize: 11,
                     fontWeight: 700,
                     padding: '2px 8px',
-                    borderRadius: 9999,
+                    borderRadius: 6,
                   }}
                 >
                   {isDiscontinued ? 'Ngừng kinh doanh' : 'Đang bán'}
@@ -188,7 +188,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                       fontSize: 11,
                       fontWeight: 700,
                       padding: '2px 8px',
-                      borderRadius: 9999,
+                      borderRadius: 6,
                       border: '1px solid #BFDBFE',
                     }}
                   >
@@ -206,7 +206,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                     onClick={() => setSelectedUnitName(product.baseUnit || 'Cái')}
                     style={{
                       padding: '3px 10px',
-                      borderRadius: 9999,
+                      borderRadius: 6,
                       fontSize: 12,
                       fontWeight: isBaseUnit ? 700 : 500,
                       backgroundColor: isBaseUnit ? '#0F766E' : '#F1F5F9',
@@ -226,7 +226,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                         onClick={() => setSelectedUnitName(u.unitName)}
                         style={{
                           padding: '3px 10px',
-                          borderRadius: 9999,
+                          borderRadius: 6,
                           fontSize: 12,
                           fontWeight: isSelected ? 700 : 500,
                           backgroundColor: isSelected ? '#0F766E' : '#F1F5F9',
@@ -842,7 +842,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                 maxWidth: '90vw',
                 maxHeight: '90vh',
                 backgroundColor: '#FFFFFF',
-                borderRadius: 16,
+                borderRadius: 8,
                 padding: 12,
                 boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
                 display: 'flex',

@@ -10,6 +10,7 @@ import { supplierVisitApi, type SupplierVisitEligibility } from '../api/supplier
 import { branchApi } from '../../purchase-order/api/branchApi';
 import { InventoryFilterBar } from '../components/InventoryFilterBar';
 import { InventoryTable } from '../components/InventoryTable';
+import { InventoryBatchDrawer } from '../components/InventoryBatchDrawer';
 import { SupplierVisitModal } from '../components/SupplierVisitModal';
 import '../../purchase-order/purchase-order.css';
 import '../../supplier/supplier.css';
@@ -37,11 +38,19 @@ export const InventoryListPage: FC = () => {
   const { isBranchLocked, lockedBranchId, scopedBranchId, isEmployee } = useBranchScope();
   const lockedBranch = lockedBranchId;
   const batchBase = isEmployee ? '/employee/batches' : '/store-owner/batches';
+  const [drawerItem, setDrawerItem] = useState<InventoryItem | null>(null);
 
   const [applied, setApplied] = useState<InventoryFilterState>(() => ({
     ...DEFAULT_INVENTORY_FILTERS,
     branchId: scopedBranchId,
+    pageSize: 15,
   }));
+
+  useEffect(() => {
+    if (![15, 20, 30, 50].includes(applied.pageSize)) {
+      setApplied((prev) => ({ ...prev, pageSize: 15, pageIndex: 1 }));
+    }
+  }, [applied.pageSize]);
 
   useEffect(() => {
     setApplied((prev) =>
@@ -347,6 +356,7 @@ export const InventoryListPage: FC = () => {
         onPageSizeChange={(size) =>
           setApplied((prev) => ({ ...prev, pageSize: size, pageIndex: 1 }))
         }
+        onRowClick={(item) => setDrawerItem(item)}
         onViewBatches={(item) => {
           const params = new URLSearchParams();
           params.set('sku', item.sku);
@@ -354,6 +364,12 @@ export const InventoryListPage: FC = () => {
           params.set('from', 'inventory');
           navigate(`${batchBase}?${params.toString()}`);
         }}
+      />
+
+      <InventoryBatchDrawer
+        isOpen={Boolean(drawerItem)}
+        item={drawerItem}
+        onClose={() => setDrawerItem(null)}
       />
 
       {canUseSupplierVisit && visitEligibility && (

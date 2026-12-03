@@ -87,7 +87,7 @@
 
 .supplier-table-scroll-container::-webkit-scrollbar-thumb {
   background: #cbd5e1;
-  border-radius: 9999px;
+  border-radius: 6px;
   transition: background-color 0.15s ease;
 }
 
@@ -251,7 +251,7 @@
   align-items: center;
   justify-content: center;
   padding: 6px;
-  border-radius: 9999px;
+  border-radius: 6px;
   border: 1px solid #e5e7eb;
   background: #ffffff;
   cursor: pointer;
@@ -272,7 +272,7 @@
   color: var(--blue-primary);
   background: var(--blue-light);
   border: 1px solid var(--blue-border);
-  border-radius: 9999px;
+  border-radius: 6px;
   cursor: pointer;
   transition: background 0.15s, transform 0.1s;
 }
@@ -297,7 +297,7 @@
 .stat-card {
   background: #ffffff;
   border: 1px solid #e5edf8;
-  border-radius: 24px;
+  border-radius: 10px;
   padding: 20px;
   display: flex;
   flex-direction: column;
@@ -461,7 +461,7 @@
 .supplier-table-wrap {
   background: #ffffff;
   border: 1px solid #e5edf8;
-  border-radius: 24px;
+  border-radius: 10px;
   box-shadow: 0 10px 30px rgba(0, 50, 150, 0.06);
   overflow: hidden;
 }
@@ -518,7 +518,7 @@
   background: var(--blue-light);
   color: var(--blue-primary);
   border: 1px solid var(--blue-border);
-  border-radius: 9999px;
+  border-radius: 6px;
   white-space: nowrap;
 }
 
@@ -543,7 +543,7 @@
   font-weight: 600;
   background: var(--blue-light);
   color: var(--blue-primary);
-  border-radius: 9999px;
+  border-radius: 6px;
   border: 1px solid var(--blue-border);
 }
 
@@ -557,7 +557,7 @@
   background: #fff0f0;
   color: #ff3b30;
   border: 1px solid #ffd6d6;
-  border-radius: 9999px;
+  border-radius: 6px;
 }
 
 .sup-rating {
@@ -615,7 +615,7 @@
   font-size: 0.75rem;
   background: #ffffff;
   border: 1px solid #dbe9fe;
-  border-radius: 9999px;
+  border-radius: 6px;
   font-family: var(--font-mono);
   color: #1f2937;
   outline: none;
@@ -647,7 +647,7 @@
   padding: 4px 12px;
   font-size: 0.72rem;
   font-weight: 600;
-  border-radius: 9999px;
+  border-radius: 6px;
   border: 1px solid transparent;
   white-space: nowrap;
 }
@@ -693,7 +693,7 @@
 
 .modal-box {
   background: #ffffff;
-  border-radius: 16px;
+  border-radius: 8px;
   width: 100%;
   max-width: 720px;
   max-height: 90vh;
@@ -1056,7 +1056,7 @@
   padding: 2px 8px;
   font-size: 0.65rem;
   font-weight: 700;
-  border-radius: 9999px;
+  border-radius: 6px;
   border: 1px solid transparent;
 }
 .ledger-doctype--purchase  { background: #fff0f0; color: #ff3b30; border-color: #ffd6d6; }
@@ -1246,7 +1246,7 @@
 
 .supplier-detail-stat-card {
   background: #ffffff;
-  border-radius: 20px;
+  border-radius: 10px;
   border: 1px solid #e5e7eb;
   padding: 18px 22px;
   box-shadow: 0 2px 6px rgba(0, 50, 150, 0.02);
@@ -1340,7 +1340,7 @@
 /* Detail Card Box */
 .supplier-detail-card {
   background: #ffffff;
-  border-radius: 24px;
+  border-radius: 10px;
   border: 1px solid #e5e7eb;
   padding: 24px;
   box-shadow: 0 2px 8px rgba(0, 50, 150, 0.02);
@@ -1406,7 +1406,7 @@
 .supplier-bank-box {
   background: linear-gradient(135deg, var(--blue-light), var(--bg-soft-blue));
   border: 1px solid var(--blue-border);
-  border-radius: 18px;
+  border-radius: 8px;
   padding: 16px 20px;
   display: flex;
   flex-direction: column;
@@ -1417,7 +1417,7 @@
 .supplier-vietqr-card {
   background: #ffffff;
   border: 1px solid #e2e8f0;
-  border-radius: 18px;
+  border-radius: 8px;
   padding: 16px;
   display: flex;
   flex-direction: column;
@@ -1453,7 +1453,7 @@
   color: #0f766e;
   background: #ccfbf1;
   padding: 3px 10px;
-  border-radius: 9999px;
+  border-radius: 6px;
   letter-spacing: 0.02em;
 }
 
@@ -1577,7 +1577,7 @@
 
 .supplier-qr-modal-content {
   background: #ffffff;
-  border-radius: 20px;
+  border-radius: 10px;
   width: 100%;
   max-width: 420px;
   overflow: hidden;

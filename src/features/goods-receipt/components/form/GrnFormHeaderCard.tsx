@@ -2,9 +2,10 @@ import type { CSSProperties, FC, ReactNode } from 'react';
 import type {
   PaymentMethod,
   PaymentTerm,
-  PoLookupOption,
   UserRole,
 } from '../../types/grn.types';
+import { GrnSupplierCombobox, type GrnSupplierOption } from './GrnSupplierCombobox';
+import { GrnDateTimePicker } from './GrnDateTimePicker';
 
 export interface GrnBranchOption {
   id: string;
@@ -14,9 +15,9 @@ export interface GrnBranchOption {
 interface GrnFormHeaderCardProps {
   grnNo: string;
   branchId: string;
-  poReference: string;
-  availablePos: PoLookupOption[];
   branches?: GrnBranchOption[];
+  suppliers?: GrnSupplierOption[];
+  supplierId?: string;
   supplierName: string;
   supplierCode: string;
   receiptTime: string;
@@ -28,7 +29,9 @@ interface GrnFormHeaderCardProps {
   employeeBranchId?: string;
   readOnly?: boolean;
   onBranchChange: (branchId: string) => void;
-  onPoChange: (poCode: string) => void;
+  onSupplierSelect?: (supplier: GrnSupplierOption) => void;
+  onOpenCreateSupplier?: () => void;
+  onReceiptTimeChange?: (val: string) => void;
   onInvoiceNoChange: (val: string) => void;
   onPaymentTermChange: (val: PaymentTerm) => void;
   onPaymentMethodChange: (val: PaymentMethod) => void;
@@ -75,41 +78,40 @@ const FieldCol: FC<{ label: string; span?: number; children: ReactNode }> = ({
   </div>
 );
 
+export const isValidCreditPaymentTerm = (raw: string): boolean => {
+  const trimmed = String(raw || '').trim();
+  if (!/^\d+$/.test(trimmed)) return false;
+  const num = Number(trimmed);
+  return Number.isInteger(num) && num > 1;
+};
+
 export const GrnFormHeaderCard: FC<GrnFormHeaderCardProps> = ({
   grnNo,
   branchId,
-  poReference,
-  availablePos: _availablePos = [],
   branches = [],
+  suppliers = [],
+  supplierId = '',
   supplierName,
-  supplierCode,
+  supplierCode: _supplierCode,
   receiptTime,
   invoiceNo,
-  createdBy,
+  createdBy: _createdBy,
   paymentTerm,
   paymentMethod,
   role,
   employeeBranchId = '',
   readOnly = false,
   onBranchChange,
-  onPoChange: _onPoChange,
+  onSupplierSelect,
+  onOpenCreateSupplier,
+  onReceiptTimeChange,
   onInvoiceNoChange,
   onPaymentTermChange,
   onPaymentMethodChange,
 }) => {
-  const isEmployee = role === 'employee';
-  const resolveBranchLabel = (id: string) =>
-    branches.find((b) => b.id === id)?.label || id || '—';
-
-  const readOnlyBox: CSSProperties = {
-    ...controlBase,
-    backgroundColor: '#f8fafc',
-    color: '#0f172a',
-    fontWeight: 600,
-    display: 'flex',
-    alignItems: 'center',
-    overflow: 'hidden',
-  };
+  const paymentTermInvalid =
+    paymentMethod === 'Credit' && !isValidCreditPaymentTerm(paymentTerm);
+  const isBranchLocked = readOnly || (role === 'employee' && Boolean(employeeBranchId));
 
   return (
     <div
@@ -129,41 +131,17 @@ export const GrnFormHeaderCard: FC<GrnFormHeaderCardProps> = ({
           marginBottom: 10,
         }}
       >
-        Thông tin phiếu nhập kho
-        <span style={{ fontWeight: 500, color: '#64748b' }}> · Nhập từ đơn mua hàng</span>
+        Thông tin phiếu nhập hàng
       </div>
 
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(8, minmax(0, 1fr))',
+          gridTemplateColumns: 'repeat(6, minmax(0, 1fr))',
           gap: '10px 12px',
         }}
       >
-        {/* Hàng 1 — 8 cột */}
-        <FieldCol label="Chi nhánh nhận">
-          {isEmployee || readOnly ? (
-            <div style={readOnlyBox}>
-              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {resolveBranchLabel(branchId || employeeBranchId)}
-              </span>
-            </div>
-          ) : (
-            <select
-              value={branchId}
-              onChange={(e) => onBranchChange(e.target.value)}
-              style={{ ...controlBase, fontWeight: 600, backgroundColor: '#fff', cursor: 'pointer' }}
-            >
-              <option value="">-- Chọn CN --</option>
-              {branches.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.label}
-                </option>
-              ))}
-            </select>
-          )}
-        </FieldCol>
-
+        {/* Hàng 1 — 6 cột */}
         <FieldCol label="Mã phiếu nhập kho">
           <input
             type="text"
@@ -179,58 +157,49 @@ export const GrnFormHeaderCard: FC<GrnFormHeaderCardProps> = ({
           />
         </FieldCol>
 
-        <FieldCol label="Đơn mua hàng">
-          <div
+        <FieldCol label="Chi nhánh nhận">
+          <select
+            value={branchId}
+            onChange={(e) => onBranchChange(e.target.value)}
+            disabled={isBranchLocked}
             style={{
-              ...readOnlyBox,
-              fontFamily: 'monospace',
-              fontWeight: 700,
-              color: poReference ? '#0284c7' : '#94a3b8',
+              ...controlBase,
+              fontWeight: 600,
+              color: '#0f172a',
+              backgroundColor: isBranchLocked ? '#f8fafc' : '#ffffff',
+              cursor: isBranchLocked ? 'default' : 'pointer',
             }}
-            title="Đơn mua hàng gốc cố định theo đơn được chọn để nhập kho"
           >
-            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {poReference || '—'}
-            </span>
-          </div>
+            {branches.length === 0 && <option value="">Đang tải...</option>}
+            {branches.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.label}
+              </option>
+            ))}
+          </select>
         </FieldCol>
 
-        <FieldCol label="Mã NCC">
-          <div style={{ ...readOnlyBox, fontFamily: 'monospace', fontWeight: 700 }}>
-            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {supplierCode || '—'}
-            </span>
-          </div>
-        </FieldCol>
-
-        <FieldCol label="Tên nhà cung cấp" span={2}>
-          <div style={readOnlyBox} title={supplierName || undefined}>
-            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {supplierName || '— Chưa chọn đơn mua hàng —'}
-            </span>
-          </div>
-        </FieldCol>
-
-        <FieldCol label="Ngày / giờ nhập">
-          <input
-            type="text"
-            value={receiptTime}
-            readOnly
-            style={{ ...controlBase, color: '#334155', backgroundColor: '#f8fafc' }}
+        <FieldCol label="Nhà cung cấp" span={2}>
+          <GrnSupplierCombobox
+            suppliers={suppliers}
+            selectedId={supplierId}
+            selectedName={supplierName}
+            readOnly={readOnly}
+            onSelect={(sup) => onSupplierSelect?.(sup)}
+            onOpenCreateSupplier={onOpenCreateSupplier}
           />
         </FieldCol>
 
-        <FieldCol label="Người lập phiếu">
-          <input
-            type="text"
-            value={createdBy}
-            readOnly
-            style={{ ...controlBase, color: '#334155', backgroundColor: '#f8fafc' }}
+        <FieldCol label="Ngày / giờ nhập" span={2}>
+          <GrnDateTimePicker
+            value={receiptTime}
+            onChange={(next) => onReceiptTimeChange?.(next)}
+            disabled={readOnly}
           />
         </FieldCol>
 
         {/* Hàng 2 */}
-        <FieldCol label="Số HĐ / phiếu NCC" span={2}>
+        <FieldCol label="Hóa đơn đầu vào" span={2}>
           <input
             type="text"
             value={invoiceNo}
@@ -243,24 +212,6 @@ export const GrnFormHeaderCard: FC<GrnFormHeaderCardProps> = ({
               backgroundColor: readOnly ? '#f8fafc' : '#ffffff',
             }}
           />
-        </FieldCol>
-
-        <FieldCol label="Hạn thanh toán" span={2}>
-          <select
-            value={paymentTerm}
-            onChange={(e) => onPaymentTermChange(e.target.value as PaymentTerm)}
-            disabled={readOnly}
-            style={{
-              ...controlBase,
-              fontWeight: 500,
-              backgroundColor: readOnly ? '#f8fafc' : '#ffffff',
-              cursor: readOnly ? 'default' : 'pointer',
-            }}
-          >
-            <option value="30">30 Ngày (Công nợ)</option>
-            <option value="15">15 Ngày</option>
-            <option value="0">Thanh toán ngay (0 Ngày)</option>
-          </select>
         </FieldCol>
 
         <FieldCol label="Hình thức thanh toán" span={2}>
@@ -280,6 +231,50 @@ export const GrnFormHeaderCard: FC<GrnFormHeaderCardProps> = ({
             <option value="Bank">Chuyển khoản</option>
           </select>
         </FieldCol>
+
+        {paymentMethod === 'Credit' && (
+          <FieldCol label="Hạn thanh toán (ngày)" span={2}>
+            <div style={{ position: 'relative' }}>
+              <input
+                type="number"
+                min={2}
+                step={1}
+                inputMode="numeric"
+                value={paymentTerm}
+                onChange={(e) => onPaymentTermChange(e.target.value)}
+                disabled={readOnly}
+                placeholder="Nhập số ngày (> 1)"
+                aria-invalid={paymentTermInvalid}
+                style={{
+                  ...controlBase,
+                  paddingRight: 44,
+                  fontWeight: 600,
+                  color: '#0f172a',
+                  borderColor: paymentTermInvalid ? '#dc2626' : '#cbd5e1',
+                  backgroundColor: readOnly ? '#f8fafc' : '#ffffff',
+                }}
+              />
+              <span
+                style={{
+                  position: 'absolute',
+                  right: 10,
+                  top: '50%',
+                  transform: 'translateY(-50%)',
+                  fontSize: 11,
+                  color: '#64748b',
+                  pointerEvents: 'none',
+                }}
+              >
+                ngày
+              </span>
+            </div>
+            {paymentTermInvalid && (
+              <span style={{ fontSize: 11, color: '#dc2626', fontWeight: 500 }}>
+                Hạn thanh toán phải là số nguyên lớn hơn 1.
+              </span>
+            )}
+          </FieldCol>
+        )}
       </div>
     </div>
   );

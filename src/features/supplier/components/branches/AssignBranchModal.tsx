@@ -309,7 +309,7 @@ export const AssignBranchModal: FC<AssignBranchModalProps> = ({
       <div
         style={{
           backgroundColor: '#ffffff',
-          borderRadius: 16,
+          borderRadius: 8,
           width: '100%',
           maxWidth: 920,
           maxHeight: '90vh',

@@ -279,7 +279,7 @@ export const SupplierReturnPolicyTab: FC<Props> = ({
       <div
         style={{
           background: '#fff',
-          borderRadius: 24,
+          borderRadius: 10,
           border: '1px solid #e2e8f0',
           padding: 24,
         }}
@@ -365,7 +365,7 @@ export const SupplierReturnPolicyTab: FC<Props> = ({
       <div
         style={{
           background: '#fff',
-          borderRadius: 24,
+          borderRadius: 10,
           border: '1px solid #e2e8f0',
           padding: 24,
         }}
@@ -436,7 +436,7 @@ export const SupplierReturnPolicyTab: FC<Props> = ({
       <div
         style={{
           background: '#fff',
-          borderRadius: 24,
+          borderRadius: 10,
           border: '1px solid #e2e8f0',
           padding: 24,
         }}
@@ -794,7 +794,7 @@ export const SupplierReturnPolicyTab: FC<Props> = ({
               background: '#0066FF',
               color: '#fff',
               border: 'none',
-              borderRadius: 9999,
+              borderRadius: 6,
               padding: '12px 22px',
               fontWeight: 700,
               fontSize: 14,

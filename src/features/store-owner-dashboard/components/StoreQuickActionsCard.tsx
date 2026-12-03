@@ -21,9 +21,9 @@ export const StoreQuickActionsCard: React.FC = () => {
     },
     {
       id: 'matrix-po',
-      label: 'Đề xuất đặt hàng',
-      sub: 'Lên đơn nhiều NCC',
-      to: '/store-owner/purchase-orders/create-matrix',
+      label: 'Tạo phiếu nhập hàng',
+      sub: 'Nhập kho trực tiếp NCC',
+      to: '/store-owner/goods-receipts/create',
       primary: false,
       icon: (
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">

@@ -243,7 +243,7 @@ export const BatchDetailDrawer: FC<BatchDetailDrawerProps> = ({
                     {batch.daysLeft >= 9999 || batch.expiryDate === '—' ? '—' : `${batch.daysLeft} ngày`}
                   </span>
                 </div>
-                {batch.discountPercent && (
+                {Number(batch.discountPercent) > 0 && (
                   <div style={{ display: 'flex', justifyContent: 'space-between', backgroundColor: '#eff6ff', padding: '4px 6px', borderRadius: 4 }}>
                     <span style={{ color: '#1d4ed8', fontWeight: 600 }}>Chiết khấu FEFO:</span>
                     <span style={{ fontWeight: 800, color: '#1d4ed8' }}>-{batch.discountPercent}%</span>

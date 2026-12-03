@@ -596,7 +596,7 @@ export const StorePaymentConfigPage: FC = () => {
                           fontSize: 11,
                           fontWeight: 700,
                           padding: '3px 8px',
-                          borderRadius: 999,
+                          borderRadius: 6,
                           backgroundColor: isSelected ? '#dcfce7' : '#f1f5f9',
                           color: isSelected ? '#166534' : '#475569',
                           whiteSpace: 'nowrap',
@@ -686,7 +686,7 @@ export const StorePaymentConfigPage: FC = () => {
                     fontSize: 11,
                     fontWeight: 700,
                     padding: '2px 8px',
-                    borderRadius: 999,
+                    borderRadius: 6,
                     backgroundColor: hasApiKey ? '#dcfce7' : '#fee2e2',
                     color: hasApiKey ? '#166534' : '#991b1b',
                   }}
