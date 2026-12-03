@@ -19,7 +19,6 @@ import {
 } from 'lucide-react';
 import type { OrderTab, Product } from '../types/pos.types';
 import type { ShiftDetailResponse } from '../types/posShift.types';
-import type { PackageScanDto } from '../../batch/api/repackApi';
 import { useAuthStore } from '../../../stores/useAuthStore';
 
 interface Props {
@@ -28,8 +27,6 @@ interface Props {
   onBarcodeSubmit?: (e?: React.FormEvent) => void;
   products?: Product[];
   onSelectProduct?: (product: Product) => void;
-  packageHits?: PackageScanDto[];
-  onSelectPackage?: (hit: PackageScanDto) => void;
   tabs?: OrderTab[];
   activeTabId?: number;
   onSelectTab?: (id: number) => void;
@@ -50,8 +47,6 @@ export const PosHeader: FC<Props> = ({
   onBarcodeSubmit,
   products = [],
   onSelectProduct,
-  packageHits = [],
-  onSelectPackage,
   tabs = [],
   activeTabId = 1,
   onSelectTab,
@@ -96,14 +91,7 @@ export const PosHeader: FC<Props> = ({
           p.barcode.toLowerCase().includes(trimmedQuery)
       )
     : products.slice(0, 15);
-  type SearchHit =
-    | { kind: 'product'; product: Product }
-    | { kind: 'package'; hit: PackageScanDto };
-  const searchHits: SearchHit[] = [
-    ...matchingProducts.map((product) => ({ kind: 'product' as const, product })),
-    ...packageHits.map((hit) => ({ kind: 'package' as const, hit })),
-  ];
-  const totalHitCount = searchHits.length;
+  const totalHitCount = matchingProducts.length;
 
   const checkScrollable = useCallback(() => {
     if (tabsScrollRef.current) {
@@ -201,18 +189,6 @@ export const PosHeader: FC<Props> = ({
     setHighlightedIndex(-1);
   };
 
-  const handleSelectPackageItem = (hit: PackageScanDto) => {
-    onSelectPackage?.(hit);
-    onSearchChange?.('');
-    setIsSearchDropdownOpen(false);
-    setHighlightedIndex(-1);
-  };
-
-  const handleSelectHit = (hit: SearchHit) => {
-    if (hit.kind === 'product') handleSelectProductItem(hit.product);
-    else handleSelectPackageItem(hit.hit);
-  };
-
   const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'ArrowDown') {
       e.preventDefault();
@@ -241,23 +217,13 @@ export const PosHeader: FC<Props> = ({
         return;
       }
 
-      const exactPackage = packageHits.find(
-        (h) =>
-          h.package.internalCode.toLowerCase() === q ||
-          (h.package.barcode || '').toLowerCase() === q
-      );
-      if (exactPackage) {
-        handleSelectPackageItem(exactPackage);
-        return;
-      }
-
       if (highlightedIndex >= 0 && highlightedIndex < totalHitCount) {
-        handleSelectHit(searchHits[highlightedIndex]);
+        handleSelectProductItem(matchingProducts[highlightedIndex]);
         return;
       }
 
       if (totalHitCount === 1) {
-        handleSelectHit(searchHits[0]);
+        handleSelectProductItem(matchingProducts[0]);
         return;
       }
 
@@ -289,17 +255,8 @@ export const PosHeader: FC<Props> = ({
       handleSelectProductItem(exactMatch);
       return;
     }
-    const exactPackage = packageHits.find(
-      (h) =>
-        h.package.internalCode.toLowerCase() === q ||
-        (h.package.barcode || '').toLowerCase() === q
-    );
-    if (exactPackage) {
-      handleSelectPackageItem(exactPackage);
-      return;
-    }
     if (totalHitCount === 1) {
-      handleSelectHit(searchHits[0]);
+      handleSelectProductItem(matchingProducts[0]);
     } else if (totalHitCount > 1) {
       setIsSearchDropdownOpen(true);
     } else {
@@ -354,72 +311,39 @@ export const PosHeader: FC<Props> = ({
           <div className="pos-kv-search-dropdown">
             {totalHitCount > 0 ? (
               <div className="pos-kv-search-list">
-                {searchHits.map((hit, index) => {
-                  if (hit.kind === 'product') {
-                    const p = hit.product;
-                    return (
-                      <div
-                        key={`p-${p.id}`}
-                        className={`pos-kv-search-row ${highlightedIndex === index ? 'active' : ''}`}
-                        onClick={() => handleSelectProductItem(p)}
-                        onMouseEnter={() => setHighlightedIndex(index)}
-                      >
-                        {p.imageUrl ? (
-                          <img src={p.imageUrl} alt={p.name} className="pos-kv-search-thumb" />
-                        ) : (
-                          <div className="pos-kv-search-thumb-empty">
-                            <Package size={16} />
-                          </div>
-                        )}
-
-                        <div className="pos-kv-search-info">
-                          <div className="pos-kv-search-row-top">
-                            <span className="pos-kv-search-name">{p.name}</span>
-                            <span className="pos-kv-search-price">{p.basePrice.toLocaleString('vi-VN')}</span>
-                          </div>
-                          <div className="pos-kv-search-row-sub">
-                            <span>
-                              {p.barcode || p.sku}
-                              {' · '}
-                              <span className={p.quantityOnHand <= 0 ? 'is-out' : ''}>
-                                {p.quantityOnHand > 0 ? `Tồn: ${p.quantityOnHand} ${p.baseUnit}` : 'Hết hàng'}
-                              </span>
-                            </span>
-                            <span className="pos-kv-search-unit">{p.baseUnit}</span>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  }
-
-                  const pkg = hit.hit.package;
-                  return (
-                    <div
-                      key={`k-${pkg.id}`}
-                      className={`pos-kv-search-row ${highlightedIndex === index ? 'active' : ''}`}
-                      onClick={() => handleSelectPackageItem(hit.hit)}
-                      onMouseEnter={() => setHighlightedIndex(index)}
-                    >
+                {matchingProducts.map((p, index) => (
+                  <div
+                    key={`p-${p.id}`}
+                    className={`pos-kv-search-row ${highlightedIndex === index ? 'active' : ''}`}
+                    onClick={() => handleSelectProductItem(p)}
+                    onMouseEnter={() => setHighlightedIndex(index)}
+                  >
+                    {p.imageUrl ? (
+                      <img src={p.imageUrl} alt={p.name} className="pos-kv-search-thumb" />
+                    ) : (
                       <div className="pos-kv-search-thumb-empty">
                         <Package size={16} />
                       </div>
-                      <div className="pos-kv-search-info">
-                        <div className="pos-kv-search-row-top">
-                          <span className="pos-kv-search-name">
-                            {pkg.name?.trim() || `Khay · ${hit.hit.productName}`}
+                    )}
+
+                    <div className="pos-kv-search-info">
+                      <div className="pos-kv-search-row-top">
+                        <span className="pos-kv-search-name">{p.name}</span>
+                        <span className="pos-kv-search-price">{p.basePrice.toLocaleString('vi-VN')}</span>
+                      </div>
+                      <div className="pos-kv-search-row-sub">
+                        <span>
+                          {p.barcode || p.sku}
+                          {' · '}
+                          <span className={p.quantityOnHand <= 0 ? 'is-out' : ''}>
+                            {p.quantityOnHand > 0 ? `Tồn: ${p.quantityOnHand} ${p.baseUnit}` : 'Hết hàng'}
                           </span>
-                          <span className="pos-kv-search-price">{pkg.sellingPrice.toLocaleString('vi-VN')}</span>
-                        </div>
-                        <div className="pos-kv-search-row-sub">
-                          <span>
-                            {pkg.internalCode || pkg.barcode || '—'} · {pkg.netWeight} kg · Lô {hit.hit.batchCode || '—'}
-                          </span>
-                          <span className="pos-kv-search-unit">khay</span>
-                        </div>
+                        </span>
+                        <span className="pos-kv-search-unit">{p.baseUnit}</span>
                       </div>
                     </div>
-                  );
-                })}
+                  </div>
+                ))}
               </div>
             ) : (
               <div className="pos-kv-search-empty">

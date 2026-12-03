@@ -43,7 +43,6 @@ type OwnerShiftMode = 'attach' | 'shiftless';
 import { storeProductApi } from '../../product/api/storeProductApi';
 import { promotionApi, type LoyaltyConfigDto, type CartGiftItemDto } from '../../promotion/api/promotionApi';
 import { employeeApi } from '../../employee/api/employeeApi';
-import { repackApi, type PackageScanDto } from '../../batch/api/repackApi';
 import { useAuthStore } from '../../../stores/useAuthStore';
 import { unlockPaymentAudio } from '../utils/paymentVoiceAlert';
 import { printThermalElementById } from '../../../utils/printHtmlDocument';
@@ -394,7 +393,6 @@ export const PosCheckoutPage: FC = () => {
     batchContext?: PosUnitSelectBatchContext;
   } | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [packageHits, setPackageHits] = useState<PackageScanDto[]>([]);
 
   // Modals state
   const [isAddCustomerOpen, setIsAddCustomerOpen] = useState(false);
@@ -658,79 +656,10 @@ export const PosCheckoutPage: FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [tabs, activeTabId]);
 
-  const addPackageFromScan = async (result: PackageScanDto): Promise<boolean> => {
-    const packageItem = result?.package;
-    if (!packageItem?.id) return false;
-    let product = products.find((p) => p.id === packageItem.productId);
-    if (!product) {
-      const matches = await posOrderApi.searchBranchProducts(activeBranch.id, result.productName);
-      product = matches.find((p) => p.id === packageItem.productId);
-    }
-    if (!product) {
-      showToast(
-        `Sản phẩm gốc của khay "${packageItem.internalCode || packageItem.barcode || packageItem.id}" chưa kinh doanh tại ${activeBranch.name}.`,
-        'error'
-      );
-      return true;
-    }
-    handleAddToCart(
-      product,
-      packageItem.branchStockId,
-      result.batchCode,
-      packageItem.expiryDate ?? result.batchExpiryDate ?? undefined,
-      0,
-      { id: packageItem.id, netWeight: packageItem.netWeight, sellingPrice: packageItem.sellingPrice }
-    );
-    return true;
-  };
-
-  const tryAddPackageByCode = async (code: string): Promise<boolean> => {
-    if (!isValidGuid(activeBranch.id)) return false;
-    try {
-      const response = await httpClient.get('/packages/scan', { params: { branchId: activeBranch.id, code } });
-      const result = response.data?.data as PackageScanDto | undefined;
-      if (!result?.package?.id) return false;
-      return addPackageFromScan(result);
-    } catch (error: any) {
-      if (error?.response?.status === 404) return false;
-      showToast(error?.response?.data?.message || 'Không thể tra cứu mã khay.', 'error');
-      return true;
-    }
-  };
-
-  const handleSelectPackageHit = async (hit: PackageScanDto) => {
-    await addPackageFromScan(hit);
-    setSearchQuery('');
-    setPackageHits([]);
-  };
-
-  // Gợi ý khay AVAILABLE theo tên / mã khi gõ ô tìm kiếm POS
-  useEffect(() => {
-    const q = searchQuery.trim();
-    if (!q || !isValidGuid(activeBranch.id)) {
-      setPackageHits([]);
-      return;
-    }
-    let cancelled = false;
-    const timer = window.setTimeout(async () => {
-      try {
-        const hits = await repackApi.searchSellablePackages(activeBranch.id, q, 20);
-        if (!cancelled) setPackageHits(hits);
-      } catch {
-        if (!cancelled) setPackageHits([]);
-      }
-    }, 250);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [searchQuery, activeBranch.id]);
-
   // Hook lắng nghe máy quét mã vạch USB HID phần cứng
   useBarcodeScanner({
     onScan: async (barcode) => {
       const code = barcode.trim().toLowerCase();
-      if (await tryAddPackageByCode(barcode.trim())) return;
       // 1. Tìm trong danh sách sản phẩm hiện tại của chi nhánh
       const found = products.find(
         (p) =>
@@ -1166,11 +1095,6 @@ export const PosCheckoutPage: FC = () => {
   // Barcode search submit
   const handleBarcodeSubmit = async () => {
     if (!searchQuery.trim()) return;
-    if (await tryAddPackageByCode(searchQuery.trim())) {
-      setSearchQuery('');
-      setPackageHits([]);
-      return;
-    }
     const query = searchQuery.trim().toLowerCase();
 
     // 1. Kiểm tra chính xác Barcode hoặc SKU
@@ -1180,45 +1104,20 @@ export const PosCheckoutPage: FC = () => {
     if (exactMatch) {
       handleAddToCart(exactMatch);
       setSearchQuery('');
-      setPackageHits([]);
       return;
     }
 
     // 2. Tìm danh sách sản phẩm khớp tên
     const matches = products.filter((p) => p.name.toLowerCase().includes(query));
-    if (matches.length === 1 && packageHits.length === 0) {
+    if (matches.length === 1) {
       handleAddToCart(matches[0]);
       setSearchQuery('');
-      setPackageHits([]);
-      return;
-    }
-
-    // 2b. Chỉ còn đúng 1 khay khớp
-    if (matches.length === 0 && packageHits.length === 1) {
-      await handleSelectPackageHit(packageHits[0]);
       return;
     }
 
     // 3. Nhiều kết quả → giữ dropdown để chọn
-    if (matches.length + packageHits.length > 1) {
+    if (matches.length > 1) {
       return;
-    }
-
-    // 4. Nếu không tìm thấy: thử search API khay một lần nữa
-    if (isValidGuid(activeBranch.id)) {
-      try {
-        const hits = await repackApi.searchSellablePackages(activeBranch.id, searchQuery.trim(), 20);
-        if (hits.length === 1) {
-          await handleSelectPackageHit(hits[0]);
-          return;
-        }
-        if (hits.length > 1) {
-          setPackageHits(hits);
-          return;
-        }
-      } catch {
-        /* ignore */
-      }
     }
 
     showToast(`Không tìm thấy sản phẩm nào khớp với từ khóa "${searchQuery}". Vui lòng thử lại với tên hoặc mã vạch khác!`, 'warning');
@@ -2002,8 +1901,6 @@ export const PosCheckoutPage: FC = () => {
         onBarcodeSubmit={handleBarcodeSubmit}
         products={products}
         onSelectProduct={handleAddToCart}
-        packageHits={packageHits}
-        onSelectPackage={handleSelectPackageHit}
         tabs={tabs}
         activeTabId={activeTabId}
         onSelectTab={setActiveTabId}

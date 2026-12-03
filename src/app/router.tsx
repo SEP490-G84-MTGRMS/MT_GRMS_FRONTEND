@@ -22,7 +22,7 @@ import {
 } from '../features/goods-receipt';
 
 // 2c. Batch & Expiry Feature (FE-02 / UI-02-01)
-import { BatchListPage, BatchPackageManagePage } from '../features/batch';
+import { BatchListPage } from '../features/batch';
 
 // 2d. Store inventory list (FE-04)
 import { InventoryListPage } from '../features/inventory';
@@ -464,10 +464,6 @@ export const router = createBrowserRouter([
         element: <BatchListPage defaultRole="store_owner" />,
       },
       {
-        path: 'batches/:batchId/packages',
-        element: <BatchPackageManagePage defaultRole="store_owner" />,
-      },
-      {
         path: 'expiry',
         element: <BatchListPage defaultRole="store_owner" />,
       },
@@ -903,14 +899,6 @@ export const router = createBrowserRouter([
         element: (
           <ProtectedRoute allowedRoles={['STAFF', 'Staff']}>
             <BatchListPage defaultRole="employee" />
-          </ProtectedRoute>
-        ),
-      },
-      {
-        path: 'batches/:batchId/packages',
-        element: (
-          <ProtectedRoute allowedRoles={['STAFF', 'Staff']}>
-            <BatchPackageManagePage defaultRole="employee" />
           </ProtectedRoute>
         ),
       },
