@@ -58,10 +58,6 @@ export interface StoreProductItem {
   shelfLocation?: string;
   assignedDate: string;
   unitPrices?: StoreProductUnitPrice[];
-  /** Master AllowRepack — có giá đóng khay (PROCESSED đ/kg). */
-  allowRepack?: boolean;
-  /** Giá đ/kg khi đóng khay. Null/≤0 → dùng retailPrice (RAW). */
-  processedSellingPricePerKg?: number | null;
 }
 
 export interface StoreSummary {
@@ -114,7 +110,5 @@ export interface EditStoreProductInput {
   status?: 'Active' | 'Inactive';
   supplierId?: string;
   shelfLocation?: string;
-  /** Giá đóng khay đ/kg — chỉ khi allowRepack. */
-  processedSellingPricePerKg?: number | null;
 }
 

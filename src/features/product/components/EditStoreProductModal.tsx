@@ -22,7 +22,6 @@ interface EditStoreProductModalProps {
 interface FieldErrors {
   retailPrice?: string;
   minOrderQuantity?: string;
-  processedSellingPrice?: string;
 }
 
 /** Nhãn hẹp sát ô | Ô rộng | Nhãn | Ô rộng */
@@ -107,7 +106,6 @@ export const EditStoreProductModal: FC<EditStoreProductModalProps> = ({
   const [minOrderQuantityStr, setMinOrderQuantityStr] = useState<string>('');
   const [unitPriceDrafts, setUnitPriceDrafts] = useState<StoreProductUnitPrice[]>([]);
   const [status, setStatus] = useState<'Active' | 'Inactive'>('Active');
-  const [processedSellingPrice, setProcessedSellingPrice] = useState<number>(0);
 
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string>('');
@@ -132,11 +130,6 @@ export const EditStoreProductModal: FC<EditStoreProductModalProps> = ({
             ];
       setUnitPriceDrafts(units);
       setStatus(product.status ?? 'Active');
-      const initialProcessed =
-        product.processedSellingPricePerKg && product.processedSellingPricePerKg > 0
-          ? product.processedSellingPricePerKg
-          : product.retailPrice ?? 0;
-      setProcessedSellingPrice(initialProcessed);
       setFieldErrors({});
       setFormError('');
       setIsSaving(false);
@@ -145,7 +138,6 @@ export const EditStoreProductModal: FC<EditStoreProductModalProps> = ({
     } else if (!isOpen) {
       setMinOrderQuantityStr('');
       setUnitPriceDrafts([]);
-      setProcessedSellingPrice(0);
       setFieldErrors({});
       setFormError('');
       setShowUnsavedConfirm(false);
@@ -203,14 +195,8 @@ export const EditStoreProductModal: FC<EditStoreProductModalProps> = ({
         const init = initialUnits[i];
         return !init || u.price !== init.price || u.unitName !== init.unitName;
       });
-    const initialProcessed =
-      product.processedSellingPricePerKg && product.processedSellingPricePerKg > 0
-        ? product.processedSellingPricePerKg
-        : product.retailPrice ?? 0;
-    const processedChanged =
-      Boolean(product.allowRepack) && processedSellingPrice !== initialProcessed;
-    return statusChanged || unitsChanged || processedChanged;
-  }, [product, status, unitPriceDrafts, processedSellingPrice]);
+    return statusChanged || unitsChanged;
+  }, [product, status, unitPriceDrafts]);
 
   const handleUnitPriceChange = (index: number, raw: string) => {
     const num = Number(raw);
@@ -266,13 +252,6 @@ export const EditStoreProductModal: FC<EditStoreProductModalProps> = ({
         errors.retailPrice = `Giá bán của đơn vị "${invalidUnit.unitName}" phải lớn hơn 0 và không vượt quá 1 tỷ đ.`;
       }
     }
-    if (product.allowRepack) {
-      if (!Number.isFinite(processedSellingPrice) || processedSellingPrice <= 0) {
-        errors.processedSellingPrice = 'Giá khi đóng khay (đ/kg) phải lớn hơn 0.';
-      } else if (processedSellingPrice > 1_000_000_000) {
-        errors.processedSellingPrice = 'Giá đóng khay vượt quá giới hạn.';
-      }
-    }
     setFieldErrors(errors);
     return Object.keys(errors).length === 0;
   };
@@ -290,7 +269,6 @@ export const EditStoreProductModal: FC<EditStoreProductModalProps> = ({
         retailPrice: baseUnitPrice,
         status,
         unitPrices: unitPriceDrafts,
-        processedSellingPricePerKg: product.allowRepack ? processedSellingPrice : undefined,
       };
 
       await onSave(product.storeId, product.productId, payload);
@@ -716,93 +694,6 @@ export const EditStoreProductModal: FC<EditStoreProductModalProps> = ({
                         </FieldPair>
                       );
                     })}
-                    {product.allowRepack ? (
-                      <>
-                        <GridDivider />
-                        <FieldPair
-                          label="Giá đóng khay"
-                          htmlFor="inputProcessedSellingPrice"
-                          wide
-                        >
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-                              <input
-                                id="inputProcessedSellingPrice"
-                                type="number"
-                                min={0}
-                                step={100}
-                                value={processedSellingPrice}
-                                onChange={(e) => {
-                                  const num = Number(e.target.value);
-                                  setProcessedSellingPrice(Number.isFinite(num) ? num : 0);
-                                  if (fieldErrors.processedSellingPrice) {
-                                    setFieldErrors((prev) => ({
-                                      ...prev,
-                                      processedSellingPrice: undefined,
-                                    }));
-                                  }
-                                }}
-                                style={{
-                                  ...inputBase,
-                                  borderColor: fieldErrors.processedSellingPrice
-                                    ? '#ef4444'
-                                    : averageCostBase > 0 &&
-                                        processedSellingPrice > 0 &&
-                                        processedSellingPrice < averageCostBase
-                                      ? '#f59e0b'
-                                      : '#cbd5e1',
-                                }}
-                              />
-                              <span
-                                style={{
-                                  fontSize: 12,
-                                  color: '#64748b',
-                                  fontWeight: 600,
-                                  flexShrink: 0,
-                                  whiteSpace: 'nowrap',
-                                }}
-                              >
-                                đ/kg
-                              </span>
-                            </div>
-                            <div
-                              style={{
-                                fontSize: 11.5,
-                                color: '#64748b',
-                                fontWeight: 500,
-                                lineHeight: 1.35,
-                              }}
-                            >
-                              Vốn TB /kg: {fmt(averageCostBase)} đ — ví dụ khay 0,5 kg →{' '}
-                              {fmt(Math.round((0.5 * processedSellingPrice) / 100) * 100)} đ
-                            </div>
-                            {averageCostBase > 0 &&
-                            processedSellingPrice > 0 &&
-                            processedSellingPrice < averageCostBase ? (
-                              <div
-                                style={{
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  gap: 4,
-                                  fontSize: 11.5,
-                                  color: '#b45309',
-                                  fontWeight: 600,
-                                  lineHeight: 1.35,
-                                }}
-                              >
-                                <AlertTriangle size={12} style={{ flexShrink: 0 }} />
-                                <span>Giá đóng khay dưới giá vốn TB — có thể lỗ</span>
-                              </div>
-                            ) : null}
-                            {fieldErrors.processedSellingPrice ? (
-                              <div style={{ fontSize: 12, color: '#ef4444' }}>
-                                {fieldErrors.processedSellingPrice}
-                              </div>
-                            ) : null}
-                          </div>
-                        </FieldPair>
-                      </>
-                    ) : null}
                   </>
                 )}
               </div>

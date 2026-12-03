@@ -597,7 +597,6 @@ export const ManufacturedProductFormModal: React.FC<ManufacturedProductFormModal
         status: productStatus,
         hasBatches: false,
         nearExpiryThresholdDays: null,
-        allowRepack: false,
         isRawMaterial: false,
         sellRawByWeight: false,
         isBaseUnitPurchaseUnit: true,

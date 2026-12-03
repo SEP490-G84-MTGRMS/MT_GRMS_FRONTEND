@@ -45,7 +45,7 @@ const getTodayIso = () => {
 describe('FaceIdAttendanceModal — Multi-shift support', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    Object.defineProperty(global.navigator, 'mediaDevices', {
+    Object.defineProperty(globalThis.navigator, 'mediaDevices', {
       writable: true,
       value: {
         getUserMedia: vi.fn().mockResolvedValue({

@@ -32,11 +32,8 @@ export interface ProductResponse {
   isFavorite: boolean;
   taxCategory?: string;
   eligibleForVatReduction?: boolean;
-  allowRepack?: boolean;
   isRawMaterial?: boolean;
   sellRawByWeight?: boolean;
-  /** Giá đ/kg khi đóng khay (PROCESSED). Null/0 = dùng sellingPrice (RAW). */
-  processedSellingPricePerKg?: number | null;
   isBaseUnitPurchaseUnit?: boolean;
   purchaseUnit?: string | null;
   unitPrices?: ProductUnitResponse[];
@@ -155,9 +152,7 @@ export interface ProductCreatePayload {
   internalNote?: string | null;
   hasBatches?: boolean;
   nearExpiryThresholdDays?: number | null;
-  allowRepack?: boolean;
   isRawMaterial?: boolean;
-  processedSellingPricePerKg?: number | null;
   isFavorite?: boolean;
   isBaseUnitPurchaseUnit?: boolean;
   sellRawByWeight?: boolean;
@@ -183,9 +178,7 @@ export interface ProductUpdatePayload {
   internalNote?: string | null;
   hasBatches?: boolean;
   nearExpiryThresholdDays?: number | null;
-  allowRepack?: boolean;
   isRawMaterial?: boolean;
-  processedSellingPricePerKg?: number | null;
   isFavorite?: boolean;
   eligibleForVatReduction?: boolean;
   isBaseUnitPurchaseUnit?: boolean;
@@ -238,10 +231,8 @@ export interface ProductItem {
   isFavorite?: boolean;
   hasBatches?: boolean;
   nearExpiryThresholdDays?: number | null;
-  allowRepack?: boolean;
   isRawMaterial?: boolean;
   sellRawByWeight?: boolean;
-  processedSellingPricePerKg?: number | null;
   isCombo?: boolean;
   status: 'Active' | 'Discontinued' | 'Inactive';
   createdAt: string;

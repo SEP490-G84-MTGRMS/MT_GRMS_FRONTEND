@@ -1000,7 +1000,6 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
         imageUrls: images,
         baseUnit: base.unitName.trim(),
         sellingPrice: base.sellingPrice,
-        processedSellingPricePerKg: productToEdit?.processedSellingPricePerKg ?? null,
         costPrice: costToSave,
         isFavorite,
         status: productStatus,
@@ -1010,7 +1009,6 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
           const n = Number(nearExpiryThresholdDays);
           return Number.isFinite(n) && n > 0 ? Math.floor(n) : null;
         })(),
-        allowRepack: productToEdit?.allowRepack ?? false,
         isRawMaterial,
         sellRawByWeight,
         eligibleForVatReduction,

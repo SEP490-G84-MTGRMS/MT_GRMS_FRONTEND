@@ -120,11 +120,6 @@ export const storeProductApi = {
               isBaseUnit: Boolean(u.isBaseUnit),
             }))
           : undefined,
-        allowRepack: Boolean(x.allowRepack),
-        processedSellingPricePerKg:
-          x.processedSellingPricePerKg != null && Number(x.processedSellingPricePerKg) > 0
-            ? Number(x.processedSellingPricePerKg)
-            : null,
       }));
       return { items, total: paged.totalItems };
     }
@@ -247,10 +242,6 @@ export const storeProductApi = {
       })),
       status: input.status,
       shelfLocation: input.shelfLocation,
-      processedSellingPricePerKg:
-        input.processedSellingPricePerKg != null && Number(input.processedSellingPricePerKg) > 0
-          ? Number(input.processedSellingPricePerKg)
-          : undefined,
     });
   },
 

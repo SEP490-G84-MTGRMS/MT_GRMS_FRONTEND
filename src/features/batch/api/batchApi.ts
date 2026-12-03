@@ -42,9 +42,6 @@ interface BatchListItemDto {
   fefoDiscountEndAtUtc?: string | null;
   fefoDiscountStatus?: 'None' | 'Scheduled' | 'Active' | 'Completed';
   isWeightProduct?: boolean;
-  allowRepack?: boolean;
-  packagedQty?: number;
-  packageCount?: number;
   rawSellableQty?: number;
 }
 
@@ -131,9 +128,6 @@ export const mapBatchDtoToItem = (dto: BatchListItemDto): BatchItem => ({
   fefoDiscountStatus: dto.fefoDiscountStatus || 'None',
   movements: [],
   isWeightProduct: Boolean(dto.isWeightProduct) || String(dto.unit || '').trim().toLowerCase() === 'kg',
-  allowRepack: Boolean(dto.allowRepack),
-  packagedQty: Number(dto.packagedQty) || 0,
-  packageCount: Number(dto.packageCount) || 0,
   rawSellableQty:
     dto.rawSellableQty !== undefined
       ? Number(dto.rawSellableQty) || 0

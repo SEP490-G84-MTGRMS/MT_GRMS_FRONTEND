@@ -31,12 +31,6 @@ const isKgBatch = (row: BatchItem) =>
 const fmtQty = (n: number) =>
   n.toLocaleString('vi-VN', { maximumFractionDigits: 3 });
 
-/** Tồn đang lưu theo ĐVT tồn (base). Chỉ quy đổi khi cần hiển thị theo ĐVT nhập. */
-const getPurchaseQty = (stockQty: number, rate: number) => {
-  const r = rate > 0 ? rate : 1;
-  return Math.round((stockQty / r) * 1000) / 1000;
-};
-
 const getUnitMeta = (row: BatchItem) => {
   const stockUnit = (row.stockUnit || row.unit || 'Cái').trim() || 'Cái';
   const purchaseUnit = (row.unit || '').trim() || stockUnit;
@@ -116,7 +110,7 @@ export const BatchTable: FC<BatchTableProps> = ({
         return Number(
           r.rawSellableQty ??
             r.qtyAvailable ??
-            Math.max(0, (Number(r.qtyCurrent) || 0) - (Number(r.packagedQty) || 0))
+            Math.max(0, Number(r.qtyCurrent) || 0)
         );
       }
       return Number(r.qtyCurrent) || 0;
@@ -397,23 +391,16 @@ export const BatchTable: FC<BatchTableProps> = ({
                     </td>
 
                     {(() => {
-                      const { stockUnit, purchaseUnit, rate, sameUnit, rateLabel } = getUnitMeta(row);
+                      const { stockUnit, purchaseUnit, sameUnit, rateLabel } = getUnitMeta(row);
                       const stockQty = Number(row.qtyCurrent) || 0;
-                      const packagedQty = Number(row.packagedQty) || 0;
                       const isWeight = isKgBatch(row);
-                      // SP kg: Tồn = nguyên quả còn (đã trừ kg đóng khay). QOH vẫn gồm kg trong khay.
                       const displayStock = isWeight
-                        ? Number(
-                            row.rawSellableQty ??
-                              row.qtyAvailable ??
-                              Math.max(0, stockQty - packagedQty)
-                          ) || 0
+                        ? Number(row.rawSellableQty ?? row.qtyAvailable ?? Math.max(0, stockQty)) || 0
                         : stockQty;
                       const availStock = row.qtyAvailable ?? stockQty;
                       const hasHold =
                         !isWeight &&
                         ((row.qtyQuarantined ?? 0) > 0 || (row.qtyReserved ?? 0) > 0);
-                      const packagedPurchase = getPurchaseQty(packagedQty, rate);
 
                       return (
                         <>
@@ -443,11 +430,7 @@ export const BatchTable: FC<BatchTableProps> = ({
                             }}
                             title={
                               isWeight
-                                ? `Nguyên quả còn: ${fmtQty(displayStock)} ${stockUnit}` +
-                                  (packagedQty > 0
-                                    ? ` · Đã đóng khay: ${fmtQty(packagedQty)} ${stockUnit}` +
-                                      ` · Tổng tồn: ${fmtQty(stockQty)} ${stockUnit}`
-                                    : ` · Tổng tồn: ${fmtQty(stockQty)} ${stockUnit}`)
+                                ? `Khả dụng: ${fmtQty(displayStock)} ${stockUnit} · Tổng tồn: ${fmtQty(stockQty)} ${stockUnit}`
                                 : sameUnit
                                   ? undefined
                                   : `Tồn gốc: ${fmtQty(stockQty)} ${stockUnit}`
@@ -457,11 +440,6 @@ export const BatchTable: FC<BatchTableProps> = ({
                               {fmtQty(displayStock)}{' '}
                               <span style={{ fontWeight: 600, color: '#64748b' }}>{stockUnit}</span>
                             </div>
-                            {isWeight && packagedQty > 0 && (
-                              <div style={{ fontSize: 10, fontWeight: 600, color: '#0f766e', lineHeight: 1.2 }}>
-                                Khay: {fmtQty(packagedPurchase)} {purchaseUnit}
-                              </div>
-                            )}
                             {showHoldBreakdown && hasHold && (
                               <div style={{ fontSize: 10, fontWeight: 600, color: '#b45309', lineHeight: 1.2 }}>
                                 KD: {fmtQty(Number(availStock) || 0)} {stockUnit}

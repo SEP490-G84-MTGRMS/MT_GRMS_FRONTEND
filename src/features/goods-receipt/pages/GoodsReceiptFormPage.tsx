@@ -769,8 +769,6 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
       status: data.status || 'Active',
       hasBatches: data.hasBatches ?? false,
       nearExpiryThresholdDays: data.nearExpiryThresholdDays ?? null,
-      allowRepack: data.allowRepack ?? false,
-      processedSellingPricePerKg: data.processedSellingPricePerKg ?? null,
       eligibleForVatReduction: data.eligibleForVatReduction ?? false,
       taxCategory: data.taxCategory ?? 'STANDARD_1PCT',
       sellRawByWeight: data.sellRawByWeight ?? true,

@@ -175,7 +175,6 @@ function SellingPriceList({ storeId }: { storeId: string }) {
         unitPrices: nextUnitPrices,
         status: item.status,
         shelfLocation: item.shelfLocation,
-        processedSellingPricePerKg: item.processedSellingPricePerKg ?? null,
       });
     },
     onSuccess: (_data, variables) => {
