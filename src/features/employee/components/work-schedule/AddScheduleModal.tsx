@@ -406,7 +406,6 @@ export const AddScheduleModal: React.FC<AddScheduleModalProps> = ({
   const [selectedDays, setSelectedDays] = useState<Array<'T2' | 'T3' | 'T4' | 'T5' | 'T6' | 'T7' | 'CN'>>(
     editingAssignment ? [editingAssignment.dayOfWeek] : defaultDayOfWeek ? [defaultDayOfWeek] : ['T3']
   );
-  const [hasEndDate, setHasEndDate] = useState(false);
   const [endDate, setEndDate] = useState('');
 
   // Thêm lịch tương tự cho nhân viên khác
@@ -452,26 +451,11 @@ export const AddScheduleModal: React.FC<AddScheduleModalProps> = ({
     return getVietnamTodayIso();
   }, [editingAssignment, defaultStartDate, defaultDayOfWeek, selectedDays, activeDaysList]);
 
-  // Ngày cuối cùng của tháng sau (hiển thị khi không chọn ngày kết thúc)
-  const endOfNextMonthDisplay = useMemo(() => {
-    const d = new Date(calculatedStartDate);
-    if (isNaN(d.getTime())) return '';
-    const currentMonth = new Date(d.getFullYear(), d.getMonth(), 1);
-    const nextMonth = new Date(currentMonth.getFullYear(), currentMonth.getMonth() + 1, 1);
-    const daysInNextMonth = new Date(nextMonth.getFullYear(), nextMonth.getMonth() + 1, 0).getDate();
-    const endOfNextMonth = new Date(nextMonth.getFullYear(), nextMonth.getMonth(), daysInNextMonth);
-    const dd = String(endOfNextMonth.getDate()).padStart(2, '0');
-    const mm = String(endOfNextMonth.getMonth() + 1).padStart(2, '0');
-    const yyyy = endOfNextMonth.getFullYear();
-    return `${dd}/${mm}/${yyyy}`;
-  }, [calculatedStartDate]);
-
   useEffect(() => {
     if (!isOpen) return;
 
     setSubmitError(null);
     setIsSubmitting(false);
-    setHasEndDate(false);
     setEndDate('');
     setRecurringSeriesInfo(null);
     setIsLoadingRecurringSeries(false);
@@ -521,6 +505,9 @@ export const AddScheduleModal: React.FC<AddScheduleModalProps> = ({
           if (!isSubscribed) return;
           if (series) {
             setRecurringSeriesInfo(series);
+            if (series.endDate) {
+              setEndDate(String(series.endDate).slice(0, 10));
+            }
           }
 
           const seriesDays = (series?.repeatDays || []).filter((d): d is typeof VALID_DAYS[number] =>
@@ -740,12 +727,12 @@ export const AddScheduleModal: React.FC<AddScheduleModalProps> = ({
 
     // Nếu đang ở chế độ Cập nhật ca cụ thể
     if (isEditMode && editingAssignment) {
-      if (hasEndDate && !endDate) {
-        setSubmitError('Vui lòng chọn ngày kết thúc khi tích chọn Có ngày kết thúc.');
+      if (isRepeating && !endDate) {
+        setSubmitError('Vui lòng chọn ngày kết thúc khi bật Lặp lại hàng tuần.');
         return;
       }
 
-      if (hasEndDate && endDate && endDate < calculatedStartDate) {
+      if (isRepeating && endDate && endDate < calculatedStartDate) {
         setSubmitError('Ngày kết thúc không được nhỏ hơn ngày bắt đầu.');
         return;
       }
@@ -836,8 +823,8 @@ export const AddScheduleModal: React.FC<AddScheduleModalProps> = ({
             employeeId: currentEmp.id,
             branchId: currentEmpBranchId || branches[0]?.id || '',
             startDate: calculatedStartDate,
-            hasEndDate,
-            endDate: hasEndDate && endDate ? endDate : null,
+            hasEndDate: true,
+            endDate,
             repeatDays: daysToSync,
             sourceScheduleId: editingAssignment.id,
             originalShiftConfigId:
@@ -879,12 +866,12 @@ export const AddScheduleModal: React.FC<AddScheduleModalProps> = ({
       targetEmpIds.push(...selectedOtherEmpIds);
     }
 
-    if (hasEndDate && !endDate) {
-      setSubmitError('Vui lòng chọn ngày kết thúc khi tích chọn Có ngày kết thúc.');
+    if (isRepeating && !endDate) {
+      setSubmitError('Vui lòng chọn ngày kết thúc khi bật Lặp lại hàng tuần.');
       return;
     }
 
-    if (hasEndDate && endDate) {
+    if (isRepeating && endDate) {
       if (endDate < calculatedStartDate) {
         setSubmitError('Ngày kết thúc không được nhỏ hơn ngày bắt đầu.');
         return;
@@ -958,13 +945,13 @@ export const AddScheduleModal: React.FC<AddScheduleModalProps> = ({
         }
       }
 
-      // Gọi API khởi tạo ca làm việc từ Backend (khi tắt lặp lại -> hasEndDate=true và endDate=startDate để chỉ tạo đúng 1 ca)
+      // Gọi API khởi tạo ca làm việc từ Backend (khi tắt lặp lại -> endDate=startDate để chỉ tạo đúng 1 ca; khi bật lặp lại -> bắt buộc endDate)
       const payload: CreateRecurringSchedulePayload = {
         employeeId: currentEmp.id,
         branchId: currentEmpBranchId || branches[0]?.id || '',
         startDate: calculatedStartDate,
-        hasEndDate: isSingleShift ? true : (hasEndDate && !!endDate),
-        endDate: isSingleShift ? calculatedStartDate : (hasEndDate && endDate ? endDate : null),
+        hasEndDate: true,
+        endDate: isSingleShift ? calculatedStartDate : endDate,
         repeatDays: targetRepeatDays,
         additionalEmployeeIds: applyToOthers && selectedOtherEmpIds.length > 0 ? selectedOtherEmpIds : [],
         shiftConfigId: shiftIdFinal,
@@ -1078,7 +1065,7 @@ export const AddScheduleModal: React.FC<AddScheduleModalProps> = ({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={handleSubmit} noValidate>
           <div
             className="emp-modal-body"
             style={{ padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: 20 }}
@@ -1334,7 +1321,6 @@ export const AddScheduleModal: React.FC<AddScheduleModalProps> = ({
                       setIsRepeating(checked);
                       if (!checked) {
                         setSelectedDays([selectedDays[0] || defaultDayOfWeek || 'T2']);
-                        setHasEndDate(false);
                         setEndDate('');
                         return;
                       }
@@ -1355,6 +1341,9 @@ export const AddScheduleModal: React.FC<AddScheduleModalProps> = ({
                           .then((series) => {
                             if (!series) return;
                             setRecurringSeriesInfo(series);
+                            if (series.endDate) {
+                              setEndDate(String(series.endDate).slice(0, 10));
+                            }
                             const VALID_DAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'] as const;
                             const DAY_ORDER: Record<string, number> = {
                               T2: 1, T3: 2, T4: 3, T5: 4, T6: 5, T7: 6, CN: 7,
@@ -1510,7 +1499,7 @@ export const AddScheduleModal: React.FC<AddScheduleModalProps> = ({
                     {repeatSummaryText}
                   </div>
 
-                  {/* Tùy chọn Có ngày kết thúc */}
+                  {/* Ngày kết thúc (bắt buộc khi lặp lại hàng tuần) */}
                   <div
                     style={{
                       marginTop: 14,
@@ -1529,50 +1518,41 @@ export const AddScheduleModal: React.FC<AddScheduleModalProps> = ({
                         gap: 10,
                       }}
                     >
-                      <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', userSelect: 'none' }}>
-                        <input
-                          type="checkbox"
-                          checked={hasEndDate}
-                          onChange={(e) => {
-                            setHasEndDate(e.target.checked);
-                            if (!e.target.checked) setEndDate('');
-                          }}
-                          style={{ width: 16, height: 16, accentColor: '#0F766E', cursor: 'pointer' }}
-                        />
-                        <span style={{ fontSize: 13, fontWeight: 600, color: '#1E293B' }}>
-                          Có ngày kết thúc
-                        </span>
+                      <label
+                        htmlFor="recurring-end-date-input"
+                        style={{ fontSize: 13, fontWeight: 600, color: '#1E293B' }}
+                      >
+                        Ngày kết thúc <span style={{ color: '#EF4444' }}>*</span>
                       </label>
 
-                      {hasEndDate && (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <span style={{ fontSize: 13, color: '#64748B' }}>Đến ngày:</span>
-                          <input
-                            type="date"
-                            value={endDate}
-                            min={calculatedStartDate}
-                            onChange={(e) => {
-                              setEndDate(e.target.value);
-                              setSubmitError(null);
-                            }}
-                            className="emp-form-input"
-                            style={{ height: 32, width: 150, fontSize: 13 }}
-                            required={hasEndDate}
-                          />
-                        </div>
-                      )}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <span style={{ fontSize: 13, color: '#64748B' }}>Đến ngày:</span>
+                        <input
+                          id="recurring-end-date-input"
+                          type="date"
+                          value={endDate}
+                          min={calculatedStartDate}
+                          onChange={(e) => {
+                            setEndDate(e.target.value);
+                            setSubmitError(null);
+                          }}
+                          className="emp-form-input"
+                          style={{ height: 32, width: 150, fontSize: 13 }}
+                          required
+                        />
+                      </div>
                     </div>
 
                     <div style={{ marginTop: 8, fontSize: 12, lineHeight: '18px' }}>
-                      {hasEndDate && endDate ? (
-                        <div style={{ color: '#D97706', display: 'flex', alignItems: 'center', gap: 6, fontWeight: 500 }}>
-                          <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#F59E0B', display: 'inline-block' }} />
-                          Có ngày kết thúc: Hệ thống sẽ tạo lịch đến ngày <strong>{endDate.split('-').reverse().join('/')}</strong>.
-                        </div>
-                      ) : (
+                      {endDate ? (
                         <div style={{ color: '#0F766E', display: 'flex', alignItems: 'center', gap: 6, fontWeight: 500 }}>
                           <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#0F766E', display: 'inline-block' }} />
-                          Không kết thúc: Hệ thống sẽ tự động tạo lịch đến hết tháng hiện tại và tháng sau (đến ngày <strong>{endOfNextMonthDisplay}</strong>).
+                          Hệ thống sẽ tạo lịch đến ngày <strong>{endDate.split('-').reverse().join('/')}</strong>.
+                        </div>
+                      ) : (
+                        <div style={{ color: '#D97706', display: 'flex', alignItems: 'center', gap: 6, fontWeight: 500 }}>
+                          <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#F59E0B', display: 'inline-block' }} />
+                          Vui lòng chọn ngày kết thúc (từ ngày {calculatedStartDate.split('-').reverse().join('/')} trở đi).
                         </div>
                       )}
                     </div>
