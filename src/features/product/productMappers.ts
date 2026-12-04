@@ -9,8 +9,8 @@ import type {
 export function toProductSummary(product: ProductResponse) {
   return {
     id: product.id,
-    productCode: product.productCode || product.sku || product.barcode || '',
-    productName: product.name || product.productName || '',
+    productCode: product.productCode || product.barcode || '',
+    productName: product.name || '',
     barcode: product.barcode || '',
   };
 }
@@ -36,8 +36,8 @@ export function toProductItem(product: ProductResponse, units?: ProductUnitRespo
     productCode: summary.productCode || 'SP000000',
     categoryId: product.categoryId,
     categoryName: product.categoryName || 'Chung',
-    baseUnit: product.baseUnit || product.unitName || 'Cái',
-    sellingPrice: product.sellingPrice ?? product.basePrice ?? 0,
+    baseUnit: product.baseUnit || 'Cái',
+    sellingPrice: product.sellingPrice ?? 0,
     costPrice: product.costPrice == null ? null : Number(product.costPrice),
     minStock: product.minStock ?? 0,
     maxStock: product.maxStock ?? 1000,

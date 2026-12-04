@@ -49,7 +49,7 @@ interface FieldConfig {
 }
 
 const FIELDS: FieldConfig[] = [
-  { key: 'sku', label: 'Mã SKU', placeholder: 'Nhập SKU, Enter để thêm...' },
+  { key: 'sku', label: 'Mã hàng', placeholder: 'Nhập mã hàng, Enter để thêm...' },
   { key: 'name', label: 'Tên hàng', placeholder: 'Nhập tên, Enter để thêm...' },
   { key: 'barcode', label: 'Mã vạch', placeholder: 'Nhập barcode, Enter để thêm...' },
 ];

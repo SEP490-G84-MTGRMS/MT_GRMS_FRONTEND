@@ -41,11 +41,7 @@ export interface ProductResponse {
   createdAt: string;
   rawCreatedAt?: string;
   updatedAt?: string | null;
-  // Tên trường tương thích với phản hồi danh mục cũ.
-  sku?: string;
-  productName?: string;
-  basePrice?: number;
-  unitName?: string;
+  branchId?: string;
   uomConversions?: UomConversion[];
 }
 

@@ -104,9 +104,9 @@ export const ProductListPage: React.FC = () => {
       setComponentProducts(
         all.map((product) => ({
           ...toProductSummary(product),
-          baseUnit: product.baseUnit || product.unitName || 'Cái',
+          baseUnit: product.baseUnit || 'Cái',
           costPrice: product.costPrice == null ? 0 : Number(product.costPrice),
-          sellingPrice: product.sellingPrice ?? product.basePrice ?? 0,
+          sellingPrice: product.sellingPrice ?? 0,
           isRawMaterial: Boolean(product.isRawMaterial),
           sellRawByWeight: Boolean(product.sellRawByWeight),
         }))
