@@ -1,0 +1,225 @@
+import { useState, useEffect } from 'react';
+import type { FC, FormEvent } from 'react';
+import { X, Printer, Ban } from 'lucide-react';
+import type { LedgerTransaction } from '../types/cashbook.types';
+import './receipt-voucher.css';
+
+interface CashbookDetailModalProps {
+  transaction: LedgerTransaction | null;
+  onClose: () => void;
+  onPrint: (tx: LedgerTransaction) => void;
+  onVoidTransaction: (tx: LedgerTransaction, reason: string) => Promise<void>;
+}
+
+function getTaxLabel(tax?: LedgerTransaction['taxTreatment']): string {
+  switch (tax) {
+    case 'DeductibleExpense':
+      return 'Tính vào chi phí được trừ khi tính thuế';
+    case 'NonDeductibleExpense':
+      return 'Không tính vào chi phí được trừ';
+    case 'TaxableRevenue':
+      return 'Tính vào doanh thu chịu thuế';
+    case 'NonTaxableReceipt':
+      return 'Khoản thu không tính thuế';
+    case 'InternalTransfer':
+      return 'Chuyển quỹ nội bộ (không tính thu/chi thuế)';
+    case 'TaxPayment':
+      return 'Nộp thuế HKD vào NSNN';
+    case 'ReviewRequired':
+      return 'Cần rà soát phân loại thuế';
+    default:
+      return 'Chưa phân loại';
+  }
+}
+
+/**
+ * Hộp thoại xem chi tiết một phiếu thu/chi Sổ quỹ, cho phép in lại phiếu
+ * hoặc tạo bút toán đảo (hủy phiếu thủ công theo quy tắc sổ bất biến).
+ */
+export const CashbookDetailModal: FC<CashbookDetailModalProps> = ({
+  transaction,
+  onClose,
+  onPrint,
+  onVoidTransaction,
+}) => {
+  const [showVoidForm, setShowVoidForm] = useState(false);
+  const [voidReason, setVoidReason] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+
+  useEffect(() => {
+    setShowVoidForm(false);
+    setVoidReason('');
+    setErrorMsg('');
+  }, [transaction?.id]);
+
+  if (!transaction) return null;
+
+  const canVoid =
+    transaction.sourceType === 'MANUAL' &&
+    !transaction.isVoided &&
+    !transaction.isCompensating;
+
+  const handleConfirmVoid = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!voidReason.trim()) {
+      setErrorMsg('Vui lòng nhập lý do hủy phiếu.');
+      return;
+    }
+    setSubmitting(true);
+    setErrorMsg('');
+    try {
+      await onVoidTransaction(transaction, voidReason.trim());
+      onClose();
+    } catch (err: unknown) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Không thể tạo bút toán hủy phiếu.'
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="kv-modal-backdrop" role="dialog" aria-modal="true">
+      <div className="kv-modal-dialog kv-modal-dialog--sm">
+        <div className="kv-modal-header">
+          <h2 className="kv-modal-title">
+            Chi tiết giao dịch {transaction.transactionCode}
+          </h2>
+          <button
+            type="button"
+            className="kv-modal-close"
+            onClick={onClose}
+            aria-label="Đóng chi tiết"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        <div className="kv-modal-body">
+          {errorMsg && (
+            <div className="kv-alert kv-alert--error" role="alert">
+              {errorMsg}
+            </div>
+          )}
+
+          <div className="kv-form-grid">
+            <div>
+              <div style={{ fontSize: 12, color: '#64748b' }}>Thời gian</div>
+              <div style={{ fontWeight: 600 }}>
+                {new Date(transaction.createdAt).toLocaleString('vi-VN')}
+              </div>
+            </div>
+            <div>
+              <div style={{ fontSize: 12, color: '#64748b' }}>Số tiền</div>
+              <div style={{ fontWeight: 700, fontSize: 16, color: '#0f766e' }}>
+                {transaction.transactionType === 'RECEIPT' ? '+' : '-'}
+                {Math.abs(transaction.amount).toLocaleString('vi-VN')} đ
+              </div>
+            </div>
+            <div>
+              <div style={{ fontSize: 12, color: '#64748b' }}>Tài khoản quỹ</div>
+              <div style={{ fontWeight: 600 }}>{transaction.accountName}</div>
+            </div>
+            <div>
+              <div style={{ fontSize: 12, color: '#64748b' }}>Loại thu/chi</div>
+              <div style={{ fontWeight: 600 }}>{transaction.category}</div>
+            </div>
+            <div>
+              <div style={{ fontSize: 12, color: '#64748b' }}>Người nộp / nhận</div>
+              <div style={{ fontWeight: 600 }}>{transaction.counterpartyName}</div>
+            </div>
+            <div>
+              <div style={{ fontSize: 12, color: '#64748b' }}>Số dư sau giao dịch</div>
+              <div style={{ fontWeight: 600 }}>
+                {transaction.balanceAfter.toLocaleString('vi-VN')} đ
+              </div>
+            </div>
+            <div className="kv-field--full">
+              <div style={{ fontSize: 12, color: '#64748b' }}>Xử lý thuế HKD</div>
+              <div style={{ fontWeight: 600 }}>{getTaxLabel(transaction.taxTreatment)}</div>
+            </div>
+            <div className="kv-field--full">
+              <div style={{ fontSize: 12, color: '#64748b' }}>Nội dung / Diễn giải</div>
+              <div>{transaction.description || '—'}</div>
+            </div>
+            {transaction.referenceDocId && (
+              <div className="kv-field--full">
+                <div style={{ fontSize: 12, color: '#64748b' }}>Mã đối chiếu / Hóa đơn</div>
+                <div>{transaction.referenceDocId}</div>
+              </div>
+            )}
+          </div>
+
+          {showVoidForm && (
+            <form
+              onSubmit={handleConfirmVoid}
+              style={{
+                padding: 12,
+                borderRadius: 8,
+                background: '#fef2f2',
+                border: '1px solid #fecaca',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 10,
+              }}
+            >
+              <label className="kv-label" htmlFor="kv-void-reason">
+                Lý do hủy (hệ thống sẽ tạo bút toán đảo, giữ nguyên chứng từ gốc)
+              </label>
+              <input
+                id="kv-void-reason"
+                type="text"
+                className="kv-input"
+                placeholder="VD: Nhập nhầm số tiền hoặc sai tài khoản..."
+                value={voidReason}
+                onChange={(e) => setVoidReason(e.target.value)}
+                autoFocus
+              />
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                <button
+                  type="button"
+                  className="kv-btn kv-btn--secondary"
+                  onClick={() => setShowVoidForm(false)}
+                >
+                  Quay lại
+                </button>
+                <button type="submit" className="kv-btn kv-btn--danger" disabled={submitting}>
+                  {submitting ? 'Đang xử lý...' : 'Xác nhận hủy phiếu'}
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+
+        <div className="kv-modal-footer">
+          <button
+            type="button"
+            className="kv-btn kv-btn--secondary"
+            onClick={() => {
+              onClose();
+              onPrint(transaction);
+            }}
+          >
+            <Printer size={15} />
+            <span>In phiếu</span>
+          </button>
+          {canVoid && !showVoidForm && (
+            <button
+              type="button"
+              className="kv-btn kv-btn--danger"
+              onClick={() => setShowVoidForm(true)}
+            >
+              <Ban size={15} />
+              <span>Hủy phiếu</span>
+            </button>
+          )}
+          <button type="button" className="kv-btn kv-btn--primary" onClick={onClose}>
+            Đóng
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};

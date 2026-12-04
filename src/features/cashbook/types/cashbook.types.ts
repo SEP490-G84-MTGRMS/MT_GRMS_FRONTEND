@@ -1,13 +1,20 @@
 /**
- * Cashbook & Cash Flow Management Types
- * Corresponding to Capability: cashbook
+ * Kiểu dữ liệu cho phân hệ Sổ quỹ hai két (TILL / SAFE) và Ngân hàng (BANK).
+ * Tương ứng Capability: cashbook.
  */
 
 export type CashAccountType = 'CASH' | 'BANK';
 
 export type TransactionType = 'RECEIPT' | 'PAYMENT' | 'ADJUSTMENT';
 
-export type CounterpartyType = 'CUSTOMER' | 'SUPPLIER' | 'EMPLOYEE' | 'TAX_AUTHORITY' | 'INTERNAL' | 'OTHER';
+export type CounterpartyType =
+  | 'CUSTOMER'
+  | 'SUPPLIER'
+  | 'EMPLOYEE'
+  | 'TAX_AUTHORITY'
+  | 'INTERNAL'
+  | 'OTHER';
+
 export type CashbookTaxTreatment =
   | 'ReviewRequired'
   | 'TaxableRevenue'
@@ -41,6 +48,21 @@ export type SourceModuleName =
   | 'MANUAL'
   | 'CASHBOOK_MANUAL';
 
+/** Bộ lọc tab loại quỹ trên màn hình Sổ quỹ */
+export type FundFilter = 'ALL' | 'CASH' | 'TILL' | 'SAFE' | 'BANK';
+
+/** Bộ lọc trạng thái hạch toán / thuế kiểu KiotViet */
+export type AccountingModeFilter = 'ALL' | 'INCLUDED' | 'EXCLUDED' | 'REVIEW';
+
+/** Mục đích chuyển tiền giữa 2 két trong cùng chi nhánh */
+export type DrawerTransferPurpose = 'SETUP' | 'TILL_TOP_UP';
+
+/**
+ * Tài khoản quỹ trong bảng FinanceAccounts:
+ * - Két quầy (CASH + isSafeDeposit = false): chỉ dùng trong ca bán hàng POS của nhân viên.
+ * - Két sắt (CASH + isSafeDeposit = true): do Chủ cửa hàng quản lý để thu/chi trực tiếp.
+ * - Ngân hàng (BANK): tài khoản chuyển khoản / VietQR.
+ */
 export interface CashAccount {
   id: string;
   branchId: string;
@@ -55,15 +77,19 @@ export interface CashAccount {
   initialBalance: number;
   isActive: boolean;
   currency: string;
-  isSafeDeposit?: boolean; // True for store owner's safe box
-  isDefault?: boolean; // True for primary business bank account (VietQR)
+  isSafeDeposit?: boolean; // true = Két sắt chủ (Safe), false = Két quầy thu ngân (Till)
+  isDefault?: boolean; // true = Tài khoản nhận tiền VietQR mặc định
 }
 
+/**
+ * Một dòng bút toán trên Sổ quỹ (CashbookEntries).
+ */
 export interface LedgerTransaction {
   id: string;
   transactionCode: string;
   accountId: string;
   accountName: string;
+  accountRole?: 'TILL' | 'SAFE' | 'BANK';
   branchId: string;
   transactionType: TransactionType;
   category: string;
@@ -78,15 +104,15 @@ export interface LedgerTransaction {
   sourceModuleName?: SourceModuleName;
   sourceType?: string;
   categoryCode?: string;
-  financialNature?: string;
   taxTreatment?: CashbookTaxTreatment;
-  taxTreatmentReason?: string;
+  operationId?: string | null;
+  shiftId?: string | null;
   linkedTransactionId?: string;
   isAutomated: boolean;
   createdBy: string;
-  createdAt: string; // ISO string
+  createdAt: string;
 
-  // Immutable Ledger Poka-yoke attributes
+  // Thuộc tính sổ bất biến (append-only) và bút toán đảo
   isVoided?: boolean;
   isCompensating?: boolean;
   originalEntryId?: string;
@@ -96,6 +122,8 @@ export interface LedgerTransaction {
 export interface CashbookFilterParams {
   branchId?: string;
   accountId?: string;
+  fundType?: FundFilter;
+  accountingMode?: AccountingModeFilter;
   transactionType?: TransactionType | 'ALL';
   sourceType?: string;
   datePeriod?: 'today' | 'last_7_days' | 'this_month' | 'last_month' | 'custom' | 'all';
@@ -115,7 +143,8 @@ export interface CreateReceiptDTO {
   description: string;
   categoryCode: string;
   taxTreatment?: CashbookTaxTreatment;
-  taxTreatmentReason?: string;
+  entryCode?: string;
+  occurredAtUtc?: string;
   referenceDocType?: ReferenceDocType;
   referenceDocId?: string;
   sourceModuleName?: SourceModuleName;
@@ -131,7 +160,8 @@ export interface CreatePaymentDTO {
   description: string;
   categoryCode: string;
   taxTreatment?: CashbookTaxTreatment;
-  taxTreatmentReason?: string;
+  entryCode?: string;
+  occurredAtUtc?: string;
   referenceDocType?: ReferenceDocType;
   referenceDocId?: string;
   sourceModuleName?: SourceModuleName;
@@ -146,6 +176,39 @@ export interface FundTransferDTO {
   transferFee?: number;
   note?: string;
   performedBy?: string;
+}
+
+/** Trạng thái ngữ cảnh do Backend tính sẵn cho modal Chuyển giữa hai két (SETUP / TILL_TOP_UP / BLOCKED) */
+export interface DrawerTransferContext {
+  branchId: string;
+  mode: 'SETUP' | 'TILL_TOP_UP' | 'BLOCKED';
+  statusMessage: string;
+  canTransfer: boolean;
+  allowReverseDirection: boolean;
+  safeAccount?: CashAccount | null;
+  tillAccount?: CashAccount | null;
+  activeShiftId?: string | null;
+  activeShiftCode?: string | null;
+  isEmployeeShift: boolean;
+}
+
+export interface DrawerTransferRequest {
+  branchId: string;
+  fromAccountId: string;
+  toAccountId: string;
+  amount: number;
+  purpose: DrawerTransferPurpose;
+  shiftId?: string | null;
+  note?: string;
+}
+
+export interface DrawerTransferResult {
+  operationId: string;
+  purpose: string;
+  branchId: string;
+  shiftId?: string | null;
+  payment: LedgerTransaction;
+  receipt: LedgerTransaction;
 }
 
 export interface CashbookSummaryKPI {
@@ -183,5 +246,9 @@ export interface ResolveTriageDTO {
   category?: string;
   resolutionNote: string;
   resolutionAction?: 'CLASSIFY' | 'DISMISS_PERSONAL';
-  receiptCategoryCode?: 'OFF_POS_SALE' | 'OWNER_DEPOSIT' | 'BANK_INTEREST' | 'INTERNAL_REIMBURSEMENT';
+  receiptCategoryCode?:
+    | 'OFF_POS_SALE'
+    | 'OWNER_DEPOSIT'
+    | 'BANK_INTEREST'
+    | 'INTERNAL_REIMBURSEMENT';
 }
