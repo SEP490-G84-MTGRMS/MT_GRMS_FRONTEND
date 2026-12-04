@@ -23,6 +23,7 @@ interface CashVoucherDialogProps {
   isOpen: boolean;
   mode: 'RECEIPT' | 'PAYMENT';
   accounts: CashAccount[];
+  fundFilter?: 'CASH' | 'BANK';
   defaultAccountId?: string;
   initialCategoryCode?: string;
   onClose: () => void;
@@ -55,6 +56,7 @@ export const CashVoucherDialog: FC<CashVoucherDialogProps> = ({
   isOpen,
   mode,
   accounts,
+  fundFilter,
   defaultAccountId,
   initialCategoryCode,
   onClose,
@@ -64,8 +66,14 @@ export const CashVoucherDialog: FC<CashVoucherDialogProps> = ({
 }) => {
   const isPayment = mode === 'PAYMENT';
   const eligibleAccounts = useMemo(
-    () => accounts.filter((acc) => acc.isActive && isOwnerEligibleAccount(acc)),
-    [accounts]
+    () =>
+      accounts.filter((acc) => {
+        if (!acc.isActive || !isOwnerEligibleAccount(acc)) return false;
+        if (fundFilter === 'CASH') return acc.accountType === 'CASH' && Boolean(acc.isSafeDeposit);
+        if (fundFilter === 'BANK') return acc.accountType === 'BANK';
+        return true;
+      }),
+    [accounts, fundFilter]
   );
 
   const [paymentKinds, setPaymentKinds] = useState<VoucherKindOption[]>(DEFAULT_PAYMENT_KINDS);

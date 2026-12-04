@@ -1,149 +1,145 @@
 import type { FC } from 'react';
-import type { CashAccount, CashbookSummaryKPI, FundFilter } from '../types/cashbook.types';
+import { Wallet, Banknote, Landmark, ShieldCheck, Info } from 'lucide-react';
+import type { CashAccount, CashbookSummaryKPI } from '../types/cashbook.types';
+
+export type CashbookFundTab = 'ALL' | 'TILL' | 'SAFE' | 'BANK';
 
 interface CashbookFundCardsProps {
   accounts: CashAccount[];
   summary: CashbookSummaryKPI;
-  activeFundTab: FundFilter;
-  selectedAccountId?: string;
-  onChangeFundTab: (tab: FundFilter) => void;
-  onSelectAccount: (accountId?: string) => void;
+  activeFund: CashbookFundTab;
+  isLoading: boolean;
+  loadError: string;
+  onSelectFund: (fund: CashbookFundTab) => void;
 }
 
-function formatMoney(value: number): string {
+function formatVnd(value: number): string {
   return `${Math.round(value).toLocaleString('vi-VN')} đ`;
 }
 
 /**
- * Khối tổng quan quỹ & KPI Sổ quỹ gồm 3 lớp:
- * 1. Tab phân loại quỹ kiểu KiotViet (Tổng quỹ | Tiền mặt | Ngân hàng).
- * 2. 4 thẻ KPI (Quỹ đầu kỳ, Tổng thu, Tổng chi, Tồn cuối kỳ) đồng bộ từ Backend.
- * 3. Thẻ số dư từng két (Két sắt Safe, Két quầy Till và Ngân hàng Bank) để bấm lọc nhanh.
+ * Khối tổng quan quỹ & 4 chỉ số đầu trang Sổ quỹ chuẩn theo thiết kế:
+ * - Hàng 1: 4 thẻ chọn loại quỹ (Tổng quỹ | Két quầy | Két sắt chi nhánh | Ngân hàng) kèm số dư cộng gộp theo loại.
+ * - Hàng 2: 4 thẻ KPI trong kỳ (Quỹ đầu kỳ | Tổng thu trong kỳ | Tổng chi trong kỳ | Tồn quỹ cuối kỳ).
+ * Không lặp lại danh sách thẻ chi tiết từng tài khoản ở phía dưới để giữ giao diện gọn, dễ quan sát.
  */
 export const CashbookFundCards: FC<CashbookFundCardsProps> = ({
   accounts,
   summary,
-  activeFundTab,
-  selectedAccountId,
-  onChangeFundTab,
-  onSelectAccount,
+  activeFund,
+  isLoading,
+  loadError,
+  onSelectFund,
 }) => {
-  const visibleAccounts = accounts.filter((acc) => {
-    if (activeFundTab === 'CASH') return acc.accountType === 'CASH';
-    if (activeFundTab === 'TILL') return acc.accountType === 'CASH' && !acc.isSafeDeposit;
-    if (activeFundTab === 'SAFE') return acc.accountType === 'CASH' && Boolean(acc.isSafeDeposit);
-    if (activeFundTab === 'BANK') return acc.accountType === 'BANK';
-    return true;
-  });
+  const fundDefinitions = [
+    { type: 'ALL' as const, label: 'Tổng quỹ', description: 'Tất cả dòng tiền', icon: Wallet },
+    {
+      type: 'TILL' as const,
+      label: 'Két quầy',
+      description: 'Thu chi theo ca nhân viên',
+      icon: Banknote,
+    },
+    {
+      type: 'SAFE' as const,
+      label: 'Két sắt chi nhánh',
+      description: 'Chủ cửa hàng quản lý',
+      icon: ShieldCheck,
+    },
+    {
+      type: 'BANK' as const,
+      label: 'Ngân hàng',
+      description: 'Tài khoản thanh toán',
+      icon: Landmark,
+    },
+  ];
 
-  const tabs: { key: FundFilter; label: string }[] = [
-    { key: 'ALL', label: 'Tổng quỹ' },
-    { key: 'CASH', label: 'Tiền mặt (Két sắt & Két quầy)' },
-    { key: 'BANK', label: 'Ngân hàng' },
+  const kpiItems = [
+    {
+      label: 'Quỹ đầu kỳ',
+      value: formatVnd(summary.totalOpeningBalance),
+      color: '#334155',
+      note: null,
+    },
+    {
+      label: 'Tổng thu trong kỳ',
+      value: `+${formatVnd(summary.totalReceipts)}`,
+      color: '#0369a1',
+      note:
+        activeFund === 'ALL'
+          ? 'Đã đối trừ các cặp chuyển nội bộ trong phạm vi đang xem'
+          : null,
+    },
+    {
+      label: 'Tổng chi trong kỳ',
+      value: `−${formatVnd(summary.totalPayments)}`,
+      color: '#dc2626',
+      note: null,
+    },
+    {
+      label: 'Tồn quỹ cuối kỳ',
+      value: formatVnd(summary.totalClosingBalance),
+      color: '#0f766e',
+      note: '= Đầu kỳ + Thu − Chi',
+    },
   ];
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-        <div className="cb2-fund-tabs" role="tablist" aria-label="Phân loại sổ quỹ">
-          {tabs.map((tab) => (
+    <>
+      <div className="cb-fund-selector" role="group" aria-label="Chọn quỹ xem sổ">
+        {fundDefinitions.map(({ type, label, description, icon: Icon }) => {
+          const balance = accounts
+            .filter((account) => {
+              if (type === 'ALL') return true;
+              if (type === 'BANK') return account.accountType === 'BANK';
+              return (
+                account.accountType === 'CASH' &&
+                (type === 'SAFE' ? Boolean(account.isSafeDeposit) : !account.isSafeDeposit)
+              );
+            })
+            .reduce((sum, account) => sum + account.currentBalance, 0);
+
+          return (
             <button
-              key={tab.key}
               type="button"
-              role="tab"
-              aria-selected={activeFundTab === tab.key}
-              className={`cb2-fund-tab${
-                activeFundTab === tab.key ? ' cb2-fund-tab--active' : ''
-              }`}
-              onClick={() => onChangeFundTab(tab.key)}
+              key={type}
+              aria-pressed={activeFund === type}
+              aria-labelledby={`cashbook-fund-name-${type}`}
+              aria-describedby={`cashbook-fund-balance-${type}`}
+              className="cb-fund-card"
+              onClick={() => onSelectFund(type)}
             >
-              {tab.label}
+              <span className="cb-fund-icon">
+                <Icon size={18} />
+              </span>
+              <span>
+                <strong id={`cashbook-fund-name-${type}`}>{label}</strong>
+                <small>{description}</small>
+              </span>
+              <b id={`cashbook-fund-balance-${type}`} title="Số dư hiện tại">
+                {loadError || isLoading ? '—' : formatVnd(balance)}
+              </b>
             </button>
-          ))}
-        </div>
-
-        {selectedAccountId && selectedAccountId !== 'ALL' && (
-          <button
-            type="button"
-            className="kv-btn kv-btn--secondary"
-            style={{ padding: '6px 12px', fontSize: 12 }}
-            onClick={() => onSelectAccount(undefined)}
-          >
-            Bỏ lọc theo tài khoản
-          </button>
-        )}
+          );
+        })}
       </div>
 
-      {/* 4 chỉ số tổng hợp đầu trang (đã đối trừ chuyển quỹ nội bộ) */}
-      <div className="cb2-kpi-grid">
-        <div className="cb2-kpi-card">
-          <div className="cb2-kpi-label">Quỹ đầu kỳ</div>
-          <div className="cb2-kpi-value">{formatMoney(summary.totalOpeningBalance)}</div>
-        </div>
-        <div className="cb2-kpi-card">
-          <div className="cb2-kpi-label">Tổng thu trong kỳ</div>
-          <div className="cb2-kpi-value cb2-kpi-value--in">
-            +{formatMoney(summary.totalReceipts)}
+      <div className="cb-period-balances">
+        {kpiItems.map((item) => (
+          <div key={item.label} className="cb-kpi-card">
+            <div className="cb-kpi-label">
+              <span>{item.label}</span>
+              {item.note && (
+                <span title={item.note} style={{ display: 'inline-flex', color: '#94a3b8' }}>
+                  <Info size={12} />
+                </span>
+              )}
+            </div>
+            <div className="cb-kpi-value" style={{ color: item.color }}>
+              {loadError || isLoading ? '—' : item.value}
+            </div>
           </div>
-        </div>
-        <div className="cb2-kpi-card">
-          <div className="cb2-kpi-label">Tổng chi trong kỳ</div>
-          <div className="cb2-kpi-value cb2-kpi-value--out">
-            -{formatMoney(summary.totalPayments)}
-          </div>
-        </div>
-        <div className="cb2-kpi-card">
-          <div className="cb2-kpi-label">Tồn quỹ cuối kỳ</div>
-          <div className="cb2-kpi-value cb2-kpi-value--closing">
-            {formatMoney(summary.totalClosingBalance)}
-          </div>
-        </div>
+        ))}
       </div>
-
-      {/* Danh sách thẻ két & tài khoản quỹ chi nhánh */}
-      {visibleAccounts.length > 0 && (
-        <div className="cb2-drawer-grid">
-          {visibleAccounts.map((acc) => {
-            const isSelected = selectedAccountId === acc.id;
-            const roleLabel =
-              acc.accountType === 'BANK'
-                ? 'Ngân hàng'
-                : acc.isSafeDeposit
-                ? 'Két sắt (Chủ)'
-                : 'Két quầy (POS)';
-            const badgeClass =
-              acc.accountType === 'BANK'
-                ? 'cb2-badge cb2-badge--bank'
-                : acc.isSafeDeposit
-                ? 'cb2-badge cb2-badge--safe'
-                : 'cb2-badge cb2-badge--till';
-
-            return (
-              <button
-                key={acc.id}
-                type="button"
-                className={`cb2-drawer-card${isSelected ? ' cb2-drawer-card--selected' : ''}`}
-                style={{ textAlign: 'left' }}
-                onClick={() => onSelectAccount(isSelected ? undefined : acc.id)}
-              >
-                <div className="cb2-drawer-head">
-                  <span style={{ fontWeight: 700, fontSize: 14, color: '#0f172a' }}>
-                    {acc.accountName}
-                  </span>
-                  <span className={badgeClass}>{roleLabel}</span>
-                </div>
-                <div style={{ fontSize: 12, color: '#64748b' }}>
-                  {acc.branchName || 'Dùng chung'}
-                  {acc.accountNumber ? ` • ${acc.accountNumber}` : ''}
-                </div>
-                <div style={{ fontSize: 18, fontWeight: 700, color: '#0f766e', fontVariantNumeric: 'tabular-nums' }}>
-                  {formatMoney(acc.currentBalance)}
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      )}
-    </div>
+    </>
   );
 };

@@ -3,7 +3,6 @@ import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/re
 import { MemoryRouter } from 'react-router-dom';
 import { CashbookPage } from '../pages/CashbookPage';
 import { cashbookService } from '../services/cashbookService';
-import { employeeApi } from '../../employee/api/employeeApi';
 import { useAuthStore } from '../../../stores/useAuthStore';
 
 beforeEach(() => {
@@ -25,11 +24,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('CashbookPage (Giao diện Sổ quỹ hai két kiểu KiotViet)', () => {
-  it('hiển thị 3 tab quỹ, 4 thẻ KPI, bảng giao dịch với nút xem chi tiết và mở hộp thoại lập phiếu chi', async () => {
-    vi.spyOn(employeeApi, 'getBranches').mockResolvedValue([
-      { id: 'br-1', name: 'Chi nhánh 1' } as never,
-    ]);
+describe('CashbookPage (Giao diện Sổ quỹ hai két chuẩn thiết kế)', () => {
+  it('hiển thị 4 thẻ chọn quỹ, 4 thẻ KPI, không thừa thẻ từng tài khoản và mở được Chi tiết / Lập phiếu chi', async () => {
     vi.spyOn(cashbookService, 'getCashAccounts').mockResolvedValue([
       {
         id: 'safe-1',
@@ -55,14 +51,26 @@ describe('CashbookPage (Giao diện Sổ quỹ hai két kiểu KiotViet)', () =>
         isActive: true,
         currency: 'VND',
       },
+      {
+        id: 'bank-1',
+        branchId: 'br-1',
+        branchName: 'Chi nhánh 1',
+        accountName: 'Vietcombank CN1',
+        accountType: 'BANK',
+        isSafeDeposit: false,
+        currentBalance: 15_000_000,
+        initialBalance: 0,
+        isActive: true,
+        currency: 'VND',
+      },
     ]);
     vi.spyOn(cashbookService, 'getSummaryKPI').mockResolvedValue({
-      totalOpeningBalance: 5_000_000,
+      totalOpeningBalance: 20_000_000,
       totalReceipts: 6_000_000,
       totalPayments: 1_000_000,
-      totalClosingBalance: 10_000_000,
+      totalClosingBalance: 25_000_000,
       totalCashInDrawers: 2_000_000,
-      totalBankDeposits: 0,
+      totalBankDeposits: 15_000_000,
       totalSafeDepositBalance: 8_000_000,
     });
     const txSpy = vi.spyOn(cashbookService, 'getTransactions').mockResolvedValue({
@@ -98,26 +106,33 @@ describe('CashbookPage (Giao diện Sổ quỹ hai két kiểu KiotViet)', () =>
     );
 
     await waitFor(() => expect(screen.getByText('PC-2026-01')).toBeTruthy());
-    expect(screen.getByRole('tab', { name: 'Tổng quỹ' })).toBeTruthy();
-    expect(screen.getByRole('tab', { name: /Tiền mặt/i })).toBeTruthy();
-    expect(screen.getByRole('tab', { name: 'Ngân hàng' })).toBeTruthy();
+
+    // Đúng 4 thẻ quỹ chuẩn thiết kế, không có thẻ tài khoản lẻ thừa
+    expect(screen.getByRole('button', { name: /Tổng quỹ/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Két quầy/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Két sắt chi nhánh/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Ngân hàng/i })).toBeTruthy();
+    expect(screen.queryByText('Vietcombank CN1')).toBeNull();
     expect(screen.getByText(/Hộp phân loại \(1\)/i)).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Ngân hàng' }));
+    // Bấm thẻ Ngân hàng sẽ gọi lại API với fundType = 'BANK'
+    fireEvent.click(screen.getByRole('button', { name: /^Ngân hàng/i }));
     await waitFor(() =>
       expect(txSpy).toHaveBeenCalledWith(
         expect.objectContaining({ fundType: 'BANK' }),
         1,
-        15,
+        10,
         expect.any(Array)
       )
     );
 
+    // Mở Chi tiết phiếu thu chi từ nút "Chi tiết"
     fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết giao dịch' }));
     expect(screen.getByRole('dialog')).toBeTruthy();
     expect(screen.getByText(/Chi tiết giao dịch PC-2026-01/i)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Đóng chi tiết' }));
 
+    // Khi đang ở tab Ngân hàng, bấm Lập phiếu chi mở thẳng dialog cho Ngân hàng
     fireEvent.click(screen.getByRole('button', { name: /Lập phiếu chi/i }));
     expect(screen.getByRole('heading', { name: 'Lập phiếu chi' })).toBeTruthy();
   });
