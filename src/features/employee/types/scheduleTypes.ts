@@ -1,4 +1,17 @@
 // ─── DTO giao tiếp API Cấu hình Ca & Phân lịch Làm việc ───
+import type { ScheduleApprovalStatus } from './scheduleApprovalTypes';
+
+/** Trạng thái vòng đời của một ca làm việc được phân công */
+export const ScheduleStatus = {
+  Draft: 'Draft',
+  Scheduled: 'Scheduled',
+  Published: 'Published',
+  InProgress: 'InProgress',
+  Completed: 'Completed',
+  Cancelled: 'Cancelled',
+  OnLeave: 'OnLeave',
+} as const;
+export type ScheduleStatus = (typeof ScheduleStatus)[keyof typeof ScheduleStatus];
 
 /** Bộ lọc tìm kiếm, lọc theo chi nhánh/trạng thái và phân trang danh sách ca mẫu */
 export interface ShiftConfigQueryFilter {
@@ -71,6 +84,96 @@ export interface ShiftConfigResponse {
 /** Alias tương thích ngược với shiftConfigApi.ts */
 export type ShiftConfigDto = ShiftConfigResponse;
 
+/** Bộ lọc tra cứu danh sách lịch làm việc theo chi nhánh, nhân viên, dải ngày và trạng thái */
+export interface ScheduleQueryFilter {
+  branchId?: string;
+  employeeId?: string;
+  fromDate?: string; // "YYYY-MM-DD"
+  toDate?: string; // "YYYY-MM-DD"
+  status?: ScheduleStatus;
+  keyword?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+/** Dữ liệu gửi lên khi phân một ca làm việc đơn lẻ cho nhân viên */
+export interface CreateScheduleItemRequest {
+  employeeId: string;
+  branchId: string;
+  workDate: string; // "YYYY-MM-DD"
+  shiftConfigId?: string | null;
+  shiftCode?: string | null;
+  shiftName?: string | null;
+  plannedStartTime?: string | null; // TimeSpan "HH:mm:ss"
+  plannedEndTime?: string | null; // TimeSpan "HH:mm:ss"
+  durationHours?: number | null;
+  isCheckInNextDay?: boolean | null;
+}
+
+/** Alias tương thích ngược với scheduleApi.ts */
+export type CreateScheduleItemPayload = CreateScheduleItemRequest;
+
+/** Dữ liệu gửi lên khi cập nhật thông tin một ca làm việc đã phân công */
+export interface UpdateScheduleRequest {
+  employeeId?: string | null;
+  branchId?: string | null;
+  workDate?: string | null;
+  shiftConfigId?: string | null;
+  shiftCode?: string | null;
+  shiftName?: string | null;
+  plannedStartTime?: string | null; // TimeSpan "HH:mm:ss"
+  plannedEndTime?: string | null; // TimeSpan "HH:mm:ss"
+  durationHours?: number | null;
+  isCheckInNextDay?: boolean | null;
+  status?: ScheduleStatus | null;
+}
+
+/** Alias tương thích ngược với scheduleApi.ts */
+export type UpdateSchedulePayload = UpdateScheduleRequest;
+
+/** Dữ liệu gửi lên khi phân ca làm việc hàng loạt theo danh sách */
+export interface BatchCreateScheduleRequest {
+  branchId: string;
+  schedules: CreateScheduleItemRequest[];
+  hasEndDate?: boolean | null;
+  endDate?: string | null; // "YYYY-MM-DD"
+}
+
+/** Alias tương thích ngược với scheduleApi.ts */
+export type BatchCreateSchedulePayload = BatchCreateScheduleRequest;
+
+/** Dữ liệu gửi lên khi đặt lịch lặp lại hàng tuần cho nhân viên đến ngày kết thúc chỉ định */
+export interface CreateRecurringScheduleRequest {
+  employeeId: string;
+  branchId: string;
+  startDate: string; // "YYYY-MM-DD"
+  hasEndDate?: boolean;
+  endDate: string; // "YYYY-MM-DD" (bắt buộc và >= startDate)
+  repeatDays?: string[] | null;
+  additionalEmployeeIds?: string[] | null;
+  shiftConfigId?: string | null;
+  shiftCode?: string | null;
+  shiftName?: string | null;
+  plannedStartTime?: string | null; // TimeSpan "HH:mm:ss"
+  plannedEndTime?: string | null; // TimeSpan "HH:mm:ss"
+  durationHours?: number | null;
+  isCheckInNextDay?: boolean | null;
+}
+
+/** Alias tương thích ngược với scheduleApi.ts */
+export type CreateRecurringSchedulePayload = CreateRecurringScheduleRequest;
+
+/** Dữ liệu gửi lên khi ban hành (publish) lịch làm việc theo khoảng ngày cho chi nhánh */
+export interface PublishSchedulesRequest {
+  branchId: string;
+  fromDate: string; // "YYYY-MM-DD"
+  toDate: string; // "YYYY-MM-DD"
+  employeeIds?: string[] | null;
+}
+
+/** Alias tương thích ngược với scheduleApi.ts */
+export type PublishSchedulesPayload = PublishSchedulesRequest;
+
 /** Thông tin chi tiết một lịch phân ca làm việc và kết quả chấm công của nhân viên */
 export interface ScheduleResponse {
   id: string;
@@ -99,16 +202,14 @@ export interface ScheduleResponse {
   earlyLeaveMinutes: number;
   overtimeMinutes: number;
   actualWorkHours: number;
-  status: string;
+  status: ScheduleStatus;
   approvalType?: string | null;
-  approvalStatus: string;
+  approvalStatus: ScheduleApprovalStatus;
   approvalReason?: string | null;
   approvedBy?: string | null;
   approvedAt?: string | null;
   createdAt: string;
   userId?: string | null;
-  /** Trường tính thêm phía client (nếu quy đổi công hiển thị) */
-  workUnits?: number | null;
 }
 
 /** Kết quả sau khi phát hành hàng loạt lịch làm việc cho nhân viên */
@@ -122,6 +223,53 @@ export interface ResetAttendanceResponse {
   schedule: ScheduleResponse;
   hasUnpaidPayslip: boolean;
   message: string;
+}
+
+/** Thông tin chuỗi ca lặp lại hàng tuần của một nhân viên (phục vụ màn hình sửa chuỗi lặp) */
+export interface RecurringSeriesResponse {
+  employeeId: string;
+  branchId: string;
+  shiftConfigId?: string | null;
+  shiftName: string;
+  plannedStartTime: string;
+  plannedEndTime: string;
+  isRepeating: boolean;
+  repeatDays: string[];
+  startDate?: string | null;
+  endDate?: string | null;
+  schedules: ScheduleResponse[];
+}
+
+/** Dữ liệu gửi lên khi đồng bộ cập nhật chuỗi ca lặp lại hàng tuần */
+export interface SyncRecurringScheduleRequest {
+  employeeId: string;
+  branchId: string;
+  startDate: string; // "YYYY-MM-DD"
+  hasEndDate?: boolean;
+  endDate?: string | null; // "YYYY-MM-DD"
+  repeatDays?: string[];
+  sourceScheduleId?: string | null;
+  originalShiftConfigId?: string | null;
+  originalShiftName?: string | null;
+  shiftConfigId?: string | null;
+  shiftCode?: string | null;
+  shiftName?: string | null;
+  plannedStartTime?: string | null;
+  plannedEndTime?: string | null;
+  durationHours?: number | null;
+  isCheckInNextDay?: boolean | null;
+}
+
+/** Alias tương thích ngược với scheduleApi.ts */
+export type SyncRecurringSchedulePayload = SyncRecurringScheduleRequest;
+
+/** Kết quả thống kê sau khi đồng bộ chuỗi ca lặp lại hàng tuần */
+export interface SyncRecurringScheduleResponse {
+  updatedCount: number;
+  createdCount: number;
+  deletedCount: number;
+  skippedCount: number;
+  schedules: ScheduleResponse[];
 }
 
 // ─── Frontend ViewModels ───
@@ -168,9 +316,9 @@ export interface ScheduleAssignment {
   workDate?: string;
   branchId?: string;
   branchName: string;
-  status?: string;
+  status?: ScheduleStatus | string;
   approvalType?: string | null;
-  approvalStatus?: string;
+  approvalStatus?: ScheduleApprovalStatus | string;
   approvalReason?: string | null;
   checkInTime?: string | null;
   checkOutTime?: string | null;

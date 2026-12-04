@@ -3,15 +3,13 @@
 export * from './employee-list';
 
 // 2. WorkSchedulePage components
-export * from './work-schedule/AddScheduleModal';
-export * from './work-schedule/ScheduleScopeConfirmModal';
+export * from './work-schedule';
 
 // 3. ShiftConfigPage components
 export * from './shift-config';
 
 // 4. AttendancePage components
-export * from './attendance/AttendanceDetailModal';
-export * from './attendance/FaceIdAttendanceModal';
+export * from './attendance';
 
 // 5. ApprovalRequestsPage components
 export * from './approval-requests/ApprovalRequestsModal';

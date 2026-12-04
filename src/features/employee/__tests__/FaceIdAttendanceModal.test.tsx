@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { FaceIdAttendanceModal } from '../components/attendance/FaceIdAttendanceModal';
+import { FaceIdAttendanceModal } from '../components/attendance';
 import { scheduleApi } from '../api/scheduleApi';
 import { employeeApi } from '../api/employeeApi';
 

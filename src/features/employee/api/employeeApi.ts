@@ -1,6 +1,6 @@
 import { httpClient } from '../../../api/httpClient';
 import type { ApiResponse, PagedResult } from '../../../api/types';
-import type { Employee, Branch } from '../types';
+import type { Employee, Branch, RegisterFaceDescriptorRequest } from '../types';
 import {
   mapBackendSummaryToEmployee,
   mapBackendDetailToEmployee,
@@ -207,17 +207,21 @@ export const employeeApi = {
 
   /**
    * Đăng ký vector khuôn mặt FaceID cho nhân viên
-   * Backend: POST /api/v1/employees/{id}/face-descriptor
+   * POST /api/employees/{id}/face-descriptor
    */
   async registerFaceDescriptor(
     employeeId: string,
     faceDescriptor: string,
-    faceImageUrls?: string
+    faceImageUrls?: string | null
   ): Promise<boolean> {
-    const res = await httpClient.post<ApiResponse<boolean>>(`/employees/${employeeId}/face-descriptor`, {
+    const payload: RegisterFaceDescriptorRequest = {
       faceDescriptor,
-      faceImageUrls,
-    });
+      faceImageUrls: faceImageUrls ?? null,
+    };
+    const res = await httpClient.post<ApiResponse<boolean>>(
+      `/employees/${employeeId}/face-descriptor`,
+      payload
+    );
     return !!res.data?.success;
   },
 };

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { AddScheduleModal } from '../components/work-schedule/AddScheduleModal';
+import { AddScheduleModal } from '../components/work-schedule';
 import { scheduleApi } from '../api/scheduleApi';
 import type { Employee, Branch, WorkShiftDefinition, ScheduleAssignment } from '../types';
 
