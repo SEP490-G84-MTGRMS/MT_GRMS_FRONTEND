@@ -1,51 +1,38 @@
 import { httpClient } from '../../../api/httpClient';
 import type { ApiResponse, PagedResult } from '../../../api/types';
-import type { ShiftConfigDto, ShiftConfigResponse } from '../types';
+import type {
+  ShiftConfigDto,
+  ShiftConfigResponse,
+  ShiftConfigQueryFilter,
+  CreateShiftConfigRequest,
+  CreateShiftConfigPayload,
+  UpdateShiftConfigRequest,
+  UpdateShiftConfigPayload,
+  UpdateShiftConfigStatusRequest,
+} from '../types';
 
-export type { ShiftConfigDto, ShiftConfigResponse };
+export type {
+  ShiftConfigDto,
+  ShiftConfigResponse,
+  ShiftConfigQueryFilter,
+  CreateShiftConfigRequest,
+  CreateShiftConfigPayload,
+  UpdateShiftConfigRequest,
+  UpdateShiftConfigPayload,
+  UpdateShiftConfigStatusRequest,
+};
 
-export interface ShiftConfigQueryFilter {
-  keyword?: string;
-  branchId?: string;
-  branchIds?: string[];
-  isActive?: boolean;
-  page?: number;
-  pageSize?: number;
-}
-
-export interface CreateShiftConfigPayload {
-  shiftName: string;
-  startTime: string;
-  endTime: string;
-  branchIds?: string[];
-  branchId?: string;
-  shiftCode?: string;
-  durationHours?: number;
-  isCheckInNextDay?: boolean;
-  description?: string;
-  isActive?: boolean;
-}
-
-export interface UpdateShiftConfigPayload {
-  shiftName: string;
-  startTime: string;
-  endTime: string;
-  branchIds?: string[];
-  branchId?: string;
-  shiftCode?: string;
-  durationHours?: number;
-  isCheckInNextDay?: boolean;
-  description?: string;
-  isActive?: boolean;
-}
+type ShiftConfigQueryParams = Record<string, string | number | boolean | string[]>;
 
 export const shiftConfigApi = {
   /**
    * Lấy danh sách cấu hình ca làm việc có phân trang, tìm kiếm và lọc
    * GET /api/shift-configs
    */
-  async getShiftConfigsPaged(filter?: ShiftConfigQueryFilter): Promise<PagedResult<ShiftConfigDto>> {
-    const params: Record<string, any> = {};
+  async getShiftConfigsPaged(
+    filter?: ShiftConfigQueryFilter
+  ): Promise<PagedResult<ShiftConfigResponse>> {
+    const params: ShiftConfigQueryParams = {};
     if (filter) {
       if (filter.keyword) params.keyword = filter.keyword;
       if (filter.branchId) params.branchId = filter.branchId;
@@ -55,7 +42,7 @@ export const shiftConfigApi = {
       if (filter.pageSize) params.pageSize = filter.pageSize;
     }
 
-    const res = await httpClient.get<ApiResponse<PagedResult<ShiftConfigDto>>>('/shift-configs', {
+    const res = await httpClient.get<ApiResponse<PagedResult<ShiftConfigResponse>>>('/shift-configs', {
       params,
     });
 
@@ -69,8 +56,11 @@ export const shiftConfigApi = {
    * Lấy danh sách cấu hình ca làm việc theo chi nhánh (hoặc toàn bộ chi nhánh nếu không truyền branchId)
    * GET /api/shift-configs?branchId=...&isActive=...
    */
-  async getShiftConfigsByBranch(branchId?: string, isActive?: boolean): Promise<ShiftConfigDto[]> {
-    const params: Record<string, any> = { page: 1, pageSize: 1000 };
+  async getShiftConfigsByBranch(
+    branchId?: string,
+    isActive?: boolean
+  ): Promise<ShiftConfigResponse[]> {
+    const params: ShiftConfigQueryParams = { page: 1, pageSize: 1000 };
     if (branchId) {
       params.branchId = branchId;
     }
@@ -78,7 +68,9 @@ export const shiftConfigApi = {
       params.isActive = isActive;
     }
 
-    const res = await httpClient.get<ApiResponse<any>>('/shift-configs', {
+    const res = await httpClient.get<
+      ApiResponse<PagedResult<ShiftConfigResponse> | ShiftConfigResponse[]>
+    >('/shift-configs', {
       params,
     });
 
@@ -97,8 +89,8 @@ export const shiftConfigApi = {
    * Lấy chi tiết ca theo ID
    * GET /api/shift-configs/{id}
    */
-  async getShiftConfigById(id: string): Promise<ShiftConfigDto> {
-    const res = await httpClient.get<ApiResponse<ShiftConfigDto>>(`/shift-configs/${id}`);
+  async getShiftConfigById(id: string): Promise<ShiftConfigResponse> {
+    const res = await httpClient.get<ApiResponse<ShiftConfigResponse>>(`/shift-configs/${id}`);
     if (res.data?.success && res.data.data) {
       return res.data.data;
     }
@@ -109,8 +101,8 @@ export const shiftConfigApi = {
    * Tạo ca làm việc mới
    * POST /api/shift-configs
    */
-  async createShiftConfig(payload: CreateShiftConfigPayload): Promise<ShiftConfigDto> {
-    const res = await httpClient.post<ApiResponse<ShiftConfigDto>>('/shift-configs', payload);
+  async createShiftConfig(payload: CreateShiftConfigRequest): Promise<ShiftConfigResponse> {
+    const res = await httpClient.post<ApiResponse<ShiftConfigResponse>>('/shift-configs', payload);
     if (res.data?.success && res.data.data) {
       return res.data.data;
     }
@@ -121,8 +113,14 @@ export const shiftConfigApi = {
    * Cập nhật thông tin ca làm việc
    * PUT /api/shift-configs/{id}
    */
-  async updateShiftConfig(id: string, payload: UpdateShiftConfigPayload): Promise<ShiftConfigDto> {
-    const res = await httpClient.put<ApiResponse<ShiftConfigDto>>(`/shift-configs/${id}`, payload);
+  async updateShiftConfig(
+    id: string,
+    payload: UpdateShiftConfigRequest
+  ): Promise<ShiftConfigResponse> {
+    const res = await httpClient.put<ApiResponse<ShiftConfigResponse>>(
+      `/shift-configs/${id}`,
+      payload
+    );
     if (res.data?.success && res.data.data) {
       return res.data.data;
     }
@@ -133,10 +131,15 @@ export const shiftConfigApi = {
    * Cập nhật trạng thái bật/tắt (IsActive)
    * PATCH /api/shift-configs/{id}/status
    */
-  async updateShiftConfigStatus(id: string, isActive: boolean): Promise<ShiftConfigDto> {
-    const res = await httpClient.patch<ApiResponse<ShiftConfigDto>>(`/shift-configs/${id}/status`, {
-      isActive,
-    });
+  async updateShiftConfigStatus(
+    id: string,
+    isActive: boolean
+  ): Promise<ShiftConfigResponse> {
+    const body: UpdateShiftConfigStatusRequest = { isActive };
+    const res = await httpClient.patch<ApiResponse<ShiftConfigResponse>>(
+      `/shift-configs/${id}/status`,
+      body
+    );
     if (res.data?.success && res.data.data) {
       return res.data.data;
     }

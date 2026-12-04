@@ -1,4 +1,6 @@
-// ─── Backend Response DTOs (khớp AttendancePolicyDtos.cs & ScheduleDtos.cs) ───
+// ─── DTO giao tiếp API Chính sách Chấm công & FaceID ───
+
+/** Một bậc quy đổi khoảng giờ làm thực tế sang số ngày công */
 
 export interface WorkHourConversionRule {
   id: string;
@@ -11,7 +13,30 @@ export interface WorkHourConversionRule {
   workUnitsLabel: string;
 }
 
-/** Khớp 1-1 với C# record AttendancePolicyResponse */
+/** Dữ liệu gửi lên khi tạo mới hoặc cập nhật chính sách chấm công của một chi nhánh */
+export interface UpsertAttendancePolicyRequest {
+  standardDayHours: number;
+  isConvertHoursToDays: boolean;
+  conversionRulesJson?: string | null;
+  enableLateThreshold: boolean;
+  lateThresholdMinutes: number;
+  enableEarlyLeaveThreshold: boolean;
+  earlyLeaveThresholdMinutes: number;
+}
+
+/** Alias tương thích ngược với attendancePolicyApi.ts */
+export type UpsertAttendancePolicyPayload = UpsertAttendancePolicyRequest;
+
+/** Dữ liệu gửi lên khi sao chép chính sách chấm công từ chi nhánh nguồn sang các chi nhánh đích */
+export interface CopyAttendancePolicyRequest {
+  sourceBranchId: string;
+  targetBranchIds: string[];
+}
+
+/** Alias tương thích ngược với attendancePolicyApi.ts */
+export type CopyAttendancePolicyPayload = CopyAttendancePolicyRequest;
+
+/** Thông tin chính sách chấm công của một chi nhánh (số giờ chuẩn, bậc quy đổi công, dung sai đi muộn/về sớm) */
 export interface AttendancePolicyResponse {
   id: string;
   branchId: string;
@@ -29,7 +54,7 @@ export interface AttendancePolicyResponse {
 /** Alias tương thích ngược với attendancePolicyApi.ts */
 export type AttendancePolicyDto = AttendancePolicyResponse;
 
-/** Khớp 1-1 với C# record CopyAttendancePolicyResultDto */
+/** Kết quả sau khi sao chép chính sách chấm công sang các chi nhánh khác */
 export interface CopyAttendancePolicyResultDto {
   sourceBranchId: string;
   copiedCount: number;
@@ -40,7 +65,7 @@ export interface CopyAttendancePolicyResultDto {
 /** Alias tương thích ngược với attendancePolicyApi.ts */
 export type CopyAttendancePolicyResult = CopyAttendancePolicyResultDto;
 
-/** Khớp 1-1 với C# record TodayStaffDescriptorDto (ScheduleDtos.cs) */
+/** Thông tin nhận diện khuôn mặt (FaceID) và lịch làm việc hôm nay của nhân viên tại Kiosk chấm công */
 export interface TodayStaffDescriptorDto {
   employeeId: string;
   employeeCode: string;

@@ -2,7 +2,7 @@ export type EmployeeStatus = 'active' | 'inactive';
 
 export type SalaryType = 'monthly' | 'hourly' | 'shift';
 
-// ─── Backend Response DTOs (khớp MT_GRMS.Application/HR/Employees/Dtos/EmployeeDtos.cs) ───
+// ─── DTO giao tiếp API Quản lý Hồ sơ Nhân viên ───
 
 export interface EmployeeAllowanceDto {
   id?: string | null;
@@ -10,7 +10,7 @@ export interface EmployeeAllowanceDto {
   amount: number;
 }
 
-/** Khớp 1-1 với C# record EmployeeSummaryDto */
+/** Thông tin tóm tắt hồ sơ nhân viên hiển thị trên bảng danh sách */
 export interface EmployeeBackendSummaryDto {
   id: string;
   employeeCode: string;
@@ -38,7 +38,7 @@ export interface EmployeeBackendSummaryDto {
   insuranceBaseSalary?: number | null;
 }
 
-/** Khớp 1-1 với C# record EmployeeResponse */
+/** Thông tin chi tiết đầy đủ hồ sơ nhân viên (cá nhân, lương, ngân hàng, tài khoản, FaceID) */
 export interface EmployeeBackendDetailDto {
   id: string;
   employeeCode: string;

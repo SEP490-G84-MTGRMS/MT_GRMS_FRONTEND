@@ -7,8 +7,7 @@ export * from './work-schedule/AddScheduleModal';
 export * from './work-schedule/ScheduleScopeConfirmModal';
 
 // 3. ShiftConfigPage components
-export * from './shift-config/ShiftConfigModal';
-export * from './shift-config/AttendanceConfigModal';
+export * from './shift-config';
 
 // 4. AttendancePage components
 export * from './attendance/AttendanceDetailModal';

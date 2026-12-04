@@ -1,11 +1,13 @@
-// ─── Backend Response DTOs (khớp MT_GRMS.Application/HR/Payslips/Dtos/PayslipDtos.cs) ───
+// ─── DTO giao tiếp API Quản lý Bảng lương & Phiếu lương ───
+
+/** Một khoản phụ cấp đi kèm trong phiếu lương */
 
 export interface PayslipAllowanceItemDto {
   name: string;
   amount: number;
 }
 
-/** Khớp 1-1 với C# record PayslipSummaryDto */
+/** Thông tin tóm tắt phiếu lương hiển thị trên danh sách bảng lương theo tháng */
 export interface PayslipSummaryDto {
   id: string;
   payslipCode: string;
@@ -30,7 +32,7 @@ export interface PayslipSummaryDto {
   approvedBy?: string | null;
 }
 
-/** Khớp 1-1 với C# record PayslipResponse */
+/** Thông tin chi tiết đầy đủ một phiếu lương (công, OT, phụ cấp, bảo hiểm, khấu trừ và thanh toán) */
 export interface PayslipResponse {
   id: string;
   payslipCode: string;
@@ -85,7 +87,7 @@ export interface PayslipResponse {
   insuranceBaseSalary?: number;
 }
 
-/** Khớp 1-1 với C# record BatchPayResultDto */
+/** Kết quả tổng hợp sau khi thanh toán hàng loạt nhiều phiếu lương */
 export interface BatchPayResultDto {
   totalRequested: number;
   successCount: number;

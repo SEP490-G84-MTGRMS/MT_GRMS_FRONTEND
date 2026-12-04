@@ -4,6 +4,10 @@ import type {
   WorkHourConversionRule,
   AttendancePolicyDto,
   AttendancePolicyResponse,
+  UpsertAttendancePolicyRequest,
+  UpsertAttendancePolicyPayload,
+  CopyAttendancePolicyRequest,
+  CopyAttendancePolicyPayload,
   CopyAttendancePolicyResult,
   CopyAttendancePolicyResultDto,
 } from '../types';
@@ -12,32 +16,21 @@ export type {
   WorkHourConversionRule,
   AttendancePolicyDto,
   AttendancePolicyResponse,
+  UpsertAttendancePolicyRequest,
+  UpsertAttendancePolicyPayload,
+  CopyAttendancePolicyRequest,
+  CopyAttendancePolicyPayload,
   CopyAttendancePolicyResult,
   CopyAttendancePolicyResultDto,
 };
-
-export interface UpsertAttendancePolicyPayload {
-  standardDayHours: number;
-  isConvertHoursToDays: boolean;
-  conversionRulesJson?: string;
-  enableLateThreshold: boolean;
-  lateThresholdMinutes: number;
-  enableEarlyLeaveThreshold: boolean;
-  earlyLeaveThresholdMinutes: number;
-}
-
-export interface CopyAttendancePolicyPayload {
-  sourceBranchId: string;
-  targetBranchIds: string[];
-}
 
 export const attendancePolicyApi = {
   /**
    * Lấy cấu hình chính sách chấm công theo BranchId
    * GET /api/attendance-policies/branch/{branchId}
    */
-  async getByBranch(branchId: string): Promise<AttendancePolicyDto> {
-    const res = await httpClient.get<ApiResponse<AttendancePolicyDto>>(
+  async getByBranch(branchId: string): Promise<AttendancePolicyResponse> {
+    const res = await httpClient.get<ApiResponse<AttendancePolicyResponse>>(
       `/attendance-policies/branch/${branchId}`
     );
     if (res.data?.success && res.data.data) {
@@ -52,9 +45,9 @@ export const attendancePolicyApi = {
    */
   async upsertPolicy(
     branchId: string,
-    payload: UpsertAttendancePolicyPayload
-  ): Promise<AttendancePolicyDto> {
-    const res = await httpClient.put<ApiResponse<AttendancePolicyDto>>(
+    payload: UpsertAttendancePolicyRequest
+  ): Promise<AttendancePolicyResponse> {
+    const res = await httpClient.put<ApiResponse<AttendancePolicyResponse>>(
       `/attendance-policies/branch/${branchId}`,
       payload
     );
@@ -68,8 +61,10 @@ export const attendancePolicyApi = {
    * Sao chép chính sách sang các chi nhánh khác
    * POST /api/attendance-policies/copy
    */
-  async copyPolicy(payload: CopyAttendancePolicyPayload): Promise<CopyAttendancePolicyResult> {
-    const res = await httpClient.post<ApiResponse<CopyAttendancePolicyResult>>(
+  async copyPolicy(
+    payload: CopyAttendancePolicyRequest
+  ): Promise<CopyAttendancePolicyResultDto> {
+    const res = await httpClient.post<ApiResponse<CopyAttendancePolicyResultDto>>(
       '/attendance-policies/copy',
       payload
     );
@@ -79,4 +74,3 @@ export const attendancePolicyApi = {
     throw new Error(res.data?.message || 'Không thể sao chép cấu hình chấm công.');
   },
 };
-

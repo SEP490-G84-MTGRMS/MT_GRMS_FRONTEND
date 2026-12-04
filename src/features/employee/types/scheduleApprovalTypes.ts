@@ -41,7 +41,9 @@ export const LeaveTypeLabels: Record<LeaveType, string> = {
   [LeaveType.Other]: 'Lý do khác',
 };
 
-// ─── Backend Request & Response DTOs (khớp ScheduleApprovalDtos.cs) ───
+// ─── DTO giao tiếp API Đơn yêu cầu & Phê duyệt Lịch làm việc ───
+
+/** Dữ liệu gửi lên khi nhân viên tạo mới đơn xin nghỉ, đăng ký OT, đổi ca hoặc báo sự cố chấm công */
 
 export interface CreateScheduleApprovalRequestDto {
   requestType: ScheduleRequestType;
@@ -64,13 +66,13 @@ export interface ReviewScheduleApprovalRequestDto {
   approvedOvertimeMinutes?: number | null;
 }
 
-/** Khớp 1-1 với C# class PeerConfirmShiftSwapDto */
+/** Dữ liệu gửi lên khi nhân viên được đề nghị đổi ca xác nhận đồng ý hoặc từ chối */
 export interface PeerConfirmShiftSwapDto {
   isAgreed: boolean;
   note?: string | null;
 }
 
-/** Khớp 1-1 với C# record ScheduleApprovalRequestDto */
+/** Thông tin chi tiết một đơn yêu cầu liên quan đến lịch làm việc / chấm công */
 export interface ScheduleApprovalRequestDto {
   id: string;
   scheduleId: string;
@@ -101,7 +103,7 @@ export interface ScheduleApprovalRequestDto {
   plannedEndTime: string;
 }
 
-/** Khớp 1-1 với C# record PendingApprovalRequestsResponse */
+/** Danh sách và tổng số đơn yêu cầu đang chờ quản lý phê duyệt */
 export interface PendingApprovalRequestsResponse {
   total: number;
   items: ScheduleApprovalRequestDto[];

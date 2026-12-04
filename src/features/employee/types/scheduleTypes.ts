@@ -1,6 +1,55 @@
-// ─── Backend Response DTOs (khớp ShiftConfigDtos.cs & ScheduleDtos.cs) ───
+// ─── DTO giao tiếp API Cấu hình Ca & Phân lịch Làm việc ───
 
-/** Khớp 1-1 với C# record ShiftConfigResponse */
+/** Bộ lọc tìm kiếm, lọc theo chi nhánh/trạng thái và phân trang danh sách ca mẫu */
+export interface ShiftConfigQueryFilter {
+  keyword?: string;
+  branchId?: string;
+  branchIds?: string[];
+  isActive?: boolean;
+  page?: number;
+  pageSize?: number;
+}
+
+/** Dữ liệu gửi lên khi tạo mới cấu hình ca làm việc mẫu */
+export interface CreateShiftConfigRequest {
+  shiftName: string;
+  startTime: string; // TimeSpan "HH:mm:ss"
+  endTime: string; // TimeSpan "HH:mm:ss"
+  branchIds?: string[] | null;
+  branchId?: string | null;
+  shiftCode?: string | null;
+  durationHours?: number | null;
+  isCheckInNextDay?: boolean | null;
+  description?: string | null;
+  isActive?: boolean;
+}
+
+/** Alias tương thích ngược với shiftConfigApi.ts */
+export type CreateShiftConfigPayload = CreateShiftConfigRequest;
+
+/** Dữ liệu gửi lên khi cập nhật cấu hình ca làm việc mẫu */
+export interface UpdateShiftConfigRequest {
+  shiftName: string;
+  startTime: string; // TimeSpan "HH:mm:ss"
+  endTime: string; // TimeSpan "HH:mm:ss"
+  branchIds?: string[] | null;
+  branchId?: string | null;
+  shiftCode?: string | null;
+  durationHours?: number | null;
+  isCheckInNextDay?: boolean | null;
+  description?: string | null;
+  isActive?: boolean;
+}
+
+/** Alias tương thích ngược với shiftConfigApi.ts */
+export type UpdateShiftConfigPayload = UpdateShiftConfigRequest;
+
+/** Dữ liệu gửi lên khi bật hoặc tắt trạng thái hoạt động của ca mẫu */
+export interface UpdateShiftConfigStatusRequest {
+  isActive: boolean;
+}
+
+/** Thông tin chi tiết một cấu hình ca làm việc mẫu trả về từ API */
 export interface ShiftConfigResponse {
   id: string;
   branchId: string;
@@ -22,7 +71,7 @@ export interface ShiftConfigResponse {
 /** Alias tương thích ngược với shiftConfigApi.ts */
 export type ShiftConfigDto = ShiftConfigResponse;
 
-/** Khớp 1-1 với C# record ScheduleResponse */
+/** Thông tin chi tiết một lịch phân ca làm việc và kết quả chấm công của nhân viên */
 export interface ScheduleResponse {
   id: string;
   employeeId: string;
@@ -62,13 +111,13 @@ export interface ScheduleResponse {
   workUnits?: number | null;
 }
 
-/** Khớp 1-1 với C# record PublishSchedulesResponse */
+/** Kết quả sau khi phát hành hàng loạt lịch làm việc cho nhân viên */
 export interface PublishSchedulesResponse {
   publishedCount: number;
   message: string;
 }
 
-/** Khớp 1-1 với C# record ResetAttendanceResponse */
+/** Kết quả sau khi đặt lại dữ liệu chấm công của một ca làm việc */
 export interface ResetAttendanceResponse {
   schedule: ScheduleResponse;
   hasUnpaidPayslip: boolean;
