@@ -1,23 +1,8 @@
 import { httpClient } from '../../../api/httpClient';
 import type { ApiResponse, PagedResult } from '../../../api/types';
+import type { ShiftConfigDto, ShiftConfigResponse } from '../types';
 
-export interface ShiftConfigDto {
-  id: string;
-  branchId: string;
-  branchIds?: string[];
-  shiftCode: string;
-  shiftName: string;
-  startTime: string; // "17:00:00"
-  endTime: string;   // "21:00:00"
-  durationHours: number;
-  isCheckInNextDay?: boolean;
-  description?: string | null;
-  isActive: boolean;
-  createdAt: string;
-  updatedAt?: string | null;
-  branchName?: string | null;
-  branchNames?: string[] | null;
-}
+export type { ShiftConfigDto, ShiftConfigResponse };
 
 export interface ShiftConfigQueryFilter {
   keyword?: string;

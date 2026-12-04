@@ -31,9 +31,11 @@ describe('employeeMapper', () => {
       status: 'active',
       salaryType: 'monthly',
       baseRate: 8500000,
+      debtAmount: 0,
       userId: 'usr-101',
       userName: 'nguyenvana',
       createdAt: '2026-11-01T08:00:00Z',
+      hasFaceId: false,
     };
 
     const result = mapBackendSummaryToEmployee(summaryDto);

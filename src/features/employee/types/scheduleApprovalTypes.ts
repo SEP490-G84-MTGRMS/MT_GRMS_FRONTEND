@@ -41,6 +41,8 @@ export const LeaveTypeLabels: Record<LeaveType, string> = {
   [LeaveType.Other]: 'Lý do khác',
 };
 
+// ─── Backend Request & Response DTOs (khớp ScheduleApprovalDtos.cs) ───
+
 export interface CreateScheduleApprovalRequestDto {
   requestType: ScheduleRequestType;
   reason: string;
@@ -62,6 +64,13 @@ export interface ReviewScheduleApprovalRequestDto {
   approvedOvertimeMinutes?: number | null;
 }
 
+/** Khớp 1-1 với C# class PeerConfirmShiftSwapDto */
+export interface PeerConfirmShiftSwapDto {
+  isAgreed: boolean;
+  note?: string | null;
+}
+
+/** Khớp 1-1 với C# record ScheduleApprovalRequestDto */
 export interface ScheduleApprovalRequestDto {
   id: string;
   scheduleId: string;
@@ -73,7 +82,7 @@ export interface ScheduleApprovalRequestDto {
   requestType: ScheduleRequestType;
   status: ScheduleApprovalStatus;
   reason: string;
-  evidenceImageUrls?: string[] | null;
+  evidenceImageUrls: string[];
   leaveType?: LeaveType | null;
   isPaidLeave: boolean;
   requestedCheckInTime?: string | null;
@@ -92,6 +101,7 @@ export interface ScheduleApprovalRequestDto {
   plannedEndTime: string;
 }
 
+/** Khớp 1-1 với C# record PendingApprovalRequestsResponse */
 export interface PendingApprovalRequestsResponse {
   total: number;
   items: ScheduleApprovalRequestDto[];

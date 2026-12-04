@@ -1,30 +1,20 @@
 import { httpClient } from '../../../api/httpClient';
 import type { ApiResponse } from '../../../api/types';
+import type {
+  WorkHourConversionRule,
+  AttendancePolicyDto,
+  AttendancePolicyResponse,
+  CopyAttendancePolicyResult,
+  CopyAttendancePolicyResultDto,
+} from '../types';
 
-export interface WorkHourConversionRule {
-  id: string;
-  type: 'range' | 'gte';
-  fromHours: number;
-  fromMinutes?: number;
-  toHours?: number;
-  toMinutes?: number;
-  workUnits: number;
-  workUnitsLabel: string;
-}
-
-export interface AttendancePolicyDto {
-  id: string;
-  branchId: string;
-  branchName?: string | null;
-  standardDayHours: number;
-  isConvertHoursToDays: boolean;
-  conversionRulesJson?: string | null;
-  enableLateThreshold: boolean;
-  lateThresholdMinutes: number;
-  enableEarlyLeaveThreshold: boolean;
-  earlyLeaveThresholdMinutes: number;
-  isCustomized: boolean;
-}
+export type {
+  WorkHourConversionRule,
+  AttendancePolicyDto,
+  AttendancePolicyResponse,
+  CopyAttendancePolicyResult,
+  CopyAttendancePolicyResultDto,
+};
 
 export interface UpsertAttendancePolicyPayload {
   standardDayHours: number;
@@ -39,13 +29,6 @@ export interface UpsertAttendancePolicyPayload {
 export interface CopyAttendancePolicyPayload {
   sourceBranchId: string;
   targetBranchIds: string[];
-}
-
-export interface CopyAttendancePolicyResult {
-  sourceBranchId: string;
-  copiedCount: number;
-  targetBranchIds: string[];
-  message: string;
 }
 
 export const attendancePolicyApi = {

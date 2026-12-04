@@ -1,68 +1,12 @@
-import type { Employee, SalaryConfig } from '../types';
+import type {
+  Employee,
+  SalaryConfig,
+  EmployeeAllowanceDto,
+  EmployeeBackendSummaryDto,
+  EmployeeBackendDetailDto,
+} from '../types';
 
-export interface EmployeeBackendSummaryDto {
-  id: string;
-  employeeCode: string;
-  fullName: string;
-  phone: string;
-  email?: string;
-  avatarUrl?: string;
-  address?: string;
-  startDate?: string;
-  note?: string;
-  branchId: string;
-  branchName: string;
-  status: string;
-  salaryType: string;
-  baseRate: number;
-  hasLaborContract?: boolean;
-  insuranceBaseSalary?: number | null;
-  otWeekday?: string;
-  otSunday?: string;
-  debtAmount?: number;
-  userId?: string;
-  userName?: string;
-  createdAt: string;
-  hasFaceId?: boolean;
-}
-
-export interface EmployeeBackendDetailDto {
-  id: string;
-  employeeCode: string;
-  fullName: string;
-  citizenId: string;
-  dateOfBirth?: string;
-  gender?: string;
-  phone: string;
-  email?: string;
-  avatarUrl?: string;
-  faceDescriptor?: string | null;
-  faceImageUrls?: string | null;
-  address?: string;
-  startDate?: string;
-  note?: string;
-  otWeekday?: string;
-  otSunday?: string;
-  branchId: string;
-  branchName: string;
-  /** Nhiều CN làm việc (nếu BE trả). */
-  branchIds?: string[];
-  userId?: string;
-  userName?: string;
-  role?: string;
-  salaryType: string;
-  baseRate: number;
-  hasLaborContract?: boolean;
-  insuranceBaseSalary?: number | null;
-  allowances?: Array<{ id?: string; name: string; amount: number }>;
-  debtAmount: number;
-  status: string;
-  bankAccountNumber?: string;
-  bankName?: string;
-  bankAccountHolder?: string;
-  createdAt: string;
-  updatedAt?: string;
-}
+export type { EmployeeAllowanceDto, EmployeeBackendSummaryDto, EmployeeBackendDetailDto };
 
 export interface CreateEmployeePayload {
   employeeCode?: string;
@@ -141,18 +85,19 @@ export const mapBackendSummaryToEmployee = (dto: EmployeeBackendSummaryDto): Emp
     gender: 'male',
     dateOfBirth: '',
     citizenId: '',
-    address: dto.address,
+    address: dto.address || undefined,
     startDate: dto.startDate ? dto.startDate.split('T')[0] : '',
-    note: dto.note,
+    note: dto.note || undefined,
     salaryBranchId: dto.branchId,
     salaryBranchName: dto.branchName || 'Chưa gán',
     workingBranchIds: dto.branchId ? [dto.branchId] : [],
     workingBranchNames: dto.branchName ? [dto.branchName] : ['Chưa gán'],
-    userId: dto.userId,
-    userName: dto.userName,
+    userId: dto.userId || undefined,
+    userName: dto.userName || undefined,
     status: dto.status?.toLowerCase() === 'inactive' ? 'inactive' : 'active',
     debtAmount: dto.debtAmount || 0,
     hasFaceId: dto.hasFaceId ?? false,
+    createdAt: dto.createdAt,
     salaryConfig,
   };
 };
@@ -199,9 +144,9 @@ export const mapBackendDetailToEmployee = (dto: EmployeeBackendDetailDto): Emplo
     gender: genderVal,
     dateOfBirth: dto.dateOfBirth ? dto.dateOfBirth.split('T')[0] : '',
     citizenId: dto.citizenId,
-    address: dto.address,
+    address: dto.address || undefined,
     startDate: dto.startDate ? dto.startDate.split('T')[0] : '',
-    note: dto.note,
+    note: dto.note || undefined,
     salaryBranchId: dto.branchId,
     salaryBranchName: dto.branchName || 'Chưa gán',
     workingBranchIds:
@@ -211,16 +156,20 @@ export const mapBackendDetailToEmployee = (dto: EmployeeBackendDetailDto): Emplo
           ? [dto.branchId]
           : [],
     workingBranchNames: dto.branchName ? [dto.branchName] : ['Chưa gán'],
-    userId: dto.userId,
-    userName: dto.userName,
+    userId: dto.userId || undefined,
+    userName: dto.userName || undefined,
+    role: dto.role || undefined,
     status: dto.status?.toLowerCase() === 'inactive' ? 'inactive' : 'active',
     debtAmount: dto.debtAmount || 0,
-    bankAccountNumber: dto.bankAccountNumber,
-    bankName: dto.bankName,
-    bankAccountHolder: dto.bankAccountHolder,
+    bankAccountNumber: dto.bankAccountNumber || undefined,
+    bankName: dto.bankName || undefined,
+    bankAccountHolder: dto.bankAccountHolder || undefined,
     faceDescriptor: dto.faceDescriptor,
     faceImageUrls: dto.faceImageUrls,
+    faceRegisteredAt: dto.faceRegisteredAt ?? null,
     hasFaceId: !!dto.faceDescriptor,
+    createdAt: dto.createdAt,
+    updatedAt: dto.updatedAt ?? null,
     salaryConfig,
   };
 };

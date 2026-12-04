@@ -1,43 +1,19 @@
 import { httpClient } from '../../../api/httpClient';
 import type { ApiResponse } from '../../../api/types';
-import type { ScheduleAssignment } from '../types';
+import type {
+  ScheduleAssignment,
+  ScheduleResponse,
+  PublishSchedulesResponse,
+  ResetAttendanceResponse,
+  TodayStaffDescriptorDto,
+} from '../types';
 
-export interface ScheduleResponse {
-  id: string;
-  employeeId: string;
-  employeeCode: string;
-  employeeName: string;
-  employeeAvatarUrl?: string | null;
-  branchId: string;
-  branchName?: string | null;
-  shiftConfigId?: string | null;
-  workDate: string;
-  shiftCode: string;
-  shiftName: string;
-  plannedStartTime: string;
-  plannedEndTime: string;
-  durationHours: number;
-  isCheckInNextDay: boolean;
-  checkInTime?: string | null;
-  checkOutTime?: string | null;
-  checkInMethod?: string | null;
-  checkInFaceImageUrl?: string | null;
-  faceMatchScore?: number | null;
-  checkOutMethod?: string | null;
-  checkOutFaceImageUrl?: string | null;
-  lateMinutes: number;
-  earlyLeaveMinutes: number;
-  overtimeMinutes: number;
-  actualWorkHours: number;
-  status: string;
-  approvalType?: string | null;
-  approvalStatus: string;
-  approvalReason?: string | null;
-  approvedBy?: string | null;
-  approvedAt?: string | null;
-  createdAt: string;
-  workUnits?: number | null;
-}
+export type {
+  ScheduleResponse,
+  PublishSchedulesResponse,
+  ResetAttendanceResponse,
+  TodayStaffDescriptorDto,
+};
 
 export interface ScheduleQueryFilter {
   branchId?: string;
@@ -108,11 +84,6 @@ export interface PublishSchedulesPayload {
   employeeIds?: string[];
 }
 
-export interface PublishSchedulesResponse {
-  publishedCount: number;
-  message: string;
-}
-
 export type ManualAttendanceType = 1 | 2 | 3; // 1: Working (Đi làm), 2: PaidLeave (Nghỉ phép có lương), 3: UnpaidLeave (Nghỉ phép không lương)
 
 export interface ManualAttendancePayload {
@@ -124,12 +95,6 @@ export interface ManualAttendancePayload {
 
 export interface ResetAttendancePayload {
   reason?: string | null;
-}
-
-export interface ResetAttendanceResponse {
-  schedule: ScheduleResponse;
-  hasUnpaidPayslip: boolean;
-  message: string;
 }
 
 export interface RecurringSeriesResponse {
@@ -477,8 +442,8 @@ export const scheduleApi = {
    * Lấy danh sách vector khuôn mặt nhân viên trong ngày theo chi nhánh (phục vụ FaceMatcher tại POS)
    * Backend: GET /api/v1/schedules/face-id/today-descriptors?branchId=...
    */
-  async getTodayStaffDescriptors(branchId: string): Promise<any[]> {
-    const res = await httpClient.get<ApiResponse<any[]>>('/schedules/face-id/today-descriptors', {
+  async getTodayStaffDescriptors(branchId: string): Promise<TodayStaffDescriptorDto[]> {
+    const res = await httpClient.get<ApiResponse<TodayStaffDescriptorDto[]>>('/schedules/face-id/today-descriptors', {
       params: { branchId },
     });
     if (res.data?.success && res.data.data) {

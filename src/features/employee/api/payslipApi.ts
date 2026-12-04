@@ -1,86 +1,19 @@
 import { httpClient } from '../../../api/httpClient';
 import type { ApiResponse, PagedResult } from '../../../api/types';
-import type { PayslipDetailedRecord } from '../types';
+import type {
+  PayslipDetailedRecord,
+  PayslipAllowanceItemDto,
+  PayslipSummaryDto,
+  PayslipResponse,
+  BatchPayResultDto,
+} from '../types';
 
-export interface PayslipAllowanceItemDto {
-  name: string;
-  amount: number;
-}
-
-export interface PayslipSummaryDto {
-  id: string;
-  payslipCode: string;
-  periodMonth: string;
-  branchId: string;
-  branchName: string;
-  employeeId: string;
-  employeeCode: string;
-  employeeName: string;
-  salaryType: number | string; // 1: Monthly, 2: Hourly, 3: Shift
-  workedDays: number;
-  totalWorkHours: number;
-  totalEarnings: number;
-  totalDeductions: number;
-  netSalary: number;
-  status: number | string; // 1: Unpaid, 2: Paid
-  paidAt?: string | null;
-  paymentMethod?: string | null;
-  cashbookVoucherCode?: string | null;
-  approvedAt?: string | null;
-  approvedBy?: string | null;
-}
-
-export interface PayslipResponse {
-  id: string;
-  payslipCode: string;
-  periodMonth: string;
-  branchId: string;
-  branchName: string;
-  employeeId: string;
-  employeeCode: string;
-  employeeName: string;
-  salaryType: number | string;
-  baseRate: number;
-  standardDays: number;
-  standardDayHours: number;
-  workedDays: number;
-  totalWorkHours: number;
-  totalShifts: number;
-  otHours: number;
-  paidLeaveDays: number;
-  unpaidLeaveDays: number;
-  totalLateMinutes: number;
-  totalEarlyLeaveMinutes: number;
-  baseSalaryEarned: number;
-  overtimePay: number;
-  totalAllowance: number;
-  allowancesDetailJson?: string | null;
-  totalEarnings: number;
-  advanceDeduction: number;
-  remainingDebt: number;
-  socialInsurance: number;
-  insuranceBaseSalary?: number;
-  bhxhAmount: number;
-  bhytAmount: number;
-  bhtnAmount: number;
-  totalDeductions: number;
-  netSalary: number;
-  status: number | string;
-  paidAt?: string | null;
-  paymentMethod?: string | null;
-  paidBy?: string | null;
-  bankAccountNumber?: string | null;
-  bankName?: string | null;
-  bankAccountHolder?: string | null;
-  cashbookEntryId?: string | null;
-  cashbookVoucherCode?: string | null;
-  note?: string | null;
-  approvedBy?: string | null;
-  approvedAt?: string | null;
-  createdAt: string;
-  otWeekday?: string | null;
-  otSunday?: string | null;
-}
+export type {
+  PayslipAllowanceItemDto,
+  PayslipSummaryDto,
+  PayslipResponse,
+  BatchPayResultDto,
+};
 
 export interface GeneratePayrollBatchRequest {
   periodMonth: string;
@@ -110,14 +43,6 @@ export interface BatchPayPayslipsRequest {
   note?: string;
   cashbookAccountId?: string;
   paidAt?: string;
-}
-
-export interface BatchPayResultDto {
-  totalRequested: number;
-  successCount: number;
-  failedCount: number;
-  paidPayslipCodes: string[];
-  errors: string[];
 }
 
 export interface PayslipQueryFilter {
@@ -264,9 +189,12 @@ export function mapBackendDetailToDetailedRecord(dto: PayslipResponse): PayslipD
     paidAt: dto.paidAt ? dto.paidAt.replace('T', ' ').substring(0, 16) : undefined,
     paymentMethod: dto.paymentMethod ? (dto.paymentMethod.toUpperCase() as any) : undefined,
     paidBy: dto.paidBy || undefined,
+    cashbookTransactionId: dto.cashbookTransactionId ?? null,
     cashbookVoucherCode: dto.cashbookVoucherCode || undefined,
     approvedBy: dto.approvedBy || undefined,
     approvedAt: dto.approvedAt ? dto.approvedAt.replace('T', ' ').substring(0, 16) : undefined,
+    createdAt: dto.createdAt,
+    userId: dto.userId ?? null,
     note: dto.note || undefined,
     bankName: dto.bankName || undefined,
     bankAccountNumber: dto.bankAccountNumber || undefined,
