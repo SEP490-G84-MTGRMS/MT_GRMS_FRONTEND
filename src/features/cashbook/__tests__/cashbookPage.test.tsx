@@ -113,6 +113,11 @@ describe('CashbookPage (Giao diện Sổ quỹ hai két kiểu KiotViet)', () =>
       )
     );
 
+    fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết giao dịch' }));
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(screen.getByText(/Chi tiết giao dịch PC-2026-01/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Đóng chi tiết' }));
+
     fireEvent.click(screen.getByRole('button', { name: /Lập phiếu chi/i }));
     expect(screen.getByRole('heading', { name: 'Lập phiếu chi' })).toBeTruthy();
   });

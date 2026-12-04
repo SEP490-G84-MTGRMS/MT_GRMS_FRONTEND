@@ -5,17 +5,18 @@
 .cb2-shell {
   display: flex;
   flex-direction: column;
+  flex: 0 0 auto;
   gap: 14px;
   padding: 16px 20px;
   width: 100%;
   box-sizing: border-box;
   background: #f1f5f9;
-  min-height: 100%;
 }
 
 .cb2-topbar {
   display: flex;
   flex-wrap: wrap;
+  flex-shrink: 0;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -192,6 +193,17 @@
   grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
   gap: 10px;
   align-items: end;
+  flex-shrink: 0;
+}
+
+.cb2-filter-card .kv-field {
+  min-width: 0;
+}
+
+.cb2-filter-card .kv-select,
+.cb2-filter-card .kv-input {
+  min-width: 0;
+  text-overflow: ellipsis;
 }
 
 .cb2-table-card {
@@ -199,6 +211,9 @@
   border: 1px solid #e2e8f0;
   border-radius: 12px;
   overflow: hidden;
+  flex-shrink: 0;
+  position: relative;
+  z-index: 2;
 }
 
 .cb2-table-scroll {
