@@ -1,23 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import type { FC, KeyboardEvent } from 'react';
-import { useSearchParams, Link } from 'react-router-dom';
-import {
-  Wallet,
-  Plus,
-  Minus,
-  Download,
-  ArrowLeftRight,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  Search,
-  Calendar,
-  Eye,
-  RotateCcw,
-  Loader2,
-  Banknote,
-  Landmark,
-} from 'lucide-react';
+import type { FC } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { Wallet, Loader2 } from 'lucide-react';
 import type {
   AccountingModeFilter,
   CashAccount,
@@ -30,17 +14,22 @@ import type {
 } from '../types/cashbook.types';
 import { cashbookService } from '../services/cashbookService';
 import { CashbookFundCards, type CashbookFundTab } from '../components/CashbookFundCards';
-import { CashbookFilterSelect } from '../components/CashbookFilterSelect';
+import { CashbookHeaderActions } from '../components/CashbookHeaderActions';
+import { CashbookFilterBar } from '../components/CashbookFilterBar';
+import { CashbookLedgerTable } from '../components/CashbookLedgerTable';
 import { CashVoucherDialog } from '../components/CashVoucherDialog';
 import { InternalTransferModal } from '../components/InternalTransferModal';
 import { CashbookDetailModal } from '../components/CashbookDetailModal';
 import { PrintReceiptModal } from '../components/PrintReceiptModal';
 import { AdminToast, type ToastState } from '../../admin/components/common/AdminToast';
-import { useAuthStore } from '../../../stores/useAuthStore';
-import { PosShiftPage } from '../../pos/pages/PosShiftPage';
+import {
+  formatVnd,
+  getStoredBranch,
+  getThisMonthRange,
+  type CashbookDraftFilter,
+} from '../utils/cashbookFormatters';
 import '../../purchase-order/purchase-order.css';
 import '../../../styles/so-list-page.css';
-import '../cashbook.css';
 import './cashbook-funds.css';
 
 const EMPTY_SUMMARY: CashbookSummaryKPI = {
@@ -53,75 +42,21 @@ const EMPTY_SUMMARY: CashbookSummaryKPI = {
   totalSafeDepositBalance: 0,
 };
 
-function getThisMonthRange(): { startDate: string; endDate: string } {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = now.getMonth();
-  const lastDay = new Date(y, m + 1, 0).getDate();
-  const mm = String(m + 1).padStart(2, '0');
-  return {
-    startDate: `${y}-${mm}-01`,
-    endDate: `${y}-${mm}-${String(lastDay).padStart(2, '0')}`,
-  };
-}
-
-function getStoredBranch(): { id: string; name: string } {
-  try {
-    const raw = localStorage.getItem('mtgrms_active_branch');
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (parsed?.id) return { id: parsed.id, name: parsed.name || parsed.id };
-    }
-  } catch {
-    // Bỏ qua nếu dữ liệu chi nhánh lưu cục bộ không đọc được
-  }
-  return { id: 'ALL', name: 'Toàn hệ thống' };
-}
-
-function formatVnd(value: number): string {
-  return `${Math.round(value).toLocaleString('vi-VN')} đ`;
-}
-
-function formatDateTimeShort(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${pad(d.getHours())}:${pad(d.getMinutes())} ${pad(d.getDate())}/${pad(
-    d.getMonth() + 1
-  )}/${d.getFullYear()}`;
-}
-
-function resolveTaxBadgeLabel(tx: LedgerTransaction): string {
-  if (tx.isVoided) return 'Đã hủy';
-  switch (tx.taxTreatment) {
-    case 'TaxableRevenue':
-      return 'Doanh thu tính thuế';
-    case 'DeductibleExpense':
-      return 'Chi phí được trừ';
-    case 'NonTaxableReceipt':
-      return 'Không tính thuế';
-    case 'NonDeductibleExpense':
-      return 'Chi không trừ thuế';
-    case 'InternalTransfer':
-      return 'Chuyển nội bộ';
-    case 'TaxPayment':
-      return 'Nộp thuế HKD';
-    case 'ReviewRequired':
-      return 'Cần rà soát';
-    default:
-      return 'Khác';
-  }
+interface VoucherDialogState {
+  mode: 'RECEIPT' | 'PAYMENT';
+  fundFilter?: 'CASH' | 'BANK';
+  defaultAccountId?: string;
+  initialCategoryCode?: string;
 }
 
 /**
  * Trang Sổ quỹ thu chi chuẩn theo thiết kế hai két (Két quầy POS & Két sắt chủ) + Ngân hàng:
- * - Hàng 1: 4 thẻ KPI tổng hợp trong kỳ (Quỹ đầu kỳ | Tổng thu | Tổng chi | Tồn cuối kỳ).
- * - Hàng 2: Thanh lọc một dòng chuẩn .po-unified-bar kèm bộ lọc Quỹ.
- * - Hàng 3: Bảng sổ cái 7 cột kèm nút Chi tiết / Hủy phiếu / In phiếu.
+ * - Hàng 1: Tiêu đề + cụm nút thao tác (CashbookHeaderActions).
+ * - Hàng 2: 4 thẻ KPI tổng hợp trong kỳ (CashbookFundCards).
+ * - Hàng 3: Thanh lọc một dòng (CashbookFilterBar).
+ * - Hàng 4: Bảng sổ cái 7 cột + phân trang (CashbookLedgerTable).
  */
 export const CashbookPage: FC = () => {
-  const { user } = useAuthStore();
-  const isEmployee = user?.role !== 'STORE_OWNER';
   const [searchParams, setSearchParams] = useSearchParams();
   const urlSearch = searchParams.get('search') || searchParams.get('keyword') || '';
   const urlBranchId = searchParams.get('branchId') || undefined;
@@ -137,33 +72,26 @@ export const CashbookPage: FC = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [loadError, setLoadError] = useState('');
 
-  const monthRange = getThisMonthRange();
-  const [draftFilter, setDraftFilter] = useState({
-    searchQuery: urlSearch,
-    transactionType: 'ALL' as 'ALL' | 'RECEIPT' | 'PAYMENT',
-    accountingMode: 'ALL' as AccountingModeFilter,
-    startDate: urlSearch ? '' : monthRange.startDate,
-    endDate: urlSearch ? '' : monthRange.endDate,
+  const [draftFilter, setDraftFilter] = useState<CashbookDraftFilter>(() => {
+    const monthRange = getThisMonthRange();
+    return {
+      searchQuery: urlSearch,
+      transactionType: 'ALL',
+      accountingMode: 'ALL',
+      startDate: urlSearch ? '' : monthRange.startDate,
+      endDate: urlSearch ? '' : monthRange.endDate,
+    };
   });
-  const [appliedFilter, setAppliedFilter] = useState({
+  const [appliedFilter, setAppliedFilter] = useState(() => ({
     branchId: urlBranchId || getStoredBranch().id || 'ALL',
     ...draftFilter,
-  });
+  }));
 
-  const [openFundMenu, setOpenFundMenu] = useState<'PAYMENT' | 'RECEIPT' | null>(null);
-  const [voucherDialog, setVoucherDialog] = useState<{
-    mode: 'RECEIPT' | 'PAYMENT';
-    fundFilter?: 'CASH' | 'BANK';
-    defaultAccountId?: string;
-    initialCategoryCode?: string;
-  } | null>(null);
+  const [voucherDialog, setVoucherDialog] = useState<VoucherDialogState | null>(null);
   const [transferOpen, setTransferOpen] = useState(false);
   const [detailTx, setDetailTx] = useState<LedgerTransaction | null>(null);
   const [printTx, setPrintTx] = useState<LedgerTransaction | null>(null);
-  const [closingBranch, setClosingBranch] = useState<{ id: string; name: string } | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
-
-  const actionsWrapRef = useRef<HTMLDivElement>(null);
   const loadVersion = useRef(0);
 
   const showToast = useCallback(
@@ -173,27 +101,14 @@ export const CashbookPage: FC = () => {
     []
   );
 
-  // Đóng menu thả xuống khi bấm ra ngoài nút Lập phiếu thu / chi
+  // Đồng bộ chi nhánh đang xem theo thanh chọn chi nhánh toàn cục trên topbar
   useEffect(() => {
-    const onOutside = (e: MouseEvent) => {
-      if (actionsWrapRef.current && !actionsWrapRef.current.contains(e.target as Node)) {
-        setOpenFundMenu(null);
-      }
-    };
-    document.addEventListener('mousedown', onOutside);
-    return () => document.removeEventListener('mousedown', onOutside);
-  }, []);
-
-  // Đồng bộ chi nhánh theo thanh chọn chi nhánh toàn cục ở topbar
-  useEffect(() => {
-    const onBranchChanged = (e: Event) => {
-      const b = (e as CustomEvent<{ id?: string; name?: string }>).detail;
-      if (b?.id) {
-        const nextBranchId = b.id;
-        setOperationBranch({ id: nextBranchId, name: b.name || nextBranchId });
-        setAppliedFilter((prev) => ({ ...prev, branchId: nextBranchId }));
-        setPageIndex(1);
-      }
+    const onBranchChanged = (event: Event) => {
+      const branch = (event as CustomEvent<{ id?: string; name?: string }>).detail;
+      if (!branch?.id) return;
+      setOperationBranch({ id: branch.id, name: branch.name || branch.id });
+      setAppliedFilter((prev) => ({ ...prev, branchId: branch.id! }));
+      setPageIndex(1);
     };
     window.addEventListener('mtgrms:branch-changed', onBranchChanged);
     return () => window.removeEventListener('mtgrms:branch-changed', onBranchChanged);
@@ -227,12 +142,7 @@ export const CashbookPage: FC = () => {
         endDate: endParam,
         searchQuery: appliedFilter.searchQuery.trim() || undefined,
       };
-      const txResult = await cashbookService.getTransactions(
-        filterParams,
-        pageIndex,
-        pageSize,
-        accs
-      );
+      const txResult = await cashbookService.getTransactions(filterParams, pageIndex, pageSize, accs);
       if (version !== loadVersion.current) return;
 
       setAccounts(accs);
@@ -273,35 +183,18 @@ export const CashbookPage: FC = () => {
 
   const handleReset = () => {
     const defaults = getThisMonthRange();
-    const resetDraft = {
+    const resetDraft: CashbookDraftFilter = {
       searchQuery: '',
-      transactionType: 'ALL' as const,
-      accountingMode: 'ALL' as AccountingModeFilter,
+      transactionType: 'ALL',
+      accountingMode: 'ALL',
       startDate: defaults.startDate,
       endDate: defaults.endDate,
     };
     setSearchParams({}, { replace: true });
     setActiveFund('ALL');
-    setOpenFundMenu(null);
     setDraftFilter(resetDraft);
     setAppliedFilter({ branchId: operationBranch.id || 'ALL', ...resetDraft });
     setPageIndex(1);
-  };
-
-  const handleSearchKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') handleApplySearch();
-  };
-
-  const handleOpenVoucher = (mode: 'PAYMENT' | 'RECEIPT') => {
-    if (activeFund === 'SAFE') {
-      setVoucherDialog({ mode, fundFilter: 'CASH' });
-      return;
-    }
-    if (activeFund === 'BANK') {
-      setVoucherDialog({ mode, fundFilter: 'BANK' });
-      return;
-    }
-    setOpenFundMenu((prev) => (prev === mode ? null : mode));
   };
 
   const handleExportExcel = () => {
@@ -331,29 +224,23 @@ export const CashbookPage: FC = () => {
 
   const handleDrawerTransferSuccess = (result: DrawerTransferResult) => {
     const label = result.purpose === 'TILL_TOP_UP' ? 'bù két giữa ca' : 'chuyển tiền thiết lập két';
-    showToast(
-      `Đã ${label} ${formatVnd(result.payment.amount)} (${result.payment.transactionCode})`,
-      'success'
-    );
+    showToast(`Đã ${label} ${formatVnd(result.payment.amount)} (${result.payment.transactionCode})`);
     void loadData();
   };
 
   const handleVoidTransaction = async (tx: LedgerTransaction, reason: string) => {
     const comp = await cashbookService.voidTransaction(tx.id, reason);
-    showToast(`Đã hủy phiếu ${tx.transactionCode} qua bút toán ${comp.transactionCode}`, 'success');
+    showToast(`Đã hủy phiếu ${tx.transactionCode} qua bút toán ${comp.transactionCode}`);
     void loadData();
   };
 
-  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
-  const startItem = totalItems === 0 ? 0 : (pageIndex - 1) * pageSize + 1;
-  const endItem = Math.min(pageIndex * pageSize, totalItems);
   const transferBranches = operationBranch.id !== 'ALL' ? [operationBranch] : [];
 
   return (
     <div className="po-matrix-container cb-page">
       <AdminToast toast={toast} onClose={() => setToast(null)} />
 
-      {/* 1. Header — chuẩn giao diện Sổ quỹ thu chi */}
+      {/* 1. Tiêu đề & nút nghiệp vụ */}
       <div className="cb-header-row">
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <Wallet size={21} color="#0f766e" />
@@ -364,114 +251,16 @@ export const CashbookPage: FC = () => {
           {isLoading && <Loader2 size={15} className="animate-spin" color="#0f766e" />}
         </div>
 
-        <div ref={actionsWrapRef} className="cb-owner-actions">
-          <button type="button" className="po-btn po-btn-secondary" onClick={handleExportExcel}>
-            <Download size={14} />
-            <span>Xuất Excel</span>
-          </button>
-
-          <button
-            type="button"
-            className="po-btn po-btn-secondary"
-            disabled={isLoading || !!loadError}
-            onClick={() => setTransferOpen(true)}
-          >
-            <ArrowLeftRight size={15} />
-            <span>Chuyển giữa hai két</span>
-          </button>
-
-          {activeFund === 'TILL' ? (
-            <Link className="po-btn po-btn-primary" to="/store-owner/pos-cash-control">
-              Quản lý thu chi theo ca
-            </Link>
-          ) : (
-            <>
-              <div className="cb-fund-menu-wrap">
-                <button
-                  type="button"
-                  className="po-btn po-btn-secondary"
-                  style={{ color: '#dc2626', borderColor: '#fecaca' }}
-                  aria-haspopup={activeFund === 'ALL' ? 'menu' : undefined}
-                  aria-expanded={activeFund === 'ALL' ? openFundMenu === 'PAYMENT' : undefined}
-                  onClick={() => handleOpenVoucher('PAYMENT')}
-                >
-                  <Minus size={14} />
-                  <span>Lập phiếu chi</span>
-                  {activeFund === 'ALL' && <ChevronDown size={13} />}
-                </button>
-                {activeFund === 'ALL' && openFundMenu === 'PAYMENT' && (
-                  <div className="cb-fund-menu" role="menu">
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setOpenFundMenu(null);
-                        setVoucherDialog({ mode: 'PAYMENT', fundFilter: 'CASH' });
-                      }}
-                    >
-                      <Banknote size={14} color="#dc2626" />
-                      <span>Két sắt chi nhánh</span>
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setOpenFundMenu(null);
-                        setVoucherDialog({ mode: 'PAYMENT', fundFilter: 'BANK' });
-                      }}
-                    >
-                      <Landmark size={14} color="#dc2626" />
-                      <span>Ngân hàng</span>
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              <div className="cb-fund-menu-wrap">
-                <button
-                  type="button"
-                  className="po-btn po-btn-primary"
-                  aria-haspopup={activeFund === 'ALL' ? 'menu' : undefined}
-                  aria-expanded={activeFund === 'ALL' ? openFundMenu === 'RECEIPT' : undefined}
-                  onClick={() => handleOpenVoucher('RECEIPT')}
-                >
-                  <Plus size={14} />
-                  <span>Lập phiếu thu</span>
-                  {activeFund === 'ALL' && <ChevronDown size={13} />}
-                </button>
-                {activeFund === 'ALL' && openFundMenu === 'RECEIPT' && (
-                  <div className="cb-fund-menu" role="menu">
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setOpenFundMenu(null);
-                        setVoucherDialog({ mode: 'RECEIPT', fundFilter: 'CASH' });
-                      }}
-                    >
-                      <Banknote size={14} color="#0f766e" />
-                      <span>Két sắt chi nhánh</span>
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setOpenFundMenu(null);
-                        setVoucherDialog({ mode: 'RECEIPT', fundFilter: 'BANK' });
-                      }}
-                    >
-                      <Landmark size={14} color="#0f766e" />
-                      <span>Ngân hàng</span>
-                    </button>
-                  </div>
-                )}
-              </div>
-            </>
-          )}
-        </div>
+        <CashbookHeaderActions
+          activeFund={activeFund}
+          disableTransfer={isLoading || Boolean(loadError)}
+          onExportExcel={handleExportExcel}
+          onOpenTransfer={() => setTransferOpen(true)}
+          onOpenVoucherDialog={(mode, fundFilter) => setVoucherDialog({ mode, fundFilter })}
+        />
       </div>
 
-      {/* 2. Khối 4 KPI kỳ */}
+      {/* 2. Khối 4 thẻ KPI tổng hợp trong kỳ */}
       <CashbookFundCards
         summary={summary}
         activeFund={activeFund}
@@ -479,131 +268,30 @@ export const CashbookPage: FC = () => {
         loadError={loadError}
       />
 
-      {/* 3. Thanh lọc gọn 1 hàng kiểu .po-unified-bar */}
-      <div className="po-unified-bar">
-        <div className="po-ctrl-search" style={{ width: 195, flex: '0 0 195px' }}>
-          <Search size={14} className="po-ctrl-search-icon" />
-          <input
-            type="text"
-            className="po-ctrl-search-input"
-            placeholder="Mã phiếu, diễn giải..."
-            value={draftFilter.searchQuery}
-            onChange={(e) => setDraftFilter((p) => ({ ...p, searchQuery: e.target.value }))}
-            onKeyDown={handleSearchKeyDown}
-          />
-        </div>
-
-        <div className="po-bar-divider" />
-
-        <div className="po-bar-group">
-          <span style={{ fontSize: 12, color: '#64748b', fontWeight: 600 }}>Quỹ:</span>
-          <CashbookFilterSelect
-            ariaLabel="Quỹ"
-            minWidth={128}
-            value={activeFund}
-            options={[
-              { value: 'ALL', label: 'Tất cả' },
-              { value: 'TILL', label: 'Két quầy' },
-              { value: 'SAFE', label: 'Két sắt chi nhánh' },
-              { value: 'BANK', label: 'Ngân hàng' },
-            ]}
-            onChange={(val) => {
-              setActiveFund(val as CashbookFundTab);
-              setPageIndex(1);
-              setOpenFundMenu(null);
-            }}
-          />
-        </div>
-
-        <div className="po-bar-divider" />
-
-        <div className="po-bar-group">
-          <span style={{ fontSize: 12, color: '#64748b', fontWeight: 600 }}>Loại:</span>
-          <CashbookFilterSelect
-            ariaLabel="Loại phiếu"
-            minWidth={102}
-            value={draftFilter.transactionType}
-            options={[
-              { value: 'ALL', label: 'Tất cả' },
-              { value: 'RECEIPT', label: 'Phiếu thu' },
-              { value: 'PAYMENT', label: 'Phiếu chi' },
-            ]}
-            onChange={(val) => {
-              const nextType = val as 'ALL' | 'RECEIPT' | 'PAYMENT';
-              setDraftFilter((p) => ({ ...p, transactionType: nextType }));
-              setAppliedFilter((p) => ({ ...p, transactionType: nextType }));
-              setPageIndex(1);
-            }}
-          />
-        </div>
-
-        <div className="po-bar-divider" />
-
-        <div className="po-bar-group">
-          <span style={{ fontSize: 12, color: '#64748b', fontWeight: 600 }}>Thuế:</span>
-          <CashbookFilterSelect
-            ariaLabel="Phân loại thuế"
-            minWidth={124}
-            value={draftFilter.accountingMode}
-            options={[
-              { value: 'ALL', label: 'Tất cả' },
-              { value: 'INCLUDED', label: 'Tính vào thuế HKD' },
-              { value: 'EXCLUDED', label: 'Không tính thuế / Nội bộ' },
-              { value: 'REVIEW', label: 'Cần rà soát' },
-            ]}
-            onChange={(val) => {
-              const nextMode = val as AccountingModeFilter;
-              setDraftFilter((p) => ({ ...p, accountingMode: nextMode }));
-              setAppliedFilter((p) => ({ ...p, accountingMode: nextMode }));
-              setPageIndex(1);
-            }}
-          />
-        </div>
-
-        <div className="po-bar-divider" />
-
-        <div className="po-bar-group">
-          <Calendar size={14} color="#64748b" />
-          <input
-            type="date"
-            aria-label="Từ ngày"
-            className="po-ctrl-date"
-            style={{ width: 120 }}
-            value={draftFilter.startDate}
-            onChange={(e) => setDraftFilter((p) => ({ ...p, startDate: e.target.value }))}
-          />
-          <span style={{ color: '#94a3b8' }}>—</span>
-          <input
-            type="date"
-            aria-label="Đến ngày"
-            className="po-ctrl-date"
-            style={{ width: 120 }}
-            value={draftFilter.endDate}
-            onChange={(e) => setDraftFilter((p) => ({ ...p, endDate: e.target.value }))}
-          />
-        </div>
-
-        <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6 }}>
-          <button
-            type="button"
-            className="po-btn po-btn-primary cb-filter-icon-btn"
-            aria-label="Tìm kiếm"
-            title="Tìm kiếm"
-            onClick={handleApplySearch}
-          >
-            <Search size={14} />
-          </button>
-          <button
-            type="button"
-            className="po-btn po-btn-secondary cb-filter-icon-btn"
-            aria-label="Đặt lại"
-            title="Đặt lại"
-            onClick={handleReset}
-          >
-            <RotateCcw size={14} />
-          </button>
-        </div>
-      </div>
+      {/* 3. Thanh lọc gọn 1 hàng */}
+      <CashbookFilterBar
+        activeFund={activeFund}
+        draftFilter={draftFilter}
+        onChangeSearch={(value) => setDraftFilter((p) => ({ ...p, searchQuery: value }))}
+        onChangeFund={(fund) => {
+          setActiveFund(fund);
+          setPageIndex(1);
+        }}
+        onChangeType={(type) => {
+          setDraftFilter((p) => ({ ...p, transactionType: type }));
+          setAppliedFilter((p) => ({ ...p, transactionType: type }));
+          setPageIndex(1);
+        }}
+        onChangeAccountingMode={(mode: AccountingModeFilter) => {
+          setDraftFilter((p) => ({ ...p, accountingMode: mode }));
+          setAppliedFilter((p) => ({ ...p, accountingMode: mode }));
+          setPageIndex(1);
+        }}
+        onChangeStartDate={(startDate) => setDraftFilter((p) => ({ ...p, startDate }))}
+        onChangeEndDate={(endDate) => setDraftFilter((p) => ({ ...p, endDate }))}
+        onApply={handleApplySearch}
+        onReset={handleReset}
+      />
 
       {loadError && (
         <div className="kv-alert kv-alert--error" role="alert">
@@ -614,249 +302,22 @@ export const CashbookPage: FC = () => {
         </div>
       )}
 
-      {/* 4. Bảng Sổ quỹ 7 cột chuẩn theo thiết kế */}
-      <div className="po-branch-container cb-table-card">
-        <div className="po-branch-table-wrapper cb-table-scroll">
-          <table className="po-branch-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
-            <colgroup>
-              <col style={{ width: '14%' }} />
-              <col style={{ width: '12%' }} />
-              <col style={{ width: '17%' }} />
-              <col style={{ width: '24%' }} />
-              <col style={{ width: '13%' }} />
-              <col style={{ width: '12%' }} />
-              <col style={{ width: 110 }} />
-            </colgroup>
-            <thead>
-              <tr>
-                <th style={{ textAlign: 'left' }}>Mã phiếu</th>
-                <th style={{ textAlign: 'center' }}>Thời gian</th>
-                <th style={{ textAlign: 'left' }}>Quỹ / tài khoản</th>
-                <th style={{ textAlign: 'left' }}>Loại thu chi &amp; diễn giải</th>
-                <th style={{ textAlign: 'center' }}>Phân loại thuế</th>
-                <th style={{ textAlign: 'right' }}>Giá trị</th>
-                <th style={{ textAlign: 'right' }}>Thao tác</th>
-              </tr>
-            </thead>
-            <tbody>
-              {transactions.length === 0 ? (
-                <tr>
-                  <td colSpan={7} style={{ textAlign: 'center', padding: 36, color: '#64748b', fontSize: 13 }}>
-                    {isLoading
-                      ? 'Đang tải danh sách phiếu thu chi...'
-                      : 'Không có phiếu thu chi nào trong kỳ lọc.'}
-                  </td>
-                </tr>
-              ) : (
-                transactions.map((tx) => {
-                  const isReceipt = tx.transactionType === 'RECEIPT';
-                  const countedInTax =
-                    !tx.isVoided &&
-                    (tx.taxTreatment === 'TaxableRevenue' ||
-                      tx.taxTreatment === 'DeductibleExpense');
+      {/* 4. Bảng chứng từ Sổ quỹ */}
+      <CashbookLedgerTable
+        transactions={transactions}
+        totalItems={totalItems}
+        pageIndex={pageIndex}
+        pageSize={pageSize}
+        isLoading={isLoading}
+        onChangePageIndex={setPageIndex}
+        onChangePageSize={(size) => {
+          setPageSize(size);
+          setPageIndex(1);
+        }}
+        onViewDetail={setDetailTx}
+      />
 
-                  return (
-                    <tr key={tx.id} style={tx.isVoided ? { opacity: 0.55 } : undefined}>
-                      <td>
-                        <span
-                          style={{
-                            display: 'inline-block',
-                            fontFamily: 'monospace',
-                            fontSize: 12,
-                            fontWeight: 700,
-                            background: '#e0f2fe',
-                            color: '#0369a1',
-                            padding: '2px 7px',
-                            borderRadius: 4,
-                          }}
-                        >
-                          {tx.transactionCode}
-                        </span>
-                        <div style={{ fontSize: 11, color: '#64748b', marginTop: 3 }}>
-                          {tx.isVoided ? 'Đã hủy' : tx.isAutomated ? 'Sinh tự động' : 'Lập thủ công'}
-                        </div>
-                      </td>
-
-                      <td
-                        style={{
-                          textAlign: 'center',
-                          fontSize: 12,
-                          color: '#475569',
-                          whiteSpace: 'nowrap',
-                        }}
-                      >
-                        {formatDateTimeShort(tx.createdAt)}
-                      </td>
-
-                      <td>
-                        <div style={{ fontSize: 12.5, fontWeight: 600, color: '#0f172a' }}>
-                          {tx.accountName}
-                        </div>
-                        {tx.referenceDocId && (
-                          <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>
-                            Chứng từ: {tx.referenceDocId}
-                          </div>
-                        )}
-                      </td>
-
-                      <td>
-                        <div style={{ fontSize: 13, fontWeight: 600, color: '#0f172a' }}>
-                          {tx.category}
-                        </div>
-                        <div
-                          title={tx.description}
-                          style={{
-                            fontSize: 11.5,
-                            color: '#64748b',
-                            marginTop: 2,
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap',
-                            maxWidth: 320,
-                          }}
-                        >
-                          {tx.description}
-                        </div>
-                      </td>
-
-                      <td style={{ textAlign: 'center' }}>
-                        <span
-                          className="cb-tax-pill"
-                          style={{
-                            background: tx.isVoided
-                              ? '#fef2f2'
-                              : countedInTax
-                              ? '#ecfdf5'
-                              : '#f1f5f9',
-                            color: tx.isVoided ? '#b91c1c' : countedInTax ? '#047857' : '#64748b',
-                            border: `1px solid ${
-                              tx.isVoided ? '#fecaca' : countedInTax ? '#a7f3d0' : '#e2e8f0'
-                            }`,
-                          }}
-                        >
-                          {resolveTaxBadgeLabel(tx)}
-                        </span>
-                      </td>
-
-                      <td
-                        style={{
-                          textAlign: 'right',
-                          fontVariantNumeric: 'tabular-nums',
-                          whiteSpace: 'nowrap',
-                        }}
-                      >
-                        <div
-                          style={{
-                            fontSize: 13.5,
-                            fontWeight: 700,
-                            color: isReceipt ? '#047857' : '#dc2626',
-                          }}
-                        >
-                          {isReceipt ? '+' : '−'}
-                          {formatVnd(Math.abs(tx.amount))}
-                        </div>
-                        <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>
-                          Tồn: {formatVnd(tx.balanceAfter)}
-                        </div>
-                      </td>
-
-                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                        <button
-                          type="button"
-                          className="po-branch-btn-view"
-                          aria-label="Xem chi tiết giao dịch"
-                          onClick={() => setDetailTx(tx)}
-                        >
-                          <Eye size={13} />
-                          <span>Chi tiết</span>
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {/* Chân trang phân trang đồng bộ */}
-        <div className="cb-table-footer">
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 14, color: '#475569' }}>
-            <span>
-              Hiển thị <strong>{startItem}</strong> - <strong>{endItem}</strong> trên{' '}
-              <strong>{totalItems}</strong> phiếu
-            </span>
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <span style={{ color: '#64748b' }}>Bản ghi/trang:</span>
-              <CashbookFilterSelect
-                ariaLabel="Bản ghi mỗi trang"
-                direction="up"
-                compact
-                minWidth={56}
-                value={String(pageSize)}
-                options={[
-                  { value: '10', label: '10' },
-                  { value: '20', label: '20' },
-                  { value: '30', label: '30' },
-                  { value: '50', label: '50' },
-                ]}
-                onChange={(val) => {
-                  setPageSize(Number(val));
-                  setPageIndex(1);
-                }}
-              />
-            </div>
-          </div>
-
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-            <button
-              type="button"
-              disabled={pageIndex <= 1}
-              onClick={() => setPageIndex((p) => Math.max(1, p - 1))}
-              style={{
-                height: 28,
-                padding: '0 8px',
-                borderRadius: 6,
-                border: '1px solid #cbd5e1',
-                background: '#ffffff',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 4,
-                cursor: pageIndex <= 1 ? 'not-allowed' : 'pointer',
-                opacity: pageIndex <= 1 ? 0.5 : 1,
-              }}
-            >
-              <ChevronLeft size={14} />
-              <span>Trước</span>
-            </button>
-            <span style={{ fontWeight: 600, color: '#0f172a' }}>
-              Trang {pageIndex} / {totalPages}
-            </span>
-            <button
-              type="button"
-              disabled={pageIndex >= totalPages}
-              onClick={() => setPageIndex((p) => Math.min(totalPages, p + 1))}
-              style={{
-                height: 28,
-                padding: '0 8px',
-                borderRadius: 6,
-                border: '1px solid #cbd5e1',
-                background: '#ffffff',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 4,
-                cursor: pageIndex >= totalPages ? 'not-allowed' : 'pointer',
-                opacity: pageIndex >= totalPages ? 0.5 : 1,
-              }}
-            >
-              <span>Sau</span>
-              <ChevronRight size={14} />
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Hộp thoại nghiệp vụ */}
+      {/* 5. Các hộp thoại nghiệp vụ */}
       <CashVoucherDialog
         isOpen={Boolean(voucherDialog)}
         mode={voucherDialog?.mode ?? 'PAYMENT'}
@@ -899,17 +360,6 @@ export const CashbookPage: FC = () => {
         onClose={() => setPrintTx(null)}
         transaction={printTx}
       />
-
-      {!isEmployee && closingBranch && (
-        <PosShiftPage
-          dailyClosing={{
-            branchId: closingBranch.id,
-            branchName: closingBranch.name,
-            onClose: () => setClosingBranch(null),
-            onChange: loadData,
-          }}
-        />
-      )}
     </div>
   );
 };

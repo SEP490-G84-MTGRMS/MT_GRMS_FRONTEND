@@ -1,6 +1,7 @@
 import type { FC } from 'react';
 import { Info } from 'lucide-react';
 import type { CashbookSummaryKPI } from '../types/cashbook.types';
+import { formatVnd } from '../utils/cashbookFormatters';
 
 export type CashbookFundTab = 'ALL' | 'TILL' | 'SAFE' | 'BANK';
 
@@ -9,10 +10,6 @@ interface CashbookFundCardsProps {
   activeFund: CashbookFundTab;
   isLoading: boolean;
   loadError: string;
-}
-
-function formatVnd(value: number): string {
-  return `${Math.round(value).toLocaleString('vi-VN')} đ`;
 }
 
 /**

@@ -62,7 +62,6 @@ export const VoucherKindPicker: FC<VoucherKindPickerProps> = ({
       code: `CUSTOM_${Date.now()}`,
       label: trimmed,
       defaultTaxIncluded: customTaxIncluded,
-      isCustom: true,
     };
     onAddCustomKind?.(newOption);
     onChange(newOption);

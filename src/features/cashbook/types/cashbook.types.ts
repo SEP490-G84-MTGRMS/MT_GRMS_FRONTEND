@@ -116,7 +116,6 @@ export interface LedgerTransaction {
   isVoided?: boolean;
   isCompensating?: boolean;
   originalEntryId?: string;
-  voidReason?: string;
 }
 
 export interface CashbookFilterParams {
@@ -126,7 +125,6 @@ export interface CashbookFilterParams {
   accountingMode?: AccountingModeFilter;
   transactionType?: TransactionType | 'ALL';
   sourceType?: string;
-  datePeriod?: 'today' | 'last_7_days' | 'this_month' | 'last_month' | 'custom' | 'all';
   startDate?: string;
   endDate?: string;
   searchQuery?: string;

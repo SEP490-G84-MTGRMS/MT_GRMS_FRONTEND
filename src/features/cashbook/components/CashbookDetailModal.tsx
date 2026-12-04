@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import type { FC, FormEvent } from 'react';
 import { X, Printer, Ban } from 'lucide-react';
 import type { LedgerTransaction } from '../types/cashbook.types';
+import { formatVnd, resolveTaxTreatmentMeta } from '../utils/cashbookFormatters';
 import './receipt-voucher.css';
 
 interface CashbookDetailModalProps {
@@ -9,27 +10,6 @@ interface CashbookDetailModalProps {
   onClose: () => void;
   onPrint: (tx: LedgerTransaction) => void;
   onVoidTransaction: (tx: LedgerTransaction, reason: string) => Promise<void>;
-}
-
-function getTaxLabel(tax?: LedgerTransaction['taxTreatment']): string {
-  switch (tax) {
-    case 'DeductibleExpense':
-      return 'Tính vào chi phí được trừ khi tính thuế';
-    case 'NonDeductibleExpense':
-      return 'Không tính vào chi phí được trừ';
-    case 'TaxableRevenue':
-      return 'Tính vào doanh thu chịu thuế';
-    case 'NonTaxableReceipt':
-      return 'Khoản thu không tính thuế';
-    case 'InternalTransfer':
-      return 'Chuyển quỹ nội bộ (không tính thu/chi thuế)';
-    case 'TaxPayment':
-      return 'Nộp thuế HKD vào NSNN';
-    case 'ReviewRequired':
-      return 'Cần rà soát phân loại thuế';
-    default:
-      return 'Chưa phân loại';
-  }
 }
 
 /**
@@ -115,7 +95,7 @@ export const CashbookDetailModal: FC<CashbookDetailModalProps> = ({
               <div style={{ fontSize: 12, color: '#64748b' }}>Số tiền</div>
               <div style={{ fontWeight: 700, fontSize: 16, color: '#0f766e' }}>
                 {transaction.transactionType === 'RECEIPT' ? '+' : '-'}
-                {Math.abs(transaction.amount).toLocaleString('vi-VN')} đ
+                {formatVnd(Math.abs(transaction.amount))}
               </div>
             </div>
             <div>
@@ -133,12 +113,12 @@ export const CashbookDetailModal: FC<CashbookDetailModalProps> = ({
             <div>
               <div style={{ fontSize: 12, color: '#64748b' }}>Số dư sau giao dịch</div>
               <div style={{ fontWeight: 600 }}>
-                {transaction.balanceAfter.toLocaleString('vi-VN')} đ
+                {formatVnd(transaction.balanceAfter)}
               </div>
             </div>
             <div className="kv-field--full">
               <div style={{ fontSize: 12, color: '#64748b' }}>Xử lý thuế HKD</div>
-              <div style={{ fontWeight: 600 }}>{getTaxLabel(transaction.taxTreatment)}</div>
+              <div style={{ fontWeight: 600 }}>{resolveTaxTreatmentMeta(transaction).detailLabel}</div>
             </div>
             <div className="kv-field--full">
               <div style={{ fontSize: 12, color: '#64748b' }}>Nội dung / Diễn giải</div>

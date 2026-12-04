@@ -306,11 +306,6 @@ export const cashbookService = {
     return res.data.data.filter((b) => b.isActive).map(mapBackendAccount);
   },
 
-  async getCashAccountById(id: string): Promise<CashAccount | undefined> {
-    const accounts = await this.getCashAccounts();
-    return accounts.find((acc) => acc.id === id);
-  },
-
   /** Lấy danh sách giao dịch Sổ quỹ phân trang kèm bộ lọc quỹ, thuế và thời gian */
   async getTransactions(
     params: CashbookFilterParams = {},
@@ -394,28 +389,6 @@ export const cashbookService = {
   ): Promise<LedgerTransaction> {
     if (dto.amount <= 0) {
       throw new Error('Số tiền chi phải lớn hơn 0');
-    }
-
-    if (dto.categoryCode === 'TAX_PAYMENT') {
-      if (!dto.referenceDocId?.trim()) {
-        throw new Error('Nộp thuế bắt buộc có số giấy nộp tiền hoặc mã giao dịch ngân hàng');
-      }
-      const taxRes = await financeHttpClient.post<{
-        data: { entry: BackendCashbookEntryResponse };
-      }>(
-        '/cashbook/tax-payments',
-        {
-          sourceAccountId: dto.accountId,
-          amount: dto.amount,
-          beneficiaryName: dto.counterpartyName,
-          paymentReference: dto.referenceDocId.trim(),
-          evidenceAttachmentUrl: null,
-          householdTaxSnapshotId: null,
-          note: dto.description,
-        },
-        { headers: { 'Idempotency-Key': idempotencyKey } }
-      );
-      return mapBackendEntryToLedgerTransaction(taxRes.data.data.entry);
     }
 
     const res = await financeHttpClient.post<{ data: BackendCashbookEntryResponse }>(

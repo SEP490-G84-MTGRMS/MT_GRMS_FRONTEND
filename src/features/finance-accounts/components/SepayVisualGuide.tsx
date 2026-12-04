@@ -1,5 +1,6 @@
 import type { FC } from 'react';
 import { ExternalLink, ShieldCheck, Info } from 'lucide-react';
+import { SEPAY_WEBHOOK_URL } from '../utils/financeAccountHelpers';
 
 interface Props {
   compact?: boolean;
@@ -239,11 +240,11 @@ export const SepayVisualGuide: FC<Props> = ({ compact }) => {
               fontSize: 12.5,
             }}
           >
-            <span style={{ wordBreak: 'break-all', userSelect: 'all' }}>https://thviet.store/api/payments/sepay-webhook</span>
+            <span style={{ wordBreak: 'break-all', userSelect: 'all' }}>{SEPAY_WEBHOOK_URL}</span>
             <button
               type="button"
               onClick={() => {
-                void navigator.clipboard.writeText('https://thviet.store/api/payments/sepay-webhook');
+                void navigator.clipboard.writeText(SEPAY_WEBHOOK_URL);
               }}
               style={{
                 backgroundColor: '#0d9488',
@@ -355,7 +356,7 @@ export const SepayVisualGuide: FC<Props> = ({ compact }) => {
             }}
           >
             ① Chọn <b>Tích hợp WebHooks</b> → ② bấm <b>+ Thêm webhook</b> → ③ nhập tên webhook bất kỳ, dán URL{' '}
-            <code>https://thviet.store/api/payments/sepay-webhook</code>, chọn sự kiện <b>Tiền vào</b> và định dạng{' '}
+            <code>{SEPAY_WEBHOOK_URL}</code>, chọn sự kiện <b>Tiền vào</b> và định dạng{' '}
             <b>JSON</b> → ④ bấm <b>Tiếp theo</b>. Sau đó tích chọn tài khoản ngân hàng của chi nhánh, phương thức bảo mật <b>API Key</b> (dán mã xác thực được cấp), kiểm tra rồi bấm <b>Thêm</b>.
           </div>
         </div>
