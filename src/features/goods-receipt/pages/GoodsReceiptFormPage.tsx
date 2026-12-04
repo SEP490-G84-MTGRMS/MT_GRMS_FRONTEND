@@ -39,7 +39,7 @@ import type { BatchStatus } from '../../batch/types/batch.types';
 import type { Category, ProductItem } from '../../product/types';
 import { supplierApi } from '../../supplier/api/supplierApi';
 import { CreateSupplierModal } from '../../supplier/components/CreateSupplierModal';
-import type { CreateSupplierInput } from '../../supplier/types/supplier.types';
+import type { SupplierSummary } from '../../supplier/types/supplier.types';
 import { AdminToast, type ToastState } from '../../admin/components';
 import { useAuthStore } from '../../../stores/useAuthStore';
 import '../../purchase-order/purchase-order.css';
@@ -299,6 +299,7 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
         setSuppliers(
           (supRes.items ?? []).map((s) => ({
             id: s.id,
+            branchId: s.branchId,
             code: s.code,
             name: s.name,
             phone: s.phone,
@@ -716,10 +717,10 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
     setItems((prev) => prev.filter((it) => it.id !== itemId));
   };
 
-  const handleCreateSupplier = async (input: CreateSupplierInput) => {
-    const created = await supplierApi.createSupplier(input);
+  const handleCreateSupplier = (created: SupplierSummary) => {
     const opt: GrnSupplierOption = {
       id: created.id,
+      branchId: created.branchId,
       code: created.code,
       name: created.name,
       phone: created.phone,
@@ -1047,7 +1048,7 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
             grnNo={grnNo}
             branchId={branchId}
             branches={branches}
-            suppliers={suppliers}
+            suppliers={suppliers.filter(supplier => !supplier.branchId || supplier.branchId === branchId)}
             supplierId={supplierId}
             supplierName={supplierName}
             supplierCode={supplierCode}
@@ -1059,7 +1060,15 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
             role={role}
             employeeBranchId={employeeBranchId}
             readOnly={isReadOnly || !isCreateMode}
-            onBranchChange={setBranchId}
+            onBranchChange={(nextBranchId) => {
+              setBranchId(nextBranchId);
+              const selectedSupplier = suppliers.find(supplier => supplier.id === supplierId);
+              if (selectedSupplier?.branchId && selectedSupplier.branchId !== nextBranchId) {
+                setSupplierId('');
+                setSupplierName('');
+                setSupplierCode('');
+              }
+            }}
             onSupplierSelect={(sup) => {
               setSupplierId(sup.id);
               setSupplierName(sup.name);
@@ -1157,9 +1166,10 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
       />
 
       <CreateSupplierModal
+        initialBranchId={branchId}
         isOpen={isCreateSupplierOpen}
         onClose={() => setIsCreateSupplierOpen(false)}
-        onSubmit={handleCreateSupplier}
+        onSaved={handleCreateSupplier}
       />
 
       <ProductFormModal

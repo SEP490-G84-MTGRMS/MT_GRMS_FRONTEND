@@ -5,48 +5,45 @@ import { useAuthStore } from '../../../stores/useAuthStore';
 import type {
   SupplierSummary,
   SupplierApSummary,
-  PurchaseOrderItem,
-  UpdateBasicSupplierInput,
-  UpdateSupplierBankInput,
-  UpdateSupplierVatInput,
 } from '../types/supplier.types';
 import { SupplierDetailHeader } from '../components/detail/SupplierDetailHeader';
 import { SupplierGeneralProfileTab } from '../components/detail/SupplierGeneralProfileTab';
 import { SupplierPayablesTab } from '../components/detail/SupplierPayablesTab';
 import { SupplierHistoryTab } from '../components/detail/SupplierHistoryTab';
 import { EditSupplierModal } from '../components/EditSupplierModal';
-import { SupplierBankModal } from '../components/detail/SupplierBankModal';
-import { SupplierVatModal } from '../components/detail/SupplierVatModal';
 import { AdminToast, type ToastState } from '../../admin/components';
 import { supplierApi } from '../api/supplierApi';
 import { Loader2, AlertCircle } from 'lucide-react';
 import '../supplier.css';
 
 interface Props {
+  embedded?: boolean;
   supplier?: SupplierSummary;
   onBack?: () => void;
   onEdit?: (supplier: SupplierSummary, initialTab?: 'basic' | 'terms' | 'bank') => void;
   onToggleStatus?: (supplier: SupplierSummary) => void;
   onDelete?: (supplier: SupplierSummary) => void;
-  onLinkCustomer?: (supplierId: string, customerId: string) => void;
+
   onSupplierUpdated?: (supplier: SupplierSummary) => void;
 }
 
-type TabKey = 'profile' | 'payables' | 'history';
+type TabKey = 'profile' | 'history' | 'payables';
 
 const ALL_TABS: { key: TabKey; label: string }[] = [
-  { key: 'profile', label: 'Hồ sơ chung' },
-  { key: 'payables', label: 'Công nợ & thanh toán' },
-  { key: 'history', label: 'Lịch sử giao dịch' },
+  { key: 'profile', label: 'Hồ sơ' },
+  { key: 'history', label: 'Lịch sử nhập/trả hàng' },
+  { key: 'payables', label: 'Công nợ và thanh toán' },
 ];
 
+/** Tải hồ sơ và lịch sử của NCC từ backend, điều phối các tab hồ sơ, lịch sử và công nợ theo quyền người dùng. */
 export const SupplierDetailPage: FC<Props> = ({
+  embedded = false,
   supplier: propSupplier,
   onBack: propOnBack,
   onEdit: propOnEdit,
   onToggleStatus: _propOnToggleStatus,
-  onDelete: _propOnDelete,
-  onLinkCustomer: propOnLinkCustomer,
+  onDelete: propOnDelete,
+
   onSupplierUpdated,
 }) => {
   const { id } = useParams<{ id: string }>();
@@ -62,8 +59,8 @@ export const SupplierDetailPage: FC<Props> = ({
 
   // Modals state
   const [isEditGeneralModalOpen, setIsEditGeneralModalOpen] = useState(false);
-  const [isBankModalOpen, setIsBankModalOpen] = useState(false);
-  const [isVatModalOpen, setIsVatModalOpen] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   // Supplier state from API
   const [currentSupplier, setCurrentSupplier] = useState<SupplierSummary | null>(propSupplier || null);
@@ -74,6 +71,7 @@ export const SupplierDetailPage: FC<Props> = ({
   const [toast, setToast] = useState<ToastState | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  /** Hiển thị thông báo thành công/lỗi trên màn hình và tự ẩn sau thời gian chờ; không gọi API. */
   const showToast = (message: string, type: ToastState['type'] = 'success') => {
     if (toastTimerRef.current) {
       clearTimeout(toastTimerRef.current);
@@ -84,11 +82,14 @@ export const SupplierDetailPage: FC<Props> = ({
     }, 3200);
   };
 
-  const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrderItem[]>([]);
+  const [reloadCount, setReloadCount] = useState(0);
+  const viewVersionRef = useRef(0);
 
   // Load real supplier from API if not provided in props
+  /** Khi đổi ID NCC, tải hồ sơ từ backend; ngăn cập nhật state sau khi rời trang. */
   useEffect(() => {
     let isMounted = true;
+    viewVersionRef.current++;
     const targetId = propSupplier?.id || id;
 
     if (!targetId) {
@@ -110,50 +111,25 @@ export const SupplierDetailPage: FC<Props> = ({
         if (!isMounted) return;
         if (data) {
           setCurrentSupplier(data);
-        } else if (!propSupplier) {
+        } else {
           setErrorMessage(`Không tìm thấy nhà cung cấp với mã: ${targetId}`);
         }
       })
       .catch((err: any) => {
         if (!isMounted) return;
-        if (!propSupplier) {
-          setErrorMessage(err.message || 'Không thể tải thông tin nhà cung cấp.');
-        }
+        setErrorMessage(err.message || 'Không thể tải thông tin nhà cung cấp.');
       })
       .finally(() => {
         if (isMounted) setIsLoading(false);
       });
 
-    if (targetId) {
-      // Also load transactions (SUP-03: map BE SupplierTransactionDto -> SupplierHistoryTab shape)
-      supplierApi
-        .getSupplierTransactions(targetId)
-        .then((res: any) => {
-          if (!isMounted) return;
-          if (Array.isArray(res?.items)) {
-            setPurchaseOrders(
-              res.items.map((tx: any) => ({
-                id: tx.id,
-                code: tx.code || tx.transactionCode || '',
-                orderDate: tx.orderDate || (tx.transactionDate ? String(tx.transactionDate).slice(0, 10) : ''),
-                deliveryDate: tx.deliveryDate ? String(tx.deliveryDate).slice(0, 10) : '',
-                branchName: tx.branchName || '—',
-                totalAmount: Number(tx.totalAmount ?? tx.amount ?? 0),
-                status: tx.status || 'PENDING_APPROVAL',
-              }))
-            );
-          }
-        })
-        .catch(() => {
-          // empty history
-        });
-    }
-
     return () => {
       isMounted = false;
+      viewVersionRef.current++;
     };
-  }, [id, propSupplier]);
+  }, [id, propSupplier, reloadCount]);
 
+  /** Gọi callback quay lại nếu trang được nhúng, hoặc điều hướng về danh sách NCC nếu mở trực tiếp bằng URL. */
   const handleBack = () => {
     if (propOnBack) {
       propOnBack();
@@ -162,58 +138,34 @@ export const SupplierDetailPage: FC<Props> = ({
     }
   };
 
-  const handleSaveGeneralInfo = async (input: UpdateBasicSupplierInput) => {
-    const updated = await supplierApi.updateBasicSupplier(input.id, input);
-    setCurrentSupplier((prev) => (prev ? { ...prev, ...updated } : updated));
+  /** Backend kiểm tra điều kiện xóa; giữ nguyên hồ sơ và hiển thị lý do khi bị từ chối. */
+  const handleDelete = async () => {
+    if (!currentSupplier || isDeleting) return;
+    const viewVersion = viewVersionRef.current;
+    setIsDeleting(true);
+    try {
+      await supplierApi.deleteSupplier(currentSupplier.id);
+      if (viewVersion !== viewVersionRef.current) return;
+      setConfirmDelete(false);
+      propOnDelete?.(currentSupplier);
+      if (!propOnDelete) handleBack();
+    } catch (error) {
+      if (viewVersion !== viewVersionRef.current) return;
+      showToast(error instanceof Error ? error.message : 'Không thể xóa nhà cung cấp.', 'error');
+      setConfirmDelete(false);
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  /** Gọi API sửa thông tin cơ bản, cập nhật hồ sơ trên trang/cha, báo thành công và đóng modal. */
+  const handleSaveGeneralInfo = (updated: SupplierSummary) => {
+    setCurrentSupplier(updated);
     onSupplierUpdated?.(updated);
     showToast(`Đã cập nhật thông tin chung nhà cung cấp ${updated.name} thành công!`, 'success');
-    setIsEditGeneralModalOpen(false);
   };
 
-  const handleSaveBank = async (input: UpdateSupplierBankInput) => {
-    if (!currentSupplier) return;
-    const updated = await supplierApi.updateSupplierBank(currentSupplier.id, input);
-    setCurrentSupplier((prev) => (prev ? { ...prev, ...updated } : updated));
-    onSupplierUpdated?.(updated);
-    showToast(`Đã lưu tài khoản ngân hàng ${updated.bankName || ''} thành công!`, 'success');
-    setIsBankModalOpen(false);
-  };
-
-  const handleDeleteBank = async () => {
-    if (!currentSupplier) return;
-    const updated = await supplierApi.updateSupplierBank(currentSupplier.id, {
-      bankName: '',
-      bankAccount: '',
-      accountHolder: '',
-    });
-    setCurrentSupplier((prev) => (prev ? { ...prev, ...updated, bankName: undefined, bankAccount: undefined, accountHolder: undefined } : updated));
-    onSupplierUpdated?.(updated);
-    showToast('Đã xóa thông tin tài khoản ngân hàng thành công!', 'success');
-    setIsBankModalOpen(false);
-  };
-
-  const handleSaveVat = async (input: UpdateSupplierVatInput) => {
-    if (!currentSupplier) return;
-    const updated = await supplierApi.updateSupplierVat(currentSupplier.id, input);
-    setCurrentSupplier((prev) => (prev ? { ...prev, ...updated } : updated));
-    onSupplierUpdated?.(updated);
-    showToast('Đã lưu thông tin hóa đơn VAT thành công!', 'success');
-    setIsVatModalOpen(false);
-  };
-
-  const handleDeleteVat = async () => {
-    if (!currentSupplier) return;
-    const updated = await supplierApi.updateSupplierVat(currentSupplier.id, {
-      companyName: '',
-      taxCode: currentSupplier.taxCode,
-      invoiceAddress: '',
-    });
-    setCurrentSupplier((prev) => (prev ? { ...prev, ...updated, companyName: undefined, invoiceAddress: undefined } : updated));
-    onSupplierUpdated?.(updated);
-    showToast('Đã gỡ bỏ thông tin hóa đơn VAT thành công!', 'success');
-    setIsVatModalOpen(false);
-  };
-
+  /** Đồng bộ dư nợ từ tab công nợ vào hồ sơ hiện tại rồi tải lại chi tiết NCC từ backend để cập nhật dữ liệu mới nhất. */
   const handleApDebtChanged = async (summary: SupplierApSummary) => {
     setCurrentSupplier((prev) => {
       if (!prev) return prev;
@@ -238,11 +190,6 @@ export const SupplierDetailPage: FC<Props> = ({
     }
   };
 
-  const handleLinkCustomer = (_supplierId: string, customerId: string) => {
-    if (currentSupplier) {
-      showToast(`Đã liên kết thành công Hồ sơ Khách hàng ${customerId} cho NCC ${currentSupplier.name}!`, 'success');
-    }
-  };
 
   if (isLoading) {
     return (
@@ -271,6 +218,7 @@ export const SupplierDetailPage: FC<Props> = ({
           }}
         >
           <AlertCircle size={22} />
+          <button type="button" className="admin-btn" onClick={() => setReloadCount(count => count + 1)}>Thử lại</button>
           <div>
             <div style={{ fontWeight: 600 }}>Thông báo lỗi</div>
             <div style={{ fontSize: 13 }}>{errorMessage || 'Không tìm thấy hồ sơ nhà cung cấp.'}</div>
@@ -305,6 +253,7 @@ export const SupplierDetailPage: FC<Props> = ({
       <div className="supplier-detail-container">
         {/* Header with back button, avatar, name (R2 & R3: Status badge & Edit button removed from shared header) */}
         <SupplierDetailHeader
+          isPopup={embedded}
           supplier={currentSupplier}
           onBack={handleBack}
         />
@@ -335,7 +284,7 @@ export const SupplierDetailPage: FC<Props> = ({
             <SupplierGeneralProfileTab
               supplier={currentSupplier}
               canEdit={isStoreOwner}
-              onLinkCustomer={propOnLinkCustomer || handleLinkCustomer}
+
               onEditGeneral={() => {
                 if (propOnEdit) {
                   propOnEdit(currentSupplier, 'basic');
@@ -343,10 +292,10 @@ export const SupplierDetailPage: FC<Props> = ({
                   setIsEditGeneralModalOpen(true);
                 }
               }}
-              onEditBank={() => setIsBankModalOpen(true)}
-              onEditVat={() => setIsVatModalOpen(true)}
             />
           )}
+
+          {activeTab === 'history' && <SupplierHistoryTab supplier={currentSupplier} />}
 
           {activeTab === 'payables' && isStoreOwner && (
             <SupplierPayablesTab
@@ -356,46 +305,36 @@ export const SupplierDetailPage: FC<Props> = ({
               onNotify={showToast}
             />
           )}
-
-          {activeTab === 'history' && (
-            <SupplierHistoryTab
-              supplier={currentSupplier}
-              purchaseOrders={purchaseOrders}
-            />
-          )}
         </div>
       </div>
 
-      {/* Modals for General Profile, Bank Account, and VAT Invoice */}
+      {isStoreOwner && (
+        <div style={{ padding: '12px 0', display: 'flex', justifyContent: 'flex-end' }}>
+          <button type="button" className="admin-btn admin-btn-secondary" style={{ color: '#b91c1c' }}
+            onClick={() => setConfirmDelete(true)}>Xóa nhà cung cấp</button>
+        </div>
+      )}
+      {confirmDelete && (
+        <div className="modal-overlay" style={{ zIndex: 1100 }} role="alertdialog" aria-modal="true" aria-label="Xác nhận xóa nhà cung cấp">
+          <div className="modal-box" style={{ maxWidth: 440, padding: 24 }}>
+            <h2>Xóa nhà cung cấp?</h2>
+            <p>Chỉ xóa hồ sơ chưa được sử dụng tại chi nhánh này. Nhà cung cấp đã có chứng từ cần chuyển sang Ngừng hoạt động.</p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button type="button" className="admin-btn admin-btn-secondary" disabled={isDeleting} onClick={() => setConfirmDelete(false)}>Hủy</button>
+              <button type="button" className="admin-btn admin-btn-primary" disabled={isDeleting} onClick={() => void handleDelete()}>{isDeleting ? 'Đang xóa...' : 'Xác nhận xóa'}</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal cập nhật thông tin chung */}
       {isStoreOwner && currentSupplier && (
-        <>
-          <EditSupplierModal
-            isOpen={isEditGeneralModalOpen}
-            supplier={currentSupplier}
-            onClose={() => setIsEditGeneralModalOpen(false)}
-            onSubmit={handleSaveGeneralInfo}
-          />
-
-          <SupplierBankModal
-            isOpen={isBankModalOpen}
-            initialBankName={currentSupplier.bankName}
-            initialAccountNumber={currentSupplier.bankAccount || (currentSupplier as any).bankAccountNumber}
-            initialAccountHolder={currentSupplier.accountHolder || (currentSupplier as any).bankAccountHolder || currentSupplier.name}
-            onClose={() => setIsBankModalOpen(false)}
-            onSubmit={handleSaveBank}
-            onDelete={handleDeleteBank}
-          />
-
-          <SupplierVatModal
-            isOpen={isVatModalOpen}
-            initialCompanyName={currentSupplier.companyName}
-            initialTaxCode={currentSupplier.taxCode}
-            initialInvoiceAddress={currentSupplier.invoiceAddress || currentSupplier.address}
-            onClose={() => setIsVatModalOpen(false)}
-            onSubmit={handleSaveVat}
-            onDelete={handleDeleteVat}
-          />
-        </>
+        <EditSupplierModal
+          isOpen={isEditGeneralModalOpen}
+          supplier={currentSupplier}
+          onClose={() => setIsEditGeneralModalOpen(false)}
+          onSaved={handleSaveGeneralInfo}
+        />
       )}
     </div>
   );

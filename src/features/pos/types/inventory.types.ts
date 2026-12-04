@@ -144,6 +144,7 @@ export class InvoiceItemDTO {
   quantity: number = 1;
   unitPrice: number = 0;
   actualPrice?: number;
+  costPriceAtSale?: number;
   discountAmount: number = 0;
   totalAmount: number = 0;          // = quantity * unitPrice - discountAmount
   isGift?: boolean = false;
@@ -216,6 +217,7 @@ export class InvoiceDTO {
   // Phương thức thanh toán
   paymentMethod: 'VIETQR' | 'BANK' | 'CASH' | 'DEBT' | 'CREDIT' | 'MIXED' = 'VIETQR';
   paymentMethodLabel: string = 'VietQR (MBBank)';
+  paymentSplits?: Array<{ method: 'CASH' | 'BANK' | 'VIETQR' | 'CREDIT' | 'DEBT'; amount: number }> = [];
   referenceCode?: string = '';         // Mã tham chiếu giao dịch ngân hàng
   
   // Trạng thái hóa đơn
@@ -252,8 +254,9 @@ export class PreOrderDTO {
   pickupAppointment: string = '';   // Thời gian hẹn đến quầy lấy hàng
   fulfillmentNote?: string | null = null; // Ghi chú xuất hàng / bàn giao
   notes?: string | null = null;     // Ghi chú đơn hàng khác
-  paymentMethod?: 'VIETQR' | 'BANK' | 'CASH' | 'DEBT' | 'CREDIT' = 'CASH';
+  paymentMethod?: 'VIETQR' | 'BANK' | 'CASH' | 'DEBT' | 'CREDIT' | 'MIXED' = 'CASH';
   paymentMethodLabel?: string = 'Tiền mặt';
+  paymentSplits?: Array<{ method: 'CASH' | 'BANK' | 'VIETQR' | 'CREDIT' | 'DEBT'; amount: number }> = [];
   customerName: string = '';
   customerPhone: string = '';
   

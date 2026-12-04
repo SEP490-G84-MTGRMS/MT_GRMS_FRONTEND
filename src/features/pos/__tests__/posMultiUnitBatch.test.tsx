@@ -162,8 +162,9 @@ describe('POS Multi-Unit Purchase on Selected Batch', () => {
     expect((confirmBtn as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it('groups multiple units of the same batch into 1 unified cart card with combined total and atomic remove', () => {
-    const onRemoveItems = vi.fn();
+  it('renders multiple units of the same batch as separate standalone cart cards with independent remove and duplicate line actions', () => {
+    const onRemoveItem = vi.fn();
+    const onDuplicateItemLine = vi.fn();
     const boxLine = makeLine({
       id: 'prod-milk_batch_lot-1_u_u-hop',
       batchId: 'lot-1',
@@ -197,8 +198,8 @@ describe('POS Multi-Unit Purchase on Selected Batch', () => {
       <PosCartTable
         cart={[boxLine, cartonLine]}
         onUpdateQuantity={vi.fn()}
-        onRemoveItem={vi.fn()}
-        onRemoveItems={onRemoveItems}
+        onRemoveItem={onRemoveItem}
+        onDuplicateItemLine={onDuplicateItemLine}
         onUpdateItemDiscount={vi.fn()}
         onOpenBelowCostWarning={vi.fn()}
         orderNote=""
@@ -206,13 +207,47 @@ describe('POS Multi-Unit Purchase on Selected Batch', () => {
       />
     );
 
-    expect(container.querySelectorAll('.pos-kv-item-card')).toHaveLength(1);
-    expect(container.querySelectorAll('.pos-kv-group-line')).toHaveLength(2);
-    expect(screen.getAllByText(/LOT-001-26/)).toHaveLength(1);
-    expect(screen.getByText(/Tổng quy đổi: 14 \/ 90 Hộp/)).toBeTruthy();
-    expect(screen.getByText('514.000')).toBeTruthy();
+    expect(container.querySelectorAll('.pos-kv-item-card')).toHaveLength(2);
+    expect(screen.getAllByText(/LOT-001-26/)).toHaveLength(2);
+    expect(screen.getByText('76.000')).toBeTruthy();
+    expect(screen.getAllByText('438.000').length).toBeGreaterThanOrEqual(1);
+    // Đã có 2 ĐVT khác nhau (Hộp + Thùng) của cùng SP -> khóa dropdown đổi ĐVT
+    expect(screen.queryByLabelText('Đổi đơn vị tính')).toBeNull();
 
-    fireEvent.click(screen.getByLabelText('Xóa toàn bộ lô sản phẩm'));
-    expect(onRemoveItems).toHaveBeenCalledWith([boxLine.id, cartonLine.id]);
+    fireEvent.click(screen.getAllByLabelText('Thêm dòng sản phẩm')[0]);
+    expect(onDuplicateItemLine).toHaveBeenCalledWith(boxLine);
+
+    fireEvent.click(screen.getAllByLabelText('Xóa sản phẩm')[1]);
+    expect(onRemoveItem).toHaveBeenCalledWith(cartonLine.id);
+  });
+
+  it('allows changing unit and shows Đơn vị tính button when only 1 unit of a multi-unit product is in the cart', () => {
+    const onOpenUnitSelect = vi.fn();
+    const boxLine = makeLine({
+      id: 'prod-milk_u_u-hop',
+      unit: 'Hộp',
+      unitId: 'u-hop',
+      conversionRate: 1,
+      quantity: 1,
+    });
+
+    render(
+      <PosCartTable
+        cart={[boxLine]}
+        onUpdateQuantity={vi.fn()}
+        onRemoveItem={vi.fn()}
+        onUpdateItemUnit={vi.fn()}
+        onOpenUnitSelect={onOpenUnitSelect}
+        onUpdateItemDiscount={vi.fn()}
+        onOpenBelowCostWarning={vi.fn()}
+        orderNote=""
+        onOrderNoteChange={vi.fn()}
+      />
+    );
+
+    expect(screen.getByLabelText('Đổi đơn vị tính')).toBeTruthy();
+    const unitModalBtn = screen.getByRole('button', { name: 'Đơn vị tính' });
+    fireEvent.click(unitModalBtn);
+    expect(onOpenUnitSelect).toHaveBeenCalledWith(boxLine);
   });
 });

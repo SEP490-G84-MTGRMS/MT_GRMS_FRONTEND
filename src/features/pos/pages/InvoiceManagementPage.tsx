@@ -5,24 +5,19 @@ import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
   Search,
-  QrCode,
-  Banknote,
   PackageCheck,
   Printer,
   ChevronRight,
   X,
   XCircle,
-  CheckCircle2,
   FileText,
-  DollarSign,
   CreditCard,
   RotateCcw,
   Building2,
-  Ticket,
-  Star,
   Gift,
   Loader2,
   Eye,
+  Split,
 } from 'lucide-react';
 import { TablePagination, ConfirmDialog, SortableHeader, useTableSort } from '../../../components/common';
 import { AdminToast, type ToastState } from '../../admin/components';
@@ -52,6 +47,22 @@ const parseOrderDateToLocal = (raw?: string | null): Date | null => {
   const d = new Date(hasTz ? trimmed : `${trimmed}Z`);
   return Number.isNaN(d.getTime()) ? null : d;
 };
+
+const formatShortOrderDateTime = (rawIso?: string | null, fallback?: string): string => {
+  const d = parseOrderDateToLocal(rawIso);
+  if (d) {
+    const dd = String(d.getDate()).padStart(2, '0');
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const yyyy = d.getFullYear();
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mi = String(d.getMinutes()).padStart(2, '0');
+    return `${dd}/${mm}/${yyyy} ${hh}:${mi}`;
+  }
+  return fallback || '—';
+};
+
+const cleanStaffName = (name?: string | null): string =>
+  (name || '—').replace(/^Chủ cửa hàng:\s*/i, '').trim() || '—';
 
 const matchesTimePreset = (
   rawDate: string | undefined,
@@ -229,14 +240,16 @@ const parseReturnOrderNote = (note?: string | null) => {
     : null;
 
   const extraNote = raw
-    .replace(/Đổi\/Trả từ đơn '[^']+'\.\s*/i, '')
-    .replace(/Tiền hàng trả:\s*[^.]+\.\s*/i, '')
-    .replace(/Tiền hàng mới:\s*[^.]+\.\s*/i, '')
-    .replace(/Chênh lệch:\s*[^.]+\.\s*/i, '')
+    .replace(/Đổi\/Trả từ đơn '[^']+'\.?\s*/gi, '')
+    .replace(/Tiền hàng trả:\s*[+-]?[\d.,]+\s*đ\.?\s*/gi, '')
+    .replace(/Tiền hàng mới:\s*[+-]?[\d.,]+\s*đ\.?\s*/gi, '')
+    .replace(/Chênh lệch(?:\s*\([^)]*\))?:\s*[+-]?[\d.,]+\s*đ\.?\s*/gi, '')
     .replace(/\[HÀNG TRẢ:[^\]]+\]/gi, '')
     .replace(/\[LÝ DO:[^\]]+\]/gi, '')
     .replace(/\[ĐÃ VÀO KÉT SẮT\]/gi, '')
+    .replace(/\[ĐÃ VÀO NGÂN HÀNG\]/gi, '')
     .replace(/\[CHỐT CUỐI NGÀY:[^\]]+\]/gi, '')
+    .replace(/^\s*[.|·\-:]+\s*/, '')
     .trim();
 
   return {
@@ -298,6 +311,25 @@ const getAllocationsReturnedQty = (allocations?: any[], orderQty?: number, expli
   if (totalReturnedBase <= 0) return 0;
   const rate = resolveItemConversionRate(allocations, orderQty, explicitRate);
   return totalReturnedBase / rate;
+};
+
+const formatCostAllocationTooltip = (
+  allocations?: Array<{ batchCode?: string; quantityBase: number; costPerBase?: number }>,
+  unitName?: string,
+  conversionRate?: number
+): string => {
+  if (!Array.isArray(allocations) || allocations.length <= 1) {
+    return 'Giá vốn chốt tại thời điểm bán';
+  }
+  const rate = Number(conversionRate || 0) > 0 ? Number(conversionRate) : 1;
+  const parts = allocations
+    .filter((a) => Number(a.quantityBase || 0) > 0 && Number(a.costPerBase || 0) > 0)
+    .map((a) => {
+      const qtyInUnit = Number((a.quantityBase / rate).toFixed(3));
+      const unitCost = Math.round(Number(a.costPerBase || 0) * rate);
+      return `${a.batchCode || 'Lô'}: ${qtyInUnit} ${unitName || ''} × ${unitCost.toLocaleString('vi-VN')} đ`;
+    });
+  return parts.length > 0 ? `Bình quân theo lô: ${parts.join(' | ')}` : 'Giá vốn chốt tại thời điểm bán';
 };
 
 const collectReturnRecords = (orders: any[]): Record<string, ReturnRecord[]> => {
@@ -405,9 +437,9 @@ const collectReturnRecords = (orders: any[]): Record<string, ReturnRecord[]> => 
       orderId: order.id,
       sourceOrderCode,
       rootOrderCode,
-      createdAt: parsedDate && !Number.isNaN(parsedDate.getTime()) ? parsedDate.toLocaleString('vi-VN') : '',
+      createdAt: formatShortOrderDateTime(order.orderDate, ''),
       createdAtMs,
-      cashierName: order.cashierName || 'Thu ngân POS',
+      cashierName: cleanStaffName(order.cashierName || 'Thu ngân POS'),
       paymentMethod: order.paymentMethod || 'CASH',
       paymentMethodLabel: formatReturnPaymentMethod(order.paymentMethod),
       returnedAmount,
@@ -456,7 +488,7 @@ export const InvoiceManagementPage: FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [customerQuery, setCustomerQuery] = useState('');
   const [timePreset, setTimePreset] = useState<'all' | 'today' | 'yesterday' | 'week' | 'month'>('all');
-  const [paymentMethodFilter, setPaymentMethodFilter] = useState<'ALL' | 'VIETQR' | 'CASH' | 'DEBT' | 'CREDIT'>('ALL');
+  const [paymentMethodFilter, setPaymentMethodFilter] = useState<'ALL' | 'VIETQR' | 'CASH' | 'DEBT' | 'CREDIT' | 'MIXED'>('ALL');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'COMPLETED' | 'CANCELLED' | 'RETURNED' | 'PENDING_PAYMENT'>(showPendingPayments ? 'PENDING_PAYMENT' : 'ALL');
   const [preOrderStatusFilter, setPreOrderStatusFilter] = useState<'ALL' | 'RESERVED' | 'COMPLETED' | 'CANCELLED'>('ALL');
   const [isLoadingOrders, setIsLoadingOrders] = useState(false);
@@ -567,6 +599,26 @@ export const InvoiceManagementPage: FC = () => {
       o.status === 'PendingPickup'
     );
     const isDebtMethod = o.paymentMethod === 'DEBT' || o.paymentMethod === 'CREDIT';
+    const isMixedMethod = o.paymentMethod === 'MIXED';
+    const paymentSplits: Array<{ method: 'CASH' | 'BANK' | 'VIETQR' | 'CREDIT' | 'DEBT'; amount: number }> = Array.isArray(o.paymentSplits)
+      ? o.paymentSplits
+          .map((s: any) => ({
+            method: String(s?.method || 'CASH').toUpperCase() as 'CASH' | 'BANK' | 'VIETQR' | 'CREDIT' | 'DEBT',
+            amount: Math.max(0, Number(s?.amount || 0)),
+          }))
+          .filter((s: { amount: number }) => s.amount > 0)
+      : [];
+    const mixedPaidAmount = isMixedMethod
+      ? paymentSplits
+          .filter((s) => s.method !== 'CREDIT' && s.method !== 'DEBT')
+          .reduce((sum, s) => sum + s.amount, 0)
+      : 0;
+    const mixedDebtAmount = isMixedMethod
+      ? paymentSplits
+          .filter((s) => s.method === 'CREDIT' || s.method === 'DEBT')
+          .reduce((sum, s) => sum + s.amount, 0)
+      : 0;
+
     return {
       orderUuid: o.id,
       invoiceId: o.orderCode || o.id,
@@ -582,15 +634,24 @@ export const InvoiceManagementPage: FC = () => {
       customerPhone: o.customerPhone || '',
       note: o.note || '',
       paymentMethod: o.paymentMethod || 'CASH',
-      paymentMethodLabel:
-        o.paymentMethod === 'VIETQR' || o.paymentMethod === 'BANK'
+      paymentMethodLabel: isMixedMethod
+        ? 'Thanh toán kết hợp'
+        : o.paymentMethod === 'VIETQR' || o.paymentMethod === 'BANK'
           ? 'Chuyển khoản VietQR'
           : isDebtMethod
             ? 'Ghi nợ'
             : 'Tiền mặt',
+      paymentSplits,
       totalMerchandiseAmount: o.totalAmount || 0,
       totalDiscount: o.discountAmount || 0,
-      finalPaidAmount: o.status === 'PendingPayment' ? 0 : isDebtMethod ? (o.depositAmount || 0) : (o.finalAmount || 0),
+      finalPaidAmount:
+        o.status === 'PendingPayment'
+          ? 0
+          : isMixedMethod
+            ? mixedPaidAmount
+            : isDebtMethod
+              ? (o.depositAmount || 0)
+              : (o.finalAmount || 0),
       appliedPromotionId: o.appliedPromotionId || null,
       appliedPromotionSummary: o.appliedPromotionSummary || null,
       promotionDiscountAmount: o.promotionDiscountAmount || 0,
@@ -598,8 +659,12 @@ export const InvoiceManagementPage: FC = () => {
       voucherDiscountAmount: o.voucherDiscountAmount || 0,
       pointsRedeemed: o.pointsRedeemed || 0,
       pointsDiscountAmount: o.pointsDiscountAmount || 0,
-      debtAmount: isDebtMethod ? Math.max(0, (o.finalAmount || 0) - (o.depositAmount || 0)) : 0,
-      paidDebtAmount: isDebtMethod ? (o.depositAmount || 0) : 0,
+      debtAmount: isMixedMethod
+        ? mixedDebtAmount
+        : isDebtMethod
+          ? Math.max(0, (o.finalAmount || 0) - (o.depositAmount || 0))
+          : 0,
+      paidDebtAmount: isMixedMethod ? mixedPaidAmount : isDebtMethod ? (o.depositAmount || 0) : 0,
       debtPaymentRecords: [],
       status: o.status === 'Cancelled' ? 'CANCELLED' : o.status === 'PendingPayment' ? 'PENDING_PAYMENT' : 'COMPLETED',
       statusLabel: o.status === 'Cancelled' ? 'Đã hủy' : o.status === 'PendingPayment' ? 'Chờ chuyển khoản' : 'Hoàn thành',
@@ -624,6 +689,7 @@ export const InvoiceManagementPage: FC = () => {
         quantity: it.quantity,
         unitPrice: it.isGift ? 0 : it.unitPrice,
         actualPrice: it.isGift ? 0 : (it.actualPrice ?? it.unitPrice),
+        costPriceAtSale: Number(it.costPriceAtSale ?? it.CostPriceAtSale ?? 0),
         discountAmount: it.isGift ? 0 : (it.discountAmount || 0),
         totalAmount: it.isGift ? 0 : (it.totalLineAmount ?? it.quantity * it.unitPrice),
         isGift: Boolean(it.isGift),
@@ -786,6 +852,7 @@ export const InvoiceManagementPage: FC = () => {
                 quantity: it.quantity,
                 unitPrice: it.isGift ? 0 : it.unitPrice,
                 actualPrice: it.isGift ? 0 : (it.actualPrice ?? it.unitPrice),
+                costPriceAtSale: Number(it.costPriceAtSale ?? it.CostPriceAtSale ?? 0),
                 discountAmount: it.isGift ? 0 : (it.discountAmount || 0),
                 totalAmount: it.isGift ? 0 : (it.totalLineAmount ?? it.quantity * it.unitPrice),
                 isGift: Boolean(it.isGift),
@@ -932,9 +999,21 @@ export const InvoiceManagementPage: FC = () => {
       pointsDiscountAmount: printingInvoice.pointsDiscountAmount || 0,
       pointsRedeemed: printingInvoice.pointsRedeemed || undefined,
       vatAmount: 0,
-      finalAmount: printingInvoice.finalPaidAmount,
+      finalAmount: printingInvoice.finalPaidAmount + (printingInvoice.debtAmount || 0),
       finalAmountInWords: '',
       paymentMethodText: printingInvoice.paymentMethodLabel || 'Tiền mặt',
+      paymentSplits:
+        printingInvoice.paymentSplits && printingInvoice.paymentSplits.length > 0
+          ? printingInvoice.paymentSplits.map((s) => ({
+              method:
+                s.method === 'VIETQR'
+                  ? 'BANK'
+                  : s.method === 'DEBT'
+                  ? 'CREDIT'
+                  : (s.method as 'CASH' | 'BANK' | 'CREDIT'),
+              amount: s.amount,
+            }))
+          : undefined,
       cashTendered: printingInvoice.finalPaidAmount,
       debtAmount: printingInvoice.debtAmount || undefined,
       earnedPoints: 0,
@@ -1296,7 +1375,7 @@ export const InvoiceManagementPage: FC = () => {
       const matchMethod =
         paymentMethodFilter === 'ALL' ||
         (paymentMethodFilter === 'DEBT'
-          ? inv.paymentMethod === 'DEBT' || inv.paymentMethod === 'CREDIT'
+          ? inv.paymentMethod === 'DEBT' || inv.paymentMethod === 'CREDIT' || (inv.debtAmount || 0) > 0
           : paymentMethodFilter === 'VIETQR'
             ? inv.paymentMethod === 'VIETQR' || inv.paymentMethod === 'BANK'
             : inv.paymentMethod === paymentMethodFilter);
@@ -1394,8 +1473,10 @@ export const InvoiceManagementPage: FC = () => {
   const handleConfirmFulfillPreOrder = async (
     preOrderId: string,
     data: {
-      paymentMethod: 'CASH' | 'VIETQR';
+      paymentMethod: 'CASH' | 'VIETQR' | 'MIXED';
       amountPaid: number;
+      debtAmount?: number;
+      paymentSplits?: Array<{ method: 'CASH' | 'BANK'; amount: number }>;
       cashTendered?: number;
       changeAmount?: number;
       note?: string;
@@ -1403,10 +1484,12 @@ export const InvoiceManagementPage: FC = () => {
   ) => {
     const fulfillingCashier = user?.role === 'STORE_OWNER' ? `Chủ cửa hàng: ${user?.fullName || 'Admin'}` : (user?.fullName || 'Thu ngân POS');
     const targetPreOrder = preOrders.find((p) => p.preOrderId === preOrderId);
+    const apiMethod = data.paymentMethod === 'VIETQR' ? 'BANK' : data.paymentMethod;
     try {
       await posOrderApi.fulfillPreOrder(targetPreOrder?.orderUuid || preOrderId, {
-        paymentMethod: data.paymentMethod === 'VIETQR' ? 'BANK' : 'CASH',
+        paymentMethod: apiMethod,
         amountPaid: data.amountPaid,
+        paymentSplits: data.paymentSplits,
         note: data.note,
         cashierName: fulfillingCashier,
         shiftId: activeShiftId,
@@ -1415,6 +1498,13 @@ export const InvoiceManagementPage: FC = () => {
       throw e;
     }
 
+    const methodLabel =
+      data.paymentMethod === 'VIETQR'
+        ? 'Chuyển khoản'
+        : data.paymentMethod === 'MIXED'
+          ? 'Kết hợp'
+          : 'Tiền mặt';
+
     setPreOrders((prev) =>
       prev.map((p) =>
         p.preOrderId === preOrderId
@@ -1422,8 +1512,9 @@ export const InvoiceManagementPage: FC = () => {
             ...p,
             depositAmount: p.totalOrderAmount,
             remainingAmount: 0,
-            paymentMethod: data.paymentMethod === 'VIETQR' ? 'BANK' : 'CASH',
-            paymentMethodLabel: data.paymentMethod === 'VIETQR' ? 'Chuyển khoản VietQR' : 'Tiền mặt',
+            paymentMethod: apiMethod,
+            paymentMethodLabel: methodLabel,
+            paymentSplits: data.paymentSplits,
             status: 'COMPLETED',
             statusLabel: 'Đã hoàn thành',
             fulfilledByCashierName: fulfillingCashier,
@@ -1432,7 +1523,7 @@ export const InvoiceManagementPage: FC = () => {
           : p
       )
     );
-    showToast(`Đã thu ${data.amountPaid.toLocaleString('vi-VN')} đ (${data.paymentMethod === 'VIETQR' ? 'VietQR' : 'Tiền mặt'}) & bàn giao đơn ${preOrderId} thành công!`);
+    showToast(`Đã thu ${data.amountPaid.toLocaleString('vi-VN')} đ (${methodLabel}) & bàn giao đơn ${preOrderId}.`);
   };
   return (
     <div className="invoice-management pos-shift-page-root flex flex-col h-full w-full min-h-0 overflow-hidden bg-[#F7FAFF]">
@@ -1519,14 +1610,6 @@ export const InvoiceManagementPage: FC = () => {
               <span>{assignedBranch.name}</span>
             </div>
           )}
-
-          <div className="pos-cashier-badge">
-            {isStoreOwner ? (
-              <span>Chủ cửa hàng: <b>{user?.fullName || 'Chủ hệ thống'}</b></span>
-            ) : (
-              <span>NV: <b>{user?.fullName || 'Nhân viên thu ngân'}</b></span>
-            )}
-          </div>
         </div>
       </header>
 
@@ -1544,76 +1627,71 @@ export const InvoiceManagementPage: FC = () => {
       {/* 2. BODY CONTAINER CUỘN CHÍNH - ĐỒNG BỘ LAYOUT SHIFT CONTENT */}
       <main className="pos-shift-body-container flex-1 min-h-0 overflow-y-auto">
         <div className="shift-content-layout">
-          {/* BỘ LỌC TÌM KIẾM - CHUẨN CARD VÀ PRESET BUTTONS CỦA POS */}
-          <div className="so-list-filter">
-            <div className="so-list-filter-row">
-              {/* Ô TÌM KIẾM TÁCH RIÊNG: MÃ ĐƠN & KHÁCH HÀNG / SĐT */}
-              <div style={{ position: 'relative', display: 'flex', alignItems: 'center', flex: '0 1 145px', minWidth: 125 }}>
-                <input
-                  type="text"
-                  className="so-list-filter-input w-full"
-                  style={{ height: 34 }}
-                  placeholder={activeTab === 'invoices' ? 'Mã hóa đơn...' : 'Mã đơn đặt trước...'}
-                  value={draftSearchQuery}
-                  onChange={(e) => setDraftSearchQuery(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      setSearchQuery(draftSearchQuery);
-                      setCustomerQuery(draftCustomerQuery);
-                      setInvoicePage(1);
-                      setPreOrderPage(1);
-                    }
-                  }}
-                />
-              </div>
-
-              <div style={{ position: 'relative', display: 'flex', alignItems: 'center', flex: '1 1 165px', minWidth: 150 }}>
-                <Search size={15} style={{ position: 'absolute', left: 10, color: '#94a3b8' }} />
-                <input
-                  type="text"
-                  className="so-list-filter-input w-full"
-                  style={{ paddingLeft: 32, height: 34 }}
-                  placeholder="Tên hoặc SĐT khách hàng..."
-                  value={draftCustomerQuery}
-                  onChange={(e) => setDraftCustomerQuery(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      setSearchQuery(draftSearchQuery);
-                      setCustomerQuery(draftCustomerQuery);
-                      setInvoicePage(1);
-                      setPreOrderPage(1);
-                    }
-                  }}
-                />
-              </div>
-
-              {/* LỌC THỜI GIAN DẠNG DROPDOWN CHUẨN THIẾT KẾ */}
-              <div className="so-list-filter-field">
-                <label className="so-list-filter-label">Thời gian:</label>
-                <PosSelectDropdown
-                  value={timePreset}
-                  options={[
-                    { value: 'all', label: 'Tất cả thời gian' },
-                    { value: 'today', label: 'Hôm nay' },
-                    { value: 'yesterday', label: 'Hôm qua' },
-                    { value: 'week', label: 'Tuần này' },
-                    { value: 'month', label: 'Tháng này' },
-                  ]}
-                  onChange={(val) => {
-                    setTimePreset(val as 'all' | 'today' | 'yesterday' | 'week' | 'month');
+          {/* BỘ LỌC TÌM KIẾM */}
+          <div className="inv-filter-bar">
+            <div className="inv-search-field inv-search-field--code">
+              <Search size={14} className="inv-search-icon" />
+              <input
+                type="text"
+                className="inv-filter-input"
+                placeholder={activeTab === 'invoices' ? 'Mã hóa đơn...' : 'Mã đơn đặt trước...'}
+                value={draftSearchQuery}
+                onChange={(e) => setDraftSearchQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    setSearchQuery(draftSearchQuery);
+                    setCustomerQuery(draftCustomerQuery);
                     setInvoicePage(1);
                     setPreOrderPage(1);
-                  }}
-                  variant="box"
-                  active={timePreset !== 'all'}
-                  width={148}
-                  minWidth={155}
-                />
-              </div>
+                  }
+                }}
+              />
+            </div>
 
-              {/* LỌC PHƯƠNG THỨC & TRẠNG THÁI */}
+            <div className="inv-search-field inv-search-field--customer">
+              <Search size={14} className="inv-search-icon" />
+              <input
+                type="text"
+                className="inv-filter-input"
+                placeholder="Tên hoặc SĐT khách hàng..."
+                value={draftCustomerQuery}
+                onChange={(e) => setDraftCustomerQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    setSearchQuery(draftSearchQuery);
+                    setCustomerQuery(draftCustomerQuery);
+                    setInvoicePage(1);
+                    setPreOrderPage(1);
+                  }
+                }}
+              />
+            </div>
+
+            <div className="inv-filter-divider" />
+
+            <div className="inv-filter-dropdowns">
+              <PosSelectDropdown
+                value={timePreset}
+                options={[
+                  { value: 'all', label: 'Tất cả thời gian' },
+                  { value: 'today', label: 'Hôm nay' },
+                  { value: 'yesterday', label: 'Hôm qua' },
+                  { value: 'week', label: 'Tuần này' },
+                  { value: 'month', label: 'Tháng này' },
+                ]}
+                onChange={(val) => {
+                  setTimePreset(val as 'all' | 'today' | 'yesterday' | 'week' | 'month');
+                  setInvoicePage(1);
+                  setPreOrderPage(1);
+                }}
+                variant="box"
+                active={timePreset !== 'all'}
+                width={148}
+                minWidth={155}
+              />
+
               {activeTab === 'invoices' ? (
-                <div style={{ display: 'flex', gap: 6 }}>
+                <>
                   <PosSelectDropdown
                     value={paymentMethodFilter}
                     options={[
@@ -1621,6 +1699,7 @@ export const InvoiceManagementPage: FC = () => {
                       { value: 'VIETQR', label: 'Chuyển khoản VietQR' },
                       { value: 'CASH', label: 'Tiền mặt' },
                       { value: 'DEBT', label: 'Đơn bán nợ' },
+                      { value: 'MIXED', label: 'Thanh toán kết hợp' },
                     ]}
                     onChange={(val) => {
                       setPaymentMethodFilter(val as any);
@@ -1628,8 +1707,8 @@ export const InvoiceManagementPage: FC = () => {
                     }}
                     variant="box"
                     active={paymentMethodFilter !== 'ALL'}
-                    width={170}
-                    minWidth={180}
+                    width={168}
+                    minWidth={178}
                   />
 
                   <PosSelectDropdown
@@ -1647,10 +1726,10 @@ export const InvoiceManagementPage: FC = () => {
                     }}
                     variant="box"
                     active={statusFilter !== 'ALL'}
-                    width={154}
-                    minWidth={165}
+                    width={152}
+                    minWidth={162}
                   />
-                </div>
+                </>
               ) : (
                 <PosSelectDropdown
                   value={preOrderStatusFilter}
@@ -1666,13 +1745,16 @@ export const InvoiceManagementPage: FC = () => {
                   }}
                   variant="box"
                   active={preOrderStatusFilter !== 'ALL'}
-                  width={154}
-                  minWidth={165}
+                  width={152}
+                  minWidth={162}
                 />
               )}
+            </div>
+
+            <div className="inv-filter-actions">
               <button
                 type="button"
-                className="so-list-filter-search"
+                className="inv-btn-primary"
                 onClick={() => {
                   setSearchQuery(draftSearchQuery);
                   setCustomerQuery(draftCustomerQuery);
@@ -1680,26 +1762,33 @@ export const InvoiceManagementPage: FC = () => {
                   setPreOrderPage(1);
                 }}
               >
-                <Search size={13} /> Tìm kiếm
+                <Search size={14} />
+                <span>Tìm kiếm</span>
               </button>
-              <button type="button" className="so-list-filter-reset" onClick={() => {
-                setDraftSearchQuery('');
-                setDraftCustomerQuery('');
-                setSearchQuery('');
-                setCustomerQuery('');
-                setTimePreset('all');
-                setPaymentMethodFilter('ALL');
-                setStatusFilter('ALL');
-                setPreOrderStatusFilter('ALL');
-                if (isStoreOwner) setBranchFilter('ALL');
-                setInvoicePage(1);
-                setPreOrderPage(1);
-              }}><RotateCcw size={14} /> Đặt lại</button>
+              <button
+                type="button"
+                className="inv-btn-ghost"
+                onClick={() => {
+                  setDraftSearchQuery('');
+                  setDraftCustomerQuery('');
+                  setSearchQuery('');
+                  setCustomerQuery('');
+                  setTimePreset('all');
+                  setPaymentMethodFilter('ALL');
+                  setStatusFilter('ALL');
+                  setPreOrderStatusFilter('ALL');
+                  if (isStoreOwner) setBranchFilter('ALL');
+                  setInvoicePage(1);
+                  setPreOrderPage(1);
+                }}
+              >
+                <RotateCcw size={13} />
+                <span>Đặt lại</span>
+              </button>
               {activeTab === 'preorders' && (
                 <button
                   type="button"
-                  className="pos-btn-primary-pill"
-                  style={{ height: 34, padding: '0 14px', fontSize: 12.5, backgroundColor: '#0f766e', marginLeft: 'auto' }}
+                  className="inv-btn-primary"
                   onClick={() => {
                     if (branchFilter === 'ALL' && !assignedBranch.id) {
                       showToast('Vui lòng chọn một chi nhánh cụ thể trước khi tạo đơn đặt trước.', 'warning');
@@ -1714,39 +1803,40 @@ export const InvoiceManagementPage: FC = () => {
             </div>
           </div>
 
-          {/* BẢNG DỮ LIỆU - CHUẨN POS-SHIFT-CARD & POS-SHIFT-TABLE */}
+          {/* BẢNG DỮ LIỆU */}
           {activeTab === 'invoices' ? (
             /* TAB 1: HÓA ĐƠN BÁN LẺ */
-            <div className="pos-shift-card so-list-table-card">
-              <div className="pos-shift-card-header">
-                <div>
-                  <h3 className="pos-shift-card-title">
-                    <FileText size={16} className="text-teal-700" />
-                    <span>Danh Sách Hóa Đơn Bán Hàng</span>
-                  </h3>
-                  <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 2 }}>
-                    Hiển thị <b>{paginatedInvoices.length}</b> trên <b>{filteredInvoices.length}</b> hóa đơn &bull; Doanh thu: <b style={{ color: '#15803d' }}>{Math.round(filteredInvoices.reduce((s, i) => {
-                      if (i.status !== 'COMPLETED') return s;
-                      const returnedFromRecords = (returnRecordsByOrder[i.invoiceId] || []).reduce((rs, rec) => rs + (rec.returnedAmount || 0), 0);
-                      return s + Math.max(0, i.finalPaidAmount + (i.debtAmount || 0) - returnedFromRecords);
-                    }, 0)).toLocaleString('vi-VN')} đ</b>
-                  </div>
+            <div className="inv-table-card">
+              <div className="inv-card-header">
+                <h3 className="inv-card-title">Hóa đơn bán lẻ</h3>
+                <div className="inv-card-summary">
+                  <span>{filteredInvoices.length} hóa đơn</span>
+                  <span className="inv-card-summary-sep">·</span>
+                  <span>
+                    Doanh thu:{' '}
+                    <strong>
+                      {Math.round(filteredInvoices.reduce((s, i) => {
+                        if (i.status !== 'COMPLETED') return s;
+                        const returnedFromRecords = (returnRecordsByOrder[i.invoiceId] || []).reduce((rs, rec) => rs + (rec.returnedAmount || 0), 0);
+                        return s + Math.max(0, i.finalPaidAmount + (i.debtAmount || 0) - returnedFromRecords);
+                      }, 0)).toLocaleString('vi-VN')} đ
+                    </strong>
+                  </span>
                 </div>
-
               </div>
 
-              <div className="pos-shift-table-responsive">
-                <table className="pos-shift-table so-list-table invoice-list-table" style={{ minWidth: 1060 }}>
+              <div className="inv-table-scroll">
+                <table className="inv-list-table">
                   <colgroup>
-                    <col style={{ width: 178 }} />
-                    <col style={{ width: 130 }} />
-                    <col style={{ width: 112 }} />
-                    <col style={{ width: 98 }} />
-                    <col style={{ width: 96 }} />
-                    <col style={{ width: 100 }} />
-                    <col style={{ width: 130 }} />
-                    <col style={{ width: 112 }} />
-                    <col style={{ width: 162 }} />
+                    <col style={{ width: '14.5%' }} />
+                    <col style={{ width: '14.5%' }} />
+                    <col style={{ width: '12%' }} />
+                    <col style={{ width: '9.5%' }} />
+                    <col style={{ width: '8%' }} />
+                    <col style={{ width: '9.5%' }} />
+                    <col style={{ width: '8.5%' }} />
+                    <col style={{ width: '10.5%' }} />
+                    <col style={{ width: '13%' }} />
                   </colgroup>
                   <thead>
                     <tr>
@@ -1774,13 +1864,13 @@ export const InvoiceManagementPage: FC = () => {
                       <th style={{ textAlign: 'left' }}>
                         <SortableHeader label="Trạng thái" active={invSort.key === 'status'} direction={invSort.direction} onClick={() => handleInvSort('status')} />
                       </th>
-                      <th style={{ textAlign: 'left' }}>Thao tác</th>
+                      <th style={{ textAlign: 'right' }}>Thao tác</th>
                     </tr>
                   </thead>
                   {isLoadingOrders ? (
                     <tbody>
                       <tr>
-                        <td colSpan={9} style={{ textAlign: 'center', padding: '40px 16px', color: '#64748b' }}>
+                        <td colSpan={9} style={{ textAlign: 'center', padding: '44px 16px', color: '#64748b' }}>
                           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
                             <Loader2 size={18} className="animate-spin" color="#0f766e" />
                             <span>Đang tải danh sách hóa đơn...</span>
@@ -1791,7 +1881,7 @@ export const InvoiceManagementPage: FC = () => {
                   ) : paginatedInvoices.length === 0 ? (
                     <tbody>
                       <tr>
-                        <td colSpan={9} style={{ textAlign: 'center', padding: '40px 16px', color: '#64748b' }}>
+                        <td colSpan={9} style={{ textAlign: 'center', padding: '44px 16px', color: '#64748b' }}>
                           Không tìm thấy hóa đơn nào phù hợp với bộ lọc.
                         </td>
                       </tr>
@@ -1801,217 +1891,111 @@ export const InvoiceManagementPage: FC = () => {
                     const isDebt = inv.status !== 'CANCELLED' && ((inv.debtAmount !== undefined && inv.debtAmount > 0) || (inv.status === 'DEBT' && (!inv.debtAmount || inv.debtAmount > 0)));
                     const isDebtMethod = inv.paymentMethod === 'DEBT' || inv.paymentMethod === 'CREDIT';
                     const isCompleted = inv.status === 'COMPLETED';
+                    const hasReturns = (returnRecordsByOrder[inv.invoiceId]?.length ?? 0) > 0;
+                    const statusVariant = isCompleted
+                      ? hasReturns
+                        ? 'inv-status--returned'
+                        : 'inv-status--completed'
+                      : inv.status === 'PENDING_PAYMENT' || isDebt
+                        ? 'inv-status--pending'
+                        : 'inv-status--cancelled';
+                    const statusText = isCompleted
+                      ? hasReturns
+                        ? 'Đã đổi/trả'
+                        : 'Hoàn thành'
+                      : inv.status === 'PENDING_PAYMENT'
+                        ? 'Chờ TT'
+                        : isDebt
+                          ? 'Còn nợ'
+                          : 'Đã hủy';
+                    const displayStaff = cleanStaffName(inv.cashierName);
+                    const displayDate = formatShortOrderDateTime(inv.createdAtIso, inv.createdAt);
+                    const cleanOrderNote = stripInternalOrderTags(inv.note);
 
                     return (
                       <tbody key={inv.invoiceId}>
                         <tr
-                          style={{
-                            cursor: 'pointer',
-                            backgroundColor: isExpanded ? '#f0fdfa' : undefined,
-                          }}
-                          title={isExpanded ? 'Bấm vào dòng để đóng chi tiết' : 'Bấm vào dòng để xem chi tiết'}
+                          className={`inv-row ${isExpanded ? 'is-expanded' : ''}`}
+                          title={isExpanded ? 'Bấm để đóng chi tiết' : 'Bấm để xem chi tiết hóa đơn'}
                           onClick={() => toggleExpand(inv.invoiceId)}
                         >
                           <td>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                              <ChevronRight
-                                size={15}
-                                style={{
-                                  transform: isExpanded ? 'rotate(90deg)' : 'none',
-                                  transition: 'transform 0.15s ease',
-                                  color: '#0f766e',
-                                  flexShrink: 0,
-                                }}
-                              />
+                            <div className="inv-code-cell">
+                              <ChevronRight size={15} className="inv-chevron" />
                               <div style={{ minWidth: 0 }}>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                                  <b style={{ color: '#0f766e', fontFamily: 'var(--font-mono, monospace)', fontSize: 12.5, whiteSpace: 'nowrap' }}>{inv.invoiceId}</b>
-                                </div>
-                                <div style={{ color: '#64748b', fontSize: 11, fontFamily: 'var(--font-mono, monospace)', whiteSpace: 'nowrap' }}>
-                                  {inv.createdAt}{inv.isOutsideShift ? ' · Ngoài ca' : ''}
+                                <div className="inv-code-text" title={inv.invoiceId}>{inv.invoiceId}</div>
+                                <div className="inv-sub-text">
+                                  {displayDate}{inv.isOutsideShift ? ' · Ngoài ca' : ''}
                                 </div>
                               </div>
                             </div>
                           </td>
                           <td>
-                            <div style={{ fontWeight: 700, color: '#0f172a', fontSize: 12.5 }}>{inv.customerName}</div>
+                            <div className="inv-primary-text" title={inv.customerName}>{inv.customerName}</div>
                             {inv.customerPhone && (
-                              <div style={{ color: '#64748b', fontSize: 11, fontFamily: 'var(--font-mono, monospace)' }}>{inv.customerPhone}</div>
+                              <div className="inv-sub-text">{inv.customerPhone}</div>
                             )}
                           </td>
                           <td>
-                            <span style={{ fontWeight: 600, color: '#334155', fontSize: 12 }}>
-                              {inv.cashierName || '—'}
-                            </span>
+                            <div className="inv-muted-text" title={displayStaff}>{displayStaff}</div>
                           </td>
-                          <td style={{ textAlign: 'right', fontWeight: 600, fontVariantNumeric: 'tabular-nums', fontFamily: 'var(--font-mono, monospace)', whiteSpace: 'nowrap' }}>
+                          <td className="inv-num inv-num--muted">
                             {inv.totalMerchandiseAmount.toLocaleString('vi-VN')} đ
                           </td>
-                          <td style={{ textAlign: 'right', color: inv.totalDiscount > 0 ? '#dc2626' : '#94a3b8', fontVariantNumeric: 'tabular-nums', fontFamily: 'var(--font-mono, monospace)' }}>
-                            <div>{inv.totalDiscount.toLocaleString('vi-VN')} đ</div>
-                            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 3, marginTop: 2, fontFamily: 'inherit' }}>
-                              {inv.appliedVoucherCode && (
-                                <span
-                                  style={{
-                                    fontSize: 9.5,
-                                    padding: '1px 5px',
-                                    borderRadius: 4,
-                                    backgroundColor: '#eef2ff',
-                                    color: '#4338ca',
-                                    border: '1px solid #c7d2fe',
-                                    fontWeight: 600,
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    gap: 3,
-                                  }}
-                                  title={`Mã Voucher: ${inv.appliedVoucherCode}`}
-                                >
-                                  <Ticket size={10} color="#4338ca" /> {inv.appliedVoucherCode}
-                                </span>
-                              )}
-                              {inv.appliedPromotionSummary && (
-                                <span
-                                  style={{
-                                    fontSize: 9.5,
-                                    padding: '1px 5px',
-                                    borderRadius: 4,
-                                    backgroundColor: '#f0fdfa',
-                                    color: '#0f766e',
-                                    border: '1px solid #99f6e4',
-                                    fontWeight: 600,
-                                  }}
-                                  title={inv.appliedPromotionSummary}
-                                >
-                                  KM
-                                </span>
-                              )}
-                              {Boolean(inv.pointsRedeemed && inv.pointsRedeemed > 0) && (
-                                <span
-                                  style={{
-                                    fontSize: 9.5,
-                                    padding: '1px 5px',
-                                    borderRadius: 4,
-                                    backgroundColor: '#ecfdf5',
-                                    color: '#047857',
-                                    border: '1px solid #a7f3d0',
-                                    fontWeight: 600,
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    gap: 3,
-                                  }}
-                                >
-                                  <Star size={10} color="#047857" /> {inv.pointsRedeemed} điểm
-                                </span>
-                              )}
-                              {inv.items.some((x) => x.isGift) && !inv.appliedPromotionSummary && (
-                                <span
-                                  style={{
-                                    fontSize: 9.5,
-                                    padding: '1px 5px',
-                                    borderRadius: 4,
-                                    backgroundColor: '#dcfce7',
-                                    color: '#15803d',
-                                    fontWeight: 600,
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    gap: 3,
-                                  }}
-                                >
-                                  <Gift size={10} color="#15803d" /> Quà tặng
-                                </span>
-                              )}
-                            </div>
+                          <td className={`inv-num ${inv.totalDiscount > 0 ? 'inv-num--discount' : 'inv-num--zero'}`}>
+                            {inv.totalDiscount > 0 ? `-${inv.totalDiscount.toLocaleString('vi-VN')} đ` : '—'}
                           </td>
-                          <td
-                            style={{
-                              textAlign: 'right',
-                              fontWeight: 700,
-                              color: isCompleted && !isDebt ? '#15803d' : isDebt ? '#d97706' : '#dc2626',
-                              fontVariantNumeric: 'tabular-nums',
-                              fontFamily: 'var(--font-mono, monospace)',
-                              whiteSpace: 'nowrap',
-                            }}
-                          >
-                            {(isDebt ? (inv.paidDebtAmount || 0) : inv.finalPaidAmount).toLocaleString('vi-VN')} đ
+                          <td className={`inv-num ${isDebt ? 'inv-num--debt' : 'inv-num--paid'}`}>
+                            <div>{(isDebt ? (inv.paidDebtAmount || inv.finalPaidAmount || 0) : inv.finalPaidAmount).toLocaleString('vi-VN')} đ</div>
+                            {isDebt && (inv.debtAmount || 0) > 0 && (
+                              <div className="inv-sub-text inv-sub-text--warn">
+                                Nợ: {(inv.debtAmount || 0).toLocaleString('vi-VN')} đ
+                              </div>
+                            )}
                           </td>
-                          <td style={{ textAlign: 'left' }}>
-                            <span
-                              style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: 5,
-                                fontSize: 12.5,
-                                fontWeight: 600,
-                                color:
-                                  inv.paymentMethod === 'VIETQR' || inv.paymentMethod === 'BANK'
-                                    ? '#0369a1'
-                                    : isDebtMethod
-                                      ? '#b45309'
-                                      : '#0f766e',
-                              }}
-                            >
-                              {inv.paymentMethod === 'VIETQR' || inv.paymentMethod === 'BANK' ? (
-                                <QrCode size={13} />
-                              ) : isDebtMethod ? (
-                                <CreditCard size={13} />
-                              ) : (
-                                <Banknote size={13} />
-                              )}
-                              <span>
-                                {inv.paymentMethod === 'VIETQR' || inv.paymentMethod === 'BANK'
+                          <td>
+                            <div className="inv-muted-text" style={{ color: isDebtMethod ? '#b45309' : '#334155', fontWeight: isDebtMethod ? 500 : 400 }}>
+                              {inv.paymentMethod === 'MIXED'
+                                ? 'Kết hợp'
+                                : inv.paymentMethod === 'VIETQR' || inv.paymentMethod === 'BANK'
                                   ? 'Chuyển khoản'
                                   : inv.paymentMethodLabel}
-                              </span>
+                            </div>
+                            {inv.paymentMethod === 'MIXED' && inv.paymentSplits && inv.paymentSplits.length > 0 && (
+                              <div className="inv-sub-text">
+                                {inv.paymentSplits
+                                  .map((s) =>
+                                    s.method === 'CASH'
+                                      ? 'TM'
+                                      : s.method === 'BANK' || s.method === 'VIETQR'
+                                        ? 'CK'
+                                        : 'Nợ'
+                                  )
+                                  .join(' + ')}
+                              </div>
+                            )}
+                          </td>
+                          <td className="inv-status-cell">
+                            <span className={`inv-status ${statusVariant}`}>
+                              {statusText}
                             </span>
                           </td>
-                          <td style={{ textAlign: 'left' }}>
-                            <span
-                              style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: 5,
-                                fontSize: 12.5,
-                                fontWeight: 600,
-                                color: isCompleted
-                                  ? '#15803d'
-                                  : inv.status === 'PENDING_PAYMENT' || isDebt
-                                    ? '#b45309'
-                                    : '#dc2626',
-                              }}
-                            >
-                              {isCompleted ? (
-                                <>
-                                  <CheckCircle2 size={13} /> {(returnRecordsByOrder[inv.invoiceId]?.length ?? 0) > 0 ? 'Đã đổi/trả' : 'Hoàn thành'}
-                                </>
-                              ) : inv.status === 'PENDING_PAYMENT' ? (
-                                'Chờ'
-                              ) : isDebt ? (
-                                <>
-                                  <DollarSign size={13} /> Còn nợ {(inv.debtAmount || 0).toLocaleString('vi-VN')} đ
-                                </>
-                              ) : (
-                                'Đã hủy'
-                              )}
-                            </span>
-                          </td>
-                          <td style={{ textAlign: 'left' }} onClick={(e) => e.stopPropagation()}>
-                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, justifyContent: 'flex-start', alignItems: 'center' }}>
+                          <td style={{ textAlign: 'right', overflow: 'visible' }} onClick={(e) => e.stopPropagation()}>
+                            <div className="inv-row-actions">
                               <button
                                 type="button"
-                                className="pos-btn-secondary-pill"
-                                style={{ height: 26, padding: '0 8px', fontSize: 11, borderColor: '#0f766e', color: '#0f766e' }}
-                                title="In bill"
+                                className="inv-act-btn"
+                                title="In hóa đơn"
                                 onClick={(e) => handleOpenPrintModal(inv, e)}
                               >
-                                <Printer size={12} />
-                                <span>In bill</span>
+                                <Printer size={13} />
+                                <span>In</span>
                               </button>
                               {isCompleted && (
                                 <button
                                   type="button"
-                                  className="pos-btn-secondary-pill"
-                                  style={{ height: 26, padding: '0 8px', fontSize: 11, borderColor: '#059669', color: '#059669' }}
-                                  title="Đổi hoặc trả hàng theo chuẩn KiotViet"
+                                  className="inv-act-btn inv-act-btn--teal"
+                                  title="Đổi hoặc trả hàng"
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     setReturnExchangeModalInvoice(inv);
@@ -2024,8 +2008,7 @@ export const InvoiceManagementPage: FC = () => {
                               {!isCompleted && inv.status === 'PENDING_PAYMENT' && (
                                 <button
                                   type="button"
-                                  className="pos-btn-secondary-pill"
-                                  style={{ height: 26, padding: '0 8px', fontSize: 11 }}
+                                  className="inv-act-btn inv-act-btn--danger"
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     setCancelReason('Khách không chuyển khoản / hủy đơn chờ');
@@ -2033,7 +2016,7 @@ export const InvoiceManagementPage: FC = () => {
                                     setCancelModalInvoice(inv);
                                   }}
                                 >
-                                  Hủy đơn chờ
+                                  Hủy
                                 </button>
                               )}
                             </div>
@@ -2043,296 +2026,306 @@ export const InvoiceManagementPage: FC = () => {
                         {/* ACCORDION CHI TIẾT */}
                         {isExpanded && (
                           <tr>
-                            <td colSpan={9} style={{ padding: 12, backgroundColor: '#f8fafc' }}>
-                              <div
-                                style={{
-                                  backgroundColor: '#ffffff',
-                                  border: '1px solid #cbd5e1',
-                                  borderRadius: 8,
-                                  padding: 12,
-                                }}
-                              >
-                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                                  <div style={{ fontSize: 12.5, fontWeight: 700, color: '#0f766e' }}>
-                                    Chi tiết mặt hàng trong hóa đơn {inv.invoiceId} &bull; Thu ngân: <b>{inv.cashierName}{inv.cashierId ? ` (${inv.cashierId})` : ''}</b>
+                            <td colSpan={9} className="inv-detail-cell">
+                              <div className="inv-detail-drawer">
+                                <div className="inv-detail-top">
+                                  <div className="inv-detail-meta">
+                                    <span className="inv-detail-meta-item">
+                                      Hóa đơn: <strong>{inv.invoiceId}</strong>
+                                    </span>
+                                    <span className="inv-detail-meta-item">
+                                      Thu ngân: <strong>{displayStaff}{inv.cashierId ? ` (${inv.cashierId})` : ''}</strong>
+                                    </span>
+                                    {inv.branchName && inv.branchName !== '—' && (
+                                      <span className="inv-detail-meta-item">
+                                        Chi nhánh: <strong>{inv.branchName}</strong>
+                                      </span>
+                                    )}
                                     {inv.referenceCode && (
-                                      <span style={{ color: '#0284c7', marginLeft: 8 }}>
-                                        | Mã GD: {inv.referenceCode}
+                                      <span className="inv-detail-meta-item">
+                                        Mã GD: <strong>{inv.referenceCode}</strong>
                                       </span>
                                     )}
                                   </div>
-
                                 </div>
 
                                 {inv.status === 'CANCELLED' && (() => {
                                   const cancelInfo = parseCancelOrderNote(inv.note);
                                   return (
-                                    <div
-                                      style={{
-                                        marginBottom: 10,
-                                        padding: '8px 12px',
-                                        borderRadius: 6,
-                                        backgroundColor: '#fef2f2',
-                                        border: '1px solid #fecaca',
-                                        fontSize: 12,
-                                        color: '#7f1d1d',
-                                        display: 'flex',
-                                        flexDirection: 'column',
-                                        gap: 3,
-                                      }}
-                                    >
+                                    <div className="inv-detail-banner inv-detail-banner--danger">
                                       <div>
-                                        <span style={{ fontWeight: 700, color: '#b91c1c' }}>Lý do hủy đơn:</span>{' '}
-                                        <span>{cancelInfo.reason || 'Không ghi nhận lý do'}</span>
+                                        <strong>Lý do hủy đơn:</strong> {cancelInfo.reason || 'Không ghi nhận lý do'}
                                       </div>
                                       {cancelInfo.detailNote && (
-                                        <div style={{ color: '#991b1b' }}>
-                                          <span style={{ fontWeight: 600 }}>Ghi chú giải trình:</span>{' '}
-                                          <span>{cancelInfo.detailNote}</span>
+                                        <div>
+                                          <strong>Giải trình:</strong> {cancelInfo.detailNote}
                                         </div>
                                       )}
                                       {cancelInfo.previousNote && (
-                                        <div style={{ color: '#64748b', fontSize: 11.5 }}>
-                                          <span>Ghi chú trước khi hủy:</span> {cancelInfo.previousNote}
+                                        <div style={{ color: '#64748b', fontSize: 12 }}>
+                                          Ghi chú trước khi hủy: {cancelInfo.previousNote}
                                         </div>
                                       )}
                                     </div>
                                   );
                                 })()}
 
-                                {(returnRecordsByOrder[inv.invoiceId] || []).length > 0 && (
-                                  <div style={{ marginBottom: 10, padding: '8px 12px', border: '1px solid #bfdbfe', borderRadius: 6, background: '#eff6ff', fontSize: 12 }}>
-                                    <div style={{ fontWeight: 700, color: '#1e3a8a', marginBottom: 4 }}>
-                                      Lịch sử đổi/trả ({returnRecordsByOrder[inv.invoiceId].length} lần):
+                                {hasReturns && (
+                                  <div className="inv-detail-banner inv-detail-banner--info">
+                                    <div style={{ fontWeight: 600, fontSize: 12.5 }}>
+                                      Lịch sử đổi/trả ({returnRecordsByOrder[inv.invoiceId].length} lần)
                                     </div>
-                                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                                      {returnRecordsByOrder[inv.invoiceId].map((record, idx) => (
-                                        <div
-                                          key={record.code}
-                                          style={{
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            justifyContent: 'space-between',
-                                            gap: 10,
-                                            flexWrap: 'wrap',
-                                            padding: '6px 8px',
-                                            borderRadius: 6,
-                                            backgroundColor: '#ffffff',
-                                            border: '1px solid #dbeafe',
-                                          }}
-                                        >
-                                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', color: '#1e293b' }}>
-                                            <span style={{ fontSize: 11, fontWeight: 700, padding: '1px 6px', borderRadius: 4, backgroundColor: '#dbeafe', color: '#1d4ed8' }}>
-                                              Lần {idx + 1}
-                                            </span>
-                                            <b>Phiếu {record.code}</b>
-                                            {record.sourceOrderCode !== inv.invoiceId && (
-                                              <span style={{ fontSize: 11, color: '#6366f1', fontWeight: 600 }}>
-                                                (đổi từ {record.sourceOrderCode})
-                                              </span>
-                                            )}
-                                            <span style={{ color: '#64748b' }}>· {record.createdAt}</span>
-                                            <span>· Hàng trả <b style={{ color: '#b91c1c' }}>{record.returnedAmount.toLocaleString('vi-VN')} đ</b></span>
-                                            <span>· Hàng đổi mới <b style={{ color: '#0f766e' }}>{record.newGoodsAmount.toLocaleString('vi-VN')} đ</b></span>
-                                          </div>
-                                          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                    {returnRecordsByOrder[inv.invoiceId].map((record, idx) => (
+                                      <div key={record.code} className="inv-return-row">
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                                          <span style={{ fontWeight: 600, color: '#0369a1' }}>Lần {idx + 1}</span>
+                                          <strong>{record.code}</strong>
+                                          {record.sourceOrderCode !== inv.invoiceId && (
+                                            <span style={{ color: '#475569' }}>(từ {record.sourceOrderCode})</span>
+                                          )}
+                                          <span style={{ color: '#64748b' }}>· {record.createdAt}</span>
+                                          <span>· Trả <strong style={{ color: '#b91c1c' }}>{record.returnedAmount.toLocaleString('vi-VN')} đ</strong></span>
+                                          <span>· Đổi mới <strong style={{ color: '#0f766e' }}>{record.newGoodsAmount.toLocaleString('vi-VN')} đ</strong></span>
+                                        </div>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                          <button
+                                            type="button"
+                                            className="inv-act-btn"
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              setDetailReturnRecord(record);
+                                            }}
+                                          >
+                                            <Eye size={12} />
+                                            <span>Chi tiết</span>
+                                          </button>
+                                          {record.canExchangeAgain && (
                                             <button
                                               type="button"
+                                              className="inv-act-btn inv-act-btn--teal"
                                               onClick={(e) => {
                                                 e.stopPropagation();
-                                                setDetailReturnRecord(record);
+                                                setReturnExchangeModalInvoice(mapBackendOrderToInvoice(record.rawOrder));
                                               }}
-                                              style={{
-                                                display: 'inline-flex',
-                                                alignItems: 'center',
-                                                gap: 4,
-                                                padding: '3px 9px',
-                                                borderRadius: 5,
-                                                border: '1px solid #93c5fd',
-                                                backgroundColor: '#eff6ff',
-                                                color: '#1d4ed8',
-                                                fontSize: 11.5,
-                                                fontWeight: 700,
-                                                cursor: 'pointer',
-                                              }}
+                                              title="Đổi/trả tiếp các sản phẩm đổi mới trên phiếu này"
                                             >
-                                              <Eye size={12} />
-                                              <span>Xem chi tiết</span>
+                                              <RotateCcw size={12} />
+                                              <span>Đổi/Trả tiếp</span>
                                             </button>
-                                            {record.canExchangeAgain && (
-                                              <button
-                                                type="button"
-                                                onClick={(e) => {
-                                                  e.stopPropagation();
-                                                  setReturnExchangeModalInvoice(mapBackendOrderToInvoice(record.rawOrder));
-                                                }}
-                                                style={{
-                                                  display: 'inline-flex',
-                                                  alignItems: 'center',
-                                                  gap: 4,
-                                                  padding: '3px 9px',
-                                                  borderRadius: 5,
-                                                  border: '1px solid #fcd34d',
-                                                  backgroundColor: '#fffbeb',
-                                                  color: '#b45309',
-                                                  fontSize: 11.5,
-                                                  fontWeight: 700,
-                                                  cursor: 'pointer',
-                                                }}
-                                                title="Đổi/trả tiếp các sản phẩm đổi mới trên phiếu này"
-                                              >
-                                                <RotateCcw size={12} />
-                                                <span>Đổi/Trả tiếp</span>
-                                              </button>
-                                            )}
-                                          </div>
+                                          )}
                                         </div>
-                                      ))}
-                                    </div>
+                                      </div>
+                                    ))}
                                   </div>
                                 )}
 
-                                {/* CHI TIẾT KHUYẾN MÃI / MÃ VOUCHER / ĐIỂM THƯỞNG (REQ-ORD-PROMO-01) */}
+                                {/* CHI TIẾT THANH TOÁN KẾT HỢP */}
+                                {inv.paymentMethod === 'MIXED' && inv.paymentSplits && inv.paymentSplits.length > 0 && (
+                                  <div className="inv-detail-banner inv-detail-banner--neutral">
+                                    <span style={{ fontWeight: 600, color: '#0f172a', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                                      <Split size={13} color="#0f766e" /> Thanh toán kết hợp:
+                                    </span>
+                                    {inv.paymentSplits.map((sp, idx) => (
+                                      <span key={idx} style={{ fontVariantNumeric: 'tabular-nums' }}>
+                                        {sp.method === 'CASH'
+                                          ? 'Tiền mặt'
+                                          : sp.method === 'BANK' || sp.method === 'VIETQR'
+                                            ? 'Chuyển khoản'
+                                            : 'Ghi nợ'}
+                                        :{' '}
+                                        <strong style={{ color: sp.method === 'CREDIT' || sp.method === 'DEBT' ? '#b45309' : '#0f172a' }}>
+                                          {sp.amount.toLocaleString('vi-VN')} đ
+                                        </strong>
+                                      </span>
+                                    ))}
+                                  </div>
+                                )}
+
+                                {/* CHI TIẾT KHUYẾN MÃI / VOUCHER / ĐIỂM THƯỞNG */}
                                 {(inv.totalDiscount > 0 ||
                                   Boolean(inv.appliedPromotionSummary) ||
                                   Boolean(inv.appliedVoucherCode) ||
                                   Boolean(inv.pointsRedeemed && inv.pointsRedeemed > 0) ||
                                   inv.items.some((x) => x.isGift)) && (
-                                    <div
-                                      style={{
-                                        marginBottom: 10,
-                                        padding: '8px 12px',
-                                        borderRadius: 6,
-                                        backgroundColor: '#f0fdfa',
-                                        border: '1px solid #ccfbf1',
-                                        display: 'flex',
-                                        flexWrap: 'wrap',
-                                        gap: 14,
-                                        alignItems: 'center',
-                                        fontSize: 12,
-                                      }}
-                                    >
-                                      <span style={{ fontWeight: 700, color: '#0f766e', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                                        <Gift size={13} color="#0f766e" /> Ưu đãi áp dụng trên đơn:
+                                  <div className="inv-detail-banner inv-detail-banner--neutral">
+                                    <span style={{ fontWeight: 600, color: '#0f172a' }}>Ưu đãi áp dụng:</span>
+                                    {inv.appliedPromotionSummary && (
+                                      <span>
+                                        {inv.appliedPromotionSummary}
+                                        {inv.promotionDiscountAmount &&
+                                        inv.promotionDiscountAmount > 0 &&
+                                        !/\(-\s*[\d.,]+\s*đ\)/i.test(inv.appliedPromotionSummary)
+                                          ? ` (-${inv.promotionDiscountAmount.toLocaleString('vi-VN')} đ)`
+                                          : ''}
                                       </span>
-                                      {inv.appliedPromotionSummary && (
-                                        <span style={{ color: '#115e59' }}>
-                                          CTKM: <b>{inv.appliedPromotionSummary}</b>
-                                          {inv.promotionDiscountAmount &&
-                                          inv.promotionDiscountAmount > 0 &&
-                                          !/\(-\s*[\d.,]+\s*đ\)/i.test(inv.appliedPromotionSummary)
-                                            ? ` (-${inv.promotionDiscountAmount.toLocaleString('vi-VN')} đ)`
-                                            : ''}
+                                    )}
+                                    {inv.appliedVoucherCode && (
+                                      <span>
+                                        Voucher <strong>{inv.appliedVoucherCode}</strong> (-{(inv.voucherDiscountAmount || 0).toLocaleString('vi-VN')} đ)
+                                      </span>
+                                    )}
+                                    {Boolean(inv.pointsRedeemed && inv.pointsRedeemed > 0) && (
+                                      <span>
+                                        Đổi <strong>{inv.pointsRedeemed} điểm</strong> (-{(inv.pointsDiscountAmount || 0).toLocaleString('vi-VN')} đ)
+                                      </span>
+                                    )}
+                                    {!inv.appliedPromotionSummary &&
+                                      !inv.appliedVoucherCode &&
+                                      !(inv.pointsRedeemed && inv.pointsRedeemed > 0) &&
+                                      inv.totalDiscount > 0 && (
+                                        <span>
+                                          Chiết khấu đơn: <strong>-{inv.totalDiscount.toLocaleString('vi-VN')} đ</strong>
                                         </span>
                                       )}
-                                      {inv.appliedVoucherCode && (
-                                        <span style={{ color: '#4338ca', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                                          <Ticket size={12} color="#4338ca" /> Voucher <b>{inv.appliedVoucherCode}</b>:{' '}
-                                          <b>-{(inv.voucherDiscountAmount || 0).toLocaleString('vi-VN')} đ</b>
-                                        </span>
-                                      )}
-                                      {Boolean(inv.pointsRedeemed && inv.pointsRedeemed > 0) && (
-                                        <span style={{ color: '#047857', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                                          <Star size={12} color="#047857" /> Đổi <b>{inv.pointsRedeemed} điểm</b>:{' '}
-                                          <b>-{(inv.pointsDiscountAmount || 0).toLocaleString('vi-VN')} đ</b>
-                                        </span>
-                                      )}
-                                      {!inv.appliedPromotionSummary &&
-                                        !inv.appliedVoucherCode &&
-                                        !(inv.pointsRedeemed && inv.pointsRedeemed > 0) &&
-                                        inv.totalDiscount > 0 && (
-                                          <span style={{ color: '#dc2626' }}>
-                                            Chiết khấu trực tiếp: <b>-{inv.totalDiscount.toLocaleString('vi-VN')} đ</b>
-                                          </span>
-                                        )}
-                                    </div>
-                                  )}
+                                  </div>
+                                )}
 
-                                <table className="pos-shift-table">
-                                  <thead>
-                                    <tr>
-                                      <th style={{ width: 140, textAlign: 'left' }}>Mã SKU</th>
-                                      <th style={{ textAlign: 'left' }}>Tên mặt hàng</th>
-                                      <th style={{ width: 120, textAlign: 'left' }}>Mã Lô (FEFO)</th>
-                                      <th style={{ width: 70, textAlign: 'left' }}>ĐVT</th>
-                                      <th style={{ width: 80, textAlign: 'left' }}>Số lượng</th>
-                                      <th style={{ width: 110, textAlign: 'left' }}>Đơn giá</th>
-                                      <th style={{ width: 90, textAlign: 'left' }}>Giảm giá</th>
-                                      <th style={{ width: 120, textAlign: 'left' }}>Thành tiền</th>
-                                    </tr>
-                                  </thead>
-                                  <tbody>
-                                    {inv.items.map((item) => {
-                                      const returnedQty = getAllocationsReturnedQty(
-                                        item.stockAllocations,
-                                        item.quantity,
-                                        (item as any).conversionRate
-                                      );
-                                      return (
-                                      <tr key={item.itemId} style={{ backgroundColor: item.isGift ? '#f0fdf4' : undefined }}>
-                                        <td style={{ color: '#0f766e', fontWeight: 600, textAlign: 'left' }}>{item.sku}</td>
-                                        <td style={{ textAlign: 'left' }}>
-                                          <b>{item.productName}</b>
-                                          {item.isGift && (
-                                            <span
-                                              style={{
-                                                marginLeft: 6,
-                                                display: 'inline-flex',
-                                                alignItems: 'center',
-                                                gap: 3,
-                                                padding: '1px 6px',
-                                                borderRadius: 4,
-                                                backgroundColor: '#dcfce7',
-                                                color: '#15803d',
-                                                border: '1px solid #86efac',
-                                                fontSize: 10.5,
-                                                fontWeight: 700,
-                                              }}
-                                            >
-                                              <Gift size={10} color="#15803d" /> Quà tặng KM (0 đ)
-                                            </span>
-                                          )}
-                                        </td>
-                                        <td style={{ textAlign: 'left' }}>
-                                          <span style={{ background: '#f1f5f9', padding: '2px 6px', borderRadius: 4, fontSize: 11 }}>
-                                            {item.batchId || 'LOT-AUTO'}
-                                          </span>
-                                        </td>
-                                        <td style={{ textAlign: 'left' }}>{item.unitName}</td>
-                                        <td style={{ textAlign: 'left', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
-                                          <span>{item.quantity}</span>
-                                          {returnedQty > 0 && (
-                                            <span
-                                              style={{
-                                                display: 'inline-block',
-                                                marginLeft: 6,
-                                                padding: '1px 6px',
-                                                borderRadius: 4,
-                                                backgroundColor: '#fef2f2',
-                                                color: '#b91c1c',
-                                                border: '1px solid #fecaca',
-                                                fontSize: 10.5,
-                                                fontWeight: 700,
-                                              }}
-                                            >
-                                              Đã trả {Number(returnedQty.toFixed(3))}
-                                            </span>
-                                          )}
-                                        </td>
-                                        <td style={{ textAlign: 'left', fontVariantNumeric: 'tabular-nums' }}>
-                                          {item.isGift ? '0 đ' : `${item.unitPrice.toLocaleString('vi-VN')} đ`}
-                                        </td>
-                                        <td style={{ textAlign: 'left', color: item.discountAmount > 0 ? '#dc2626' : '#94a3b8', fontVariantNumeric: 'tabular-nums' }}>
-                                          {item.isGift ? '0 đ' : `${item.discountAmount.toLocaleString('vi-VN')} đ`}
-                                        </td>
-                                        <td style={{ textAlign: 'left', fontWeight: 700, color: '#15803d', fontVariantNumeric: 'tabular-nums' }}>
-                                          {item.isGift ? '0 đ' : `${Math.round(item.totalAmount).toLocaleString('vi-VN')} đ`}
-                                        </td>
+                                <div className="inv-detail-card">
+                                  <table className="inv-detail-table">
+                                    <thead>
+                                      <tr>
+                                        <th style={{ textAlign: 'left' }}>Mặt hàng</th>
+                                        <th style={{ width: 130, textAlign: 'left' }}>Mã lô</th>
+                                        <th style={{ width: 120, textAlign: 'left' }}>ĐVT</th>
+                                        <th style={{ width: 80, textAlign: 'right' }}>SL</th>
+                                        {isStoreOwner && (
+                                          <th style={{ width: 105, textAlign: 'right' }}>Giá vốn</th>
+                                        )}
+                                        <th style={{ width: 115, textAlign: 'right' }}>Đơn giá</th>
+                                        <th style={{ width: 100, textAlign: 'right' }}>Giảm giá</th>
+                                        <th style={{ width: 125, textAlign: 'right' }}>Thành tiền</th>
                                       </tr>
-                                      );
-                                    })}
-                                  </tbody>
-                                </table>
+                                    </thead>
+                                    <tbody>
+                                      {inv.items.map((item) => {
+                                        const returnedQty = getAllocationsReturnedQty(
+                                          item.stockAllocations,
+                                          item.quantity,
+                                          (item as any).conversionRate
+                                        );
+                                        const itemCostPrice = Number(item.costPriceAtSale || 0);
+                                        const costTooltip = formatCostAllocationTooltip(
+                                          item.stockAllocations,
+                                          item.unitName,
+                                          (item as any).conversionRate
+                                        );
+                                        return (
+                                          <tr key={item.itemId} className={item.isGift ? 'is-gift' : undefined}>
+                                            <td style={{ textAlign: 'left' }}>
+                                              <div className="inv-item-name">
+                                                {item.productName}
+                                                {item.isGift && <span className="inv-tag-gift">Quà tặng</span>}
+                                              </div>
+                                              {item.sku && <div className="inv-item-sku">{item.sku}</div>}
+                                            </td>
+                                            <td style={{ textAlign: 'left', color: '#475569' }}>
+                                              {item.batchId || '—'}
+                                            </td>
+                                            <td style={{ textAlign: 'left', color: '#475569' }}>{item.unitName}</td>
+                                            <td style={{ textAlign: 'right', fontWeight: 600 }}>
+                                              <span>{item.quantity}</span>
+                                              {returnedQty > 0 && (
+                                                <span className="inv-tag-return">Trả {Number(returnedQty.toFixed(3))}</span>
+                                              )}
+                                            </td>
+                                            {isStoreOwner && (
+                                              <td
+                                                style={{ textAlign: 'right', color: itemCostPrice > 0 ? '#64748b' : '#cbd5e1' }}
+                                                title={costTooltip}
+                                              >
+                                                {itemCostPrice > 0 ? `${Math.round(itemCostPrice).toLocaleString('vi-VN')} đ` : '—'}
+                                              </td>
+                                            )}
+                                            <td style={{ textAlign: 'right', color: '#475569' }}>
+                                              {item.isGift ? '0 đ' : `${item.unitPrice.toLocaleString('vi-VN')} đ`}
+                                            </td>
+                                            <td style={{ textAlign: 'right', color: item.discountAmount > 0 ? '#dc2626' : '#cbd5e1' }}>
+                                              {item.isGift || item.discountAmount <= 0
+                                                ? '—'
+                                                : `-${item.discountAmount.toLocaleString('vi-VN')} đ`}
+                                            </td>
+                                            <td style={{ textAlign: 'right', fontWeight: 600, color: '#0f172a' }}>
+                                              {item.isGift ? '0 đ' : `${Math.round(item.totalAmount).toLocaleString('vi-VN')} đ`}
+                                            </td>
+                                          </tr>
+                                        );
+                                      })}
+                                    </tbody>
+                                  </table>
+
+                                  <div className="inv-detail-footer">
+                                    <div className="inv-detail-notes">
+                                      <div>
+                                        Tổng số lượng:{' '}
+                                        <strong style={{ color: '#0f172a' }}>
+                                          {inv.items.reduce((sum, it) => sum + (it.quantity || 0), 0)}
+                                        </strong>{' '}
+                                        ({inv.items.length} dòng hàng)
+                                      </div>
+                                      {inv.status !== 'CANCELLED' && cleanOrderNote && (
+                                        <div>Ghi chú: {cleanOrderNote}</div>
+                                      )}
+                                    </div>
+                                    <div className="inv-detail-summary-wrap">
+                                      {isStoreOwner && (() => {
+                                        const totalCost = inv.items.reduce(
+                                          (sum, it) => sum + Number(it.costPriceAtSale || 0) * Number(it.quantity || 0),
+                                          0
+                                        );
+                                        if (totalCost <= 0) return null;
+                                        const orderRevenue = Math.max(0, inv.totalMerchandiseAmount - inv.totalDiscount);
+                                        const grossProfit = Math.round(orderRevenue - totalCost);
+                                        return (
+                                          <div className="inv-detail-cost-col">
+                                            <div className="inv-detail-total-row">
+                                              <span>Tổng giá vốn</span>
+                                              <strong>{Math.round(totalCost).toLocaleString('vi-VN')} đ</strong>
+                                            </div>
+                                            {inv.status !== 'CANCELLED' && (
+                                              <div className="inv-detail-total-row">
+                                                <span>Lãi gộp</span>
+                                                <strong
+                                                  style={{
+                                                    color:
+                                                      grossProfit > 0
+                                                        ? '#0f766e'
+                                                        : grossProfit < 0
+                                                          ? '#dc2626'
+                                                          : '#475569',
+                                                  }}
+                                                >
+                                                  {grossProfit.toLocaleString('vi-VN')} đ
+                                                </strong>
+                                              </div>
+                                            )}
+                                          </div>
+                                        );
+                                      })()}
+                                      <div className="inv-detail-totals">
+                                        <div className="inv-detail-total-row">
+                                          <span>Tổng tiền hàng</span>
+                                          <strong>{inv.totalMerchandiseAmount.toLocaleString('vi-VN')} đ</strong>
+                                        </div>
+                                        {inv.totalDiscount > 0 && (
+                                          <div className="inv-detail-total-row">
+                                            <span>Giảm giá</span>
+                                            <strong style={{ color: '#dc2626' }}>-{inv.totalDiscount.toLocaleString('vi-VN')} đ</strong>
+                                          </div>
+                                        )}
+                                        <div className="inv-detail-total-row inv-detail-total-row--final">
+                                          <span>Khách đã trả</span>
+                                          <strong>{(isDebt ? (inv.paidDebtAmount || inv.finalPaidAmount || 0) : inv.finalPaidAmount).toLocaleString('vi-VN')} đ</strong>
+                                        </div>
+                                        {isDebt && (inv.debtAmount || 0) > 0 && (
+                                          <div className="inv-detail-total-row">
+                                            <span style={{ color: '#b45309' }}>Còn ghi nợ</span>
+                                            <strong style={{ color: '#b45309' }}>{(inv.debtAmount || 0).toLocaleString('vi-VN')} đ</strong>
+                                          </div>
+                                        )}
+                                      </div>
+                                    </div>
+                                  </div>
+                                </div>
                               </div>
                             </td>
                           </tr>
@@ -2359,19 +2352,36 @@ export const InvoiceManagementPage: FC = () => {
             </div>
           ) : (
             /* TAB 2: ĐƠN ĐẶT TRƯỚC (PRE-ORDER) */
-            <div className="pos-shift-card so-list-table-card">
-              <div className="pos-shift-table-responsive">
-                <table className="pos-shift-table so-list-table invoice-list-table" style={{ minWidth: 1060 }}>
+            <div className="inv-table-card">
+              <div className="inv-card-header">
+                <h3 className="inv-card-title">Đơn đặt trước &amp; giữ kho</h3>
+                <div className="inv-card-summary">
+                  <span>{filteredPreOrders.length} đơn</span>
+                  <span className="inv-card-summary-sep">·</span>
+                  <span>
+                    Còn phải thu:{' '}
+                    <strong>
+                      {Math.round(
+                        filteredPreOrders
+                          .filter((p) => p.status !== 'CANCELLED' && p.status !== 'COMPLETED')
+                          .reduce((sum, p) => sum + (p.remainingAmount || 0), 0)
+                      ).toLocaleString('vi-VN')} đ
+                    </strong>
+                  </span>
+                </div>
+              </div>
+              <div className="inv-table-scroll">
+                <table className="inv-list-table">
                   <colgroup>
-                    <col style={{ width: 172 }} />
-                    <col style={{ width: 130 }} />
-                    <col style={{ width: 112 }} />
-                    <col style={{ width: 124 }} />
-                    <col style={{ width: 100 }} />
-                    <col style={{ width: 98 }} />
-                    <col style={{ width: 100 }} />
-                    <col style={{ width: 110 }} />
-                    <col style={{ width: 158 }} />
+                    <col style={{ width: '13.5%' }} />
+                    <col style={{ width: '13.5%' }} />
+                    <col style={{ width: '11%' }} />
+                    <col style={{ width: '12%' }} />
+                    <col style={{ width: '9.5%' }} />
+                    <col style={{ width: '8.5%' }} />
+                    <col style={{ width: '8.5%' }} />
+                    <col style={{ width: '10.5%' }} />
+                    <col style={{ width: '13%' }} />
                   </colgroup>
                   <thead>
                     <tr>
@@ -2399,13 +2409,13 @@ export const InvoiceManagementPage: FC = () => {
                       <th style={{ textAlign: 'left' }}>
                         <SortableHeader label="Trạng thái" active={preSort.key === 'status'} direction={preSort.direction} onClick={() => handlePreSort('status')} />
                       </th>
-                      <th style={{ textAlign: 'left' }}>Thao tác</th>
+                      <th style={{ textAlign: 'right' }}>Thao tác</th>
                     </tr>
                   </thead>
                   <tbody>
                     {isLoadingOrders ? (
                       <tr>
-                        <td colSpan={9} style={{ textAlign: 'center', padding: '40px 16px', color: '#64748b' }}>
+                        <td colSpan={9} style={{ textAlign: 'center', padding: '44px 16px', color: '#64748b' }}>
                           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
                             <Loader2 size={18} className="animate-spin" color="#0f766e" />
                             <span>Đang tải danh sách đơn đặt trước...</span>
@@ -2414,7 +2424,7 @@ export const InvoiceManagementPage: FC = () => {
                       </tr>
                     ) : paginatedPreOrders.length === 0 ? (
                       <tr>
-                        <td colSpan={9} style={{ textAlign: 'center', padding: '40px 16px', color: '#64748b' }}>
+                        <td colSpan={9} style={{ textAlign: 'center', padding: '44px 16px', color: '#64748b' }}>
                           Không tìm thấy đơn đặt trước nào phù hợp với bộ lọc.
                         </td>
                       </tr>
@@ -2422,96 +2432,90 @@ export const InvoiceManagementPage: FC = () => {
                       const isExpanded = expandedPreOrderId === pre.preOrderId;
                       const merchandiseAmount = pre.totalMerchandiseAmount ?? pre.totalOrderAmount;
                       const discountAmount = pre.discountAmount ?? 0;
+                      const preStatusVariant =
+                        pre.status === 'COMPLETED'
+                          ? 'inv-status--completed'
+                          : pre.status === 'CANCELLED'
+                            ? 'inv-status--cancelled'
+                            : 'inv-status--pending';
+                      const preDisplayStaff = cleanStaffName(pre.cashierName || 'Thu ngân POS');
+                      const preDisplayDate = formatShortOrderDateTime(pre.createdAtIso, pre.createdAt);
+
                       return (
                         <React.Fragment key={pre.preOrderId}>
                           <tr
-                            style={{
-                              cursor: 'pointer',
-                              backgroundColor: isExpanded ? '#f0fdfa' : undefined,
-                            }}
-                            title={isExpanded ? 'Bấm vào dòng để đóng chi tiết' : 'Bấm vào dòng để xem chi tiết'}
+                            className={`inv-row ${isExpanded ? 'is-expanded' : ''}`}
+                            title={isExpanded ? 'Bấm để đóng chi tiết' : 'Bấm để xem chi tiết'}
                             onClick={() => toggleExpandPreOrder(pre.preOrderId)}
                           >
                             <td>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                                <ChevronRight
-                                  size={15}
-                                  style={{
-                                    transform: isExpanded ? 'rotate(90deg)' : 'none',
-                                    transition: 'transform 0.15s ease',
-                                    color: '#0f766e',
-                                    flexShrink: 0,
-                                  }}
-                                />
+                              <div className="inv-code-cell">
+                                <ChevronRight size={15} className="inv-chevron" />
                                 <div style={{ minWidth: 0 }}>
-                                  <b style={{ color: '#0f766e', fontFamily: 'var(--font-mono, monospace)', fontSize: 12.5, whiteSpace: 'nowrap' }}>{pre.preOrderId}</b>
-                                  <div style={{ color: '#64748b', fontSize: 11, fontFamily: 'var(--font-mono, monospace)', whiteSpace: 'nowrap' }}>{pre.createdAt}</div>
+                                  <div className="inv-code-text">{pre.preOrderId}</div>
+                                  <div className="inv-sub-text">{preDisplayDate}</div>
                                 </div>
                               </div>
                             </td>
                             <td>
-                              <div style={{ fontWeight: 700, color: '#0f172a', fontSize: 12.5 }}>{pre.customerName}</div>
+                              <div className="inv-primary-text" title={pre.customerName}>{pre.customerName}</div>
                               {pre.customerPhone && (
-                                <div style={{ fontSize: 11, color: '#64748b', fontFamily: 'var(--font-mono, monospace)' }}>{pre.customerPhone}</div>
+                                <div className="inv-sub-text">{pre.customerPhone}</div>
                               )}
                             </td>
                             <td>
-                              <div style={{ fontWeight: 600, color: '#334155', fontSize: 12 }}>
-                                {pre.cashierName || 'Thu ngân POS'}
-                              </div>
+                              <div className="inv-muted-text" title={preDisplayStaff}>{preDisplayStaff}</div>
                               {pre.fulfilledByCashierName ? (
-                                <div style={{ fontSize: 11, color: '#166534' }}>Giao: {pre.fulfilledByCashierName}</div>
+                                <div className="inv-sub-text inv-sub-text--teal">
+                                  Giao: {cleanStaffName(pre.fulfilledByCashierName)}
+                                </div>
                               ) : (
-                                <div style={{ fontSize: 11, color: '#94a3b8', fontStyle: 'italic' }}>Chưa giao</div>
+                                <div className="inv-sub-text">Chưa giao</div>
                               )}
                             </td>
                             <td>
-                              <div style={{ fontWeight: 600, color: '#b45309', fontSize: 12, fontFamily: 'var(--font-mono, monospace)' }}>
+                              <div className="inv-muted-text" style={{ color: '#0f172a', fontWeight: 500 }}>
                                 {pre.pickupAppointment}
                               </div>
                               {pre.notes && (
-                                <div style={{ fontSize: 11, color: '#64748b', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={pre.notes}>
-                                  {pre.notes}
-                                </div>
+                                <div className="inv-sub-text" title={pre.notes}>{pre.notes}</div>
                               )}
                             </td>
-                            <td style={{ textAlign: 'right', fontWeight: 700, fontVariantNumeric: 'tabular-nums', fontFamily: 'var(--font-mono, monospace)', whiteSpace: 'nowrap' }}>
-                              <div style={{ color: '#0f172a' }}>{pre.totalOrderAmount.toLocaleString('vi-VN')} đ</div>
+                            <td className="inv-num inv-num--paid">
+                              <div>{pre.totalOrderAmount.toLocaleString('vi-VN')} đ</div>
                               {discountAmount > 0 && (
-                                <div style={{ fontSize: 10.5, color: '#dc2626', fontWeight: 600 }}>
+                                <div className="inv-sub-text" style={{ color: '#dc2626' }}>
                                   -{discountAmount.toLocaleString('vi-VN')} đ
                                 </div>
                               )}
                             </td>
-                            <td style={{ textAlign: 'right', color: '#15803d', fontWeight: 600, fontVariantNumeric: 'tabular-nums', fontFamily: 'var(--font-mono, monospace)', whiteSpace: 'nowrap' }}>
+                            <td className="inv-num" style={{ color: '#0f766e', fontWeight: 500 }}>
                               {pre.depositAmount.toLocaleString('vi-VN')} đ
                             </td>
-                            <td style={{ textAlign: 'right', color: '#dc2626', fontWeight: 700, fontVariantNumeric: 'tabular-nums', fontFamily: 'var(--font-mono, monospace)', whiteSpace: 'nowrap' }}>
-                              {pre.remainingAmount.toLocaleString('vi-VN')} đ
+                            <td className={`inv-num ${pre.remainingAmount > 0 ? 'inv-num--discount' : 'inv-num--zero'}`}>
+                              {pre.remainingAmount > 0 ? `${pre.remainingAmount.toLocaleString('vi-VN')} đ` : '—'}
                             </td>
-                            <td style={{ textAlign: 'left', whiteSpace: 'nowrap' }}>
-                              <span className={`pos-status-pill ${pre.status === 'COMPLETED' ? 'completed' : pre.status === 'CANCELLED' ? 'cancelled' : 'reserved'}`}>
+                            <td className="inv-status-cell">
+                              <span className={`inv-status ${preStatusVariant}`}>
                                 {pre.statusLabel}
                               </span>
                             </td>
-                            <td style={{ textAlign: 'left' }} onClick={(e) => e.stopPropagation()}>
-                              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-start', gap: 5, flexWrap: 'wrap' }}>
+                            <td style={{ textAlign: 'right', overflow: 'visible' }} onClick={(e) => e.stopPropagation()}>
+                              <div className="inv-row-actions">
                                 {pre.status === 'CANCELLED' ? null : pre.status === 'COMPLETED' ? (
                                   <>
                                     <button
                                       type="button"
-                                      className="pos-btn-secondary-pill"
-                                      style={{ height: 26, padding: '0 8px', fontSize: 11, borderColor: '#0f766e', color: '#0f766e', display: 'inline-flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap' }}
-                                      title="In bill"
+                                      className="inv-act-btn"
+                                      title="In hóa đơn"
                                       onClick={(e) => handleOpenPrintModal(mapPreOrderToInvoice(pre), e)}
                                     >
-                                      <Printer size={12} />
-                                      <span>In bill</span>
+                                      <Printer size={13} />
+                                      <span>In</span>
                                     </button>
                                     <button
                                       type="button"
-                                      className="pos-btn-secondary-pill"
-                                      style={{ height: 26, padding: '0 8px', fontSize: 11, borderColor: '#059669', color: '#059669', display: 'inline-flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap' }}
+                                      className="inv-act-btn inv-act-btn--teal"
                                       title="Đổi hoặc trả hàng đã giao"
                                       onClick={(e) => {
                                         e.stopPropagation();
@@ -2526,21 +2530,18 @@ export const InvoiceManagementPage: FC = () => {
                                   <>
                                     <button
                                       type="button"
-                                      className="pos-btn-primary-pill"
-                                      style={{ height: 26, padding: '0 8px', fontSize: 11, backgroundColor: '#0f766e', whiteSpace: 'nowrap' }}
+                                      className="inv-act-btn inv-act-btn--primary"
                                       onClick={() => setFulfillModalPreOrder(pre)}
                                       title={`Thanh toán nốt ${pre.remainingAmount.toLocaleString('vi-VN')} đ và bàn giao hàng cho khách`}
                                     >
-                                      <CreditCard size={12} />
                                       <span>Bàn giao</span>
                                     </button>
                                     <button
                                       type="button"
-                                      style={{ height: 26, padding: '0 8px', fontSize: 11, borderRadius: 6, display: 'inline-flex', alignItems: 'center', gap: 3, border: '1px solid #fecaca', backgroundColor: '#fef2f2', color: '#b91c1c', cursor: 'pointer', fontWeight: 500, whiteSpace: 'nowrap' }}
+                                      className="inv-act-btn inv-act-btn--danger"
                                       onClick={() => handleCancelPreOrder(pre)}
                                       title={pre.depositAmount > 0 ? 'Đơn có tiền cọc cần đối soát hoàn tiền trước khi hủy' : 'Hủy đơn đặt trước và hoàn lại tồn kho đã giữ'}
                                     >
-                                      <XCircle size={12} />
                                       <span>Hủy</span>
                                     </button>
                                   </>
@@ -2552,179 +2553,186 @@ export const InvoiceManagementPage: FC = () => {
                           {/* ACCORDION CHI TIẾT ĐƠN ĐẶT TRƯỚC VÀ GIỮ KHO */}
                           {isExpanded && (
                             <tr>
-                              <td colSpan={10} style={{ padding: 12, backgroundColor: '#f8fafc' }}>
-                                <div
-                                  style={{
-                                    backgroundColor: '#ffffff',
-                                    border: '1px solid #cbd5e1',
-                                    borderRadius: 8,
-                                    padding: 12,
-                                  }}
-                                >
-                                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-                                    <div style={{ fontSize: 12.5, fontWeight: 700, color: '#0f766e' }}>
-                                      Chi tiết đơn đặt trước & giữ kho {pre.preOrderId} &bull; Khách: <b>{pre.customerName}</b> ({pre.customerPhone})
-                                    </div>
-                                    <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                                      {pre.status !== 'COMPLETED' && pre.status !== 'CANCELLED' && (
-                                        <>
-                                          <button
-                                            type="button"
-                                            className="pos-btn-primary-pill"
-                                            style={{ height: 26, padding: '0 12px', fontSize: 11, backgroundColor: '#0f766e' }}
-                                            onClick={() => setFulfillModalPreOrder(pre)}
-                                          >
-                                            <CreditCard size={12} />
-                                            <span>Bàn giao & Thu nốt ({pre.remainingAmount.toLocaleString('vi-VN')} đ)</span>
-                                          </button>
-                                          <button
-                                            type="button"
-                                            style={{
-                                              height: 26,
-                                              padding: '0 10px',
-                                              fontSize: 11,
-                                              borderRadius: 6,
-                                              border: '1px solid #fecaca',
-                                              backgroundColor: '#fef2f2',
-                                              color: '#b91c1c',
-                                              cursor: 'pointer',
-                                              fontWeight: 600,
-                                            }}
-                                            onClick={() => handleCancelPreOrder(pre)}
-                                          >
-                                            Hủy đơn
-                                          </button>
-                                        </>
+                              <td colSpan={9} className="inv-detail-cell">
+                                <div className="inv-detail-drawer">
+                                  <div className="inv-detail-top">
+                                    <div className="inv-detail-meta">
+                                      <span className="inv-detail-meta-item">
+                                        Đơn đặt trước: <strong>{pre.preOrderId}</strong>
+                                      </span>
+                                      <span className="inv-detail-meta-item">
+                                        Khách: <strong>{pre.customerName}</strong>{pre.customerPhone ? ` (${pre.customerPhone})` : ''}
+                                      </span>
+                                      <span className="inv-detail-meta-item">
+                                        Hẹn nhận: <strong style={{ color: '#b45309' }}>{pre.pickupAppointment}</strong>
+                                      </span>
+                                      <span className="inv-detail-meta-item">
+                                        Người tạo: <strong>{preDisplayStaff}</strong>
+                                      </span>
+                                      {pre.branchName && pre.branchName !== '—' && (
+                                        <span className="inv-detail-meta-item">
+                                          Chi nhánh: <strong>{pre.branchName}</strong>
+                                        </span>
                                       )}
                                     </div>
+
+                                    {pre.status !== 'COMPLETED' && pre.status !== 'CANCELLED' && (
+                                      <div className="inv-row-actions">
+                                        <button
+                                          type="button"
+                                          className="inv-act-btn inv-act-btn--primary"
+                                          onClick={() => setFulfillModalPreOrder(pre)}
+                                        >
+                                          <CreditCard size={13} />
+                                          <span>Bàn giao &amp; Thu nốt ({pre.remainingAmount.toLocaleString('vi-VN')} đ)</span>
+                                        </button>
+                                        <button
+                                          type="button"
+                                          className="inv-act-btn inv-act-btn--danger"
+                                          onClick={() => handleCancelPreOrder(pre)}
+                                        >
+                                          Hủy đơn
+                                        </button>
+                                      </div>
+                                    )}
                                   </div>
 
-                                  {/* Thông tin khuyến mãi nếu có */}
                                   {(Boolean(pre.appliedPromotionSummary) || Boolean(pre.discountAmount && pre.discountAmount > 0)) && (
-                                    <div
-                                      style={{
-                                        marginBottom: 10,
-                                        padding: '8px 12px',
-                                        borderRadius: 6,
-                                        backgroundColor: '#f0fdfa',
-                                        border: '1px solid #ccfbf1',
-                                        fontSize: 12,
-                                        color: '#0f766e',
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        gap: 8,
-                                      }}
-                                    >
+                                    <div className="inv-detail-banner inv-detail-banner--neutral">
                                       <Gift size={13} color="#0f766e" />
                                       <span>
-                                        Ưu đãi áp dụng: <b>{pre.appliedPromotionSummary || 'Chiết khấu đơn'}</b> (-{(pre.discountAmount || 0).toLocaleString('vi-VN')} đ)
+                                        Ưu đãi áp dụng: <strong>{pre.appliedPromotionSummary || 'Chiết khấu đơn'}</strong> (-{(pre.discountAmount || 0).toLocaleString('vi-VN')} đ)
                                       </span>
                                     </div>
                                   )}
 
-                                  {/* Bảng chi tiết từng mặt hàng giữ kho FEFO */}
-                                  <table className="pos-shift-table">
-                                    <thead>
-                                      <tr>
-                                        <th style={{ width: 130, textAlign: 'left' }}>Mã SKU</th>
-                                        <th style={{ textAlign: 'left' }}>Tên mặt hàng giữ kho</th>
-                                        <th style={{ width: 140, textAlign: 'left' }}>Lô giữ kho (FEFO)</th>
-                                        <th style={{ width: 80, textAlign: 'left' }}>ĐVT</th>
-                                        <th style={{ width: 90, textAlign: 'left' }}>Số lượng</th>
-                                        <th style={{ width: 110, textAlign: 'left' }}>Đơn giá</th>
-                                        <th style={{ width: 100, textAlign: 'left' }}>Giảm giá</th>
-                                        <th style={{ width: 120, textAlign: 'left' }}>Thành tiền</th>
-                                      </tr>
-                                    </thead>
-                                    <tbody>
-                                      {pre.items.map((item) => (
-                                        <tr key={item.itemId || item.productId} style={{ backgroundColor: item.isGift ? '#f0fdf4' : undefined }}>
-                                          <td style={{ color: '#0f766e', fontWeight: 600, textAlign: 'left' }}>{item.sku || 'SKU'}</td>
-                                          <td style={{ textAlign: 'left' }}>
-                                            <b>{item.productName}</b>
-                                            {item.isGift && (
-                                              <span
-                                                style={{
-                                                  marginLeft: 6,
-                                                  fontSize: 10,
-                                                  padding: '1px 5px',
-                                                  borderRadius: 4,
-                                                  backgroundColor: '#dcfce7',
-                                                  color: '#15803d',
-                                                  fontWeight: 600,
-                                                }}
-                                              >
-                                                Quà tặng giữ kho
-                                              </span>
-                                            )}
-                                          </td>
-                                          <td style={{ textAlign: 'left', color: '#0284c7', fontWeight: 600 }}>
-                                            {item.batchId || 'Lô FEFO gần hạn'}
-                                          </td>
-                                          <td style={{ textAlign: 'left' }}>{item.unitName || 'Cái'}</td>
-                                          <td style={{ textAlign: 'left', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{item.quantity}</td>
-                                          <td style={{ textAlign: 'left', fontVariantNumeric: 'tabular-nums' }}>
-                                            {item.isGift ? '0' : item.unitPrice.toLocaleString('vi-VN')}
-                                          </td>
-                                          <td style={{ textAlign: 'left', color: '#dc2626', fontVariantNumeric: 'tabular-nums' }}>
-                                            {item.discountAmount ? `-${item.discountAmount.toLocaleString('vi-VN')}` : '-'}
-                                          </td>
-                                          <td style={{ textAlign: 'left', fontWeight: 700, color: '#0f172a', fontVariantNumeric: 'tabular-nums' }}>
-                                            {item.isGift ? '0' : item.totalAmount.toLocaleString('vi-VN')}
-                                          </td>
+                                  <div className="inv-detail-card">
+                                    <table className="inv-detail-table">
+                                      <thead>
+                                        <tr>
+                                          <th style={{ textAlign: 'left' }}>Mặt hàng</th>
+                                          <th style={{ width: 130, textAlign: 'left' }}>Lô giữ kho</th>
+                                          <th style={{ width: 120, textAlign: 'left' }}>ĐVT</th>
+                                          <th style={{ width: 80, textAlign: 'right' }}>SL</th>
+                                          {isStoreOwner && (
+                                            <th style={{ width: 105, textAlign: 'right' }}>Giá vốn</th>
+                                          )}
+                                          <th style={{ width: 115, textAlign: 'right' }}>Đơn giá</th>
+                                          <th style={{ width: 100, textAlign: 'right' }}>Giảm giá</th>
+                                          <th style={{ width: 125, textAlign: 'right' }}>Thành tiền</th>
                                         </tr>
-                                      ))}
-                                    </tbody>
-                                    <tfoot>
-                                      <tr style={{ fontWeight: 700, backgroundColor: '#f8fafc', borderTop: '2px solid #cbd5e1' }}>
-                                        <td colSpan={4} style={{ textAlign: 'left' }}>Phải thanh toán sau khuyến mại:</td>
-                                        <td style={{ textAlign: 'left', color: '#0f766e', fontVariantNumeric: 'tabular-nums' }}>
-                                          {pre.items.reduce((sum, it) => sum + (it.quantity || 0), 0)}
-                                        </td>
-                                        <td colSpan={2}></td>
-                                        <td style={{ textAlign: 'left', color: '#0f766e', fontSize: 13, fontVariantNumeric: 'tabular-nums' }}>
-                                          {pre.totalOrderAmount.toLocaleString('vi-VN')} đ
-                                        </td>
-                                      </tr>
-                                    </tfoot>
-                                  </table>
+                                      </thead>
+                                      <tbody>
+                                        {pre.items.map((item) => {
+                                          const itemCostPrice = Number(item.costPriceAtSale || 0);
+                                          return (
+                                            <tr key={item.itemId || item.productId} className={item.isGift ? 'is-gift' : undefined}>
+                                              <td style={{ textAlign: 'left' }}>
+                                                <div className="inv-item-name">
+                                                  {item.productName}
+                                                  {item.isGift && <span className="inv-tag-gift">Quà tặng</span>}
+                                                </div>
+                                                {item.sku && <div className="inv-item-sku">{item.sku}</div>}
+                                              </td>
+                                              <td style={{ textAlign: 'left', color: '#475569' }}>
+                                                {item.batchId || 'FEFO'}
+                                              </td>
+                                              <td style={{ textAlign: 'left', color: '#475569' }}>{item.unitName || 'Cái'}</td>
+                                              <td style={{ textAlign: 'right', fontWeight: 600 }}>{item.quantity}</td>
+                                              {isStoreOwner && (
+                                                <td
+                                                  style={{ textAlign: 'right', color: itemCostPrice > 0 ? '#64748b' : '#cbd5e1' }}
+                                                  title="Giá vốn chốt tại thời điểm tạo/xuất đơn"
+                                                >
+                                                  {itemCostPrice > 0 ? `${Math.round(itemCostPrice).toLocaleString('vi-VN')} đ` : '—'}
+                                                </td>
+                                              )}
+                                              <td style={{ textAlign: 'right', color: '#475569' }}>
+                                                {item.isGift ? '0 đ' : `${item.unitPrice.toLocaleString('vi-VN')} đ`}
+                                              </td>
+                                              <td style={{ textAlign: 'right', color: item.discountAmount ? '#dc2626' : '#cbd5e1' }}>
+                                                {item.discountAmount ? `-${item.discountAmount.toLocaleString('vi-VN')} đ` : '—'}
+                                              </td>
+                                              <td style={{ textAlign: 'right', fontWeight: 600, color: '#0f172a' }}>
+                                                {item.isGift ? '0 đ' : `${item.totalAmount.toLocaleString('vi-VN')} đ`}
+                                              </td>
+                                            </tr>
+                                          );
+                                        })}
+                                      </tbody>
+                                    </table>
 
-                                  {/* Thanh tóm tắt tài chính và hẹn lấy hàng */}
-                                  <div
-                                    style={{
-                                      marginTop: 10,
-                                      padding: '10px 14px',
-                                      borderRadius: 6,
-                                      backgroundColor: '#f8fafc',
-                                      border: '1px solid #e2e8f0',
-                                      display: 'flex',
-                                      justifyContent: 'space-between',
-                                      alignItems: 'center',
-                                      fontSize: 12,
-                                    }}
-                                  >
-                                    <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
-                                      <div>Hẹn lấy: <b style={{ color: '#b45309' }}>{pre.pickupAppointment}</b></div>
-                                      <div>Giá trị hàng: <b>{merchandiseAmount.toLocaleString('vi-VN')} đ</b></div>
-                                      {discountAmount > 0 && (
-                                        <div>Khuyến mại: <b style={{ color: '#dc2626' }}>-{discountAmount.toLocaleString('vi-VN')} đ</b></div>
-                                      )}
-                                      <div>Tổng sau khuyến mại: <b>{pre.totalOrderAmount.toLocaleString('vi-VN')} đ</b></div>
-                                      <div>Đã đặt cọc: <b style={{ color: '#15803d' }}>{pre.depositAmount.toLocaleString('vi-VN')} đ</b></div>
-                                      <div>Còn phải thu: <b style={{ color: '#dc2626' }}>{pre.remainingAmount.toLocaleString('vi-VN')} đ</b></div>
-                                      {pre.fulfillmentNote && (
-                                        <div style={{ color: '#065f46' }}>
-                                          Xuất hàng: <b>{pre.fulfillmentNote}</b>
+                                    <div className="inv-detail-footer">
+                                      <div className="inv-detail-notes">
+                                        <div>
+                                          Tổng số lượng:{' '}
+                                          <strong style={{ color: '#0f172a' }}>
+                                            {pre.items.reduce((sum, it) => sum + (it.quantity || 0), 0)}
+                                          </strong>
                                         </div>
-                                      )}
-                                      {pre.notes && (
-                                        <div style={{ color: '#475569' }}>
-                                          Ghi chú: <b>{pre.notes}</b>
+                                        {pre.fulfillmentNote && (
+                                          <div style={{ color: '#0f766e' }}>Xuất hàng: <strong>{pre.fulfillmentNote}</strong></div>
+                                        )}
+                                        {pre.notes && <div>Ghi chú: {pre.notes}</div>}
+                                      </div>
+                                      <div className="inv-detail-summary-wrap">
+                                        {isStoreOwner && (() => {
+                                          const totalPreCost = pre.items.reduce(
+                                            (sum, it) => sum + Number(it.costPriceAtSale || 0) * Number(it.quantity || 0),
+                                            0
+                                          );
+                                          if (totalPreCost <= 0) return null;
+                                          const preRevenue = Math.max(0, merchandiseAmount - discountAmount);
+                                          const preGrossProfit = Math.round(preRevenue - totalPreCost);
+                                          return (
+                                            <div className="inv-detail-cost-col">
+                                              <div className="inv-detail-total-row">
+                                                <span>Tổng giá vốn</span>
+                                                <strong>{Math.round(totalPreCost).toLocaleString('vi-VN')} đ</strong>
+                                              </div>
+                                              {pre.status !== 'CANCELLED' && (
+                                                <div className="inv-detail-total-row">
+                                                  <span>Lãi gộp</span>
+                                                  <strong
+                                                    style={{
+                                                      color:
+                                                        preGrossProfit > 0
+                                                          ? '#0f766e'
+                                                          : preGrossProfit < 0
+                                                            ? '#dc2626'
+                                                            : '#475569',
+                                                    }}
+                                                  >
+                                                    {preGrossProfit.toLocaleString('vi-VN')} đ
+                                                  </strong>
+                                                </div>
+                                              )}
+                                            </div>
+                                          );
+                                        })()}
+                                        <div className="inv-detail-totals">
+                                          <div className="inv-detail-total-row">
+                                            <span>Giá trị hàng</span>
+                                            <strong>{merchandiseAmount.toLocaleString('vi-VN')} đ</strong>
+                                          </div>
+                                          {discountAmount > 0 && (
+                                            <div className="inv-detail-total-row">
+                                              <span>Khuyến mại</span>
+                                              <strong style={{ color: '#dc2626' }}>-{discountAmount.toLocaleString('vi-VN')} đ</strong>
+                                            </div>
+                                          )}
+                                          <div className="inv-detail-total-row">
+                                            <span>Đã đặt cọc</span>
+                                            <strong style={{ color: '#0f766e' }}>{pre.depositAmount.toLocaleString('vi-VN')} đ</strong>
+                                          </div>
+                                          <div className="inv-detail-total-row inv-detail-total-row--final">
+                                            <span>Còn phải thu</span>
+                                            <strong style={{ color: pre.remainingAmount > 0 ? '#dc2626' : '#0f766e' }}>
+                                              {pre.remainingAmount.toLocaleString('vi-VN')} đ
+                                            </strong>
+                                          </div>
                                         </div>
-                                      )}
-                                    </div>
-                                    <div style={{ color: '#64748b', fontSize: 11.5 }}>
-                                      Người tạo: <b>{pre.cashierName}</b> &bull; Chi nhánh: <b>{pre.branchName}</b>
+                                      </div>
                                     </div>
                                   </div>
                                 </div>
@@ -2895,194 +2903,174 @@ export const InvoiceManagementPage: FC = () => {
           onClick={() => setDetailReturnRecord(null)}
         >
           <div
-            className="pos-modal-dialog"
-            style={{ maxWidth: 640, width: '94%' }}
+            className="pos-modal-dialog inv-return-modal"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="pos-modal-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                  <h3 style={{ margin: 0, fontSize: 15.5, fontWeight: 800, color: '#0f172a' }}>
-                    {detailReturnRecord.newItems.length > 0 ? 'Phiếu Đổi Hàng' : 'Phiếu Trả Hàng'}
-                  </h3>
-                  <span style={{ fontSize: 12, fontWeight: 700, padding: '2px 8px', borderRadius: 6, backgroundColor: '#f1f5f9', color: '#334155' }}>
-                    {detailReturnRecord.code}
-                  </span>
-                </div>
-                <div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>
-                  Từ đơn <b>{detailReturnRecord.sourceOrderCode}</b> · {detailReturnRecord.createdAt || '—'}
+            <div className="inv-return-modal-head">
+              <div style={{ minWidth: 0 }}>
+                <h3 className="inv-return-modal-title">
+                  <span>{detailReturnRecord.newItems.length > 0 ? 'Phiếu đổi hàng' : 'Phiếu trả hàng'}</span>
+                  <span className="inv-return-modal-code">{detailReturnRecord.code}</span>
+                </h3>
+                <div className="inv-return-modal-sub">
+                  <span>Đơn gốc <strong>{detailReturnRecord.sourceOrderCode}</strong></span>
+                  {detailReturnRecord.createdAt && (
+                    <>
+                      <span>·</span>
+                      <span>{detailReturnRecord.createdAt}</span>
+                    </>
+                  )}
+                  <span>·</span>
+                  <span>{detailReturnRecord.cashierName}</span>
                 </div>
               </div>
               <button
                 type="button"
+                className="inv-return-modal-close"
                 onClick={() => setDetailReturnRecord(null)}
-                style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: '#64748b', display: 'flex', padding: 4 }}
                 aria-label="Đóng"
               >
                 <X size={18} />
               </button>
             </div>
 
-            <div className="pos-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 16, maxHeight: '72vh', overflowY: 'auto' }}>
-              {/* Thông tin ngắn gọn 2 cột */}
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: '1fr 1fr',
-                  gap: '8px 16px',
-                  padding: '10px 14px',
-                  borderRadius: 8,
-                  backgroundColor: '#f8fafc',
-                  border: '1px solid #e2e8f0',
-                  fontSize: 12.5,
-                }}
-              >
-                <div>
-                  <span style={{ color: '#64748b' }}>Người lập: </span>
-                  <b style={{ color: '#0f172a' }}>{detailReturnRecord.cashierName}</b>
-                </div>
-                <div>
-                  <span style={{ color: '#64748b' }}>Thanh toán: </span>
-                  <b style={{ color: '#0f766e' }}>{detailReturnRecord.paymentMethodLabel}</b>
-                </div>
-                {(detailReturnRecord.reasonLabel || detailReturnRecord.extraNote) && (
-                  <div style={{ gridColumn: '1 / -1', borderTop: '1px dashed #e2e8f0', paddingTop: 6, color: '#334155' }}>
-                    {detailReturnRecord.reasonLabel && (
-                      <span><b style={{ color: '#64748b' }}>Lý do:</b> {detailReturnRecord.reasonLabel}</span>
-                    )}
-                    {detailReturnRecord.reasonLabel && detailReturnRecord.extraNote && <span> · </span>}
-                    {detailReturnRecord.extraNote && (
-                      <span><b style={{ color: '#64748b' }}>Ghi chú:</b> {detailReturnRecord.extraNote}</span>
-                    )}
-                  </div>
-                )}
-              </div>
-
-              {/* Bảng 1: Sản phẩm trả lại */}
-              <div>
-                <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 6 }}>
-                  Sản phẩm khách trả
-                </div>
-                <div style={{ border: '1px solid #e2e8f0', borderRadius: 8, overflow: 'hidden' }}>
-                  <table className="pos-shift-table" style={{ margin: 0 }}>
-                    <thead>
-                      <tr>
-                        <th style={{ textAlign: 'left' }}>Sản phẩm</th>
-                        <th style={{ textAlign: 'left', width: 115 }}>Tình trạng</th>
-                        <th style={{ textAlign: 'left', width: 90 }}>SL trả</th>
-                        <th style={{ textAlign: 'right', width: 110 }}>Thành tiền</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {detailReturnRecord.returnedItems.length > 0 ? (
-                        detailReturnRecord.returnedItems.map((it, idx) => (
-                          <tr key={idx}>
-                            <td style={{ textAlign: 'left', fontWeight: 600, color: '#0f172a' }}>{it.productName}</td>
-                            <td style={{ textAlign: 'left' }}>
-                              <span
-                                style={{
-                                  fontSize: 11,
-                                  fontWeight: 600,
-                                  padding: '2px 7px',
-                                  borderRadius: 4,
-                                  backgroundColor: it.conditionLabel.includes('lỗi') ? '#fef2f2' : '#f1f5f9',
-                                  color: it.conditionLabel.includes('lỗi') ? '#b91c1c' : '#475569',
-                                }}
-                              >
-                                {it.conditionLabel}
-                              </span>
-                            </td>
-                            <td style={{ textAlign: 'left', fontWeight: 600 }}>{it.qtyText}</td>
-                            <td style={{ textAlign: 'right', fontWeight: 700, color: '#0f172a', fontVariantNumeric: 'tabular-nums' }}>
-                              {it.amountText}
-                            </td>
-                          </tr>
-                        ))
-                      ) : (
-                        <tr>
-                          <td colSpan={4} style={{ textAlign: 'center', color: '#64748b', padding: 12 }}>
-                            Tổng giá trị hàng trả: <b>{detailReturnRecord.returnedAmount.toLocaleString('vi-VN')} đ</b>
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              {/* Bảng 2: Sản phẩm đổi mới (chỉ hiển thị khi có hàng đổi) */}
-              {detailReturnRecord.newItems.length > 0 && (
-                <div>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 6 }}>
-                    Sản phẩm đổi mới
-                  </div>
-                  <div style={{ border: '1px solid #e2e8f0', borderRadius: 8, overflow: 'hidden' }}>
-                    <table className="pos-shift-table" style={{ margin: 0 }}>
-                      <thead>
-                        <tr>
-                          <th style={{ textAlign: 'left' }}>Sản phẩm</th>
-                          <th style={{ textAlign: 'left', width: 95 }}>Mã Lô</th>
-                          <th style={{ textAlign: 'left', width: 95 }}>SL</th>
-                          <th style={{ textAlign: 'right', width: 95 }}>Đơn giá</th>
-                          <th style={{ textAlign: 'right', width: 105 }}>Thành tiền</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {detailReturnRecord.newItems.map((it) => (
-                          <tr key={it.itemId}>
-                            <td style={{ textAlign: 'left', fontWeight: 600, color: '#0f172a' }}>{it.productName}</td>
-                            <td style={{ textAlign: 'left', fontSize: 11.5, color: '#475569' }}>{it.batchCode || '—'}</td>
-                            <td style={{ textAlign: 'left', fontWeight: 600 }}>
-                              {it.quantity} {it.unitName}
-                              {it.returnedQty > 0 && (
-                                <span style={{ display: 'inline-block', marginLeft: 4, padding: '1px 5px', borderRadius: 4, backgroundColor: '#fef2f2', color: '#b91c1c', fontSize: 10, fontWeight: 700 }}>
-                                  Đã trả {Number(it.returnedQty.toFixed(3))}
-                                </span>
-                              )}
-                            </td>
-                            <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{it.unitPrice.toLocaleString('vi-VN')} đ</td>
-                            <td style={{ textAlign: 'right', fontWeight: 700, color: '#0f766e', fontVariantNumeric: 'tabular-nums' }}>{Math.round(it.totalAmount).toLocaleString('vi-VN')} đ</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+            <div className="inv-return-modal-body">
+              {(detailReturnRecord.reasonLabel || detailReturnRecord.extraNote) && (
+                <div className="inv-return-note-bar">
+                  {detailReturnRecord.reasonLabel && (
+                    <span>
+                      <strong style={{ color: '#0f172a' }}>Lý do:</strong> {detailReturnRecord.reasonLabel}
+                    </span>
+                  )}
+                  {detailReturnRecord.reasonLabel && detailReturnRecord.extraNote && (
+                    <span style={{ color: '#cbd5e1' }}>|</span>
+                  )}
+                  {detailReturnRecord.extraNote && (
+                    <span>{detailReturnRecord.extraNote}</span>
+                  )}
                 </div>
               )}
 
-              {/* Tóm tắt tiền gọn như hóa đơn */}
-              <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: 12, display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', color: '#475569' }}>
+              {/* Hàng khách trả */}
+              <div className="inv-return-section">
+                <div className="inv-return-section-label">Hàng khách trả</div>
+                <table className="inv-return-table">
+                  <thead>
+                    <tr>
+                      <th style={{ textAlign: 'left' }}>Sản phẩm</th>
+                      <th style={{ textAlign: 'right', width: 92 }}>SL</th>
+                      <th style={{ textAlign: 'right', width: 112 }}>Thành tiền</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {detailReturnRecord.returnedItems.length > 0 ? (
+                      detailReturnRecord.returnedItems.map((it, idx) => {
+                        const isFaulty = /lỗi|hỏng|hết hạn/i.test(it.conditionLabel);
+                        return (
+                          <tr key={idx}>
+                            <td>
+                              <div className="inv-item-name">{it.productName}</div>
+                              {it.conditionLabel && it.conditionLabel !== '—' && (
+                                <div className={`inv-return-item-sub ${isFaulty ? 'is-faulty' : ''}`}>
+                                  {it.conditionLabel}
+                                </div>
+                              )}
+                            </td>
+                            <td style={{ textAlign: 'right', color: '#334155', fontWeight: 500, whiteSpace: 'nowrap' }}>
+                              {it.qtyText}
+                            </td>
+                            <td style={{ textAlign: 'right', fontWeight: 600, color: '#0f172a', whiteSpace: 'nowrap' }}>
+                              {it.amountText}
+                            </td>
+                          </tr>
+                        );
+                      })
+                    ) : (
+                      <tr>
+                        <td colSpan={3} style={{ textAlign: 'center', color: '#64748b', padding: 12 }}>
+                          Tổng giá trị hàng trả: <strong>{detailReturnRecord.returnedAmount.toLocaleString('vi-VN')} đ</strong>
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Hàng đổi mới (chỉ hiện khi là phiếu đổi) */}
+              {detailReturnRecord.newItems.length > 0 && (
+                <div className="inv-return-section">
+                  <div className="inv-return-section-label">Hàng đổi mới</div>
+                  <table className="inv-return-table">
+                    <thead>
+                      <tr>
+                        <th style={{ textAlign: 'left' }}>Sản phẩm</th>
+                        <th style={{ textAlign: 'right', width: 92 }}>SL</th>
+                        <th style={{ textAlign: 'right', width: 112 }}>Thành tiền</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {detailReturnRecord.newItems.map((it) => (
+                        <tr key={it.itemId}>
+                          <td>
+                            <div className="inv-item-name">{it.productName}</div>
+                            {(it.batchCode || it.quantity > 1) && (
+                              <div className="inv-return-item-sub">
+                                {it.batchCode ? `Lô ${it.batchCode}` : ''}
+                                {it.batchCode && it.quantity > 1 ? ' · ' : ''}
+                                {it.quantity > 1 ? `${it.unitPrice.toLocaleString('vi-VN')} đ/${it.unitName}` : ''}
+                              </div>
+                            )}
+                          </td>
+                          <td style={{ textAlign: 'right', color: '#334155', fontWeight: 500, whiteSpace: 'nowrap' }}>
+                            <span>{it.quantity} {it.unitName}</span>
+                            {it.returnedQty > 0 && (
+                              <div className="inv-tag-return" style={{ marginLeft: 0, marginTop: 2 }}>
+                                Đã trả {Number(it.returnedQty.toFixed(3))}
+                              </div>
+                            )}
+                          </td>
+                          <td style={{ textAlign: 'right', fontWeight: 600, color: '#0f172a', whiteSpace: 'nowrap' }}>
+                            {Math.round(it.totalAmount).toLocaleString('vi-VN')} đ
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {/* Tóm tắt thanh toán gọn */}
+              <div className="inv-return-summary">
+                <div className="inv-return-summary-row">
                   <span>Tiền hàng trả</span>
-                  <span style={{ fontVariantNumeric: 'tabular-nums' }}>{detailReturnRecord.returnedAmount.toLocaleString('vi-VN')} đ</span>
+                  <span>{detailReturnRecord.returnedAmount.toLocaleString('vi-VN')} đ</span>
                 </div>
                 {detailReturnRecord.newGoodsAmount > 0 && (
-                  <div style={{ display: 'flex', justifyContent: 'space-between', color: '#475569' }}>
+                  <div className="inv-return-summary-row">
                     <span>Tiền hàng đổi mới</span>
-                    <span style={{ fontVariantNumeric: 'tabular-nums' }}>{detailReturnRecord.newGoodsAmount.toLocaleString('vi-VN')} đ</span>
+                    <span>{detailReturnRecord.newGoodsAmount.toLocaleString('vi-VN')} đ</span>
                   </div>
                 )}
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', paddingTop: 6, borderTop: '1px dashed #e2e8f0', fontSize: 14 }}>
-                  <b style={{ color: '#0f172a' }}>
+                <div className="inv-return-summary-row inv-return-summary-row--final">
+                  <span>
                     {detailReturnRecord.netAmount < 0
-                      ? `Hoàn lại khách (${detailReturnRecord.paymentMethodLabel})`
+                      ? `Hoàn khách · ${detailReturnRecord.paymentMethodLabel}`
                       : detailReturnRecord.netAmount > 0
-                        ? `Khách trả thêm (${detailReturnRecord.paymentMethodLabel})`
+                        ? `Khách trả thêm · ${detailReturnRecord.paymentMethodLabel}`
                         : 'Chênh lệch'}
-                  </b>
-                  <b style={{ fontSize: 16, color: detailReturnRecord.netAmount < 0 ? '#dc2626' : '#0f766e', fontVariantNumeric: 'tabular-nums' }}>
+                  </span>
+                  <strong style={{ color: detailReturnRecord.netAmount < 0 ? '#dc2626' : '#0f766e' }}>
                     {Math.abs(detailReturnRecord.netAmount).toLocaleString('vi-VN')} đ
-                  </b>
+                  </strong>
                 </div>
               </div>
             </div>
 
-            <div className="pos-modal-footer" style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+            <div className="inv-return-modal-foot">
               {detailReturnRecord.canExchangeAgain && (
                 <button
                   type="button"
-                  className="pos-btn-primary"
-                  style={{ height: 34, fontSize: 12.5, backgroundColor: '#b45309' }}
+                  className="inv-return-btn-secondary"
                   onClick={() => {
                     const target = detailReturnRecord.rawOrder;
                     setDetailReturnRecord(null);
@@ -3090,12 +3078,12 @@ export const InvoiceManagementPage: FC = () => {
                   }}
                 >
                   <RotateCcw size={13} />
-                  <span>Đổi/Trả hàng đổi này</span>
+                  <span>Đổi/Trả tiếp</span>
                 </button>
               )}
               <button
                 type="button"
-                className="pos-btn-secondary-pill"
+                className="inv-return-btn-close"
                 onClick={() => setDetailReturnRecord(null)}
               >
                 Đóng

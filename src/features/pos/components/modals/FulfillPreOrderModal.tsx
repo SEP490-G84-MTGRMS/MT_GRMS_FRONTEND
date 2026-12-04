@@ -1,10 +1,24 @@
 import { useState, useEffect } from 'react';
 import type { FC } from 'react';
-import { Banknote, QrCode, CheckCircle2, PackageCheck, AlertTriangle, RefreshCw } from 'lucide-react';
+import {
+  Banknote,
+  QrCode,
+  Split,
+  AlertTriangle,
+  RefreshCw,
+  X,
+} from 'lucide-react';
 import type { PreOrderDTO } from '../../types/inventory.types';
 import { useAuthStore } from '../../../../stores/useAuthStore';
 import { httpClient } from '../../../../api/httpClient';
 import { buildVietQrUrl, resolveBankDisplayName } from '../../../../utils/vietQrHelper';
+
+export type FulfillPaymentMethod = 'CASH' | 'VIETQR' | 'MIXED';
+
+export interface FulfillPaymentSplit {
+  method: 'CASH' | 'BANK';
+  amount: number;
+}
 
 interface Props {
   isOpen: boolean;
@@ -13,8 +27,10 @@ interface Props {
   onConfirmFulfill: (
     preOrderId: string,
     data: {
-      paymentMethod: 'CASH' | 'VIETQR';
+      paymentMethod: FulfillPaymentMethod;
       amountPaid: number;
+      debtAmount?: number;
+      paymentSplits?: FulfillPaymentSplit[];
       cashTendered?: number;
       changeAmount?: number;
       note?: string;
@@ -34,6 +50,9 @@ interface PublicQrConfig {
   verificationMode?: 'SEPAY_AUTO' | 'MANUAL';
 }
 
+const fmtNum = (n: number) => new Intl.NumberFormat('vi-VN').format(Math.round(n));
+const fmtVnd = (n: number) => `${fmtNum(n)} đ`;
+
 export const FulfillPreOrderModal: FC<Props> = ({
   isOpen,
   preOrder,
@@ -44,9 +63,11 @@ export const FulfillPreOrderModal: FC<Props> = ({
   const currentTenantId = user?.tenantId;
   const fallbackBranchId = user?.branchId;
 
-  const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'VIETQR'>('CASH');
+  const [paymentMethod, setPaymentMethod] = useState<FulfillPaymentMethod>('CASH');
   const [cashTendered, setCashTendered] = useState<number>(0);
-  const [note, setNote] = useState('Khách nhận hàng đầy đủ tại quầy');
+  const [splitCash, setSplitCash] = useState<number>(0);
+  const [splitBank, setSplitBank] = useState<number>(0);
+  const [note, setNote] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
@@ -56,8 +77,11 @@ export const FulfillPreOrderModal: FC<Props> = ({
 
   useEffect(() => {
     if (preOrder) {
-      setCashTendered(preOrder.remainingAmount);
-      setNote('Khách nhận hàng đầy đủ tại quầy');
+      const rem = Math.max(0, Math.round(preOrder.remainingAmount || 0));
+      setCashTendered(rem);
+      setSplitCash(Math.floor(rem / 2));
+      setSplitBank(rem - Math.floor(rem / 2));
+      setNote('');
       setPaymentMethod('CASH');
       setQrConfig(null);
       setQrConfigError(null);
@@ -66,8 +90,14 @@ export const FulfillPreOrderModal: FC<Props> = ({
     }
   }, [preOrder]);
 
+  const needsQr =
+    isOpen &&
+    Boolean(preOrder) &&
+    ((paymentMethod === 'VIETQR' && (preOrder?.remainingAmount || 0) > 0) ||
+      (paymentMethod === 'MIXED' && splitBank > 0));
+
   useEffect(() => {
-    if (!isOpen || !preOrder || paymentMethod !== 'VIETQR' || preOrder.remainingAmount <= 0) {
+    if (!needsQr || !preOrder) {
       setIsQrConfigLoading(false);
       setQrConfigError(null);
       return;
@@ -76,13 +106,10 @@ export const FulfillPreOrderModal: FC<Props> = ({
     let cancelled = false;
     setIsQrConfigLoading(true);
     setQrConfigError(null);
-    setQrConfig(null);
 
     const resolvedBranchId = preOrder.branchId || fallbackBranchId;
     if (!currentTenantId || !resolvedBranchId) {
-      setQrConfigError(
-        'Chi nhánh chưa cấu hình tài khoản ngân hàng hoạt động. Vui lòng thiết lập tại mục Tài khoản & Thanh toán (SC-49) trước khi thu VietQR.'
-      );
+      setQrConfigError('Chi nhánh chưa cấu hình tài khoản ngân hàng nhận VietQR.');
       setIsQrConfigLoading(false);
       return;
     }
@@ -101,9 +128,7 @@ export const FulfillPreOrderModal: FC<Props> = ({
           !data.bankAccountName ||
           data.isActive === false
         ) {
-          setQrConfigError(
-            'Chi nhánh chưa cấu hình tài khoản ngân hàng hoạt động. Vui lòng cấu hình tài khoản nhận tiền tại SC-49.'
-          );
+          setQrConfigError('Chi nhánh chưa cấu hình tài khoản ngân hàng hoạt động.');
           return;
         }
         setQrConfig(data);
@@ -111,8 +136,7 @@ export const FulfillPreOrderModal: FC<Props> = ({
       .catch((error) => {
         if (cancelled) return;
         setQrConfigError(
-          error?.response?.data?.message ||
-            'Chi nhánh chưa cấu hình tài khoản ngân hàng hoạt động. Vui lòng cấu hình tại SC-49 trước khi thu VietQR.'
+          error?.response?.data?.message || 'Chưa cấu hình tài khoản ngân hàng nhận VietQR.'
         );
       })
       .finally(() => {
@@ -122,120 +146,270 @@ export const FulfillPreOrderModal: FC<Props> = ({
     return () => {
       cancelled = true;
     };
-  }, [isOpen, preOrder, paymentMethod, currentTenantId, fallbackBranchId]);
+  }, [needsQr, preOrder, currentTenantId, fallbackBranchId]);
 
   if (!isOpen || !preOrder) return null;
 
-  const remaining = preOrder.remainingAmount;
+  const remaining = Math.max(0, Math.round(preOrder.remainingAmount || 0));
   const changeAmount = paymentMethod === 'CASH' ? Math.max(0, cashTendered - remaining) : 0;
   const isCashSufficient = paymentMethod !== 'CASH' || cashTendered >= remaining;
 
+  const splitSum = splitCash + splitBank;
+  const splitDiff = remaining - splitSum;
+  const splitValid = paymentMethod !== 'MIXED' || (splitSum === remaining && splitCash >= 0 && splitBank >= 0);
+
+  const qrAmount = paymentMethod === 'VIETQR' ? remaining : paymentMethod === 'MIXED' ? splitBank : 0;
   const transferContent = `${qrConfig?.tenantPrefix || ''}${preOrder.preOrderId}`;
   const qrUrl =
-    paymentMethod === 'VIETQR' && qrConfig && remaining > 0
+    qrAmount > 0 && qrConfig
       ? buildVietQrUrl({
           bankCode: qrConfig.bankCode,
           accountNumber: qrConfig.bankAccountNumber,
           accountHolderName: qrConfig.bankAccountName,
-          amount: remaining,
+          amount: qrAmount,
           description: transferContent,
         })
       : null;
 
-  const isVietQrBlocked =
-    paymentMethod === 'VIETQR' &&
-    remaining > 0 &&
-    (isQrConfigLoading || Boolean(qrConfigError) || !qrUrl);
+  const isQrBlocked = qrAmount > 0 && (isQrConfigLoading || Boolean(qrConfigError) || !qrUrl);
+
+  const handleSelectMethod = (method: FulfillPaymentMethod) => {
+    setPaymentMethod(method);
+    setSubmitError(null);
+    if (method === 'MIXED' && splitCash + splitBank !== remaining) {
+      const half = Math.floor(remaining / 2);
+      setSplitCash(half);
+      setSplitBank(remaining - half);
+    }
+  };
+
+  const handleSplitCashChange = (rawDigits: string) => {
+    const val = Math.min(remaining, Math.max(0, rawDigits ? Number(rawDigits) : 0));
+    setSplitCash(val);
+    setSplitBank(Math.max(0, remaining - val));
+  };
+
+  const handleSplitBankChange = (rawDigits: string) => {
+    const val = Math.min(remaining, Math.max(0, rawDigits ? Number(rawDigits) : 0));
+    setSplitBank(val);
+    setSplitCash(Math.max(0, remaining - val));
+  };
 
   const handleSubmit = async () => {
-    if (isSubmitting) return;
-    if (isVietQrBlocked) {
-      return;
-    }
+    if (isSubmitting || isQrBlocked) return;
     setSubmitError(null);
-    if (!Number.isSafeInteger(remaining) || remaining < 0 || (paymentMethod === 'CASH' && (!Number.isSafeInteger(cashTendered) || cashTendered < 0))) {
-      setSubmitError('Số tiền thanh toán phải là số nguyên không âm.');
-      return;
-    }
+
     if (note.trim().length > 500) {
       setSubmitError('Ghi chú tối đa 500 ký tự.');
       return;
     }
-    if (!isCashSufficient) {
-      setSubmitError(`Tiền khách đưa (${cashTendered.toLocaleString('vi-VN')} đ) chưa đủ để thanh toán phần còn lại (${remaining.toLocaleString('vi-VN')} đ)!`);
+
+    if (paymentMethod === 'CASH' && !isCashSufficient) {
+      setSubmitError(`Khách đưa chưa đủ (còn thiếu ${fmtVnd(remaining - cashTendered)}).`);
       return;
     }
+
+    if (paymentMethod === 'MIXED' && !splitValid) {
+      setSubmitError(
+        splitDiff > 0
+          ? `Tổng phân bổ còn thiếu ${fmtVnd(splitDiff)}.`
+          : `Tổng phân bổ đang dư ${fmtVnd(Math.abs(splitDiff))}.`
+      );
+      return;
+    }
+
+    const paymentSplits: FulfillPaymentSplit[] | undefined =
+      paymentMethod === 'MIXED'
+        ? ([
+            splitCash > 0 ? { method: 'CASH', amount: splitCash } : null,
+            splitBank > 0 ? { method: 'BANK', amount: splitBank } : null,
+          ].filter(Boolean) as FulfillPaymentSplit[])
+        : undefined;
 
     try {
       setIsSubmitting(true);
       await onConfirmFulfill(preOrder.preOrderId, {
         paymentMethod,
         amountPaid: remaining,
+        debtAmount: 0,
+        paymentSplits,
         cashTendered: paymentMethod === 'CASH' ? cashTendered : undefined,
         changeAmount,
-        note,
+        note: note.trim() || undefined,
       });
       onClose();
     } catch (e: any) {
-      setSubmitError(`Lỗi khi bàn giao hàng: ${e?.response?.data?.message || e?.message || 'Không thể kết nối máy chủ'}`);
+      setSubmitError(e?.response?.data?.message || e?.message || 'Không thể bàn giao đơn.');
     } finally {
       setIsSubmitting(false);
     }
   };
 
+  const quickRound50 = Math.ceil(remaining / 50000) * 50000 || 50000;
+  const quickRound100 = Math.ceil(remaining / 100000) * 100000 || 100000;
+  const quickCashOptions = Array.from(new Set([remaining, quickRound50, quickRound100])).slice(0, 3);
+
+  const methodOptions: Array<{
+    key: FulfillPaymentMethod;
+    label: string;
+    icon: FC<{ size?: number }>;
+  }> = [
+    { key: 'CASH', label: 'Tiền mặt', icon: Banknote },
+    { key: 'VIETQR', label: 'Chuyển khoản', icon: QrCode },
+    { key: 'MIXED', label: 'Kết hợp', icon: Split },
+  ];
+
+  const isDisabled = isSubmitting || !isCashSufficient || !splitValid || isQrBlocked;
+
   return (
-    <div className="pos-modal-overlay" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="pos-modal-dialog" style={{ maxWidth: 620, width: '92%' }}>
-        {/* Header Modal */}
-        <div className="pos-modal-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <PackageCheck size={20} color="#0f766e" />
-            <b>Thanh Toán &amp; Bàn Giao Hàng Đặt Trước — {preOrder.preOrderId}</b>
+    <div
+      className="pos-modal-overlay"
+      onClick={(e) => e.target === e.currentTarget && !isSubmitting && onClose()}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        className="pos-modal-dialog"
+        data-testid="fulfill-preorder-modal"
+        style={{
+          maxWidth: qrAmount > 0 ? 600 : 540,
+          width: '94%',
+          borderRadius: 10,
+          overflow: 'hidden',
+          border: '1px solid #e2e8f0',
+          transition: 'max-width 0.15s ease',
+        }}
+      >
+        {/* Header phẳng gọn */}
+        <div
+          style={{
+            padding: '14px 20px',
+            borderBottom: '1px solid #e2e8f0',
+            backgroundColor: '#ffffff',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 10,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#0f172a' }}>
+              Bàn giao đơn
+            </h3>
+            <span
+              style={{
+                fontFamily: 'var(--font-mono, monospace)',
+                fontSize: 12,
+                fontWeight: 600,
+                color: '#0d7c66',
+                backgroundColor: '#f0fdfa',
+                border: '1px solid #ccfbf1',
+                padding: '2px 7px',
+                borderRadius: 5,
+              }}
+            >
+              {preOrder.preOrderId}
+            </span>
           </div>
-          <button type="button" className="pos-modal-close-btn" onClick={onClose}>✕</button>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={isSubmitting}
+            aria-label="Đóng"
+            style={{
+              width: 28,
+              height: 28,
+              borderRadius: 6,
+              border: 'none',
+              background: 'transparent',
+              color: '#64748b',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer',
+            }}
+          >
+            <X size={17} />
+          </button>
         </div>
 
-        {/* Body Modal */}
-        <div className="pos-modal-body" style={{ maxHeight: '75vh', overflowY: 'auto', padding: '16px' }}>
+        {/* Body */}
+        <div
+          style={{
+            maxHeight: '78vh',
+            overflowY: 'auto',
+            padding: '14px 20px 18px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 14,
+            backgroundColor: '#ffffff',
+          }}
+        >
           {submitError && (
-            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, padding: '10px 12px', marginBottom: 12, borderRadius: 6, backgroundColor: '#fef2f2', border: '1px solid #fecaca', color: '#b91c1c', fontSize: 12.5, fontWeight: 500 }}>
-              <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 1 }} />
+            <div
+              role="alert"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                padding: '8px 12px',
+                borderRadius: 6,
+                backgroundColor: '#fef2f2',
+                border: '1px solid #fecaca',
+                color: '#b91c1c',
+                fontSize: 12.5,
+                fontWeight: 500,
+              }}
+            >
+              <AlertTriangle size={15} style={{ flexShrink: 0 }} />
               <span>{submitError}</span>
             </div>
           )}
-          {/* Thông tin khách hàng */}
-          <div style={{ padding: '10px 14px', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 6, marginBottom: 14 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 4 }}>
-              <span>Khách hàng: <b>{preOrder.customerName}</b></span>
-              <span>SĐT: <b>{preOrder.customerPhone || 'N/A'}</b></span>
+
+          {/* Thông tin khách & hẹn nhận */}
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: 12,
+              flexWrap: 'wrap',
+              fontSize: 13,
+              color: '#475569',
+            }}
+          >
+            <div>
+              <strong style={{ color: '#0f172a' }}>{preOrder.customerName}</strong>
+              {preOrder.customerPhone && (
+                <span style={{ fontFamily: 'var(--font-mono, monospace)', marginLeft: 8, color: '#64748b', fontSize: 12.5 }}>
+                  {preOrder.customerPhone}
+                </span>
+              )}
             </div>
-            <div style={{ fontSize: 12, color: '#64748b' }}>
-              Thời gian hẹn: <span style={{ color: '#b45309', fontWeight: 600 }}>{preOrder.pickupAppointment}</span> &bull; Trạng thái: <span style={{ color: '#16a34a', fontWeight: 600 }}>Đang giữ kho</span>
+            <div style={{ fontSize: 12, color: '#64748b', fontVariantNumeric: 'tabular-nums' }}>
+              Hẹn: <strong style={{ color: '#334155' }}>{preOrder.pickupAppointment}</strong>
             </div>
           </div>
 
-          {/* Bảng kê mặt hàng đặt trước */}
-          <div style={{ border: '1px solid #e2e8f0', borderRadius: 6, overflow: 'hidden', marginBottom: 14 }}>
-            <div style={{ padding: '6px 10px', backgroundColor: '#f1f5f9', fontWeight: 700, fontSize: 12, color: '#334155' }}>
-              DANH SÁCH MẶT HÀNG GIAO CHO KHÁCH ({preOrder.items.length} món)
-            </div>
-            <table style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse', textAlign: 'left' }}>
-              <thead style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
-                <tr>
-                  <th style={{ padding: '6px 10px' }}>Tên mặt hàng</th>
-                  <th style={{ padding: '6px 10px', textAlign: 'center', width: 70 }}>SL</th>
-                  <th style={{ padding: '6px 10px', textAlign: 'right' }}>Đơn giá</th>
-                  <th style={{ padding: '6px 10px', textAlign: 'right' }}>Thành tiền</th>
+          {/* Bảng hàng hóa */}
+          <div style={{ border: '1px solid #e2e8f0', borderRadius: 7, overflow: 'hidden' }}>
+            <table style={{ width: '100%', fontSize: 12.5, borderCollapse: 'collapse' }}>
+              <thead>
+                <tr style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569' }}>
+                  <th style={{ padding: '7px 10px', textAlign: 'left', fontWeight: 600 }}>Hàng hóa ({preOrder.items.length})</th>
+                  <th style={{ padding: '7px 8px', textAlign: 'right', width: 48, fontWeight: 600 }}>SL</th>
+                  <th style={{ padding: '7px 10px', textAlign: 'right', width: 96, fontWeight: 600 }}>Đơn giá</th>
+                  <th style={{ padding: '7px 10px', textAlign: 'right', width: 105, fontWeight: 600 }}>Thành tiền</th>
                 </tr>
               </thead>
               <tbody>
                 {preOrder.items.map((item, idx) => (
-                  <tr key={idx} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                    <td style={{ padding: '6px 10px', fontWeight: 600 }}>{item.productName}</td>
-                    <td style={{ padding: '6px 10px', textAlign: 'center' }}>{item.quantity}</td>
-                    <td style={{ padding: '6px 10px', textAlign: 'right' }}>{item.unitPrice.toLocaleString('vi-VN')} đ</td>
-                    <td style={{ padding: '6px 10px', textAlign: 'right', fontWeight: 600 }}>
-                      {(item.quantity * item.unitPrice).toLocaleString('vi-VN')} đ
+                  <tr key={idx} style={{ borderBottom: idx === preOrder.items.length - 1 ? 'none' : '1px solid #f1f5f9' }}>
+                    <td style={{ padding: '7px 10px', color: '#0f172a', fontWeight: 500 }}>{item.productName}</td>
+                    <td style={{ padding: '7px 8px', textAlign: 'right', fontVariantNumeric: 'tabular-nums', color: '#334155' }}>{item.quantity}</td>
+                    <td style={{ padding: '7px 10px', textAlign: 'right', fontVariantNumeric: 'tabular-nums', color: '#475569' }}>{fmtNum(item.unitPrice)}</td>
+                    <td style={{ padding: '7px 10px', textAlign: 'right', fontVariantNumeric: 'tabular-nums', fontWeight: 600, color: '#0f172a' }}>
+                      {fmtNum(item.quantity * item.unitPrice)}
                     </td>
                   </tr>
                 ))}
@@ -243,219 +417,430 @@ export const FulfillPreOrderModal: FC<Props> = ({
             </table>
           </div>
 
-          {/* Tóm tắt thanh toán tiền cọc & số tiền còn lại */}
-          <div style={{ padding: '12px 14px', backgroundColor: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 6, marginBottom: 14 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 6 }}>
-              <span>Tổng giá trị đơn hàng:</span>
-              <b>{preOrder.totalOrderAmount.toLocaleString('vi-VN')} đ</b>
+          {/* Tóm tắt tiền phẳng */}
+          <div
+            style={{
+              padding: '10px 14px',
+              backgroundColor: '#f8fafc',
+              border: '1px solid #e2e8f0',
+              borderRadius: 7,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 6,
+              fontSize: 13,
+              fontVariantNumeric: 'tabular-nums',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', color: '#475569' }}>
+              <span>Tổng tiền</span>
+              <span style={{ fontWeight: 600, color: '#0f172a' }}>{fmtVnd(preOrder.totalOrderAmount)}</span>
             </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: '#15803d', marginBottom: 6 }}>
-              <span>Tiền khách đã cọc trước:</span>
-              <b>- {preOrder.depositAmount.toLocaleString('vi-VN')} đ</b>
+            <div style={{ display: 'flex', justifyContent: 'space-between', color: '#475569' }}>
+              <span>Đã cọc</span>
+              <span style={{ fontWeight: 600, color: '#0d7c66' }}>-{fmtVnd(preOrder.depositAmount)}</span>
             </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px dashed #93c5fd', paddingTop: 8, marginTop: 4 }}>
-              <span style={{ fontSize: 14, fontWeight: 700, color: '#1e3a8a' }}>SỐ TIỀN CẦN THU NỐT:</span>
-              <b style={{ fontSize: 18, color: '#dc2626' }}>{remaining.toLocaleString('vi-VN')} đ</b>
-            </div>
-          </div>
-
-          {/* Chọn phương thức thanh toán nốt phần còn lại */}
-          <div style={{ marginBottom: 14 }}>
-            <label style={{ fontSize: 12.5, fontWeight: 700, color: '#334155', marginBottom: 8, display: 'block' }}>
-              Phương thức thu tiền còn lại:
-            </label>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-              <button
-                type="button"
-                onClick={() => setPaymentMethod('CASH')}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 8,
-                  padding: '10px 14px',
-                  borderRadius: 6,
-                  border: paymentMethod === 'CASH' ? '2px solid #0f766e' : '1px solid #cbd5e1',
-                  backgroundColor: paymentMethod === 'CASH' ? '#f0fdf4' : '#ffffff',
-                  cursor: 'pointer',
-                  fontWeight: 600,
-                  fontSize: 13,
-                  color: paymentMethod === 'CASH' ? '#0f766e' : '#475569',
-                }}
-              >
-                <Banknote size={16} />
-                <span>Tiền mặt (Cash)</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setPaymentMethod('VIETQR')}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 8,
-                  padding: '10px 14px',
-                  borderRadius: 6,
-                  border: paymentMethod === 'VIETQR' ? '2px solid #0f766e' : '1px solid #cbd5e1',
-                  backgroundColor: paymentMethod === 'VIETQR' ? '#f0fdf4' : '#ffffff',
-                  cursor: 'pointer',
-                  fontWeight: 600,
-                  fontSize: 13,
-                  color: paymentMethod === 'VIETQR' ? '#0f766e' : '#475569',
-                }}
-              >
-                <QrCode size={16} />
-                <span>Chuyển khoản VietQR</span>
-              </button>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'baseline',
+                borderTop: '1px solid #e2e8f0',
+                paddingTop: 8,
+                marginTop: 2,
+              }}
+            >
+              <span style={{ fontWeight: 700, color: '#0f172a' }}>Còn phải thu</span>
+              <span style={{ fontSize: 17, fontWeight: 800, color: '#0f172a' }}>{fmtVnd(remaining)}</span>
             </div>
           </div>
 
-          {/* Nếu chọn TIỀN MẶT: Ô nhập tiền khách đưa & tiền thối */}
-          {paymentMethod === 'CASH' && (
-            <div style={{ padding: 12, backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 6, marginBottom: 14 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                <span style={{ fontSize: 13, fontWeight: 600 }}>Tiền khách đưa:</span>
-                <input
-                  type="number"
-                  min={remaining}
-                  step={5000}
-                  value={cashTendered}
-                  onChange={(e) => setCashTendered(parseFloat(e.target.value) || 0)}
-                  style={{
-                    width: 160,
-                    textAlign: 'right',
-                    padding: '6px 10px',
-                    borderRadius: 4,
-                    border: isCashSufficient ? '1.5px solid #16a34a' : '1.5px solid #dc2626',
-                    fontWeight: 700,
-                    fontSize: 15,
-                    color: isCashSufficient ? '#15803d' : '#dc2626',
-                  }}
-                />
+          {/* Phương thức thu nốt: Tiền mặt | Chuyển khoản | Kết hợp (không ghi nợ) */}
+          {remaining > 0 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                  gap: 8,
+                }}
+              >
+                {methodOptions.map(({ key, label, icon: Icon }) => {
+                  const active = paymentMethod === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      data-testid={`fulfill-method-${key.toLowerCase()}`}
+                      onClick={() => handleSelectMethod(key)}
+                      style={{
+                        height: 38,
+                        padding: '0 10px',
+                        borderRadius: 7,
+                        border: active ? '1.5px solid #0d7c66' : '1px solid #cbd5e1',
+                        backgroundColor: active ? '#f0fdfa' : '#ffffff',
+                        color: active ? '#0d7c66' : '#475569',
+                        fontSize: 13,
+                        fontWeight: active ? 700 : 500,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 6,
+                        cursor: 'pointer',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      <Icon size={15} />
+                      <span>{label}</span>
+                    </button>
+                  );
+                })}
               </div>
 
-              {/* Nút bấm gợi ý tiền mặt */}
-              <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', marginBottom: 8 }}>
-                <button
-                  type="button"
-                  onClick={() => setCashTendered(remaining)}
-                  style={{ padding: '3px 8px', fontSize: 11, borderRadius: 4, border: '1px solid #cbd5e1', background: '#ffffff', cursor: 'pointer' }}
-                >
-                  Đúng {remaining.toLocaleString('vi-VN')} đ
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCashTendered(Math.ceil(remaining / 50000) * 50000 || 50000)}
-                  style={{ padding: '3px 8px', fontSize: 11, borderRadius: 4, border: '1px solid #cbd5e1', background: '#ffffff', cursor: 'pointer' }}
-                >
-                  Tròn {(Math.ceil(remaining / 50000) * 50000 || 50000).toLocaleString('vi-VN')} đ
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCashTendered(Math.ceil(remaining / 100000) * 100000 || 100000)}
-                  style={{ padding: '3px 8px', fontSize: 11, borderRadius: 4, border: '1px solid #cbd5e1', background: '#ffffff', cursor: 'pointer' }}
-                >
-                  Tròn {(Math.ceil(remaining / 100000) * 100000 || 100000).toLocaleString('vi-VN')} đ
-                </button>
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, borderTop: '1px dashed #cbd5e1', paddingTop: 6 }}>
-                <span>Tiền thừa trả lại khách:</span>
-                <b style={{ color: changeAmount > 0 ? '#16a34a' : '#64748b', fontSize: 14 }}>
-                  {changeAmount.toLocaleString('vi-VN')} đ
-                </b>
-              </div>
-            </div>
-          )}
-
-          {/* Nếu chọn VIETQR: Hiển thị mã QR động theo cấu hình thật của chi nhánh */}
-          {paymentMethod === 'VIETQR' && (
-            <div style={{ padding: 14, backgroundColor: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: 6, textAlign: 'center', marginBottom: 14 }}>
-              {remaining <= 0 ? (
-                <div style={{ fontSize: 12.5, color: '#0f766e', fontWeight: 600 }}>
-                  Đơn hàng đã thanh toán đủ tiền cọc, không cần quét mã VietQR.
-                </div>
-              ) : isQrConfigLoading ? (
-                <div style={{ padding: '18px 10px', color: '#475569', fontSize: 12.5, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
-                  <RefreshCw size={20} className="animate-spin text-teal-600" />
-                  <span>Đang tải tài khoản nhận tiền của chi nhánh...</span>
-                </div>
-              ) : qrConfigError || !qrUrl ? (
+              {/* 1. Tiền mặt */}
+              {paymentMethod === 'CASH' && (
                 <div
-                  role="alert"
                   style={{
-                    padding: '12px 14px',
-                    backgroundColor: '#fff7ed',
-                    border: '1px solid #fdba74',
-                    borderRadius: 6,
-                    color: '#9a3412',
-                    fontSize: 12.5,
-                    textAlign: 'left',
+                    padding: '10px 14px',
+                    borderRadius: 7,
+                    border: '1px solid #e2e8f0',
                     display: 'flex',
-                    alignItems: 'flex-start',
+                    flexDirection: 'column',
                     gap: 8,
                   }}
                 >
-                  <AlertTriangle size={18} style={{ flexShrink: 0, marginTop: 1 }} />
-                  <div>
-                    <div style={{ fontWeight: 700, marginBottom: 4 }}>Chưa thể tạo mã VietQR</div>
-                    <div>
-                      {qrConfigError ||
-                        'Chi nhánh chưa cấu hình đầy đủ tài khoản ngân hàng hoạt động. Vui lòng thiết lập tại SC-49.'}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+                    <span style={{ fontSize: 13, fontWeight: 600, color: '#334155' }}>Khách đưa</span>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      aria-label="Khách đưa"
+                      value={cashTendered > 0 ? fmtNum(cashTendered) : ''}
+                      onChange={(e) => {
+                        const digits = e.target.value.replace(/[^\d]/g, '');
+                        setCashTendered(digits ? Number(digits) : 0);
+                      }}
+                      style={{
+                        width: 155,
+                        height: 34,
+                        padding: '0 10px',
+                        textAlign: 'right',
+                        borderRadius: 6,
+                        border: isCashSufficient ? '1px solid #cbd5e1' : '1.5px solid #dc2626',
+                        fontWeight: 700,
+                        fontSize: 14,
+                        fontVariantNumeric: 'tabular-nums',
+                        color: isCashSufficient ? '#0f172a' : '#dc2626',
+                        outline: 'none',
+                      }}
+                    />
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: 12.5, color: '#64748b', fontVariantNumeric: 'tabular-nums' }}>
+                      Tiền thừa:{' '}
+                      <strong style={{ color: changeAmount > 0 ? '#0d7c66' : '#334155' }}>
+                        {fmtVnd(changeAmount)}
+                      </strong>
+                    </span>
+                    <div style={{ display: 'flex', gap: 5 }}>
+                      {quickCashOptions.map((val) => (
+                        <button
+                          key={val}
+                          type="button"
+                          onClick={() => setCashTendered(val)}
+                          style={{
+                            padding: '3px 8px',
+                            fontSize: 11.5,
+                            fontWeight: 500,
+                            borderRadius: 5,
+                            border: '1px solid #cbd5e1',
+                            backgroundColor: cashTendered === val ? '#f0fdfa' : '#ffffff',
+                            color: cashTendered === val ? '#0d7c66' : '#475569',
+                            cursor: 'pointer',
+                            fontVariantNumeric: 'tabular-nums',
+                          }}
+                        >
+                          {fmtNum(val)}
+                        </button>
+                      ))}
                     </div>
                   </div>
                 </div>
-              ) : (
-                <>
-                  <div style={{ fontSize: 12.5, fontWeight: 600, color: '#334155', marginBottom: 8 }}>
-                    Quét mã VietQR để thanh toán nốt <b>{remaining.toLocaleString('vi-VN')} VNĐ</b>
+              )}
+
+              {/* 2. Chuyển khoản — QR lớn rõ dễ quét (240x240) */}
+              {paymentMethod === 'VIETQR' && (
+                <div
+                  style={{
+                    padding: '16px 14px',
+                    borderRadius: 7,
+                    border: '1px solid #e2e8f0',
+                    backgroundColor: '#f8fafc',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    gap: 10,
+                    textAlign: 'center',
+                  }}
+                >
+                  {isQrConfigLoading ? (
+                    <div style={{ padding: '24px 0', color: '#64748b', fontSize: 12.5, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                      <RefreshCw size={15} className="animate-spin" />
+                      <span>Đang tải mã QR...</span>
+                    </div>
+                  ) : qrConfigError || !qrUrl ? (
+                    <div role="alert" style={{ fontSize: 12.5, color: '#b91c1c' }}>
+                      {qrConfigError || 'Chưa cấu hình tài khoản ngân hàng nhận VietQR.'}
+                    </div>
+                  ) : (
+                    <>
+                      <div
+                        style={{
+                          width: 240,
+                          height: 240,
+                          padding: 8,
+                          backgroundColor: '#ffffff',
+                          border: '1px solid #e2e8f0',
+                          borderRadius: 8,
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        <img
+                          src={qrUrl}
+                          alt="VietQR"
+                          data-testid="fulfill-vietqr-img"
+                          style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+                        />
+                      </div>
+                      <div style={{ fontSize: 12.5, color: '#334155', lineHeight: 1.5 }}>
+                        <div>
+                          <strong style={{ color: '#0f172a' }}>
+                            {resolveBankDisplayName(qrConfig?.bankCode, qrConfig?.bankName)}
+                          </strong>
+                          {' · '}
+                          <span style={{ fontFamily: 'var(--font-mono, monospace)', fontWeight: 600 }}>
+                            {qrConfig?.bankAccountNumber}
+                          </span>
+                          {' · '}
+                          <span>{qrConfig?.bankAccountName}</span>
+                        </div>
+                        <div style={{ fontSize: 12, color: '#64748b' }}>
+                          Nội dung: <strong style={{ color: '#0f172a' }}>{transferContent}</strong>
+                        </div>
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
+
+              {/* 3. Kết hợp: chỉ Tiền mặt + Chuyển khoản (tự động cân số tiền + QR lớn 200x200) */}
+              {paymentMethod === 'MIXED' && (
+                <div
+                  data-testid="fulfill-split-box"
+                  style={{
+                    padding: '12px 14px',
+                    borderRadius: 7,
+                    border: '1px solid #e2e8f0',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 10,
+                  }}
+                >
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                    <div>
+                      <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#475569', marginBottom: 4 }}>
+                        Tiền mặt
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        aria-label="Tiền mặt"
+                        value={splitCash > 0 ? fmtNum(splitCash) : ''}
+                        placeholder="0"
+                        onChange={(e) => handleSplitCashChange(e.target.value.replace(/[^\d]/g, ''))}
+                        style={{
+                          width: '100%',
+                          height: 34,
+                          padding: '0 10px',
+                          textAlign: 'right',
+                          borderRadius: 6,
+                          border: '1px solid #cbd5e1',
+                          fontWeight: 600,
+                          fontSize: 13.5,
+                          fontVariantNumeric: 'tabular-nums',
+                          color: '#0f172a',
+                          outline: 'none',
+                          boxSizing: 'border-box',
+                        }}
+                      />
+                    </div>
+
+                    <div>
+                      <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#475569', marginBottom: 4 }}>
+                        Chuyển khoản
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        aria-label="Chuyển khoản"
+                        value={splitBank > 0 ? fmtNum(splitBank) : ''}
+                        placeholder="0"
+                        onChange={(e) => handleSplitBankChange(e.target.value.replace(/[^\d]/g, ''))}
+                        style={{
+                          width: '100%',
+                          height: 34,
+                          padding: '0 10px',
+                          textAlign: 'right',
+                          borderRadius: 6,
+                          border: '1px solid #cbd5e1',
+                          fontWeight: 600,
+                          fontSize: 13.5,
+                          fontVariantNumeric: 'tabular-nums',
+                          color: '#0f172a',
+                          outline: 'none',
+                          boxSizing: 'border-box',
+                        }}
+                      />
+                    </div>
                   </div>
-                  <div style={{ width: 170, height: 170, margin: '0 auto', padding: 6, backgroundColor: '#ffffff', border: '1px solid #cbd5e1', borderRadius: 6, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <img src={qrUrl!} alt="VietQR" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
-                  </div>
-                  <div style={{ fontSize: 11.5, color: '#334155', marginTop: 8 }}>
-                    <b>{resolveBankDisplayName(qrConfig?.bankCode, qrConfig?.bankName)}</b> &bull; STK: <b>{qrConfig?.bankAccountNumber}</b> &bull; {qrConfig?.bankAccountName}
-                  </div>
-                  <div style={{ fontSize: 11, color: '#64748b', marginTop: 4 }}>
-                    Nội dung CK: <b>{transferContent}</b> &bull; Napas 247
-                  </div>
-                </>
+
+                  {splitBank > 0 && (
+                    <div
+                      style={{
+                        padding: 12,
+                        borderRadius: 6,
+                        backgroundColor: '#f8fafc',
+                        border: '1px solid #e2e8f0',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        gap: 8,
+                        textAlign: 'center',
+                      }}
+                    >
+                      {isQrConfigLoading ? (
+                        <div style={{ padding: '16px 0', color: '#64748b', fontSize: 12.5, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                          <RefreshCw size={14} className="animate-spin" />
+                          <span>Đang tải mã QR...</span>
+                        </div>
+                      ) : qrConfigError || !qrUrl ? (
+                        <div role="alert" style={{ fontSize: 12, color: '#b91c1c' }}>
+                          {qrConfigError || 'Chưa cấu hình tài khoản ngân hàng nhận VietQR.'}
+                        </div>
+                      ) : (
+                        <>
+                          <div
+                            style={{
+                              width: 200,
+                              height: 200,
+                              padding: 6,
+                              backgroundColor: '#ffffff',
+                              border: '1px solid #e2e8f0',
+                              borderRadius: 8,
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                            }}
+                          >
+                            <img
+                              src={qrUrl}
+                              alt="VietQR"
+                              data-testid="fulfill-split-vietqr-img"
+                              style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+                            />
+                          </div>
+                          <div style={{ fontSize: 12, color: '#475569' }}>
+                            <strong style={{ color: '#0f172a' }}>Chuyển khoản {fmtVnd(splitBank)}</strong>
+                            {' · '}
+                            <span style={{ fontFamily: 'var(--font-mono, monospace)' }}>
+                              {qrConfig?.bankAccountNumber}
+                            </span>
+                            {' · '}
+                            <span>{resolveBankDisplayName(qrConfig?.bankCode, qrConfig?.bankName)}</span>
+                            <div style={{ marginTop: 2, color: '#64748b' }}>
+                              ND: <strong style={{ color: '#0f172a' }}>{transferContent}</strong>
+                            </div>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  )}
+                </div>
               )}
             </div>
           )}
 
-          {/* Ghi chú giao hàng */}
-          <div>
-            <label style={{ fontSize: 12, fontWeight: 600, color: '#475569', marginBottom: 4, display: 'block' }}>
-              Ghi chú xuất hàng:
-            </label>
-            <input
-              type="text"
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              style={{ width: '100%', padding: '6px 10px', borderRadius: 4, border: '1px solid #cbd5e1', fontSize: 12.5 }}
-            />
-          </div>
+          {/* Ghi chú ngắn */}
+          <input
+            type="text"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder="Ghi chú bàn giao (tùy chọn)..."
+            style={{
+              width: '100%',
+              height: 36,
+              padding: '0 10px',
+              borderRadius: 6,
+              border: '1px solid #cbd5e1',
+              fontSize: 13,
+              color: '#0f172a',
+              outline: 'none',
+              boxSizing: 'border-box',
+            }}
+          />
         </div>
 
-        {/* Footer Modal */}
-        <div className="pos-modal-footer" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <button type="button" className="pos-btn-secondary" onClick={onClose} disabled={isSubmitting}>
-            Đóng
+        {/* Footer */}
+        <div
+          style={{
+            padding: '12px 20px',
+            borderTop: '1px solid #e2e8f0',
+            backgroundColor: '#ffffff',
+            display: 'flex',
+            justifyContent: 'flex-end',
+            alignItems: 'center',
+            gap: 8,
+          }}
+        >
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={isSubmitting}
+            style={{
+              height: 36,
+              padding: '0 14px',
+              borderRadius: 7,
+              border: '1px solid #cbd5e1',
+              backgroundColor: '#ffffff',
+              color: '#334155',
+              fontSize: 13,
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            Bỏ qua
           </button>
-          <div style={{ display: 'flex', gap: 10 }}>
-            <button
-              type="button"
-              className="pos-btn-primary"
-              onClick={handleSubmit}
-              disabled={isSubmitting || !isCashSufficient || isVietQrBlocked}
-              style={{ padding: '8px 18px', fontSize: 13.5, backgroundColor: '#0f766e' }}
-            >
-              <CheckCircle2 size={15} />
-              <span>{isSubmitting ? 'Đang xử lý...' : `Xác Nhận Thu ${remaining.toLocaleString('vi-VN')} đ & Bàn Giao Hàng`}</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            data-testid="btn-confirm-fulfill-preorder"
+            onClick={handleSubmit}
+            disabled={isDisabled}
+            style={{
+              height: 36,
+              padding: '0 16px',
+              borderRadius: 7,
+              border: '1px solid #0d7c66',
+              backgroundColor: '#0d7c66',
+              color: '#ffffff',
+              fontSize: 13,
+              fontWeight: 600,
+              cursor: isDisabled ? 'not-allowed' : 'pointer',
+              opacity: isDisabled ? 0.55 : 1,
+            }}
+          >
+            {isSubmitting ? 'Đang xử lý...' : 'Xác nhận bàn giao'}
+          </button>
         </div>
       </div>
     </div>

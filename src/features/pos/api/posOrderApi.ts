@@ -65,6 +65,7 @@ const mapBranchProductToPos = (p: any): Product => {
         unitName: u.unitName,
         conversionRate: Number(u.conversionRate ?? 1),
         price: Number(u.price ?? 0),
+        barcode: u.barcode || undefined,
         isBaseUnit: Boolean(u.isBaseUnit),
       }))
     : undefined;
@@ -98,6 +99,12 @@ const mapBranchProductToPos = (p: any): Product => {
     costPrice: p.costPrice || 0,
     quantityOnHand: Number(p.currentStock ?? p.quantityOnHand ?? 0),
     fefoDiscountPercent: Number(p.autoFefoDiscountPercent ?? 0),
+    hasBatches:
+      p.hasBatches !== undefined
+        ? Boolean(p.hasBatches)
+        : Boolean(p.expiryDate || p.batchCode || Number(p.autoFefoDiscountPercent ?? 0) > 0),
+    batchCode: p.batchCode || undefined,
+    expiryDate: p.expiryDate || undefined,
     unitPrices,
   };
 };
@@ -136,12 +143,14 @@ export interface OrderItemCreateDto {
   promotionId?: string | null;
   batchId?: string | null;
   packageId?: string | null;
+  expiryDate?: string | null;
 }
 
 export interface OrderCreateRequest {
   branchId: string;
   customerId?: string | null;
   paymentMethod: string;
+  paymentSplits?: Array<{ method: 'CASH' | 'BANK' | 'CREDIT'; amount: number }>;
   items: OrderItemCreateDto[];
   cashTendered?: number | null;
   discountAmount?: number | null;
@@ -193,6 +202,7 @@ export interface OrderItemResponse {
   unitPrice: number;
   discountAmount: number;
   actualPrice: number;
+  costPriceAtSale?: number;
   totalLineAmount: number;
   batchCode?: string;
   batchId?: string | null;
@@ -215,7 +225,10 @@ export interface OrderResponse {
   finalAmount: number;
   cashTendered: number;
   changeAmount: number;
+  depositAmount?: number;
+  debtAmount?: number;
   paymentMethod: string;
+  paymentSplits?: Array<{ method: 'CASH' | 'BANK' | 'CREDIT'; amount: number }>;
   paymentStatus: string;
   status: string;
   items: OrderItemResponse[];
@@ -446,7 +459,18 @@ export const posOrderApi = {
   /**
    * Hoàn tất giao hàng đơn đặt trước
    */
-  fulfillPreOrder: async (orderId: string, data: { paymentMethod: string; amountPaid: number; note?: string; cashierName?: string; shiftId?: string }): Promise<any> => {
+  fulfillPreOrder: async (
+    orderId: string,
+    data: {
+      paymentMethod: string;
+      amountPaid: number;
+      debtAmount?: number;
+      paymentSplits?: Array<{ method: string; amount: number }>;
+      note?: string;
+      cashierName?: string;
+      shiftId?: string;
+    }
+  ): Promise<any> => {
     const res = await httpClient.put(`/orders/${orderId}/fulfill`, data);
     return res.data;
   },

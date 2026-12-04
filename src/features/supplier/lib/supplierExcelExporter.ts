@@ -6,22 +6,19 @@ import dayjs from 'dayjs';
 const FONT_DISPLAY = 'Aptos Display';
 const FONT_BODY = 'Aptos';
 
-const COL_COUNT = 18;
+const COL_COUNT = 15;
 const LAST_COL = COL_COUNT - 1;
 
-const COL_WIDTHS = [7, 22, 28, 14, 17, 18, 17, 30, 15, 21, 20, 22, 32, 28, 16, 14, 12, 16];
+const COL_WIDTHS = [7, 22, 28, 17, 18, 17, 30, 20, 22, 32, 28, 16, 14, 12, 16];
 
 const HEADER_LABELS = [
   'STT',
   'Mã NCC',
   'Tên nhà cung cấp',
-  'Phân loại',
   'Mã số thuế',
   'Người liên hệ',
   'Số điện thoại',
   'Email',
-  'Hạn nợ (ngày)',
-  'Hạn mức nợ (VNĐ)',
   'Ngân hàng',
   'Số tài khoản',
   'Địa chỉ',
@@ -52,6 +49,7 @@ export type SupplierExportDeliveryInfo = {
   minOrderQuantity?: number | null;
 };
 
+/** Đổi danh sách ngày giao thành chuỗi T2 đến CN theo đúng thứ tự trong tuần để xuất Excel. */
 export function formatDeliveryDaysForExcel(days?: string[] | null): string {
   if (!days?.length) return '';
   return DAY_ORDER.filter((d) => days.some((x) => x?.toLowerCase() === d.toLowerCase()))
@@ -83,7 +81,7 @@ export type ExportSuppliersExcelOptions = {
   deliveryBySupplierId?: Record<string, SupplierExportDeliveryInfo>;
 };
 
-/** Tạo workbook danh sách NCC theo format mẫu Formatted (dùng chung cho download / test). */
+/** Tạo workbook Excel từ các NCC được truyền vào, gồm tiêu đề, dữ liệu, định dạng và thông tin người xuất. */
 export function buildSuppliersWorkbook(
   suppliers: SupplierSummary[],
   options?: ExportSuppliersExcelOptions
@@ -97,6 +95,7 @@ export function buildSuppliersWorkbook(
   const merges: XLSX.Range[] = [];
   const rows: { hpt: number }[] = [];
 
+  /** Ghi giá trị, kiểu dữ liệu, style và định dạng số vào một ô Excel theo chỉ số hàng/cột. */
   const setCell = (
     r: number,
     c: number,
@@ -111,6 +110,7 @@ export function buildSuppliersWorkbook(
     ws[ref] = cell;
   };
 
+  /** Gộp các ô của một hàng thành vùng tiêu đề, đặt nội dung và định dạng của vùng đó. */
   const fillMergedBanner = (r: number, text: string, style: CellStyle, heightPt: number) => {
     for (let c = 0; c <= LAST_COL; c++) {
       setCell(r, c, c === 0 ? text : '', 's', style);
@@ -173,6 +173,7 @@ export function buildSuppliersWorkbook(
     });
   });
 
+  /** Tạo style dùng chung cho ô dữ liệu Excel và ghép thêm các thuộc tính định dạng riêng. */
   const dataBaseStyle = (extra: CellStyle = {}): CellStyle => ({
     font: { name: FONT_BODY, sz: 10, color: { rgb: '243447' } },
     fill: { patternType: 'solid', fgColor: { rgb: 'FFFFFF' } },
@@ -185,8 +186,6 @@ export function buildSuppliersWorkbook(
     const r = 5 + idx;
     rows[r] = { hpt: 30 };
 
-    const typeLabel =
-      s.supplierType === 'Goods' ? 'Hàng hóa' : s.supplierType === 'Service' ? 'Dịch vụ' : 'Cả hai';
     const statusLabel = s.status === 'Active' ? 'Hoạt động' : 'Tạm ngưng';
 
     setCell(r, 0, idx + 1, 'n', dataBaseStyle({ alignment: { horizontal: 'center', vertical: 'center' } }));
@@ -208,13 +207,6 @@ export function buildSuppliersWorkbook(
     setCell(
       r,
       3,
-      typeLabel,
-      's',
-      dataBaseStyle({ alignment: { horizontal: 'center', vertical: 'center' } })
-    );
-    setCell(
-      r,
-      4,
       s.taxCode ? String(s.taxCode) : '',
       's',
       dataBaseStyle({ alignment: { horizontal: 'left', vertical: 'center' } }),
@@ -222,14 +214,14 @@ export function buildSuppliersWorkbook(
     );
     setCell(
       r,
-      5,
+      4,
       s.contactPerson ? String(s.contactPerson) : '',
       's',
       dataBaseStyle({ alignment: { horizontal: 'left', vertical: 'center' } })
     );
     setCell(
       r,
-      6,
+      5,
       s.phone ? String(s.phone) : '',
       's',
       dataBaseStyle({ alignment: { horizontal: 'left', vertical: 'center' } }),
@@ -237,7 +229,7 @@ export function buildSuppliersWorkbook(
     );
     setCell(
       r,
-      7,
+      6,
       s.email ? String(s.email) : '',
       's',
       dataBaseStyle({ alignment: { horizontal: 'left', vertical: 'center' } }),
@@ -245,30 +237,14 @@ export function buildSuppliersWorkbook(
     );
     setCell(
       r,
-      8,
-      s.paymentTermDays ?? 0,
-      'n',
-      dataBaseStyle({ alignment: { horizontal: 'center', vertical: 'center' } }),
-      '0'
-    );
-    setCell(
-      r,
-      9,
-      Number(s.creditLimit ?? 0),
-      'n',
-      dataBaseStyle({ alignment: { horizontal: 'right', vertical: 'center' } }),
-      '#,##0;[Red](#,##0);-'
-    );
-    setCell(
-      r,
-      10,
+      7,
       s.bankName ? String(s.bankName) : '',
       's',
       dataBaseStyle({ alignment: { horizontal: 'left', vertical: 'center' } })
     );
     setCell(
       r,
-      11,
+      8,
       s.bankAccount ? String(s.bankAccount) : '',
       's',
       dataBaseStyle({ alignment: { horizontal: 'left', vertical: 'center' } }),
@@ -276,7 +252,7 @@ export function buildSuppliersWorkbook(
     );
     setCell(
       r,
-      12,
+      9,
       s.address ? String(s.address) : '',
       's',
       dataBaseStyle({ alignment: { horizontal: 'left', vertical: 'center', wrapText: true } })
@@ -299,14 +275,14 @@ export function buildSuppliersWorkbook(
 
     setCell(
       r,
-      13,
+      10,
       deliveryDaysLabel,
       's',
       dataBaseStyle({ alignment: { horizontal: 'left', vertical: 'center', wrapText: true } })
     );
     setCell(
       r,
-      14,
+      11,
       cutoffOffset === '' ? '' : cutoffOffset,
       cutoffOffset === '' ? 's' : 'n',
       dataBaseStyle({ alignment: { horizontal: 'center', vertical: 'center' } }),
@@ -314,7 +290,7 @@ export function buildSuppliersWorkbook(
     );
     setCell(
       r,
-      15,
+      12,
       cutoffTime,
       's',
       dataBaseStyle({ alignment: { horizontal: 'center', vertical: 'center' } }),
@@ -322,7 +298,7 @@ export function buildSuppliersWorkbook(
     );
     setCell(
       r,
-      16,
+      13,
       moq === '' ? '' : moq,
       moq === '' ? 's' : 'n',
       dataBaseStyle({ alignment: { horizontal: 'center', vertical: 'center' } }),
@@ -330,7 +306,7 @@ export function buildSuppliersWorkbook(
     );
     setCell(
       r,
-      17,
+      14,
       statusLabel,
       's',
       dataBaseStyle({ alignment: { horizontal: 'center', vertical: 'center' } })
@@ -390,10 +366,7 @@ export function buildSuppliersWorkbook(
   return wb;
 }
 
-/**
- * Xuất danh sách Nhà cung cấp ra tệp Excel (.xlsx) theo format mẫu Formatted:
- * banner hệ thống, tiêu đề báo cáo, metadata, header navy, data text-safe, dòng TỔNG CỘNG.
- */
+/** Tạo workbook danh sách NCC rồi yêu cầu trình duyệt tải xuống file .xlsx; không gọi API. */
 export const exportSuppliersToExcel = (
   suppliers: SupplierSummary[],
   options?: ExportSuppliersExcelOptions
@@ -402,3 +375,4 @@ export const exportSuppliersToExcel = (
   const fileName = `Danh_Sach_Nha_Cung_Cap_${dayjs().format('YYYYMMDD_HHmmss')}.xlsx`;
   XLSX.writeFile(wb, fileName);
 };
+
