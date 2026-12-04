@@ -17,7 +17,6 @@ import {
   Loader2,
   Banknote,
   Landmark,
-  AlertTriangle,
 } from 'lucide-react';
 import type {
   AccountingModeFilter,
@@ -35,7 +34,6 @@ import { CashVoucherDialog } from '../components/CashVoucherDialog';
 import { InternalTransferModal } from '../components/InternalTransferModal';
 import { CashbookDetailModal } from '../components/CashbookDetailModal';
 import { PrintReceiptModal } from '../components/PrintReceiptModal';
-import { TriageInboxModal } from '../components/TriageInboxModal';
 import { AdminToast, type ToastState } from '../../admin/components/common/AdminToast';
 import { useAuthStore } from '../../../stores/useAuthStore';
 import { PosShiftPage } from '../../pos/pages/PosShiftPage';
@@ -116,10 +114,9 @@ function resolveTaxBadgeLabel(tx: LedgerTransaction): string {
 
 /**
  * Trang Sổ quỹ thu chi chuẩn theo thiết kế hai két (Két quầy POS & Két sắt chủ) + Ngân hàng:
- * - Hàng 1: 4 thẻ chọn quỹ (Tổng quỹ | Két quầy | Két sắt chi nhánh | Ngân hàng).
- * - Hàng 2: 4 chỉ số tổng hợp trong kỳ (Quỹ đầu kỳ | Tổng thu | Tổng chi | Tồn cuối kỳ).
- * - Hàng 3: Thanh lọc một dòng chuẩn .po-unified-bar.
- * - Hàng 4: Bảng sổ cái 7 cột kèm nút Chi tiết / Hủy phiếu / In phiếu.
+ * - Hàng 1: 4 thẻ KPI tổng hợp trong kỳ (Quỹ đầu kỳ | Tổng thu | Tổng chi | Tồn cuối kỳ).
+ * - Hàng 2: Thanh lọc một dòng chuẩn .po-unified-bar kèm bộ lọc Quỹ.
+ * - Hàng 3: Bảng sổ cái 7 cột kèm nút Chi tiết / Hủy phiếu / In phiếu.
  */
 export const CashbookPage: FC = () => {
   const { user } = useAuthStore();
@@ -138,7 +135,6 @@ export const CashbookPage: FC = () => {
   const [pageSize, setPageSize] = useState(10);
   const [isLoading, setIsLoading] = useState(false);
   const [loadError, setLoadError] = useState('');
-  const [triagePendingCount, setTriagePendingCount] = useState(0);
 
   const monthRange = getThisMonthRange();
   const [draftFilter, setDraftFilter] = useState({
@@ -161,7 +157,6 @@ export const CashbookPage: FC = () => {
     initialCategoryCode?: string;
   } | null>(null);
   const [transferOpen, setTransferOpen] = useState(false);
-  const [isTriageOpen, setIsTriageOpen] = useState(false);
   const [detailTx, setDetailTx] = useState<LedgerTransaction | null>(null);
   const [printTx, setPrintTx] = useState<LedgerTransaction | null>(null);
   const [closingBranch, setClosingBranch] = useState<{ id: string; name: string } | null>(null);
@@ -243,13 +238,6 @@ export const CashbookPage: FC = () => {
       setSummary(summaryData);
       setTransactions(txResult.items);
       setTotalItems(txResult.totalItems);
-
-      try {
-        const triage = await cashbookService.getPendingTriage(branchParam);
-        if (version === loadVersion.current) setTriagePendingCount(triage.length);
-      } catch {
-        if (version === loadVersion.current) setTriagePendingCount(0);
-      }
     } catch {
       if (version !== loadVersion.current) return;
       setLoadError('Không tải được dữ liệu sổ quỹ. Vui lòng thử lại.');
@@ -292,6 +280,8 @@ export const CashbookPage: FC = () => {
       endDate: defaults.endDate,
     };
     setSearchParams({}, { replace: true });
+    setActiveFund('ALL');
+    setOpenFundMenu(null);
     setDraftFilter(resetDraft);
     setAppliedFilter({ branchId: operationBranch.id || 'ALL', ...resetDraft });
     setPageIndex(1);
@@ -402,18 +392,6 @@ export const CashbookPage: FC = () => {
         </div>
 
         <div ref={actionsWrapRef} className="cb-owner-actions">
-          {triagePendingCount > 0 && (
-            <button
-              type="button"
-              className="po-btn po-btn-secondary"
-              style={{ color: '#b45309', borderColor: '#fcd34d', background: '#fffbeb' }}
-              onClick={() => setIsTriageOpen(true)}
-            >
-              <AlertTriangle size={14} />
-              <span>Hộp phân loại ({triagePendingCount})</span>
-            </button>
-          )}
-
           <button type="button" className="po-btn po-btn-secondary" onClick={handleExportExcel}>
             <Download size={14} />
             <span>Xuất Excel</span>
@@ -520,26 +498,20 @@ export const CashbookPage: FC = () => {
         </div>
       </div>
 
-      {/* 2. Khối 4 thẻ chọn quỹ & 4 KPI kỳ */}
+      {/* 2. Khối 4 KPI kỳ */}
       <CashbookFundCards
-        accounts={accounts}
         summary={summary}
         activeFund={activeFund}
         isLoading={isLoading}
         loadError={loadError}
-        onSelectFund={(fund) => {
-          setActiveFund(fund);
-          setPageIndex(1);
-          setOpenFundMenu(null);
-        }}
       />
 
       {/* 3. Thanh lọc gọn 1 hàng kiểu .po-unified-bar */}
       <div
         className="po-unified-bar"
-        style={{ height: 'auto', minHeight: 48, flexWrap: 'wrap', padding: '8px 10px', gap: 8 }}
+        style={{ height: 'auto', minHeight: 48, flexWrap: 'wrap', padding: '8px 10px', gap: 6 }}
       >
-        <div className="po-ctrl-search" style={{ width: 205, flex: '0 0 205px' }}>
+        <div className="po-ctrl-search" style={{ width: 155, flex: '0 0 155px' }}>
           <Search size={14} className="po-ctrl-search-icon" />
           <input
             type="text"
@@ -554,10 +526,33 @@ export const CashbookPage: FC = () => {
         <div className="po-bar-divider" />
 
         <div className="po-bar-group">
+          <span style={{ fontSize: 12, color: '#64748b', fontWeight: 600 }}>Quỹ:</span>
+          <select
+            className="po-ctrl-select"
+            aria-label="Quỹ"
+            style={{ maxWidth: 118 }}
+            value={activeFund}
+            onChange={(e) => {
+              setActiveFund(e.target.value as CashbookFundTab);
+              setPageIndex(1);
+              setOpenFundMenu(null);
+            }}
+          >
+            <option value="ALL">Tất cả</option>
+            <option value="TILL">Két quầy</option>
+            <option value="SAFE">Két sắt chi nhánh</option>
+            <option value="BANK">Ngân hàng</option>
+          </select>
+        </div>
+
+        <div className="po-bar-divider" />
+
+        <div className="po-bar-group">
           <span style={{ fontSize: 12, color: '#64748b', fontWeight: 600 }}>Loại:</span>
           <select
             className="po-ctrl-select"
             aria-label="Loại phiếu"
+            style={{ maxWidth: 96 }}
             value={draftFilter.transactionType}
             onChange={(e) => {
               const val = e.target.value as 'ALL' | 'RECEIPT' | 'PAYMENT';
@@ -575,10 +570,11 @@ export const CashbookPage: FC = () => {
         <div className="po-bar-divider" />
 
         <div className="po-bar-group">
-          <span style={{ fontSize: 12, color: '#64748b', fontWeight: 600 }}>Phân loại thuế:</span>
+          <span style={{ fontSize: 12, color: '#64748b', fontWeight: 600 }}>Thuế:</span>
           <select
             className="po-ctrl-select"
             aria-label="Phân loại thuế"
+            style={{ maxWidth: 118 }}
             value={draftFilter.accountingMode}
             onChange={(e) => {
               const val = e.target.value as AccountingModeFilter;
@@ -602,6 +598,7 @@ export const CashbookPage: FC = () => {
             type="date"
             aria-label="Từ ngày"
             className="po-ctrl-date"
+            style={{ width: 116 }}
             value={draftFilter.startDate}
             onChange={(e) => setDraftFilter((p) => ({ ...p, startDate: e.target.value }))}
           />
@@ -610,16 +607,17 @@ export const CashbookPage: FC = () => {
             type="date"
             aria-label="Đến ngày"
             className="po-ctrl-date"
+            style={{ width: 116 }}
             value={draftFilter.endDate}
             onChange={(e) => setDraftFilter((p) => ({ ...p, endDate: e.target.value }))}
           />
         </div>
 
-        <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6 }}>
           <button
             type="button"
             className="po-btn po-btn-primary"
-            style={{ height: 32 }}
+            style={{ height: 32, padding: '0 10px' }}
             onClick={handleApplySearch}
           >
             <Search size={13} />
@@ -628,7 +626,7 @@ export const CashbookPage: FC = () => {
           <button
             type="button"
             className="po-btn po-btn-secondary"
-            style={{ height: 32 }}
+            style={{ height: 32, padding: '0 10px' }}
             onClick={handleReset}
           >
             <RotateCcw size={13} />
@@ -960,16 +958,6 @@ export const CashbookPage: FC = () => {
         isOpen={Boolean(printTx)}
         onClose={() => setPrintTx(null)}
         transaction={printTx}
-      />
-
-      <TriageInboxModal
-        isOpen={isTriageOpen}
-        onClose={() => setIsTriageOpen(false)}
-        branchId={appliedFilter.branchId !== 'ALL' ? appliedFilter.branchId : undefined}
-        onSuccess={(msg) => {
-          showToast(msg, 'success');
-          void loadData();
-        }}
       />
 
       {!isEmployee && closingBranch && (

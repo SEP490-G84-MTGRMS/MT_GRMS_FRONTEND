@@ -24,8 +24,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('CashbookPage (Giao diện Sổ quỹ hai két chuẩn thiết kế)', () => {
-  it('hiển thị 4 thẻ chọn quỹ, 4 thẻ KPI, không thừa thẻ từng tài khoản và mở được Chi tiết / Lập phiếu chi', async () => {
+describe('CashbookPage (Giao diện Sổ quỹ thu chi chuẩn thiết kế)', () => {
+  it('hiển thị 4 thẻ KPI, không còn bộ thẻ quỹ và Hộp phân loại, lọc Quỹ qua select và mở Chi tiết / Lập phiếu chi', async () => {
     vi.spyOn(cashbookService, 'getCashAccounts').mockResolvedValue([
       {
         id: 'safe-1',
@@ -97,7 +97,7 @@ describe('CashbookPage (Giao diện Sổ quỹ hai két chuẩn thiết kế)', 
       ],
       totalItems: 1,
     });
-    vi.spyOn(cashbookService, 'getPendingTriage').mockResolvedValue([{ id: 'tr-1' } as never]);
+    const triageSpy = vi.spyOn(cashbookService, 'getPendingTriage').mockResolvedValue([{ id: 'tr-1' } as never]);
 
     render(
       <MemoryRouter>
@@ -107,16 +107,21 @@ describe('CashbookPage (Giao diện Sổ quỹ hai két chuẩn thiết kế)', 
 
     await waitFor(() => expect(screen.getByText('PC-2026-01')).toBeTruthy());
 
-    // Đúng 4 thẻ quỹ chuẩn thiết kế, không có thẻ tài khoản lẻ thừa
-    expect(screen.getByRole('button', { name: /Tổng quỹ/i })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Két quầy/i })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Két sắt chi nhánh/i })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /^Ngân hàng/i })).toBeTruthy();
-    expect(screen.queryByText('Vietcombank CN1')).toBeNull();
-    expect(screen.getByText(/Hộp phân loại \(1\)/i)).toBeTruthy();
+    // Đã bỏ bộ 4 thẻ quỹ và nút Hộp phân loại; không gọi API getPendingTriage
+    expect(screen.queryByRole('group', { name: 'Chọn quỹ xem sổ' })).toBeNull();
+    expect(screen.queryByText(/Hộp phân loại/i)).toBeNull();
+    expect(triageSpy).not.toHaveBeenCalled();
 
-    // Bấm thẻ Ngân hàng sẽ gọi lại API với fundType = 'BANK'
-    fireEvent.click(screen.getByRole('button', { name: /^Ngân hàng/i }));
+    // Giữ đúng 4 thẻ KPI tổng hợp trong kỳ
+    expect(screen.getByText('Quỹ đầu kỳ')).toBeTruthy();
+    expect(screen.getByText('Tổng thu trong kỳ')).toBeTruthy();
+    expect(screen.getByText('Tổng chi trong kỳ')).toBeTruthy();
+    expect(screen.getByText('Tồn quỹ cuối kỳ')).toBeTruthy();
+
+    // Đổi bộ lọc Quỹ sang Ngân hàng sẽ gọi lại API với fundType = 'BANK'
+    fireEvent.change(screen.getByRole('combobox', { name: 'Quỹ' }), {
+      target: { value: 'BANK' },
+    });
     await waitFor(() =>
       expect(txSpy).toHaveBeenCalledWith(
         expect.objectContaining({ fundType: 'BANK' }),
@@ -132,7 +137,7 @@ describe('CashbookPage (Giao diện Sổ quỹ hai két chuẩn thiết kế)', 
     expect(screen.getByText(/Chi tiết giao dịch PC-2026-01/i)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Đóng chi tiết' }));
 
-    // Khi đang ở tab Ngân hàng, bấm Lập phiếu chi mở thẳng dialog cho Ngân hàng
+    // Khi đang lọc Ngân hàng, bấm Lập phiếu chi mở thẳng dialog cho Ngân hàng
     fireEvent.click(screen.getByRole('button', { name: /Lập phiếu chi/i }));
     expect(screen.getByRole('heading', { name: 'Lập phiếu chi' })).toBeTruthy();
   });
