@@ -120,11 +120,12 @@ export const ProductListPage: React.FC = () => {
     void fetchCategories();
   }, [fetchCategories]);
 
-  // 2. Tải danh sách sản phẩm phân trang + lọc hoàn toàn trên Backend (GET /api/products)
+  // 2. Tải danh sách sản phẩm phân trang + lọc hoàn toàn trên Backend
+  // Chủ cửa hàng / Quản lý gọi GET /api/products/manage (có Giá vốn); Nhân viên gọi GET /api/products (không có Giá vốn)
   const fetchProducts = useCallback(async () => {
     setIsLoading(true);
     try {
-      const res = await productApi.getProductsPaged({
+      const filterPayload = {
         ...(scopedBranchId ? { branchId: scopedBranchId } : {}),
         pageIndex,
         pageSize,
@@ -137,7 +138,10 @@ export const ProductListPage: React.FC = () => {
           appliedFilters.categoryId !== 'ALL' ? [appliedFilters.categoryId] : undefined,
         status:
           appliedFilters.statusFilter !== 'ALL' ? appliedFilters.statusFilter : undefined,
-      });
+      };
+      const res = isOwnerRole(currentUser?.role)
+        ? await productApi.getManageProductsPaged(filterPayload)
+        : await productApi.getProductsPaged(filterPayload);
       const items = (res?.items ?? []).map((product) =>
         toProductItem(product, product.unitPrices)
       );
@@ -150,7 +154,7 @@ export const ProductListPage: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
-  }, [scopedBranchId, pageIndex, pageSize, appliedFilters]);
+  }, [scopedBranchId, pageIndex, pageSize, appliedFilters, currentUser?.role]);
 
   useEffect(() => {
     setPageIndex(1);
