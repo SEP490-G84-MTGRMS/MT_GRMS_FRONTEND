@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { CreateScheduleRequestModal } from '../components/approval-requests/CreateScheduleRequestModal';
+import { CreateScheduleRequestModal } from '../components/approval-requests';
 import { ScheduleApprovalStatus, ScheduleRequestType } from '../types/scheduleApprovalTypes';
 import { scheduleApprovalApi } from '../api/scheduleApprovalApi';
 

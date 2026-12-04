@@ -8,7 +8,7 @@ import {
   EmployeeFormModal,
   EmployeeDetailModal,
 } from '../components/employee-list';
-import { ApprovalRequestsModal } from '../components/approval-requests/ApprovalRequestsModal';
+import { ApprovalRequestsModal } from '../components/approval-requests';
 import { NotificationModal, ConfirmModal } from '../../../components/common';
 import '../employee.css';
 

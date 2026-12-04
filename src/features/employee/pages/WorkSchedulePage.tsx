@@ -17,8 +17,10 @@ import {
 import { formatAssignmentDateVn } from '../components/work-schedule/list/weekDateUtils';
 import { EmployeeDetailModal } from '../components/employee-list/detail/EmployeeDetailModal';
 import { ShiftConfigModal } from '../components/shift-config';
-import { CreateScheduleRequestModal } from '../components/approval-requests/CreateScheduleRequestModal';
-import { ScheduleRequestsHistoryModal } from '../components/approval-requests/ScheduleRequestsHistoryModal';
+import {
+  CreateScheduleRequestModal,
+  ScheduleRequestsHistoryModal,
+} from '../components/approval-requests';
 import '../employee.css';
 
 export const WorkSchedulePage: React.FC = () => {

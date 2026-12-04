@@ -10,9 +10,11 @@ import {
   AttendanceToolbar,
   AttendanceTable,
 } from '../components/attendance';
-import { ApprovalRequestsModal } from '../components/approval-requests/ApprovalRequestsModal';
-import { CreateScheduleRequestModal } from '../components/approval-requests/CreateScheduleRequestModal';
-import { ScheduleRequestsHistoryModal } from '../components/approval-requests/ScheduleRequestsHistoryModal';
+import {
+  ApprovalRequestsModal,
+  CreateScheduleRequestModal,
+  ScheduleRequestsHistoryModal,
+} from '../components/approval-requests';
 import { NotificationModal } from '../../../components/common';
 import { useAttendancePage } from '../hooks/useAttendancePage';
 import '../employee.css';

@@ -1,13 +1,26 @@
+/**
+ * Modal xem lịch sử các phiếu yêu cầu đã gửi của một ca làm việc,
+ * hỗ trợ chỉnh sửa / xóa phiếu đang ở trạng thái Chờ duyệt (`Pending`)
+ * và tái sử dụng metadata badge trạng thái + định dạng thời gian từ `approvalRequestMeta.ts`.
+ */
 import React, { useCallback, useEffect, useState } from 'react';
 import { X, Loader2, CheckCircle2, XCircle, Clock, Paperclip, Pencil, Trash2 } from 'lucide-react';
 import {
   ScheduleApprovalStatus,
   ScheduleRequestTypeLabels,
   type ScheduleApprovalRequestDto,
-} from '../../types/scheduleApprovalTypes';
-import { scheduleApprovalApi } from '../../api/scheduleApprovalApi';
-import { ConfirmModal, NotificationModal, type NotificationType } from '../../../../components/common';
-import { CreateScheduleRequestModal } from './CreateScheduleRequestModal';
+} from '../../../types/scheduleApprovalTypes';
+import { scheduleApprovalApi } from '../../../api/scheduleApprovalApi';
+import {
+  ConfirmModal,
+  NotificationModal,
+  type NotificationType,
+} from '../../../../../components/common';
+import {
+  formatDateTimeUtcToLocal,
+  getApprovalStatusMeta,
+} from '../shared/approvalRequestMeta';
+import { CreateScheduleRequestModal } from '../create-request/CreateScheduleRequestModal';
 
 export interface ScheduleRequestsHistoryModalProps {
   isOpen: boolean;
@@ -16,6 +29,37 @@ export interface ScheduleRequestsHistoryModalProps {
   shiftTitle?: string;
   onChanged?: () => void;
 }
+
+const renderHistoryStatusBadge = (status: ScheduleApprovalStatus) => {
+  const meta = getApprovalStatusMeta(status);
+  const icon =
+    status === ScheduleApprovalStatus.Approved ? (
+      <CheckCircle2 size={12} />
+    ) : status === ScheduleApprovalStatus.Rejected ? (
+      <XCircle size={12} />
+    ) : status === ScheduleApprovalStatus.Pending ? (
+      <Clock size={12} />
+    ) : null;
+
+  return (
+    <span
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 4,
+        padding: '2px 8px',
+        borderRadius: 6,
+        background: meta.bg,
+        border: `1px solid ${meta.border}`,
+        color: meta.color,
+        fontSize: 11,
+        fontWeight: 600,
+      }}
+    >
+      {icon} {meta.label}
+    </span>
+  );
+};
 
 export const ScheduleRequestsHistoryModal: React.FC<ScheduleRequestsHistoryModalProps> = ({
   isOpen,
@@ -89,95 +133,6 @@ export const ScheduleRequestsHistoryModal: React.FC<ScheduleRequestsHistoryModal
 
   if (!isOpen) return null;
 
-  const renderStatusBadge = (status: ScheduleApprovalStatus) => {
-    switch (status) {
-      case ScheduleApprovalStatus.Approved:
-        return (
-          <span
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 4,
-              padding: '2px 8px',
-              borderRadius: 6,
-              background: '#F0FDF4',
-              border: '1px solid #BBF7D0',
-              color: '#16A34A',
-              fontSize: 11,
-              fontWeight: 600,
-            }}
-          >
-            <CheckCircle2 size={12} /> Đã duyệt
-          </span>
-        );
-      case ScheduleApprovalStatus.Rejected:
-        return (
-          <span
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 4,
-              padding: '2px 8px',
-              borderRadius: 6,
-              background: '#FEF2F2',
-              border: '1px solid #FECACA',
-              color: '#DC2626',
-              fontSize: 11,
-              fontWeight: 600,
-            }}
-          >
-            <XCircle size={12} /> Đã từ chối
-          </span>
-        );
-      case ScheduleApprovalStatus.Pending:
-        return (
-          <span
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 4,
-              padding: '2px 8px',
-              borderRadius: 6,
-              background: '#FFFBEB',
-              border: '1px solid #FDE68A',
-              color: '#D97706',
-              fontSize: 11,
-              fontWeight: 600,
-            }}
-          >
-            <Clock size={12} /> Chờ duyệt
-          </span>
-        );
-      default:
-        return (
-          <span
-            style={{
-              padding: '2px 8px',
-              borderRadius: 6,
-              background: '#F1F5F9',
-              color: '#64748B',
-              fontSize: 11,
-            }}
-          >
-            {status}
-          </span>
-        );
-    }
-  };
-
-  const formatDateTime = (dateStr?: string | null) => {
-    if (!dateStr) return '';
-    try {
-      // Đảm bảo chuỗi datetime từ backend được hiểu đúng là UTC và hiển thị sang giờ địa phương (GMT+7)
-      const normalizedStr = dateStr.endsWith('Z') || dateStr.includes('+') ? dateStr : `${dateStr}Z`;
-      const d = new Date(normalizedStr);
-      const pad = (n: number) => String(n).padStart(2, '0');
-      return `${pad(d.getHours())}:${pad(d.getMinutes())} ${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
-    } catch {
-      return dateStr;
-    }
-  };
-
   return (
     <div className="emp-modal-overlay" style={{ zIndex: 1100 }}>
       <div
@@ -212,26 +167,16 @@ export const ScheduleRequestsHistoryModal: React.FC<ScheduleRequestsHistoryModal
               Lịch sử phiếu yêu cầu ca làm việc
             </h3>
             {shiftTitle && (
-              <p style={{ margin: '3px 0 0 0', fontSize: 12, color: '#64748B' }}>
-                {shiftTitle}
-              </p>
+              <p style={{ margin: '3px 0 0 0', fontSize: 12, color: '#64748B' }}>{shiftTitle}</p>
             )}
           </div>
-          <button
-            type="button"
-            className="emp-modal-close-btn"
-            onClick={onClose}
-            title="Đóng"
-          >
+          <button type="button" className="emp-modal-close-btn" onClick={onClose} title="Đóng">
             <X size={18} />
           </button>
         </div>
 
         {/* Body */}
-        <div
-          className="emp-modal-body"
-          style={{ padding: '16px 20px', overflowY: 'auto', flex: 1 }}
-        >
+        <div className="emp-modal-body" style={{ padding: '16px 20px', overflowY: 'auto', flex: 1 }}>
           {loading ? (
             <div
               style={{
@@ -248,14 +193,7 @@ export const ScheduleRequestsHistoryModal: React.FC<ScheduleRequestsHistoryModal
               <span>Đang tải lịch sử...</span>
             </div>
           ) : requests.length === 0 ? (
-            <div
-              style={{
-                textAlign: 'center',
-                padding: '40px 0',
-                color: '#94A3B8',
-                fontSize: 13,
-              }}
-            >
+            <div style={{ textAlign: 'center', padding: '40px 0', color: '#94A3B8', fontSize: 13 }}>
               Chưa có yêu cầu nào được gửi cho ca làm việc này.
             </div>
           ) : (
@@ -273,7 +211,6 @@ export const ScheduleRequestsHistoryModal: React.FC<ScheduleRequestsHistoryModal
                     gap: 6,
                   }}
                 >
-                  {/* Dòng tiêu đề + trạng thái + thời gian */}
                   <div
                     style={{
                       display: 'flex',
@@ -285,11 +222,11 @@ export const ScheduleRequestsHistoryModal: React.FC<ScheduleRequestsHistoryModal
                       <span style={{ fontWeight: 600, fontSize: 13, color: '#0F172A' }}>
                         {ScheduleRequestTypeLabels[r.requestType] || r.requestType}
                       </span>
-                      {renderStatusBadge(r.status)}
+                      {renderHistoryStatusBadge(r.status)}
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       <span style={{ fontSize: 11, color: '#94A3B8' }}>
-                        {formatDateTime(r.createdAt)}
+                        {formatDateTimeUtcToLocal(r.createdAt)}
                       </span>
                       {r.status === ScheduleApprovalStatus.Pending && (
                         <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
@@ -340,29 +277,36 @@ export const ScheduleRequestsHistoryModal: React.FC<ScheduleRequestsHistoryModal
                     </div>
                   </div>
 
-                  {/* Lý do */}
                   <div style={{ fontSize: 13, color: '#334155', lineHeight: 1.4 }}>
                     <span style={{ color: '#64748B' }}>Lý do: </span>
                     {r.reason}
                   </div>
 
-                  {/* Thông tin chi tiết */}
                   {r.requestedOvertimeMinutes && (
                     <div style={{ fontSize: 12, color: '#334155' }}>
                       <span style={{ color: '#64748B' }}>Làm thêm đề xuất: </span>
                       <b>{r.requestedOvertimeMinutes} phút</b>
-                      {r.approvedOvertimeMinutes !== null && r.approvedOvertimeMinutes !== undefined && (
-                        <span style={{ marginLeft: 6, color: '#16A34A', fontWeight: 600 }}>
-                          (Được duyệt: {r.approvedOvertimeMinutes} phút)
-                        </span>
-                      )}
+                      {r.approvedOvertimeMinutes !== null &&
+                        r.approvedOvertimeMinutes !== undefined && (
+                          <span style={{ marginLeft: 6, color: '#16A34A', fontWeight: 600 }}>
+                            (Được duyệt: {r.approvedOvertimeMinutes} phút)
+                          </span>
+                        )}
                     </div>
                   )}
 
-                  {/* Ảnh chứng cứ nếu có */}
                   {r.evidenceImageUrls && r.evidenceImageUrls.length > 0 && (
                     <div style={{ marginTop: 4 }}>
-                      <div style={{ fontSize: 11, color: '#64748B', marginBottom: 4, display: 'flex', alignItems: 'center', gap: 4 }}>
+                      <div
+                        style={{
+                          fontSize: 11,
+                          color: '#64748B',
+                          marginBottom: 4,
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 4,
+                        }}
+                      >
                         <Paperclip size={12} color="#0F766E" />
                         <span>Ảnh minh chứng ({r.evidenceImageUrls.length}):</span>
                       </div>
@@ -393,7 +337,6 @@ export const ScheduleRequestsHistoryModal: React.FC<ScheduleRequestsHistoryModal
                     </div>
                   )}
 
-                  {/* Phản hồi từ quản lý */}
                   {r.reviewNote && (
                     <div
                       style={{

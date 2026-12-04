@@ -17,9 +17,11 @@ import {
   ArrowLeftRight,
 } from 'lucide-react';
 import { useAuthStore } from '../../stores/useAuthStore';
-import { ApprovalRequestsModal } from '../../features/employee/components/approval-requests/ApprovalRequestsModal';
+import {
+  ApprovalRequestsModal,
+  CreateScheduleRequestModal,
+} from '../../features/employee/components/approval-requests';
 import { NotificationBell } from '../../features/notifications/components/NotificationBell';
-import { CreateScheduleRequestModal } from '../../features/employee/components/approval-requests/CreateScheduleRequestModal';
 import { scheduleApprovalApi } from '../../features/employee/api/scheduleApprovalApi';
 
 /* ─── Brand Logo SVG ─── */

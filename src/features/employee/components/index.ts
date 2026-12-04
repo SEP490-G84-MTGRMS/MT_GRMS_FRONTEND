@@ -12,9 +12,7 @@ export * from './shift-config';
 export * from './attendance';
 
 // 5. ApprovalRequestsPage components
-export * from './approval-requests/ApprovalRequestsModal';
-export * from './approval-requests/CreateScheduleRequestModal';
-export * from './approval-requests/ScheduleRequestsHistoryModal';
+export * from './approval-requests';
 
 // 6. PayslipManagementPage components
 export * from './payslip-management/CreatePayslipModal';
