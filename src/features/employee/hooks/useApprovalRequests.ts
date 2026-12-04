@@ -9,6 +9,7 @@ import { scheduleApprovalApi } from '../api/scheduleApprovalApi';
 import {
   ScheduleRequestType,
   type ScheduleApprovalRequestDto,
+  type ScheduleApprovalStatus,
   type ReviewScheduleApprovalRequestDto,
 } from '../types/scheduleApprovalTypes';
 import { matchesAnyVietnameseSearch } from '../lib/vietnamTime';
@@ -87,7 +88,7 @@ export function useApprovalRequests({
         setRequests(res.items || []);
       } else {
         const typeParam = selectedType !== 'ALL' ? (selectedType as ScheduleRequestType) : undefined;
-        const statusParam = selectedStatus !== 'ALL' ? selectedStatus : undefined;
+        const statusParam = selectedStatus !== 'ALL' ? (selectedStatus as ScheduleApprovalStatus) : undefined;
         const res = await scheduleApprovalApi.getAllRequests(
           effectiveBranchId,
           typeParam,

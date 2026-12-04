@@ -1,10 +1,67 @@
 // ─── DTO giao tiếp API Quản lý Bảng lương & Phiếu lương ───
 
-/** Một khoản phụ cấp đi kèm trong phiếu lương */
+/** Hình thức trả lương trên API bảng lương & phiếu lương */
+export const PayrollSalaryType = {
+  Monthly: 'Monthly', // Lương cố định theo tháng
+  Hourly: 'Hourly',   // Lương theo giờ làm việc
+  Shift: 'Shift',     // Lương theo ca làm việc
+} as const;
+export type PayrollSalaryType = (typeof PayrollSalaryType)[keyof typeof PayrollSalaryType];
 
+/** Trạng thái thanh toán của phiếu lương */
+export const PayslipStatus = {
+  Unpaid: 'Unpaid',   // Chưa thanh toán
+  Partial: 'Partial', // Thanh toán một phần
+  Paid: 'Paid',       // Đã thanh toán đủ
+} as const;
+export type PayslipStatus = (typeof PayslipStatus)[keyof typeof PayslipStatus];
+
+/** Một khoản phụ cấp đi kèm trong phiếu lương */
 export interface PayslipAllowanceItemDto {
   name: string;
   amount: number;
+}
+
+/** Dữ liệu gửi lên khi khởi tạo hoặc tính lại bảng lương hàng loạt theo tháng */
+export interface GeneratePayrollBatchRequest {
+  periodMonth: string; // "YYYY-MM"
+  branchId?: string | null;
+  salaryTypeFilter?: PayrollSalaryType | number | string | null;
+  note?: string | null;
+}
+
+/** Dữ liệu gửi lên khi thanh toán một phiếu lương đơn lẻ */
+export interface PayPayslipRequest {
+  paymentMethod: string;
+  note?: string | null;
+  cashbookAccountId?: string | null;
+}
+
+/** Dữ liệu gửi lên khi thanh toán hàng loạt nhiều phiếu lương */
+export interface BatchPayPayslipsRequest {
+  payslipIds: string[];
+  paymentMethod: string;
+  note?: string | null;
+}
+
+/** Dữ liệu gửi lên khi tạo phiếu chi tạm ứng lương */
+export interface SalaryAdvanceRequest {
+  amount: number;
+  paymentMethod: string;
+  note?: string | null;
+  cashbookAccountId?: string | null;
+  paidAt?: string | null;
+}
+
+/** Bộ lọc tra cứu danh sách phiếu lương có phân trang */
+export interface PayslipQueryFilter {
+  keyword?: string;
+  periodMonth?: string;
+  branchId?: string;
+  status?: PayslipStatus | 'ALL' | 'UNPAID' | 'PAID' | number;
+  page?: number;
+  pageSize?: number;
+  employeeId?: string;
 }
 
 /** Thông tin tóm tắt phiếu lương hiển thị trên danh sách bảng lương theo tháng */
@@ -17,19 +74,16 @@ export interface PayslipSummaryDto {
   employeeId: string;
   employeeCode: string;
   employeeName: string;
-  salaryType: number | string; // 1: Monthly, 2: Hourly, 3: Shift
+  salaryType: PayrollSalaryType | number;
   workedDays: number;
   totalWorkHours: number;
   totalEarnings: number;
   totalDeductions: number;
   netSalary: number;
-  status: number | string; // 1: Unpaid, 2: Paid
+  status: PayslipStatus | number;
   paidAt?: string | null;
   paymentMethod?: string | null;
   cashbookVoucherCode?: string | null;
-  /** Trường mở rộng tùy chọn nếu BE bổ sung ở list summary */
-  approvedAt?: string | null;
-  approvedBy?: string | null;
 }
 
 /** Thông tin chi tiết đầy đủ một phiếu lương (công, OT, phụ cấp, bảo hiểm, khấu trừ và thanh toán) */
@@ -42,7 +96,7 @@ export interface PayslipResponse {
   employeeId: string;
   employeeCode: string;
   employeeName: string;
-  salaryType: number | string;
+  salaryType: PayrollSalaryType | number;
   baseRate: number;
   standardDays: number;
   standardDayHours: number;
@@ -67,7 +121,7 @@ export interface PayslipResponse {
   bhtnAmount: number;
   totalDeductions: number;
   netSalary: number;
-  status: number | string;
+  status: PayslipStatus | number;
   paidAt?: string | null;
   paymentMethod?: string | null;
   paidBy?: string | null;
@@ -83,8 +137,6 @@ export interface PayslipResponse {
   userId?: string | null;
   otWeekday?: string | null;
   otSunday?: string | null;
-  /** Trường mở rộng tùy chọn nếu BE bổ sung mức lương đóng BH riêng */
-  insuranceBaseSalary?: number;
 }
 
 /** Kết quả tổng hợp sau khi thanh toán hàng loạt nhiều phiếu lương */
@@ -98,6 +150,7 @@ export interface BatchPayResultDto {
 
 // ─── Frontend ViewModels ───
 
+/** Dữ liệu hiển thị bảng lương, chi tiết phiếu lương, mẫu in và xuất Excel */
 export interface PayslipDetailedRecord {
   id: string;
   payslipCode?: string;
@@ -112,9 +165,8 @@ export interface PayslipDetailedRecord {
   // Thông số công & Cấu hình lương
   salaryType?: 'MONTHLY' | 'HOURLY' | 'SHIFT';
   baseRate?: number;
-  insuranceBaseSalary?: number;
-  standardDays: number; // 26
-  standardDayHours?: number; // 8.0
+  standardDays: number;
+  standardDayHours?: number;
   workedDays: number;
   totalWorkHours?: number;
   totalShifts?: number;
@@ -123,30 +175,18 @@ export interface PayslipDetailedRecord {
   paidLeaveDays?: number;
   unpaidLeaveDays?: number;
   otHours: number;
-  otRateWeekday?: string;
-  otRateSunday?: string;
-  otRatePercent?: string;
-  contractBaseSalary: number;
 
   // Thu nhập (Earnings)
   baseSalaryEarned: number;
   overtimePay: number;
   totalAllowance?: number;
-  allowancesDetailJson?: string;
   allowances?: PayslipAllowanceItemDto[];
-  lunchAllowance: number;
-  travelAllowance: number;
-  bonus?: number;
   totalEarnings: number;
 
   // Khấu trừ (Deductions)
   advanceDeduction: number;
   remainingDebt?: number;
   socialInsurance: number;
-  bhxh?: number;
-  bhyt?: number;
-  bhtn?: number;
-  violationDeduction?: number;
   totalDeductions: number;
 
   // Thực lĩnh & Thanh toán
@@ -157,17 +197,9 @@ export interface PayslipDetailedRecord {
   paidBy?: string;
   cashbookTransactionId?: string | null;
   cashbookVoucherCode?: string;
-  approvedBy?: string;
-  approvedAt?: string;
   createdAt?: string;
   note?: string;
   bankName?: string;
   bankAccountNumber?: string;
   bankAccountName?: string;
-}
-
-export interface PayrollFilterState {
-  periodMonth: string;
-  status: 'ALL' | 'UNPAID' | 'PAID';
-  searchKeyword: string;
 }

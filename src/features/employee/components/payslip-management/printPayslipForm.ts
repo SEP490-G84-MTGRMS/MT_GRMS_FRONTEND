@@ -32,10 +32,8 @@ export const buildPayslipPrintHtml = (
   options?: PrintPayslipOptions
 ): string => {
   const periodLabel = formatPeriodMonth(payslip.periodMonth);
-  const salaryRate = payslip.baseRate ?? payslip.contractBaseSalary ?? 0;
-  const allowanceTotal =
-    payslip.totalAllowance ??
-    (payslip.lunchAllowance || 0) + (payslip.travelAllowance || 0);
+  const salaryRate = payslip.baseRate ?? 0;
+  const allowanceTotal = payslip.totalAllowance ?? 0;
 
   const paidAmount =
     options?.paidAmount !== undefined
@@ -58,13 +56,6 @@ export const buildPayslipPrintHtml = (
       idx: String(subDeductions.length + 1),
       label: 'Trừ tạm ứng',
       amount: payslip.advanceDeduction || 0,
-    });
-  }
-  if ((payslip.violationDeduction || 0) > 0) {
-    subDeductions.push({
-      idx: String(subDeductions.length + 1),
-      label: 'Giảm trừ vi phạm',
-      amount: payslip.violationDeduction || 0,
     });
   }
 

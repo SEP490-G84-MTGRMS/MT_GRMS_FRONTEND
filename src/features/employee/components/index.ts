@@ -15,7 +15,5 @@ export * from './attendance';
 export * from './approval-requests';
 
 // 6. PayslipManagementPage components
-export * from './payslip-management/CreatePayslipModal';
-export * from './payslip-management/PayslipDetailModal';
-export * from './payslip-management/PayslipPaymentModal';
+export * from './payslip-management';
 

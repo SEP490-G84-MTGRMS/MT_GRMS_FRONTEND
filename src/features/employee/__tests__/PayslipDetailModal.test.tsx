@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { PayslipDetailModal } from '../components/payslip-management/PayslipDetailModal';
+import { PayslipDetailModal } from '../components/payslip-management';
 import { scheduleApi } from '../api/scheduleApi';
 
 vi.mock('../api/scheduleApi', () => ({
@@ -64,9 +64,6 @@ describe('PayslipDetailModal — Base salary breakdown modal', () => {
           employeeName: 'Nguyen Minh Tam',
           salaryType: 'MONTHLY',
           baseRate: 10_000_000,
-          contractBaseSalary: 10_000_000,
-          lunchAllowance: 0,
-          travelAllowance: 0,
           standardDays: 30,
           standardDayHours: 8,
           workedDays: 0.5,
@@ -79,8 +76,6 @@ describe('PayslipDetailModal — Base salary breakdown modal', () => {
           totalEarlyLeaveMinutes: 0,
           baseSalaryEarned: 166_667,
           overtimePay: 0,
-          bonus: 0,
-          violationDeduction: 0,
           allowances: [],
           totalAllowance: 0,
           totalEarnings: 166_667,
@@ -141,13 +136,8 @@ describe('PayslipDetailModal — Base salary breakdown modal', () => {
           workedDays: 0.5,
           totalWorkHours: 4,
           otHours: 0,
-          contractBaseSalary: 10_000_000,
-          lunchAllowance: 0,
-          travelAllowance: 0,
           baseSalaryEarned: 166_667,
           overtimePay: 0,
-          bonus: 0,
-          violationDeduction: 0,
           allowances: [],
           totalAllowance: 0,
           totalEarnings: 166_667,

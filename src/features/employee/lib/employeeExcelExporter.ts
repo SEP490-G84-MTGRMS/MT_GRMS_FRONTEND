@@ -360,8 +360,7 @@ export async function buildPayslipsWorkbook(
   payslips.forEach((p, index) => {
     const row = sheet.getRow(DATA_START_ROW + index);
     row.height = 20;
-    const allowanceTotal =
-      p.totalAllowance ?? (p.lunchAllowance || 0) + (p.travelAllowance || 0);
+    const allowanceTotal = p.totalAllowance ?? 0;
 
     const rowValues: ExcelJS.CellValue[] = [
       index + 1,
@@ -427,7 +426,7 @@ export async function buildPayslipsWorkbook(
     const sums = [
       payslips.reduce((a, p) => a + Math.round(p.baseSalaryEarned || 0), 0),
       payslips.reduce((a, p) => a + Math.round(p.overtimePay || 0), 0),
-      payslips.reduce((a, p) => a + Math.round(p.totalAllowance ?? ((p.lunchAllowance || 0) + (p.travelAllowance || 0))), 0),
+      payslips.reduce((a, p) => a + Math.round(p.totalAllowance ?? 0), 0),
       payslips.reduce((a, p) => a + Math.round(p.totalEarnings || 0), 0),
       payslips.reduce((a, p) => a + Math.round(p.socialInsurance || 0), 0),
       payslips.reduce((a, p) => a + Math.round(p.advanceDeduction || 0), 0),
