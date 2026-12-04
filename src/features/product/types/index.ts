@@ -41,6 +41,12 @@ export interface ProductResponse {
   createdAt: string;
   rawCreatedAt?: string;
   updatedAt?: string | null;
+  // Tên trường tương thích với phản hồi danh mục cũ.
+  sku?: string;
+  productName?: string;
+  basePrice?: number;
+  unitName?: string;
+  uomConversions?: UomConversion[];
 }
 
 export interface ProductQueryFilter {
@@ -158,6 +164,8 @@ export interface ProductCreatePayload {
   sellRawByWeight?: boolean;
   productType?: string;
   comboComponents?: ComboComponent[];
+  branchId?: string;
+  units?: ProductUnitCreatePayload[];
 }
 
 export interface ProductUpdatePayload {
@@ -185,6 +193,8 @@ export interface ProductUpdatePayload {
   sellRawByWeight?: boolean;
   productType?: string;
   comboComponents?: ComboComponent[];
+  branchId?: string;
+  units?: ProductUnitCreatePayload[];
 }
 
 export interface ComboComponent {
@@ -256,6 +266,18 @@ export interface ProductItem {
   stockLedger?: StockLedgerEntry[];
   branchStocks?: BranchStock[];
 }
+
+export type ProductFormValues = Pick<
+  ProductItem,
+  'productName' | 'categoryId' | 'baseUnit' | 'sellingPrice'
+> & Partial<Pick<
+  ProductItem,
+  'productCode' | 'barcode' | 'categoryName' | 'costPrice' | 'vatRate' |
+  'status' | 'imageUrl' | 'imageUrls' | 'description' | 'internalNote' |
+  'isFavorite' | 'hasBatches' | 'nearExpiryThresholdDays' | 'isRawMaterial' |
+  'eligibleForVatReduction' | 'taxCategory' | 'sellRawByWeight' |
+  'isBaseUnitPurchaseUnit' | 'purchaseUnit' | 'uomConversions' | 'comboComponents'
+>>;
 
 export interface ProductFilterState {
   search: string;

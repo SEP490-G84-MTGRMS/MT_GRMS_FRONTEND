@@ -12,7 +12,7 @@ import {
   Plus,
   Loader2,
 } from 'lucide-react';
-import type { ProductItem, Category, ComboComponent, UomConversion } from '../types';
+import type { ProductItem, ProductFormValues, Category, ComboComponent, UomConversion } from '../types';
 import { readFileAsDataUrl } from '../../../utils/imageFile';
 import { productApi } from '../api/productApi';
 import {
@@ -136,7 +136,7 @@ interface ManufacturedProductFormModalProps {
   categories: Category[];
   availableProducts: ComponentProductOption[];
   onClose: () => void;
-  onSave: (product: Partial<ProductItem>, deletedUnitIds?: string[]) => Promise<void> | void;
+  onSave: (product: ProductFormValues, deletedUnitIds?: string[]) => Promise<void> | void;
   onOpenCreateCategoryModal: () => void;
   userRole?: string;
 }
@@ -583,7 +583,7 @@ export const ManufacturedProductFormModal: React.FC<ManufacturedProductFormModal
     try {
       setIsSubmitting(true);
 
-      const payload: Partial<ProductItem> = {
+      const payload: ProductFormValues = {
         productCode: trimmedCode || undefined,
         barcode: trimmedBarcode || undefined,
         productName: trimmedName,

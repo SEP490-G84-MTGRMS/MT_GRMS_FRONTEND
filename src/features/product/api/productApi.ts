@@ -13,6 +13,11 @@ import type {
   ProductPriceHistoryPagedResult,
 } from '../types';
 
+type ProductPageResponse = Partial<PagedResult<ProductResponse>> & {
+  page?: number;
+  totalItems?: number;
+};
+
 /** BE enum ProductStatus = Active | Inactive. FE UI dùng Discontinued = Inactive. */
 function toBackendProductStatus(status?: string | null): string | undefined {
   if (status == null || String(status).trim() === '') return undefined;
@@ -83,7 +88,7 @@ export const productApi = {
    * Endpoint Backend: GET /api/products
    */
   async getProductsPaged(filter: ProductQueryFilter = {}): Promise<PagedResult<ProductResponse>> {
-    const params: Record<string, any> = {
+    const params: Record<string, string | number | string[]> = {
       PageIndex: filter.pageIndex ?? 1,
       PageSize: filter.pageSize ?? 20,
     };
@@ -95,16 +100,6 @@ export const productApi = {
     if (filter.searchTerm && filter.searchTerm.trim() !== '') {
       params.SearchTerm = filter.searchTerm.trim();
     }
-    if (filter.skus && filter.skus.length > 0) {
-      params.Skus = filter.skus;
-    }
-    if (filter.names && filter.names.length > 0) {
-      params.Names = filter.names;
-    }
-    if (filter.barcodes && filter.barcodes.length > 0) {
-      params.Barcodes = filter.barcodes;
-    }
-
     const skus = filter.skus?.map((s) => s.trim()).filter(Boolean);
     if (skus && skus.length > 0) {
       params.Skus = skus;
@@ -130,15 +125,15 @@ export const productApi = {
       params.Status = toBackendProductStatus(filter.status) ?? filter.status;
     }
 
-    const res = await httpClient.get<ApiResponse<PagedResult<ProductResponse>>>('/products', {
+    const res = await httpClient.get<ApiResponse<ProductPageResponse>>('/products', {
       params,
     });
 
     if (res.data?.success && res.data.data) {
       const data = res.data.data;
-      const totalCount = data.totalCount ?? (data as any).totalItems ?? (data.items ? data.items.length : 0);
+      const totalCount = data.totalItems ?? data.totalCount ?? data.items?.length ?? 0;
       const pageSize = data.pageSize ?? filter.pageSize ?? 20;
-      const pageIndex = data.pageIndex ?? (data as any).page ?? filter.pageIndex ?? 1;
+      const pageIndex = data.page ?? data.pageIndex ?? filter.pageIndex ?? 1;
       const totalPages = data.totalPages ?? Math.max(1, Math.ceil(totalCount / pageSize));
 
       return {
