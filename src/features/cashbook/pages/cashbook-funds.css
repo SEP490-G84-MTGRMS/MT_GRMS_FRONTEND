@@ -93,9 +93,233 @@
   margin-top: 4px;
 }
 
-/* Chống co rút flex bên trong StoreOwnerLayout */
-.po-matrix-container > .po-unified-bar,
-.po-matrix-container > .po-branch-container {
+.cb-page {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1 1 0%;
+  min-height: 0;
+  height: 100%;
+  overflow: visible;
+}
+
+.cb-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.cb-count-badge {
+  font-size: 12px;
+  font-weight: 600;
+  color: #0f766e;
+  background: #f0fdfa;
+  border: 1px solid #ccfbf1;
+  padding: 2px 8px;
+  border-radius: 6px;
+}
+
+.cb-page .po-btn {
+  border-radius: 7px;
+  height: 34px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+
+.cb-page .po-branch-btn-view {
+  border-radius: 6px;
+}
+
+.cb-page .cb-filter-icon-btn {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 7px;
+  flex-shrink: 0;
+}
+
+.cb-page .po-unified-bar {
+  height: auto;
+  min-height: 46px;
+  flex-wrap: wrap;
+  padding: 7px 10px;
+  gap: 8px;
+  overflow: visible;
+  border-radius: 8px;
+  border-color: #e2e8f0;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+  flex-shrink: 0;
+}
+
+.cb-tax-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+/* Dropdown lọc nhẹ nhàng & căn giữa theo chiều dọc */
+.cb-select {
+  position: relative;
+  display: inline-flex;
+}
+
+.cb-select-trigger {
+  height: 32px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+  font-family: inherit;
+  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.cb-select-trigger--compact {
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  gap: 6px;
+}
+
+.cb-select-trigger:hover {
+  border-color: #94a3b8;
+  background: #f8fafc;
+}
+
+.cb-select-trigger--open {
+  border-color: #0f766e;
+  background: #ffffff;
+  box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.09);
+}
+
+.cb-select-label {
+  display: inline-flex;
+  align-items: center;
+}
+
+.cb-select-chevron {
+  color: #64748b;
+  flex-shrink: 0;
+  transition: transform 0.15s ease;
+}
+
+.cb-select-chevron--open {
+  transform: rotate(180deg);
+  color: #0f766e;
+}
+
+.cb-select-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  min-width: max(100%, 168px);
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.08);
+  padding: 4px;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cb-select-menu--up {
+  top: auto;
+  bottom: calc(100% + 4px);
+  min-width: 84px;
+}
+
+.cb-select-option {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #334155;
+  cursor: pointer;
+  text-align: left;
+  white-space: nowrap;
+  font-family: inherit;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.cb-select-option:hover {
+  background: #f8fafc;
+  color: #0f172a;
+}
+
+.cb-select-option--active {
+  background: #f0fdfa;
+  color: #0f766e;
+  font-weight: 600;
+}
+
+/* Bảng Sổ quỹ mở rộng sát đáy viewport và ghim phân trang ở dưới */
+.cb-table-card {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0%;
+  min-height: 360px;
+  background: #ffffff;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  overflow: visible;
+}
+
+.cb-table-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: auto;
+  overflow-y: auto;
+  border-radius: 8px 8px 0 0;
+}
+
+.cb-table-card thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+.cb-table-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 9px 16px;
+  border-top: 1px solid #e2e8f0;
+  background: #ffffff;
+  font-size: 12.5px;
+  border-radius: 0 0 8px 8px;
+  flex-shrink: 0;
+}
+
+/* Chống co rút flex cho các màn khác còn dùng .po-matrix-container */
+.po-matrix-container:not(.cb-page) > .po-unified-bar,
+.po-matrix-container:not(.cb-page) > .po-branch-container {
   flex-shrink: 0;
 }
 

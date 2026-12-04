@@ -30,6 +30,7 @@ import type {
 } from '../types/cashbook.types';
 import { cashbookService } from '../services/cashbookService';
 import { CashbookFundCards, type CashbookFundTab } from '../components/CashbookFundCards';
+import { CashbookFilterSelect } from '../components/CashbookFilterSelect';
 import { CashVoucherDialog } from '../components/CashVoucherDialog';
 import { InternalTransferModal } from '../components/InternalTransferModal';
 import { CashbookDetailModal } from '../components/CashbookDetailModal';
@@ -349,45 +350,17 @@ export const CashbookPage: FC = () => {
   const transferBranches = operationBranch.id !== 'ALL' ? [operationBranch] : [];
 
   return (
-    <div
-      className="po-matrix-container"
-      style={{
-        width: '100%',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 10,
-        flex: '0 0 auto',
-      }}
-    >
+    <div className="po-matrix-container cb-page">
       <AdminToast toast={toast} onClose={() => setToast(null)} />
 
       {/* 1. Header — chuẩn giao diện Sổ quỹ thu chi */}
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          gap: 12,
-          flexWrap: 'wrap',
-        }}
-      >
+      <div className="cb-header-row">
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <Wallet size={21} color="#0f766e" />
           <h1 style={{ margin: 0, fontSize: 20, fontWeight: 800, color: '#0f172a' }}>
             Sổ quỹ thu chi
           </h1>
-          <span
-            style={{
-              fontSize: 12,
-              fontWeight: 600,
-              color: '#0f766e',
-              background: '#ccfbf1',
-              padding: '2px 9px',
-              borderRadius: 999,
-            }}
-          >
-            {totalItems} phiếu
-          </span>
+          <span className="cb-count-badge">{totalItems} phiếu</span>
           {isLoading && <Loader2 size={15} className="animate-spin" color="#0f766e" />}
         </div>
 
@@ -507,11 +480,8 @@ export const CashbookPage: FC = () => {
       />
 
       {/* 3. Thanh lọc gọn 1 hàng kiểu .po-unified-bar */}
-      <div
-        className="po-unified-bar"
-        style={{ height: 'auto', minHeight: 48, flexWrap: 'wrap', padding: '8px 10px', gap: 6 }}
-      >
-        <div className="po-ctrl-search" style={{ width: 155, flex: '0 0 155px' }}>
+      <div className="po-unified-bar">
+        <div className="po-ctrl-search" style={{ width: 195, flex: '0 0 195px' }}>
           <Search size={14} className="po-ctrl-search-icon" />
           <input
             type="text"
@@ -527,67 +497,67 @@ export const CashbookPage: FC = () => {
 
         <div className="po-bar-group">
           <span style={{ fontSize: 12, color: '#64748b', fontWeight: 600 }}>Quỹ:</span>
-          <select
-            className="po-ctrl-select"
-            aria-label="Quỹ"
-            style={{ maxWidth: 118 }}
+          <CashbookFilterSelect
+            ariaLabel="Quỹ"
+            minWidth={128}
             value={activeFund}
-            onChange={(e) => {
-              setActiveFund(e.target.value as CashbookFundTab);
+            options={[
+              { value: 'ALL', label: 'Tất cả' },
+              { value: 'TILL', label: 'Két quầy' },
+              { value: 'SAFE', label: 'Két sắt chi nhánh' },
+              { value: 'BANK', label: 'Ngân hàng' },
+            ]}
+            onChange={(val) => {
+              setActiveFund(val as CashbookFundTab);
               setPageIndex(1);
               setOpenFundMenu(null);
             }}
-          >
-            <option value="ALL">Tất cả</option>
-            <option value="TILL">Két quầy</option>
-            <option value="SAFE">Két sắt chi nhánh</option>
-            <option value="BANK">Ngân hàng</option>
-          </select>
+          />
         </div>
 
         <div className="po-bar-divider" />
 
         <div className="po-bar-group">
           <span style={{ fontSize: 12, color: '#64748b', fontWeight: 600 }}>Loại:</span>
-          <select
-            className="po-ctrl-select"
-            aria-label="Loại phiếu"
-            style={{ maxWidth: 96 }}
+          <CashbookFilterSelect
+            ariaLabel="Loại phiếu"
+            minWidth={102}
             value={draftFilter.transactionType}
-            onChange={(e) => {
-              const val = e.target.value as 'ALL' | 'RECEIPT' | 'PAYMENT';
-              setDraftFilter((p) => ({ ...p, transactionType: val }));
-              setAppliedFilter((p) => ({ ...p, transactionType: val }));
+            options={[
+              { value: 'ALL', label: 'Tất cả' },
+              { value: 'RECEIPT', label: 'Phiếu thu' },
+              { value: 'PAYMENT', label: 'Phiếu chi' },
+            ]}
+            onChange={(val) => {
+              const nextType = val as 'ALL' | 'RECEIPT' | 'PAYMENT';
+              setDraftFilter((p) => ({ ...p, transactionType: nextType }));
+              setAppliedFilter((p) => ({ ...p, transactionType: nextType }));
               setPageIndex(1);
             }}
-          >
-            <option value="ALL">Tất cả</option>
-            <option value="RECEIPT">Phiếu thu</option>
-            <option value="PAYMENT">Phiếu chi</option>
-          </select>
+          />
         </div>
 
         <div className="po-bar-divider" />
 
         <div className="po-bar-group">
           <span style={{ fontSize: 12, color: '#64748b', fontWeight: 600 }}>Thuế:</span>
-          <select
-            className="po-ctrl-select"
-            aria-label="Phân loại thuế"
-            style={{ maxWidth: 118 }}
+          <CashbookFilterSelect
+            ariaLabel="Phân loại thuế"
+            minWidth={124}
             value={draftFilter.accountingMode}
-            onChange={(e) => {
-              const val = e.target.value as AccountingModeFilter;
-              setDraftFilter((p) => ({ ...p, accountingMode: val }));
-              setAppliedFilter((p) => ({ ...p, accountingMode: val }));
+            options={[
+              { value: 'ALL', label: 'Tất cả' },
+              { value: 'INCLUDED', label: 'Tính vào thuế HKD' },
+              { value: 'EXCLUDED', label: 'Không tính thuế / Nội bộ' },
+              { value: 'REVIEW', label: 'Cần rà soát' },
+            ]}
+            onChange={(val) => {
+              const nextMode = val as AccountingModeFilter;
+              setDraftFilter((p) => ({ ...p, accountingMode: nextMode }));
+              setAppliedFilter((p) => ({ ...p, accountingMode: nextMode }));
               setPageIndex(1);
             }}
-          >
-            <option value="ALL">Tất cả</option>
-            <option value="INCLUDED">Tính vào thuế HKD</option>
-            <option value="EXCLUDED">Không tính thuế / Nội bộ</option>
-            <option value="REVIEW">Cần rà soát</option>
-          </select>
+          />
         </div>
 
         <div className="po-bar-divider" />
@@ -598,7 +568,7 @@ export const CashbookPage: FC = () => {
             type="date"
             aria-label="Từ ngày"
             className="po-ctrl-date"
-            style={{ width: 116 }}
+            style={{ width: 120 }}
             value={draftFilter.startDate}
             onChange={(e) => setDraftFilter((p) => ({ ...p, startDate: e.target.value }))}
           />
@@ -607,7 +577,7 @@ export const CashbookPage: FC = () => {
             type="date"
             aria-label="Đến ngày"
             className="po-ctrl-date"
-            style={{ width: 116 }}
+            style={{ width: 120 }}
             value={draftFilter.endDate}
             onChange={(e) => setDraftFilter((p) => ({ ...p, endDate: e.target.value }))}
           />
@@ -616,21 +586,21 @@ export const CashbookPage: FC = () => {
         <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6 }}>
           <button
             type="button"
-            className="po-btn po-btn-primary"
-            style={{ height: 32, padding: '0 10px' }}
+            className="po-btn po-btn-primary cb-filter-icon-btn"
+            aria-label="Tìm kiếm"
+            title="Tìm kiếm"
             onClick={handleApplySearch}
           >
-            <Search size={13} />
-            <span>Tìm kiếm</span>
+            <Search size={14} />
           </button>
           <button
             type="button"
-            className="po-btn po-btn-secondary"
-            style={{ height: 32, padding: '0 10px' }}
+            className="po-btn po-btn-secondary cb-filter-icon-btn"
+            aria-label="Đặt lại"
+            title="Đặt lại"
             onClick={handleReset}
           >
-            <RotateCcw size={13} />
-            <span>Đặt lại</span>
+            <RotateCcw size={14} />
           </button>
         </div>
       </div>
@@ -645,19 +615,8 @@ export const CashbookPage: FC = () => {
       )}
 
       {/* 4. Bảng Sổ quỹ 7 cột chuẩn theo thiết kế */}
-      <div
-        className="po-branch-container"
-        style={{
-          background: '#ffffff',
-          borderRadius: 10,
-          border: '1px solid #e2e8f0',
-          overflow: 'hidden',
-        }}
-      >
-        <div
-          className="po-branch-table-wrapper"
-          style={{ overflowX: 'auto', maxHeight: 'calc(100vh - 300px)' }}
-        >
+      <div className="po-branch-container cb-table-card">
+        <div className="po-branch-table-wrapper cb-table-scroll">
           <table className="po-branch-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
             <colgroup>
               <col style={{ width: '14%' }} />
@@ -762,13 +721,8 @@ export const CashbookPage: FC = () => {
 
                       <td style={{ textAlign: 'center' }}>
                         <span
+                          className="cb-tax-pill"
                           style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            padding: '3px 8px',
-                            borderRadius: 999,
-                            fontSize: 11.5,
-                            fontWeight: 600,
                             background: tx.isVoided
                               ? '#fef2f2'
                               : countedInTax
@@ -826,17 +780,7 @@ export const CashbookPage: FC = () => {
         </div>
 
         {/* Chân trang phân trang đồng bộ */}
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            padding: '9px 16px',
-            borderTop: '1px solid #e2e8f0',
-            background: '#ffffff',
-            fontSize: 12.5,
-          }}
-        >
+        <div className="cb-table-footer">
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 14, color: '#475569' }}>
             <span>
               Hiển thị <strong>{startItem}</strong> - <strong>{endItem}</strong> trên{' '}
@@ -844,27 +788,23 @@ export const CashbookPage: FC = () => {
             </span>
             <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
               <span style={{ color: '#64748b' }}>Bản ghi/trang:</span>
-              <select
-                value={pageSize}
-                onChange={(e) => {
-                  setPageSize(Number(e.target.value));
+              <CashbookFilterSelect
+                ariaLabel="Bản ghi mỗi trang"
+                direction="up"
+                compact
+                minWidth={56}
+                value={String(pageSize)}
+                options={[
+                  { value: '10', label: '10' },
+                  { value: '20', label: '20' },
+                  { value: '30', label: '30' },
+                  { value: '50', label: '50' },
+                ]}
+                onChange={(val) => {
+                  setPageSize(Number(val));
                   setPageIndex(1);
                 }}
-                style={{
-                  height: 28,
-                  padding: '0 8px',
-                  borderRadius: 5,
-                  border: '1px solid #cbd5e1',
-                  background: '#ffffff',
-                  fontSize: 12,
-                  fontWeight: 600,
-                }}
-              >
-                <option value={10}>10</option>
-                <option value={20}>20</option>
-                <option value={30}>30</option>
-                <option value={50}>50</option>
-              </select>
+              />
             </div>
           </div>
 

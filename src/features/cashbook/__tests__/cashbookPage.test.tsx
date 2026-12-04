@@ -118,10 +118,15 @@ describe('CashbookPage (Giao diện Sổ quỹ thu chi chuẩn thiết kế)', (
     expect(screen.getByText('Tổng chi trong kỳ')).toBeTruthy();
     expect(screen.getByText('Tồn quỹ cuối kỳ')).toBeTruthy();
 
-    // Đổi bộ lọc Quỹ sang Ngân hàng sẽ gọi lại API với fundType = 'BANK'
-    fireEvent.change(screen.getByRole('combobox', { name: 'Quỹ' }), {
-      target: { value: 'BANK' },
-    });
+    // Nút Tìm kiếm và Đặt lại trên thanh lọc chỉ hiển thị icon
+    const searchBtn = screen.getByRole('button', { name: 'Tìm kiếm' });
+    const resetBtn = screen.getByRole('button', { name: 'Đặt lại' });
+    expect(searchBtn.textContent?.trim()).toBe('');
+    expect(resetBtn.textContent?.trim()).toBe('');
+
+    // Mở dropdown Quỹ tùy biến và chọn Ngân hàng sẽ gọi lại API với fundType = 'BANK'
+    fireEvent.click(screen.getByRole('combobox', { name: 'Quỹ' }));
+    fireEvent.click(screen.getByRole('option', { name: 'Ngân hàng' }));
     await waitFor(() =>
       expect(txSpy).toHaveBeenCalledWith(
         expect.objectContaining({ fundType: 'BANK' }),
