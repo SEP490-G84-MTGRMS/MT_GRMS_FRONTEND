@@ -1,0 +1,460 @@
+/* ==========================================================================
+   WorkScheduleList — Thanh công cụ, Menu ngữ cảnh thẻ ca & Lưới lịch làm việc
+   ========================================================================== */
+
+/* ─── 1. Thanh tiêu đề & Nút thao tác chính (Toolbar) ─── */
+.wsl-page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.emp-header-title.wsl-header-title {
+  margin: 0;
+}
+
+.wsl-header-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.emp-btn.wsl-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.emp-btn.emp-btn-secondary.wsl-history-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #0F766E;
+  border-color: #99F6E4;
+  background-color: #F0FDFA;
+  cursor: pointer;
+  border-radius: 8px;
+  transition: all 0.15s ease;
+}
+
+/* ─── Thanh bộ lọc & Điều hướng tuần ─── */
+.wsl-filter-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.emp-search-box.wsl-search-box {
+  width: 280px;
+  position: relative;
+}
+
+.emp-search-box .wsl-search-input {
+  padding-right: 16px;
+}
+
+.emp-search-box .wsl-search-input--has-clear {
+  padding-right: 36px;
+}
+
+.wsl-search-clear-btn {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: none;
+  border: none;
+  color: #94A3B8;
+  cursor: pointer;
+  padding: 2px;
+  font-size: 18px;
+  line-height: 1;
+}
+
+.wsl-branch-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 8px;
+  background: #F0FDFA;
+  border: 1px solid #99F6E4;
+  color: #0F766E;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.wsl-branch-name {
+  font-weight: 600;
+}
+
+.emp-btn.emp-btn-secondary.wsl-current-week-btn {
+  height: 36px;
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #475569;
+  border-color: #CBD5E1;
+  background-color: #FFFFFF;
+  box-shadow: none;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.emp-btn.emp-btn-secondary.wsl-current-week-btn.wsl-current-week-btn--active {
+  color: #0F766E;
+  border-color: #0F766E;
+  background-color: #F0FDFA;
+  box-shadow: 0 0 0 1px rgba(15, 118, 110, 0.2);
+}
+
+.wsl-reset-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #94A3B8;
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 8px;
+  cursor: not-allowed;
+  transition: all 0.15s ease;
+}
+
+.wsl-reset-btn--active {
+  color: #EF4444;
+  background: #FEE2E2;
+  border-color: #FECACA;
+  cursor: pointer;
+}
+
+.emp-filter-select.wsl-view-mode-select {
+  width: 180px;
+}
+
+/* ─── 2. Menu ngữ cảnh nổi khi click thẻ ca ─── */
+.wsl-context-menu {
+  position: fixed;
+  z-index: 9999;
+  background: #FFFFFF;
+  box-shadow:
+    0 10px 25px -5px rgba(15, 23, 42, 0.15),
+    0 8px 10px -6px rgba(15, 23, 42, 0.1);
+  border-radius: 8px;
+  border: 1px solid #E2E8F0;
+  min-width: 205px;
+  overflow: hidden;
+  text-align: left;
+}
+
+.wsl-context-menu-header {
+  padding: 8px 12px;
+  background: #F8FAFC;
+  border-bottom: 1px solid #F1F5F9;
+  font-size: 11px;
+  font-weight: 600;
+  color: #475569;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.wsl-context-menu-title {
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wsl-context-menu-time {
+  color: #0F766E;
+  font-weight: 700;
+}
+
+.wsl-context-menu-list {
+  padding: 4px 0;
+}
+
+.wsl-context-menu-btn {
+  width: 100%;
+  padding: 8px 12px;
+  font-size: 12.5px;
+  cursor: pointer;
+  color: #1E293B;
+  background: none;
+  border: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  transition: background 0.12s ease;
+}
+
+.wsl-context-menu-btn:hover {
+  background: #F0FDFA;
+}
+
+.wsl-context-menu-divider {
+  height: 1px;
+  background: #F1F5F9;
+  margin: 4px 0;
+}
+
+/* ─── 3. Lưới bảng lịch làm việc dùng chung ─── */
+.emp-table.wsl-table {
+  text-align: center;
+  table-layout: fixed;
+  width: 100%;
+}
+
+.emp-table th.wsl-col-employee {
+  width: 200px;
+  text-align: left;
+}
+
+.emp-table th.wsl-col-shift {
+  width: 230px;
+  text-align: left;
+}
+
+.emp-table th.wsl-col-day {
+  text-align: center;
+}
+
+.emp-table th.wsl-col-day--today {
+  background: #E0F2FE;
+  color: #0369A1;
+}
+
+.wsl-col-day-date {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.emp-table td.wsl-empty-cell {
+  text-align: center;
+  padding: 36px 0;
+  color: #64748B;
+}
+
+/* ─── Chế độ xem theo nhân viên (by_employee) ─── */
+.emp-table tbody tr.wsl-emp-row {
+  height: 68px;
+}
+
+.emp-table td.wsl-emp-cell {
+  text-align: left;
+  vertical-align: middle;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.wsl-emp-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 6px;
+  border-radius: 8px;
+  transition: background-color 0.15s ease;
+}
+
+.wsl-emp-info:hover {
+  background-color: #F0FDFA;
+}
+
+.wsl-emp-name {
+  font-weight: 700;
+  color: #0F766E;
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wsl-emp-code {
+  font-size: 11px;
+  color: #64748B;
+  font-weight: 600;
+}
+
+.emp-table td.wsl-day-cell {
+  vertical-align: middle;
+  padding: 6px;
+}
+
+.emp-table td.wsl-day-cell--today {
+  background: #F0F9FF;
+}
+
+.wsl-day-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: center;
+}
+
+.wsl-shift-chip-anchor {
+  position: relative;
+  width: 90%;
+}
+
+.wsl-shift-chip {
+  border: none;
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  justify-content: space-between;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.wsl-shift-chip--leave {
+  background: #F3E8FF;
+  border: 1px dashed #A855F7;
+  color: #7E22CE;
+}
+
+.wsl-shift-chip-delete {
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  padding: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  transition: all 0.15s ease;
+  flex-shrink: 0;
+}
+
+.wsl-shift-chip-delete:hover {
+  background-color: rgba(0, 0, 0, 0.08);
+}
+
+.wsl-add-cell-btn {
+  background: transparent;
+  border: 1px dashed #CBD5E1;
+  border-radius: 6px;
+  width: 26px;
+  height: 24px;
+  cursor: pointer;
+  color: #94A3B8;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ─── Chế độ xem theo ca làm việc (by_shift) ─── */
+.emp-table tbody tr.wsl-shift-row {
+  height: 80px;
+}
+
+.emp-table td.wsl-shift-cell {
+  text-align: left;
+  vertical-align: middle;
+  padding: 12px 16px;
+}
+
+.wsl-shift-name {
+  font-weight: 700;
+  color: #0F172A;
+  font-size: 14px;
+}
+
+.wsl-shift-time {
+  font-size: 11px;
+  color: #64748B;
+  margin-top: 4px;
+  font-weight: 500;
+}
+
+.emp-table td.wsl-shift-day-cell {
+  vertical-align: middle;
+  padding: 8px 6px;
+}
+
+.emp-table td.wsl-shift-day-cell--today {
+  background: #F0F9FF;
+}
+
+.wsl-shift-day-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: center;
+}
+
+.wsl-emp-card-anchor {
+  position: relative;
+  width: 92%;
+  max-width: 165px;
+}
+
+.wsl-emp-card {
+  background: #F0FDFA;
+  border: 1px solid #99F6E4;
+  border-radius: 8px;
+  padding: 5px 8px;
+  width: 100%;
+  cursor: pointer;
+  text-align: center;
+  transition: all 0.15s ease;
+  box-shadow: 0 1px 2px rgba(15, 118, 110, 0.05);
+}
+
+.wsl-emp-card--leave {
+  background: #F3E8FF;
+  border: 1px dashed #A855F7;
+}
+
+.wsl-emp-card-name {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #0F766E;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wsl-emp-card-name--leave {
+  color: #7E22CE;
+}
+
+.wsl-custom-time-badge {
+  font-size: 10px;
+  color: #047857;
+  font-weight: 600;
+  margin-top: 2px;
+  background: #DCFCE7;
+  border-radius: 4px;
+  padding: 1px 4px;
+  display: inline-block;
+}
+
+.wsl-empty-shift-text {
+  font-size: 11px;
+  color: #CBD5E1;
+  font-style: italic;
+}

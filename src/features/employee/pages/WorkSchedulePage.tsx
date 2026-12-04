@@ -30,7 +30,7 @@ import type {
   ScheduleScopeType,
   ScheduleScopeDateRange,
 } from '../components/work-schedule/ScheduleScopeConfirmModal';
-import type { ScheduleMenuPosition } from '../components/work-schedule/list/ScheduleItemContextMenu';
+import type { ScheduleMenuPosition } from '../components/work-schedule/list/WorkScheduleList';
 import { getWeekDates, formatAssignmentDateVn } from '../components/work-schedule/list/weekDateUtils';
 import type { DayOfWeekKey } from '../components/work-schedule/add-schedule/scheduleConflictUtils';
 import { EmployeeDetailModal } from '../components/employee-list/detail/EmployeeDetailModal';

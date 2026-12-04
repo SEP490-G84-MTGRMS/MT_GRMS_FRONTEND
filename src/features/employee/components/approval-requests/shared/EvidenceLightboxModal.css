@@ -1,0 +1,75 @@
+/* ============================================================================
+ * EvidenceLightboxModal — Lightbox xem phóng to ảnh minh chứng
+ * Prefix: elm-
+ * ============================================================================ */
+
+/* Lớp phủ toàn màn hình */
+.elm-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1250;
+  background: rgba(0, 0, 0, 0.85);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+/* Khung nội dung căn giữa */
+.elm-content {
+  position: relative;
+  max-width: 90vw;
+  max-height: 85vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* Nút đóng lightbox phía trên góc phải */
+.elm-close-btn {
+  position: absolute;
+  top: -40px;
+  right: 0;
+  background: none;
+  border: none;
+  color: #FFFFFF;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 14px;
+}
+
+/* Ảnh chính phóng to */
+.elm-image {
+  max-width: 100%;
+  max-height: 75vh;
+  border-radius: 8px;
+  object-fit: contain;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+}
+
+/* Dải ảnh thu nhỏ chuyển nhanh */
+.elm-thumbs {
+  display: flex;
+  gap: 8px;
+  margin-top: 16px;
+  overflow-x: auto;
+  padding: 4px;
+}
+
+.elm-thumb {
+  width: 50px;
+  height: 50px;
+  border-radius: 6px;
+  object-fit: cover;
+  cursor: pointer;
+  border: 2px solid transparent;
+  opacity: 0.6;
+}
+
+.elm-thumb--active {
+  border: 2px solid #14B8A6;
+  opacity: 1;
+}

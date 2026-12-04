@@ -1,0 +1,392 @@
+/* ==========================================================================
+   PayslipPaymentModal — Modal thanh toán phiếu lương (lẻ/hàng loạt) & tạm ứng
+   ========================================================================== */
+
+/* ─── Khung modal, phần đầu & phần thân ─── */
+.emp-modal-card.ppm-modal-card {
+  max-width: 880px;
+  width: 100%;
+}
+
+.emp-modal-header.ppm-modal-header {
+  padding: 16px 24px 12px;
+  border-bottom: none;
+  background: var(--bg-card, #FFFFFF);
+}
+
+.ppm-header-info {
+  width: 100%;
+}
+
+.emp-modal-header.ppm-modal-header h3.ppm-modal-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text-main, #111827);
+}
+
+.ppm-header-sub {
+  font-size: 13px;
+  color: var(--text-muted, #4B5563);
+  margin-top: 10px;
+}
+
+.ppm-highlight-strong {
+  color: var(--blue-primary, #0F766E);
+}
+
+.ppm-highlight-name {
+  color: var(--blue-primary, #0F766E);
+  font-weight: 600;
+}
+
+.ppm-header-sep {
+  margin: 0 8px;
+  color: var(--border-subtle, #E5EDF8);
+}
+
+.ppm-divider {
+  border-top: 1px solid var(--border-subtle, #E5EDF8);
+}
+
+.emp-modal-body.ppm-modal-body {
+  padding: 18px 24px 20px;
+  background: var(--bg-card, #FFFFFF);
+}
+
+/* ─── Banner báo lỗi & biểu tượng ─── */
+.ppm-error-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  background: var(--red-light, #FFF0F0);
+  border: 1px solid var(--red-border, #FFD6D6);
+  border-radius: 8px;
+  color: var(--red-accent, #FF3B30);
+  font-size: 13px;
+  margin-bottom: 14px;
+}
+
+.ppm-icon-shrink {
+  flex-shrink: 0;
+}
+
+.ppm-icon-shrink-top {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+/* ─── Lưới 2 cột thông tin chi trả & chọn nguồn quỹ ─── */
+.ppm-form-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 6fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.ppm-summary-col {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  font-size: 13.5px;
+}
+
+.ppm-summary-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.ppm-amount-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.ppm-field-label {
+  color: #334155;
+  font-weight: 600;
+}
+
+.ppm-summary-value {
+  color: #0F172A;
+  font-weight: 600;
+}
+
+.ppm-remaining-value {
+  color: #0F172A;
+  font-weight: 500;
+}
+
+.emp-form-input.ppm-amount-input {
+  width: 140px;
+  text-align: right;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-weight: 600;
+}
+
+.emp-form-input.ppm-amount-input.ppm-amount-input--error {
+  border-color: var(--red-accent, #FF3B30);
+}
+
+.ppm-overpay-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 8px 10px;
+  background: var(--red-light, #FFF0F0);
+  border: 1px solid var(--red-border, #FFD6D6);
+  border-radius: 6px;
+  color: var(--red-accent, #FF3B30);
+  font-size: 12px;
+}
+
+.ppm-fields-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: 13.5px;
+}
+
+.ppm-field-row {
+  display: grid;
+  grid-template-columns: 105px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+}
+
+.emp-form-input.ppm-datetime-input {
+  width: 100%;
+  min-width: 0;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 13px;
+  color: #1E293B;
+}
+
+.emp-form-input.ppm-method-select {
+  width: 100%;
+  min-width: 0;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.ppm-batch-hint {
+  font-size: 11.5px;
+  color: #64748B;
+  margin-top: 4px;
+}
+
+.ppm-account-hint {
+  font-size: 12px;
+  color: #64748B;
+}
+
+.emp-form-input.ppm-account-select {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  padding: 6px 28px 6px 10px;
+  border-radius: 6px;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ─── Bảng chi tiết phân bổ chi hàng loạt ─── */
+.ppm-batch-box {
+  margin-top: 14px;
+  border: 1px solid var(--border-subtle, #E5EDF8);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.ppm-batch-box-header {
+  padding: 8px 12px;
+  background: #F8FAFC;
+  border-bottom: 1px solid var(--border-subtle, #E5EDF8);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #334155;
+  display: flex;
+  justify-content: space-between;
+}
+
+.ppm-batch-scroll {
+  max-height: 190px;
+  overflow-y: auto;
+}
+
+.ppm-batch-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.ppm-batch-table thead tr {
+  background: #F8FAFC;
+  color: #64748B;
+  text-align: left;
+}
+
+.ppm-batch-table th {
+  padding: 6px 12px;
+  font-weight: 600;
+}
+
+.ppm-batch-table th.ppm-align-right {
+  text-align: right;
+}
+
+.ppm-batch-table tbody tr {
+  border-top: 1px solid var(--border-subtle, #E5EDF8);
+}
+
+.ppm-batch-cell-code {
+  padding: 7px 12px;
+  font-family: monospace;
+  color: #475569;
+}
+
+.ppm-batch-cell-name {
+  padding: 7px 12px;
+  font-weight: 600;
+  color: #0F172A;
+}
+
+.ppm-batch-cell-period {
+  padding: 7px 12px;
+  color: #475569;
+}
+
+.ppm-batch-cell-amount {
+  padding: 7px 12px;
+  text-align: right;
+  font-weight: 700;
+  color: #0F766E;
+}
+
+/* ─── Khu vực ngân hàng nhận & mã VietQR ─── */
+.ppm-bank-loading {
+  margin-top: 14px;
+  padding: 10px 12px;
+  background: var(--blue-light, #F0FDFA);
+  border: 1px solid var(--blue-border, #99F6E4);
+  border-radius: 8px;
+  font-size: 12.5px;
+  color: var(--text-muted, #4B5563);
+}
+
+.ppm-bank-warning {
+  margin-top: 14px;
+  padding: 10px 12px;
+  background: var(--orange-light, #FFF8EB);
+  border: 1px solid var(--orange-border, #FFE8CC);
+  border-radius: 8px;
+  font-size: 12.5px;
+  color: #B45309;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ppm-vietqr-section {
+  margin-top: 12px;
+}
+
+.ppm-bank-unmatched {
+  padding: 8px 12px;
+  background: var(--orange-light, #FFF8EB);
+  border: 1px solid var(--orange-border, #FFE8CC);
+  border-radius: 8px;
+  font-size: 12.5px;
+  color: #92400E;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.emp-form-input.ppm-manual-bank-select {
+  min-width: 200px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 12.5px;
+}
+
+/* ─── Ghi chú & cảnh báo số dư thấp ─── */
+.ppm-notes-section {
+  margin-top: 14px;
+}
+
+.emp-form-input.ppm-notes-textarea {
+  width: 100%;
+  resize: vertical;
+  border: 1px solid var(--border-subtle, #E5EDF8);
+  border-radius: 6px;
+  padding: 8px 12px;
+  font-size: 13px;
+  color: var(--text-main, #111827);
+  background: var(--bg-card, #FFFFFF);
+}
+
+.ppm-low-balance-warning {
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--orange-accent, #FF9500);
+  background: var(--orange-light, #FFF8EB);
+  border: 1px solid var(--orange-border, #FFE8CC);
+  border-radius: 6px;
+  padding: 6px 10px;
+}
+
+/* ─── Chân modal & nút hành động ─── */
+.emp-modal-footer.ppm-modal-footer {
+  padding: 12px 24px;
+  background: var(--bg-card, #FFFFFF);
+  border-top: 1px solid var(--border-subtle, #E5EDF8);
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.emp-btn.emp-btn-primary.ppm-submit-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--blue-primary, #0F766E);
+  border-color: var(--blue-primary, #0F766E);
+}
+
+/* ─── Nội dung hộp thoại xác nhận khóa kỳ lương ─── */
+.ppm-confirm-content {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  text-align: left;
+}
+
+.ppm-confirm-text {
+  margin: 0;
+}
+
+.ppm-confirm-warning {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #FFFBEB;
+  border: 1px solid #FDE68A;
+  color: #92400E;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.ppm-confirm-list {
+  margin: 6px 0 0 18px;
+  padding: 0;
+}

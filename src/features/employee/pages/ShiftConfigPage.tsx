@@ -16,7 +16,7 @@ import {
   ShiftConfigModal,
   AttendanceConfigModal,
 } from '../components/shift-config';
-import type { ShiftStatusFilter } from '../components/shift-config/list/ShiftConfigToolbar';
+import type { ShiftStatusFilter } from '../components/shift-config/list/ShiftConfigList';
 import '../employee.css';
 
 const ACTIVE_BRANCH_STORAGE_KEY = 'mtgrms_active_branch';

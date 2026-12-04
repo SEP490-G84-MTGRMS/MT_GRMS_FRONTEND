@@ -1,0 +1,197 @@
+/* ==========================================================================
+   EmployeeVietQrCard — Thẻ mã QR chuyển khoản VietQR Napas 247 & Modal phóng to
+   ========================================================================== */
+
+/* ─── Khung thẻ VietQR chính ─── */
+.evqr-card {
+  margin-top: 12px;
+  padding: 16px 18px;
+  background: var(--blue-light, #F0FDFA);
+  border: 1px solid var(--blue-border, #99F6E4);
+  border-radius: 10px;
+}
+
+.evqr-card--compact {
+  padding: 12px 14px;
+}
+
+/* ─── Thanh tiêu đề & nhãn Napas 247 ─── */
+.evqr-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.evqr-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #CCFBF1;
+  color: #0F766E;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.evqr-hint {
+  font-size: 12px;
+  color: #475569;
+}
+
+/* ─── Nội dung chính: ảnh QR & thông tin chuyển khoản ─── */
+.evqr-content {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.evqr-qr-box {
+  width: 172px;
+  min-height: 172px;
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+  position: relative;
+  flex-shrink: 0;
+}
+
+.evqr-qr-box--compact {
+  width: 148px;
+  min-height: 148px;
+}
+
+.evqr-qr-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11.5px;
+  color: #64748B;
+  text-align: center;
+  padding: 8px;
+}
+
+.evqr-qr-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  color: #DC2626;
+  text-align: center;
+  padding: 8px;
+}
+
+.evqr-qr-img {
+  width: 100%;
+  height: auto;
+  border-radius: 6px;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.evqr-qr-img--loaded {
+  opacity: 1;
+}
+
+/* ─── Chi tiết tài khoản & nhóm nút thao tác nhanh ─── */
+.evqr-details {
+  flex: 1;
+  min-width: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12.5px;
+}
+
+.evqr-detail-label {
+  color: #64748B;
+}
+
+.evqr-detail-value {
+  color: #0F172A;
+}
+
+.evqr-detail-value--account {
+  color: #0F766E;
+  font-family: monospace;
+}
+
+.evqr-detail-value--mono {
+  color: #0F172A;
+  font-family: monospace;
+}
+
+.evqr-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.emp-btn.evqr-action-btn {
+  padding: 4px 10px;
+  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.emp-btn.emp-btn-primary.evqr-action-btn--primary {
+  background: var(--blue-primary, #0F766E);
+  border-color: var(--blue-primary, #0F766E);
+}
+
+/* ─── Modal phóng to mã QR ─── */
+.emp-modal-overlay.evqr-zoom-overlay {
+  z-index: 1100;
+}
+
+.emp-modal-card.evqr-zoom-card {
+  max-width: 420px;
+  width: 100%;
+  padding: 20px;
+}
+
+.evqr-zoom-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.evqr-zoom-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  color: #0F172A;
+}
+
+.evqr-zoom-body {
+  text-align: center;
+}
+
+.evqr-zoom-img {
+  width: 100%;
+  max-width: 340px;
+  border-radius: 10px;
+  border: 1px solid #E2E8F0;
+}
+
+.evqr-zoom-meta {
+  margin-top: 10px;
+  font-size: 13px;
+  color: #475569;
+}

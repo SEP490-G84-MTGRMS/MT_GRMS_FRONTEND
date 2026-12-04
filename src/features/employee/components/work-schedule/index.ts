@@ -3,5 +3,4 @@
  */
 export * from './add-schedule/AddScheduleModal';
 export * from './ScheduleScopeConfirmModal';
-export * from './list/WorkScheduleToolbar';
-export * from './list/WorkScheduleGrid';
+export * from './list/WorkScheduleList';

@@ -1,0 +1,185 @@
+/* ==========================================================================
+   FaceIdCameraViewport Styles (Khung camera chấm công AI FaceID)
+   Prefix: fidv-
+   ========================================================================== */
+
+/* ─── Khung chứa camera 4:3 ─── */
+.fidv-viewport {
+  position: relative;
+  width: 100%;
+  max-width: 560px;
+  aspect-ratio: 4 / 3;
+  background-color: #0F172A;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.3);
+}
+
+/* ─── Luồng video và canvas vẽ khung nhận diện (lật gương) ─── */
+.fidv-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scaleX(-1);
+}
+
+.fidv-canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  transform: scaleX(-1);
+}
+
+/* ─── Lớp phủ trạng thái tải mô hình & lỗi ─── */
+.fidv-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.fidv-overlay--loading {
+  background-color: rgba(15, 23, 42, 0.85);
+  color: #FFFFFF;
+  gap: 12px;
+  padding: 20px;
+}
+
+.fidv-overlay--init-error {
+  background-color: rgba(15, 23, 42, 0.95);
+  color: #F87171;
+  padding: 24px;
+  gap: 12px;
+}
+
+.fidv-overlay--camera-error {
+  background-color: rgba(15, 23, 42, 0.9);
+  color: #F87171;
+  padding: 20px;
+  gap: 10px;
+}
+
+@keyframes fidv-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.fidv-spin-icon {
+  animation: fidv-spin 1s linear infinite;
+}
+
+.fidv-loading-text {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.fidv-init-error-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #FFFFFF;
+}
+
+.fidv-init-error-detail {
+  font-size: 13px;
+  color: #FECACA;
+  max-width: 440px;
+}
+
+.fidv-camera-error-text {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.fidv-retry-btn {
+  margin-top: 8px;
+  padding: 6px 14px;
+  border-radius: 6px;
+  background-color: #DC2626;
+  color: #FFFFFF;
+  border: none;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* ─── Banner kết quả so khớp khuôn mặt ─── */
+.fidv-match-banner {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  right: 12px;
+  backdrop-filter: blur(4px);
+  color: #FFFFFF;
+  padding: 10px 14px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.2);
+}
+
+.fidv-match-banner--matched {
+  background-color: rgba(6, 78, 59, 0.92);
+  border: 1px solid #10B981;
+}
+
+.fidv-match-banner--mismatch {
+  background-color: rgba(153, 27, 27, 0.92);
+  border: 1px solid #EF4444;
+}
+
+.fidv-match-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.fidv-match-name {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.fidv-match-name--mismatch {
+  color: #FEE2E2;
+}
+
+.fidv-match-code {
+  margin-left: 6px;
+  font-size: 11px;
+  color: #A7F3D0;
+  font-weight: 500;
+}
+
+.fidv-match-sub {
+  font-size: 11px;
+  color: #D1FAE5;
+}
+
+.fidv-match-sub--mismatch {
+  color: #FECACA;
+}
+
+.fidv-distance-badge {
+  padding: 4px 10px;
+  border-radius: 14px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.fidv-distance-badge--matched {
+  background-color: #059669;
+}
+
+.fidv-distance-badge--mismatch {
+  background-color: #DC2626;
+}

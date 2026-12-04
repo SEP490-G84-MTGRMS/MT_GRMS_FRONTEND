@@ -1,0 +1,146 @@
+/* ==========================================================================
+   CreatePayslipModal — Modal khởi tạo bảng lương hàng loạt theo kỳ tháng
+   ========================================================================== */
+
+/* ─── Khung modal & phần thân ─── */
+.emp-modal-card.cpm-modal-card {
+  max-width: 680px;
+  width: 100%;
+}
+
+.emp-modal-header h3.cpm-modal-title {
+  margin: 0;
+}
+
+.emp-modal-body.cpm-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* ─── Banner thông báo lỗi ─── */
+.cpm-error-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  background: #FEF2F2;
+  border: 1px solid #FCA5A5;
+  border-radius: 8px;
+  color: #991B1B;
+  font-size: 13px;
+}
+
+.cpm-icon-shrink {
+  flex-shrink: 0;
+}
+
+/* ─── Nhóm trường nhập liệu ─── */
+.emp-form-group.cpm-form-group {
+  margin-bottom: 0;
+}
+
+/* ─── Lưới chọn nhanh hình thức lương ─── */
+.cpm-salary-type-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.cpm-salary-type-btn {
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid #CBD5E1;
+  background: #FFFFFF;
+  color: #475569;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.cpm-salary-type-btn--active {
+  border: 1.5px solid #0F766E;
+  background: #F0FDFA;
+  color: #0F766E;
+  font-weight: 600;
+}
+
+/* ─── Thanh tóm tắt cấu hình chuẩn công ─── */
+.cpm-policy-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 12px;
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 8px;
+}
+
+.cpm-policy-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 13px;
+  color: #334155;
+}
+
+.cpm-policy-feedback {
+  color: #047857;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.emp-btn.emp-btn-secondary.cpm-config-btn {
+  font-size: 12px;
+  padding: 4px 10px;
+  height: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* ─── Trường ghi chú & bộ đếm ký tự ─── */
+.cpm-note-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 4px;
+}
+
+.emp-form-label.cpm-note-label {
+  margin-bottom: 0;
+}
+
+.cpm-note-counter {
+  font-size: 11px;
+  color: #94A3B8;
+}
+
+.cpm-note-counter--over {
+  color: #EF4444;
+}
+
+.emp-form-input.cpm-input--error {
+  border-color: #EF4444;
+}
+
+.cpm-hint-text {
+  font-size: 12px;
+  color: #64748B;
+}
+
+/* ─── Nút gửi form ─── */
+.emp-btn.emp-btn-primary.cpm-submit-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}

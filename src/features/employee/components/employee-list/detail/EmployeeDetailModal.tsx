@@ -3,6 +3,7 @@ import { Pencil, Loader2 } from 'lucide-react';
 import type { Employee } from '../../../types';
 import { employeeApi } from '../../../api/employeeApi';
 import { CreateUserModal } from '../identity-account/CreateUserModal';
+import './EmployeeDetailModal.css';
 
 interface EmployeeDetailModalProps {
   isOpen: boolean;
@@ -93,9 +94,9 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
       <div className="emp-modal-overlay">
         <div className="emp-modal-card">
           {/* Header Bar */}
-          <div className="emp-modal-header" style={{ background: '#F8FAFC' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-              <div className="emp-avatar-cell" style={{ width: 44, height: 44, fontSize: 20 }}>
+          <div className="emp-modal-header edm-header">
+            <div className="edm-header-profile">
+              <div className="emp-avatar-cell edm-avatar">
                 {employee.avatarUrl ? (
                   <img src={employee.avatarUrl} alt={employee.fullName} />
                 ) : (
@@ -103,22 +104,22 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
                 )}
               </div>
               <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <h3 style={{ margin: 0, fontSize: 18 }}>{employee.fullName}</h3>
+                <div className="edm-name-row">
+                  <h3 className="edm-name-title">{employee.fullName}</h3>
                   <span
                     className={`emp-status-pill ${employee.status === 'active' ? 'active' : 'inactive'}`}
                   >
                     {employee.status === 'active' ? 'Đang làm việc' : 'Đã nghỉ'}
                   </span>
                 </div>
-                <div style={{ fontSize: 13, color: '#64748B', marginTop: 2, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                <div className="edm-meta-row">
                   <span>Mã NV: <b>{employee.employeeCode}</b></span>
                   <span>&bull;</span>
                   <span>SĐT: <b>{employee.phone}</b></span>
                   <span>&bull;</span>
                   <span>Chi nhánh: <b>{employee.workingBranchNames?.join(', ') || 'Chưa phân bổ'}</b></span>
                   {isLoading && (
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: '#0F766E', fontSize: 12, fontWeight: 500, marginLeft: 6 }}>
+                    <span className="edm-sync-indicator">
                       <Loader2 size={13} className="animate-spin" /> Đang đồng bộ từ hệ thống...
                     </span>
                   )}
@@ -126,10 +127,10 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
               </div>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <div style={{ textAlign: 'right', marginRight: 12 }}>
-                <div style={{ fontSize: 11, color: '#64748B', fontWeight: 600 }}>NỢ & TẠM ỨNG</div>
-                <div className={`emp-debt-value ${employee.debtAmount === 0 ? 'zero' : ''}`} style={{ fontSize: 16 }}>
+            <div className="edm-header-right">
+              <div className="edm-debt-summary">
+                <div className="edm-debt-label">NỢ & TẠM ỨNG</div>
+                <div className={`emp-debt-value edm-debt-value ${employee.debtAmount === 0 ? 'zero' : ''}`}>
                   {formatVND(employee.debtAmount)}
                 </div>
               </div>
@@ -160,33 +161,12 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
           {/* Body Content */}
           <div className="emp-modal-body">
             {loadError && (
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  padding: '10px 16px',
-                  background: '#FEF2F2',
-                  border: '1px solid #FECACA',
-                  borderRadius: 8,
-                  color: '#DC2626',
-                  fontSize: 13,
-                  marginBottom: 16,
-                }}
-              >
+              <div className="edm-load-error">
                 <span>{loadError}</span>
                 <button
                   type="button"
                   onClick={() => initialEmployee?.id && fetchDetail(initialEmployee.id)}
-                  style={{
-                    border: 'none',
-                    background: 'transparent',
-                    color: '#DC2626',
-                    cursor: 'pointer',
-                    fontWeight: 600,
-                    textDecoration: 'underline',
-                    padding: 0,
-                  }}
+                  className="edm-retry-btn"
                 >
                   Thử lại
                 </button>
@@ -199,32 +179,32 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
                 {/* Cột 1: Liên hệ & Cá nhân */}
                 <div className="emp-section-card">
                   <div className="emp-section-title">Thông tin liên hệ & Cá nhân</div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 12, fontSize: 13 }}>
+                  <div className="edm-info-list">
                     <div>
-                      <span style={{ color: '#64748B' }}>Số điện thoại:</span>
-                      <div style={{ fontWeight: 600 }}>{employee.phone}</div>
+                      <span className="edm-field-label">Số điện thoại:</span>
+                      <div className="edm-field-value">{employee.phone}</div>
                     </div>
                     <div>
-                      <span style={{ color: '#64748B' }}>Email:</span>
-                      <div style={{ fontWeight: 600 }}>{employee.email || 'Chưa cập nhật'}</div>
+                      <span className="edm-field-label">Email:</span>
+                      <div className="edm-field-value">{employee.email || 'Chưa cập nhật'}</div>
                     </div>
                     <div>
-                      <span style={{ color: '#64748B' }}>Giới tính:</span>
-                      <div style={{ fontWeight: 600 }}>
+                      <span className="edm-field-label">Giới tính:</span>
+                      <div className="edm-field-value">
                         {employee.gender === 'female' ? 'Nữ' : employee.gender === 'male' ? 'Nam' : 'Chưa cập nhật'}
                       </div>
                     </div>
                     <div>
-                      <span style={{ color: '#64748B' }}>Ngày sinh:</span>
-                      <div style={{ fontWeight: 600 }}>{formatDateDisplay(employee.dateOfBirth)}</div>
+                      <span className="edm-field-label">Ngày sinh:</span>
+                      <div className="edm-field-value">{formatDateDisplay(employee.dateOfBirth)}</div>
                     </div>
                     <div>
-                      <span style={{ color: '#64748B' }}>CMND / CCCD:</span>
-                      <div style={{ fontWeight: 600 }}>{employee.citizenId || 'Chưa cập nhật'}</div>
+                      <span className="edm-field-label">CMND / CCCD:</span>
+                      <div className="edm-field-value">{employee.citizenId || 'Chưa cập nhật'}</div>
                     </div>
                     <div>
-                      <span style={{ color: '#64748B' }}>Địa chỉ thường trú:</span>
-                      <div style={{ fontWeight: 600 }}>
+                      <span className="edm-field-label">Địa chỉ thường trú:</span>
+                      <div className="edm-field-value">
                         {employee.address || 'Chưa cập nhật'}
                       </div>
                     </div>
@@ -234,35 +214,26 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
                 {/* Cột 2: Công việc */}
                 <div className="emp-section-card">
                   <div className="emp-section-title">Thông tin công việc</div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 12, fontSize: 13 }}>
+                  <div className="edm-info-list">
                     <div>
-                      <span style={{ color: '#64748B' }}>Chi nhánh làm việc:</span>
-                      <div style={{ fontWeight: 600 }}>
+                      <span className="edm-field-label">Chi nhánh làm việc:</span>
+                      <div className="edm-field-value">
                         {employee.workingBranchNames?.join(', ') || 'Chưa phân bổ'}
                       </div>
                     </div>
                     <div>
-                      <span style={{ color: '#64748B' }}>Ngày bắt đầu làm:</span>
-                      <div style={{ fontWeight: 600 }}>{formatDateDisplay(employee.startDate)}</div>
+                      <span className="edm-field-label">Ngày bắt đầu làm:</span>
+                      <div className="edm-field-value">{formatDateDisplay(employee.startDate)}</div>
                     </div>
                     <div>
-                      <span style={{ color: '#64748B' }}>Tài khoản phần mềm:</span>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 2 }}>
-                        <span style={{ fontWeight: 600 }}>{employee.userName || 'Chưa cấp tài khoản'}</span>
+                      <span className="edm-field-label">Tài khoản phần mềm:</span>
+                      <div className="edm-account-row">
+                        <span className="edm-field-value">{employee.userName || 'Chưa cấp tài khoản'}</span>
                         {!employee.userName && (
                           <button
                             type="button"
                             onClick={() => setShowCreateUser(true)}
-                            style={{
-                              background: '#F0FDFA',
-                              border: '1px solid #99F6E4',
-                              color: '#0F766E',
-                              borderRadius: 4,
-                              padding: '2px 8px',
-                              fontSize: 11,
-                              fontWeight: 600,
-                              cursor: 'pointer',
-                            }}
+                            className="edm-create-account-btn"
                           >
                             + Cấp tài khoản
                           </button>
@@ -275,24 +246,24 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
                 {/* Cột 3: Ngân hàng & Ghi chú */}
                 <div className="emp-section-card">
                   <div className="emp-section-title">Tài khoản thanh toán & Ghi chú</div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 12, fontSize: 13 }}>
+                  <div className="edm-info-list">
                     <div>
-                      <span style={{ color: '#64748B' }}>Số tài khoản:</span>
-                      <div style={{ fontWeight: 600, letterSpacing: 0.5 }}>
+                      <span className="edm-field-label">Số tài khoản:</span>
+                      <div className="edm-field-value edm-field-value--spaced">
                         {employee.bankAccountNumber || 'Chưa cập nhật'}
                       </div>
                     </div>
                     <div>
-                      <span style={{ color: '#64748B' }}>Ngân hàng:</span>
-                      <div style={{ fontWeight: 600 }}>{employee.bankName || 'Chưa cập nhật'}</div>
+                      <span className="edm-field-label">Ngân hàng:</span>
+                      <div className="edm-field-value">{employee.bankName || 'Chưa cập nhật'}</div>
                     </div>
                     <div>
-                      <span style={{ color: '#64748B' }}>Chủ tài khoản:</span>
-                      <div style={{ fontWeight: 600 }}>{employee.bankAccountHolder || employee.fullName}</div>
+                      <span className="edm-field-label">Chủ tài khoản:</span>
+                      <div className="edm-field-value">{employee.bankAccountHolder || employee.fullName}</div>
                     </div>
-                    <div style={{ marginTop: 8 }}>
-                      <span style={{ color: '#64748B' }}>Ghi chú nhân sự:</span>
-                      <div style={{ fontStyle: employee.note ? 'normal' : 'italic', color: '#475569' }}>
+                    <div className="edm-note-block">
+                      <span className="edm-field-label">Ghi chú nhân sự:</span>
+                      <div className={`edm-note-text ${employee.note ? '' : 'edm-note-text--empty'}`}>
                         {employee.note || 'Không có ghi chú.'}
                       </div>
                     </div>
@@ -310,8 +281,7 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
                     {onEdit && (
                       <button
                         type="button"
-                        className="emp-btn emp-btn-outline-teal"
-                        style={{ height: 32, fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                        className="emp-btn emp-btn-outline-teal edm-adjust-salary-btn"
                         onClick={() => onEdit(employee)}
                       >
                         <Pencil size={13} />
@@ -319,10 +289,10 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
                       </button>
                     )}
                   </div>
-                  <div className="emp-grid-2" style={{ fontSize: 14 }}>
+                  <div className="emp-grid-2 edm-salary-grid">
                     <div>
-                      <span style={{ color: '#64748B' }}>Hình thức tính lương:</span>
-                      <div style={{ fontWeight: 600, marginTop: 4 }}>
+                      <span className="edm-field-label">Hình thức tính lương:</span>
+                      <div className="edm-salary-value">
                         {employee.salaryConfig?.salaryType === 'monthly'
                           ? 'Cố định hàng tháng'
                           : employee.salaryConfig?.salaryType === 'hourly'
@@ -331,27 +301,24 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
                       </div>
                     </div>
                     <div>
-                      <span style={{ color: '#64748B' }}>Mức lương cơ bản:</span>
-                      <div style={{ fontWeight: 700, fontSize: 18, color: '#0F766E', marginTop: 4 }}>
+                      <span className="edm-field-label">Mức lương cơ bản:</span>
+                      <div className="edm-salary-highlight">
                         {formatVND(employee.salaryConfig?.baseSalary)}
                       </div>
                     </div>
                   </div>
                   {employee.salaryConfig?.salaryType === 'monthly' && (
-                    <div
-                      className="emp-grid-2"
-                      style={{ fontSize: 14, marginTop: 12, paddingTop: 12, borderTop: '1px dashed #E2E8F0' }}
-                    >
+                    <div className="emp-grid-2 edm-insurance-grid">
                       <div>
-                        <span style={{ color: '#64748B' }}>Hợp đồng lao động (BHXH/BHYT/BHTN):</span>
-                        <div style={{ fontWeight: 600, marginTop: 4 }}>
+                        <span className="edm-field-label">Hợp đồng lao động (BHXH/BHYT/BHTN):</span>
+                        <div className="edm-salary-value">
                           {employee.salaryConfig?.hasLaborContract ? 'Có tham gia (10.5%)' : 'Không tham gia'}
                         </div>
                       </div>
                       {employee.salaryConfig?.hasLaborContract && (
                         <div>
-                          <span style={{ color: '#64748B' }}>Mức lương đóng bảo hiểm:</span>
-                          <div style={{ fontWeight: 700, fontSize: 15, color: '#0F172A', marginTop: 4 }}>
+                          <span className="edm-field-label">Mức lương đóng bảo hiểm:</span>
+                          <div className="edm-insurance-value">
                             {formatVND(employee.salaryConfig?.insuranceBaseSalary ?? employee.salaryConfig?.baseSalary)}
                           </div>
                         </div>
@@ -364,20 +331,20 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
                   <div className="emp-section-title">Hệ số làm thêm giờ (OT)</div>
                   <div className="emp-grid-2">
                     <div>
-                      <span style={{ color: '#64748B', fontSize: 12 }}>Ngày thường:</span>
-                      <div style={{ fontWeight: 600 }}>{employee.salaryConfig?.otWeekday || '150%'}</div>
+                      <span className="edm-field-label edm-field-label--sm">Ngày thường:</span>
+                      <div className="edm-field-value">{employee.salaryConfig?.otWeekday || '150%'}</div>
                     </div>
                     <div>
-                      <span style={{ color: '#64748B', fontSize: 12 }}>Chủ nhật / Nghỉ tuần:</span>
-                      <div style={{ fontWeight: 600 }}>{employee.salaryConfig?.otSunday || '200%'}</div>
+                      <span className="edm-field-label edm-field-label--sm">Chủ nhật / Nghỉ tuần:</span>
+                      <div className="edm-field-value">{employee.salaryConfig?.otSunday || '200%'}</div>
                     </div>
                   </div>
                 </div>
 
                 <div className="emp-section-card">
-                  <div className="emp-section-title" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div className="emp-section-title edm-section-title--between">
                     <span>Các khoản phụ cấp áp dụng</span>
-                    <span style={{ fontSize: 13, fontWeight: 600, color: '#0F766E' }}>
+                    <span className="edm-allowance-total">
                       Tổng:{' '}
                       {formatVND(
                         (employee.salaryConfig?.allowances || [])
@@ -387,11 +354,11 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
                       đ
                     </span>
                   </div>
-                  <table className="emp-table" style={{ border: '1px solid #E2E8F0', borderRadius: 8 }}>
+                  <table className="emp-table edm-allowance-table">
                     <thead>
                       <tr>
                         <th>Tên phụ cấp</th>
-                        <th className="align-right" style={{ width: 220 }}>Mức phụ cấp</th>
+                        <th className="align-right edm-allowance-col-amount">Mức phụ cấp</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -400,15 +367,15 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
                           .filter((a) => a.enabled)
                           .map((a, idx) => (
                             <tr key={a.id || idx}>
-                              <td style={{ fontWeight: 600 }}>{a.name}</td>
-                              <td className="align-right" style={{ fontWeight: 600, color: '#0F766E' }}>
+                              <td className="edm-allowance-name">{a.name}</td>
+                              <td className="align-right edm-allowance-amount">
                                 {formatVND(a.amount)} đ
                               </td>
                             </tr>
                           ))
                       ) : (
                         <tr>
-                          <td colSpan={2} style={{ textAlign: 'center', color: '#94A3B8', padding: 24 }}>
+                          <td colSpan={2} className="edm-allowance-empty">
                             Không có phụ cấp nào đang áp dụng cho nhân viên này
                           </td>
                         </tr>
@@ -425,8 +392,7 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
             {onDelete && (
               <button
                 type="button"
-                className="emp-btn emp-btn-danger-outline"
-                style={{ marginRight: 'auto' }}
+                className="emp-btn emp-btn-danger-outline edm-delete-btn"
                 onClick={() => {
                   onDelete(employee.id);
                 }}

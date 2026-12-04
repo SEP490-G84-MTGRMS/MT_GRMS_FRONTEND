@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { FC } from 'react';
 import { QrCode, Download, Copy, Check, Eye, AlertCircle } from 'lucide-react';
 import { getVietQrUrl } from '../../../supplier/lib/vietQrHelper';
+import './EmployeeVietQrCard.css';
 
 interface EmployeeVietQrCardProps {
   bankName?: string;
@@ -74,99 +75,28 @@ export const EmployeeVietQrCard: FC<EmployeeVietQrCardProps> = ({
     <>
       <div
         data-testid="employee-vietqr-card"
-        style={{
-          marginTop: 12,
-          padding: compact ? '12px 14px' : '16px 18px',
-          background: 'var(--blue-light, #F0FDFA)',
-          border: '1px solid var(--blue-border, #99F6E4)',
-          borderRadius: 10,
-        }}
+        className={`evqr-card${compact ? ' evqr-card--compact' : ''}`}
       >
         {/* Header Badge */}
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            gap: 8,
-            flexWrap: 'wrap',
-            marginBottom: 10,
-          }}
-        >
-          <div
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-              padding: '3px 9px',
-              borderRadius: 999,
-              background: '#CCFBF1',
-              color: '#0F766E',
-              fontSize: 12,
-              fontWeight: 700,
-            }}
-          >
+        <div className="evqr-header">
+          <div className="evqr-badge">
             <QrCode size={14} />
             <span>VietQR • Napas 247</span>
           </div>
-          <span style={{ fontSize: 12, color: '#475569' }}>Tự động nhận diện tài khoản</span>
+          <span className="evqr-hint">Tự động nhận diện tài khoản</span>
         </div>
 
         {/* Main Content: QR + Transfer Info */}
-        <div
-          style={{
-            display: 'flex',
-            gap: 16,
-            alignItems: 'center',
-            flexWrap: 'wrap',
-          }}
-        >
+        <div className="evqr-content">
           {/* QR Image Box */}
-          <div
-            style={{
-              width: compact ? 148 : 172,
-              minHeight: compact ? 148 : 172,
-              background: '#FFFFFF',
-              border: '1px solid #E2E8F0',
-              borderRadius: 8,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              padding: 6,
-              position: 'relative',
-              flexShrink: 0,
-            }}
-          >
+          <div className={`evqr-qr-box${compact ? ' evqr-qr-box--compact' : ''}`}>
             {!imageLoaded && !imageError && (
-              <div
-                style={{
-                  position: 'absolute',
-                  inset: 0,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontSize: 11.5,
-                  color: '#64748B',
-                  textAlign: 'center',
-                  padding: 8,
-                }}
-              >
+              <div className="evqr-qr-loading">
                 Đang tạo mã VietQR...
               </div>
             )}
             {imageError ? (
-              <div
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  gap: 4,
-                  fontSize: 11.5,
-                  color: '#DC2626',
-                  textAlign: 'center',
-                  padding: 8,
-                }}
-              >
+              <div className="evqr-qr-error">
                 <AlertCircle size={18} />
                 <span>Không tải được ảnh QR</span>
               </div>
@@ -178,51 +108,43 @@ export const EmployeeVietQrCard: FC<EmployeeVietQrCardProps> = ({
                 onError={() => setImageError(true)}
                 onClick={() => setIsZoomed(true)}
                 title="Bấm để phóng to mã QR"
-                style={{
-                  width: '100%',
-                  height: 'auto',
-                  borderRadius: 6,
-                  cursor: 'pointer',
-                  opacity: imageLoaded ? 1 : 0,
-                  transition: 'opacity 0.15s ease',
-                }}
+                className={`evqr-qr-img${imageLoaded ? ' evqr-qr-img--loaded' : ''}`}
               />
             )}
           </div>
 
           {/* Transfer Details & Quick Actions */}
-          <div style={{ flex: 1, minWidth: 220, display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12.5 }}>
+          <div className="evqr-details">
             <div>
-              <span style={{ color: '#64748B' }}>Ngân hàng: </span>
-              <strong style={{ color: '#0F172A' }}>{bankName || 'Chưa xác định'}</strong>
+              <span className="evqr-detail-label">Ngân hàng: </span>
+              <strong className="evqr-detail-value">{bankName || 'Chưa xác định'}</strong>
             </div>
             <div>
-              <span style={{ color: '#64748B' }}>Số tài khoản: </span>
-              <strong style={{ color: '#0F766E', fontFamily: 'monospace' }}>{trimmedAccountNo}</strong>
+              <span className="evqr-detail-label">Số tài khoản: </span>
+              <strong className="evqr-detail-value--account">{trimmedAccountNo}</strong>
             </div>
             {accountHolder && (
               <div>
-                <span style={{ color: '#64748B' }}>Chủ tài khoản: </span>
-                <strong style={{ color: '#0F172A' }}>{accountHolder.toUpperCase()}</strong>
+                <span className="evqr-detail-label">Chủ tài khoản: </span>
+                <strong className="evqr-detail-value">{accountHolder.toUpperCase()}</strong>
               </div>
             )}
             <div>
-              <span style={{ color: '#64748B' }}>Số tiền: </span>
-              <strong style={{ color: '#0F172A' }}>{formattedAmount}</strong>
+              <span className="evqr-detail-label">Số tiền: </span>
+              <strong className="evqr-detail-value">{formattedAmount}</strong>
             </div>
             {description && (
               <div>
-                <span style={{ color: '#64748B' }}>Nội dung CK: </span>
-                <strong style={{ color: '#0F172A', fontFamily: 'monospace' }}>{description}</strong>
+                <span className="evqr-detail-label">Nội dung CK: </span>
+                <strong className="evqr-detail-value--mono">{description}</strong>
               </div>
             )}
 
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+            <div className="evqr-actions">
               <button
                 type="button"
                 onClick={() => handleCopy(trimmedAccountNo, 'acc')}
-                className="emp-btn emp-btn-secondary"
-                style={{ padding: '4px 10px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                className="emp-btn emp-btn-secondary evqr-action-btn"
               >
                 {copiedAcc ? <Check size={13} color="#16A34A" /> : <Copy size={13} />}
                 <span>{copiedAcc ? 'Đã sao chép STK' : 'Sao chép STK'}</span>
@@ -232,8 +154,7 @@ export const EmployeeVietQrCard: FC<EmployeeVietQrCardProps> = ({
                 <button
                   type="button"
                   onClick={() => handleCopy(description, 'desc')}
-                  className="emp-btn emp-btn-secondary"
-                  style={{ padding: '4px 10px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                  className="emp-btn emp-btn-secondary evqr-action-btn"
                 >
                   {copiedDesc ? <Check size={13} color="#16A34A" /> : <Copy size={13} />}
                   <span>{copiedDesc ? 'Đã sao chép ND' : 'Sao chép ND'}</span>
@@ -245,8 +166,7 @@ export const EmployeeVietQrCard: FC<EmployeeVietQrCardProps> = ({
                   <button
                     type="button"
                     onClick={() => setIsZoomed(true)}
-                    className="emp-btn emp-btn-secondary"
-                    style={{ padding: '4px 10px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                    className="emp-btn emp-btn-secondary evqr-action-btn"
                   >
                     <Eye size={13} />
                     <span>Phóng to</span>
@@ -254,16 +174,7 @@ export const EmployeeVietQrCard: FC<EmployeeVietQrCardProps> = ({
                   <button
                     type="button"
                     onClick={handleDownloadQr}
-                    className="emp-btn emp-btn-primary"
-                    style={{
-                      padding: '4px 10px',
-                      fontSize: 12,
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 4,
-                      background: 'var(--blue-primary, #0F766E)',
-                      borderColor: 'var(--blue-primary, #0F766E)',
-                    }}
+                    className="emp-btn emp-btn-primary evqr-action-btn evqr-action-btn--primary"
                   >
                     <Download size={13} />
                     <span>Tải QR</span>
@@ -278,17 +189,15 @@ export const EmployeeVietQrCard: FC<EmployeeVietQrCardProps> = ({
       {/* Modal phóng to QR */}
       {isZoomed && (
         <div
-          className="emp-modal-overlay"
-          style={{ zIndex: 1100 }}
+          className="emp-modal-overlay evqr-zoom-overlay"
           onClick={() => setIsZoomed(false)}
         >
           <div
-            className="emp-modal-card"
-            style={{ maxWidth: 420, width: '100%', padding: 20 }}
+            className="emp-modal-card evqr-zoom-card"
             onClick={(e) => e.stopPropagation()}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, color: '#0F172A' }}>
+            <div className="evqr-zoom-header">
+              <div className="evqr-zoom-title">
                 <QrCode size={18} color="#0F766E" />
                 <span>VietQR • Napas 247 — {bankName || 'Ngân hàng'}</span>
               </div>
@@ -296,13 +205,13 @@ export const EmployeeVietQrCard: FC<EmployeeVietQrCardProps> = ({
                 &times;
               </button>
             </div>
-            <div style={{ textAlign: 'center' }}>
+            <div className="evqr-zoom-body">
               <img
                 src={qrUrl}
                 alt={`VietQR Zoom ${trimmedAccountNo}`}
-                style={{ width: '100%', maxWidth: 340, borderRadius: 10, border: '1px solid #E2E8F0' }}
+                className="evqr-zoom-img"
               />
-              <div style={{ marginTop: 10, fontSize: 13, color: '#475569' }}>
+              <div className="evqr-zoom-meta">
                 <div><strong>STK:</strong> {trimmedAccountNo}</div>
                 {accountHolder && <div><strong>Chủ TK:</strong> {accountHolder.toUpperCase()}</div>}
                 <div><strong>Số tiền:</strong> {formattedAmount}</div>

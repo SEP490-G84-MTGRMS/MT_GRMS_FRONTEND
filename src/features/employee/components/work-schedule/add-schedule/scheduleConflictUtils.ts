@@ -1,22 +1,30 @@
 /**
- * Các hàm thuần xử lý khung giờ ca, màu ca, ánh xạ thứ trong tuần và kiểm tra xung đột phân ca
- * (trùng ca, trùng khung giờ, vượt trần 12 giờ/ngày) dùng chung cho cả Create và Edit trong `AddScheduleModal`.
+ * Các hàm thuần xử lý khung giờ ca, màu sắc đại diện, ánh xạ thứ trong tuần và kiểm tra xung đột phân ca
+ * (trùng cùng một ca, chồng lấn khung giờ, vượt trần 12 giờ/ngày) dùng chung cho cả Create và Edit trong `AddScheduleModal`.
  */
 import type { Employee, WorkShiftDefinition, ScheduleAssignment } from '../../../types';
 import type { ShiftConfigDto } from '../../../api/shiftConfigApi';
 import { getVietnamToday } from '../../../lib/vietnamTime';
 
+/** Mã thứ trong tuần theo chuẩn lịch làm việc của hệ thống (Thứ 2 đến Chủ nhật). */
 export type DayOfWeekKey = 'T2' | 'T3' | 'T4' | 'T5' | 'T6' | 'T7' | 'CN';
 
+/** Thông tin một ngày trong tuần hiện hành dùng để hiển thị nút chọn thứ và kiểm tra xung đột theo ngày. */
 export interface ActiveDayItem {
+  /** Mã thứ viết tắt (`T2`..`CN`). */
   key: DayOfWeekKey;
+  /** Nhãn hiển thị tiếng Việt (ví dụ: `Thứ 2`, `Chủ nhật`). */
   label: string;
+  /** Chuỗi ngày hiển thị ngắn dạng `dd/MM` hoặc `dd/MM/yyyy`. */
   date: string;
+  /** Ngày định dạng ISO `YYYY-MM-DD` (có thể rỗng nếu dùng dữ liệu mặc định). */
   dateIso: string;
 }
 
+/** Danh sách cố định 7 mã thứ hợp lệ từ Thứ 2 đến Chủ nhật, dùng để kiểm tra hợp lệ dữ liệu từ API. */
 export const VALID_DAYS: readonly DayOfWeekKey[] = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 
+/** Bảng ánh xạ thứ tự sắp xếp (1..7) của các ngày trong tuần từ Thứ 2 đến Chủ nhật. */
 export const DAY_ORDER: Record<DayOfWeekKey, number> = {
   T2: 1,
   T3: 2,
@@ -27,6 +35,7 @@ export const DAY_ORDER: Record<DayOfWeekKey, number> = {
   CN: 7,
 };
 
+/** Danh sách 7 ngày mặc định dự phòng khi modal không được truyền `weekDays` từ màn hình lịch. */
 export const DAYS: Array<{ key: DayOfWeekKey; label: string; date: string }> = [
   { key: 'T2', label: 'Thứ 2', date: '28/09' },
   { key: 'T3', label: 'Thứ 3', date: '29/09' },
@@ -37,6 +46,7 @@ export const DAYS: Array<{ key: DayOfWeekKey; label: string; date: string }> = [
   { key: 'CN', label: 'Chủ nhật', date: '04/10' },
 ];
 
+/** Ánh xạ giá trị trả về của `Date.prototype.getDay()` (0 = Chủ nhật .. 6 = Thứ 7) sang `DayOfWeekKey`. */
 const DAY_OF_WEEK_MAP: Record<number, DayOfWeekKey> = {
   0: 'CN',
   1: 'T2',
@@ -47,6 +57,7 @@ const DAY_OF_WEEK_MAP: Record<number, DayOfWeekKey> = {
   6: 'T7',
 };
 
+/** Bảng màu hex mặc định theo từ khóa tên ca để phân biệt trực quan trên bảng lịch tuần. */
 const SHIFT_COLORS: Record<string, string> = {
   'ca sáng': '#F59E0B',
   'ca chiều': '#3B82F6',
@@ -56,6 +67,13 @@ const SHIFT_COLORS: Record<string, string> = {
   'ca gãy': '#EC4899',
 };
 
+/**
+ * Xác định mã màu hex đại diện cho ca làm việc dựa trên từ khóa trong tên ca.
+ * Nếu không khớp từ khóa nào sẽ trả về màu xanh teal mặc định `#0F766E`.
+ *
+ * @param shiftName Tên ca làm việc cần lấy màu.
+ * @returns Mã màu hex tương ứng.
+ */
 export function getShiftColor(shiftName: string): string {
   const lower = (shiftName || '').toLowerCase();
   for (const [key, color] of Object.entries(SHIFT_COLORS)) {
@@ -66,6 +84,13 @@ export function getShiftColor(shiftName: string): string {
   return '#0F766E';
 }
 
+/**
+ * Chuyển đổi DTO cấu hình ca từ backend (`ShiftConfigDto`) sang mô hình `WorkShiftDefinition`
+ * phục vụ hiển thị trong dropdown chọn ca và tính toán thời lượng ca trên frontend.
+ *
+ * @param c Bản ghi cấu hình ca trả về từ `shiftConfigApi`.
+ * @returns Đối tượng `WorkShiftDefinition` đã chuẩn hóa giờ `HH:mm`, màu sắc và danh sách chi nhánh.
+ */
 export function mapShiftConfigToDefinition(c: ShiftConfigDto): WorkShiftDefinition {
   const start = (c.startTime || '00:00').substring(0, 5);
   const end = (c.endTime || '00:00').substring(0, 5);
@@ -86,6 +111,14 @@ export function mapShiftConfigToDefinition(c: ShiftConfigDto): WorkShiftDefiniti
   };
 }
 
+/**
+ * Lọc danh sách ca làm việc theo danh sách chi nhánh của nhân viên.
+ * Các ca dùng chung (không gắn `branchId`/`branchIds`) luôn được giữ lại.
+ *
+ * @param shiftsList Toàn bộ danh sách ca mẫu hiện có.
+ * @param branchIds Danh sách ID chi nhánh làm việc/hưởng lương của nhân viên.
+ * @returns Danh sách ca hợp lệ có thể phân cho nhân viên.
+ */
 export function filterShiftsByBranches(
   shiftsList: WorkShiftDefinition[],
   branchIds: string[]
@@ -99,6 +132,13 @@ export function filterShiftsByBranches(
   });
 }
 
+/**
+ * Suy ra mã thứ trong tuần (`T2`..`CN`) từ một bản ghi phân ca theo thứ tự ưu tiên:
+ * `dayOfWeek` hợp lệ → `workDate` → `dateStr` (`dd/MM` hoặc `dd/MM/yyyy`) → mặc định `'T2'`.
+ *
+ * @param s Bản ghi phân ca cần xác định thứ trong tuần.
+ * @returns Mã thứ `DayOfWeekKey`.
+ */
 export function getScheduleDayOfWeek(s: ScheduleAssignment): DayOfWeekKey {
   if (s.dayOfWeek && (VALID_DAYS as readonly string[]).includes(s.dayOfWeek)) {
     return s.dayOfWeek as DayOfWeekKey;
@@ -120,6 +160,12 @@ export function getScheduleDayOfWeek(s: ScheduleAssignment): DayOfWeekKey {
   return 'T2';
 }
 
+/**
+ * Chuyển chuỗi giờ dạng `HH:mm` hoặc `HH:mm:ss` sang tổng số phút tính từ 00:00.
+ *
+ * @param timeStr Chuỗi thời gian đầu vào.
+ * @returns Tổng số phút (trả về `0` nếu chuỗi rỗng).
+ */
 export function parseTimeToMinutes(timeStr?: string): number {
   if (!timeStr) return 0;
   const parts = timeStr.trim().split(':');
@@ -128,6 +174,14 @@ export function parseTimeToMinutes(timeStr?: string): number {
   return h * 60 + m;
 }
 
+/**
+ * Quy đổi khung giờ bắt đầu - kết thúc của một ca sang khoảng phút `[startMin, endMin]`.
+ * Tự động cộng thêm `24 * 60` phút cho `endMin` nếu là ca qua đêm (`endMin <= startMin`).
+ *
+ * @param startStr Giờ bắt đầu ca (ví dụ `'22:00'`).
+ * @param endStr Giờ kết thúc ca (ví dụ `'06:00'`).
+ * @returns Bộ `[startMin, endMin]` biểu diễn khoảng thời gian liên tục theo phút.
+ */
 export function getShiftIntervalMinutes(startStr: string, endStr: string): [number, number] {
   const startMin = parseTimeToMinutes(startStr);
   let endMin = parseTimeToMinutes(endStr);
@@ -137,6 +191,14 @@ export function getShiftIntervalMinutes(startStr: string, endStr: string): [numb
   return [startMin, endMin];
 }
 
+/**
+ * Tính số giờ làm việc của một phân ca đã tồn tại để phục vụ cộng dồn giới hạn 12 giờ/ngày.
+ * Ưu tiên lần lượt: `durationHours` của bản ghi → `totalHours` từ cấu hình ca khớp → tính từ chuỗi `shiftTime` → mặc định `8` giờ.
+ *
+ * @param a Bản ghi phân ca cần lấy thời lượng.
+ * @param shiftsList Danh sách cấu hình ca đang hoạt động để đối chiếu dự phòng.
+ * @returns Số giờ làm việc của ca.
+ */
 export function getAssignmentDurationHours(
   a: ScheduleAssignment,
   shiftsList: WorkShiftDefinition[]
@@ -160,31 +222,52 @@ export function getAssignmentDurationHours(
   return 8;
 }
 
+/** Tham số đầu vào cho hàm kiểm tra xung đột phân ca `checkScheduleConflicts`. */
 export interface ConflictCheckParams {
+  /** Chế độ thao tác: tạo mới (`'create'`) hay cập nhật (`'edit'`). */
   mode: 'create' | 'edit';
+  /** Danh sách ID nhân viên sẽ nhận lịch (bao gồm nhân viên chính và các nhân viên áp dụng tương tự). */
   targetEmpIds: string[];
+  /** Toàn bộ danh sách nhân viên để tra cứu trạng thái, họ tên và ngày bắt đầu làm việc. */
   employees: Employee[];
+  /** Nhân viên dự phòng nếu không tìm thấy theo ID trong `employees`. */
   fallbackEmp: Employee;
+  /** Danh sách các thứ trong tuần cần kiểm tra xung đột. */
   daysToCheck: DayOfWeekKey[];
+  /** Danh sách ngày của tuần hiện hành tương ứng với các thứ. */
   activeDaysList: ActiveDayItem[];
+  /** Toàn bộ các phân ca đã có trong tuần hiện tại để đối chiếu trùng lặp. */
   weekAssignments: ScheduleAssignment[];
+  /** Danh sách ca mẫu hiện hành dùng để tra cứu thời lượng giờ của các ca đã phân. */
   activeShifts: WorkShiftDefinition[];
+  /** ID của ca mới đang chọn. */
   shiftIdFinal: string;
+  /** Tên ca mới đang chọn. */
   shiftName: string;
+  /** Chuỗi khung giờ hiển thị của ca mới (ví dụ `'08:00 - 17:00'`). */
   shiftTime: string;
+  /** Giờ bắt đầu của ca mới (`HH:mm`). */
   rawStartTime: string;
+  /** Giờ kết thúc của ca mới (`HH:mm`). */
   rawEndTime: string;
+  /** Thời lượng (giờ) của ca mới. */
   newShiftHours: number;
+  /** Cờ bật chế độ lặp lại hàng tuần. */
   isRepeating: boolean;
+  /** Ngày bắt đầu áp dụng lịch (`YYYY-MM-DD`). */
   calculatedStartDate: string;
+  /** Bản ghi ca đang chỉnh sửa (chỉ có ở chế độ `'edit'`), dùng để loại trừ khỏi tập đối chiếu. */
   editingAssignment?: ScheduleAssignment | null;
 }
 
 /**
- * Kiểm tra tập trung 3 quy tắc chống xung đột trên tuần hiện tại:
+ * Kiểm tra tập trung trạng thái nhân viên, ngày bắt đầu làm việc và 3 quy tắc chống xung đột trên tuần hiện tại:
  * 1) Không trùng cùng 1 ca trong ngày;
  * 2) Không chồng lấn khung giờ giữa 2 ca trong ngày;
- * 3) Tổng giờ làm việc trong ngày không vượt quá 12h.
+ * 3) Tổng giờ làm việc (bao gồm OT đã duyệt) trong ngày không vượt quá 12h.
+ *
+ * @param params Bộ tham số kiểm tra xung đột cho chế độ tạo mới hoặc chỉnh sửa.
+ * @returns Chuỗi thông báo lỗi tiếng Việt nếu phát hiện vi phạm, ngược lại trả về `null`.
  */
 export function checkScheduleConflicts({
   mode,
@@ -290,6 +373,14 @@ export function checkScheduleConflicts({
   return null;
 }
 
+/**
+ * Kiểm tra hợp lệ ngày kết thúc bắt buộc khi người dùng bật chế độ "Lặp lại hàng tuần".
+ *
+ * @param isRepeating Trạng thái bật/tắt lặp lại hàng tuần.
+ * @param endDate Ngày kết thúc người dùng chọn (`YYYY-MM-DD`).
+ * @param calculatedStartDate Ngày bắt đầu áp dụng lịch (`YYYY-MM-DD`).
+ * @returns Chuỗi thông báo lỗi nếu thiếu ngày kết thúc hoặc nhỏ hơn ngày bắt đầu, ngược lại trả về `null`.
+ */
 export function validateRepeatEndDate(
   isRepeating: boolean,
   endDate: string,

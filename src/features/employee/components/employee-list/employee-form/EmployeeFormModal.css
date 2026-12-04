@@ -1,0 +1,679 @@
+/* ==========================================================================
+   EmployeeFormModal Stylesheet (prefix: efm-)
+   Modal Thêm mới / Cập nhật hồ sơ nhân viên (Tab Thông tin & Thiết lập lương).
+   ========================================================================== */
+
+/* ─── 1. Thông báo lỗi chung của biểu mẫu ─── */
+.efm-form-error {
+  margin: 12px 24px 0;
+  padding: 10px 14px;
+  background-color: #FEE2E2;
+  border: 1px solid #FCA5A5;
+  color: #B91C1C;
+  border-radius: 6px;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ─── 2. Bố cục phần Thông tin khởi tạo & dùng chung các trường nhập liệu ─── */
+.efm-init-layout {
+  display: flex;
+  gap: 24px;
+  align-items: flex-start;
+}
+
+.efm-init-fields {
+  flex: 1;
+}
+
+.efm-field-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 4px;
+}
+
+.efm-field-header--ot {
+  margin-bottom: 6px;
+}
+
+.efm-field-header--flush {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.emp-form-label.efm-label--compact {
+  margin-bottom: 0;
+}
+
+.emp-form-label.efm-label--custom-bank {
+  color: #0F766E;
+  font-weight: 600;
+}
+
+.efm-label-note {
+  font-size: 11px;
+  color: #64748B;
+}
+
+.efm-required-star {
+  color: #EF4444;
+}
+
+.efm-char-count {
+  font-size: 11px;
+  color: #94A3B8;
+}
+
+.efm-char-count--error {
+  color: #EF4444;
+}
+
+.emp-form-input.efm-input--error,
+.emp-form-input.efm-input--error:focus {
+  border-color: #EF4444;
+}
+
+.emp-form-input.efm-input--disabled {
+  background-color: #F1F5F9;
+  cursor: not-allowed;
+}
+
+.emp-form-input.efm-input--readonly-clickable {
+  background-color: #F8FAFC;
+  cursor: pointer;
+}
+
+.emp-form-input.efm-input--ot {
+  padding-right: 36px;
+  font-weight: 600;
+}
+
+.emp-form-input.efm-input--compact {
+  height: 32px;
+}
+
+.efm-field-error {
+  font-size: 12px;
+  color: #DC2626;
+  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.efm-field-error--mt6 {
+  margin-top: 6px;
+}
+
+.efm-field-warning {
+  font-size: 12px;
+  color: #D97706;
+  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.efm-icon-shrink-0 {
+  flex-shrink: 0;
+}
+
+.emp-form-group.efm-group--mt12 {
+  margin-top: 12px;
+}
+
+.emp-form-group.efm-group--relative {
+  position: relative;
+}
+
+/* ─── 3. Khối tải ảnh đại diện & thư viện mẫu FaceID ─── */
+.efm-avatar-col {
+  width: 170px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.efm-hidden-input {
+  display: none;
+}
+
+.efm-avatar-state-box {
+  text-align: center;
+  padding: 8px;
+}
+
+.efm-avatar-spin {
+  margin: 0 auto 6px;
+}
+
+.efm-avatar-uploading-text {
+  font-size: 11px;
+  color: #0F766E;
+  font-weight: 600;
+  display: block;
+}
+
+.efm-avatar-remove-btn {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.65);
+  color: #FFFFFF;
+  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.efm-avatar-overlay-label {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: rgba(15, 23, 42, 0.65);
+  color: #FFFFFF;
+  font-size: 10px;
+  padding: 3px 0;
+  text-align: center;
+  font-weight: 600;
+}
+
+.efm-avatar-camera-wrap {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 4px;
+}
+
+.efm-avatar-upload-text {
+  font-size: 11px;
+  color: #64748B;
+  font-weight: 600;
+}
+
+.efm-avatar-caption {
+  font-size: 11px;
+  color: #94A3B8;
+  margin-top: 4px;
+  text-align: center;
+}
+
+.efm-faceid-box {
+  width: 100%;
+  margin-top: 10px;
+  padding: 8px 10px;
+  background: #F8FAFC;
+  border-radius: 8px;
+  border: 1px solid #E2E8F0;
+}
+
+.efm-faceid-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.efm-faceid-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: #334155;
+}
+
+.efm-faceid-add-btn {
+  background: #ECFDF5;
+  border: 1px solid #A7F3D0;
+  border-radius: 4px;
+  color: #0F766E;
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 2px 6px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.efm-faceid-grid {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.efm-faceid-thumb {
+  position: relative;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid #CBD5E1;
+  cursor: pointer;
+  background: #E2E8F0;
+}
+
+.efm-faceid-thumb--active {
+  border: 2px solid #0F766E;
+}
+
+.efm-faceid-thumb-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.efm-faceid-thumb-remove {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.65);
+  color: #FFFFFF;
+  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+}
+
+.efm-faceid-empty {
+  font-size: 10px;
+  color: #94A3B8;
+  text-align: center;
+  padding: 2px 0;
+}
+
+.efm-faceid-status {
+  font-size: 11px;
+  margin-top: 6px;
+  text-align: center;
+  display: block;
+  font-weight: 600;
+}
+
+.efm-faceid-status--scanning {
+  color: #0F766E;
+}
+
+.efm-faceid-status--success {
+  color: #059669;
+}
+
+.efm-faceid-status--warning {
+  color: #D97706;
+  font-weight: 500;
+}
+
+/* ─── 4. Dropdown chọn chi nhánh làm việc ─── */
+.efm-branch-trigger {
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid #CBD5E1;
+  border-radius: 8px;
+  background: #FFFFFF;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  transition: all 0.15s ease;
+  box-shadow: none;
+}
+
+.efm-branch-trigger--open {
+  border-color: #0F766E;
+  box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.15);
+}
+
+.efm-branch-trigger--error {
+  border-color: #EF4444;
+}
+
+.efm-branch-trigger-content {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow: hidden;
+  flex: 1;
+}
+
+.efm-branch-placeholder {
+  color: #94A3B8;
+  font-size: 13px;
+}
+
+.efm-branch-selected-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+}
+
+.efm-branch-selected-name {
+  font-size: 13px;
+  font-weight: 500;
+  color: #1E293B;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+
+.efm-branch-main-badge {
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #E2E8F0;
+  color: #475569;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.efm-branch-chevron-wrap {
+  display: flex;
+  align-items: center;
+  color: #64748B;
+}
+
+.efm-branch-chevron {
+  transform: none;
+  transition: transform 0.2s ease;
+}
+
+.efm-branch-chevron--open {
+  transform: rotate(180deg);
+}
+
+.efm-branch-menu {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  margin-top: 6px;
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 10px;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+  z-index: 1000;
+  overflow: hidden;
+}
+
+.efm-branch-search-wrap {
+  padding: 8px 10px;
+  border-bottom: 1px solid #F1F5F9;
+}
+
+.efm-branch-search-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 6px;
+  padding: 5px 10px;
+}
+
+.efm-branch-search-input {
+  border: none;
+  background: transparent;
+  outline: none;
+  width: 100%;
+  font-size: 13px;
+  color: #1E293B;
+}
+
+.efm-branch-search-clear {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  color: #94A3B8;
+  padding: 0;
+  display: flex;
+}
+
+.efm-branch-list {
+  max-height: 210px;
+  overflow-y: auto;
+  padding: 4px 0;
+}
+
+.efm-branch-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 14px;
+  cursor: pointer;
+  background: transparent;
+  transition: background 0.12s ease;
+}
+
+.efm-branch-option:hover {
+  background: #F8FAFC;
+}
+
+.efm-branch-option--selected,
+.efm-branch-option--selected:hover {
+  background: #F0FDFA;
+}
+
+.efm-branch-option-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.efm-branch-option-name {
+  font-size: 13px;
+  font-weight: 400;
+  color: #1E293B;
+}
+
+.efm-branch-option-name--selected {
+  font-weight: 600;
+  color: #0F766E;
+}
+
+.efm-branch-empty {
+  padding: 16px 12px;
+  text-align: center;
+  color: #94A3B8;
+  font-size: 13px;
+}
+
+/* ─── 5. Tài khoản liên kết & nhóm radio giới tính ─── */
+.efm-create-user-btn {
+  background: transparent;
+  border: none;
+  color: #0F766E;
+  font-weight: 600;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.efm-gender-group {
+  display: flex;
+  gap: 16px;
+  height: 40px;
+  align-items: center;
+}
+
+.efm-gender-option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.efm-accent-control {
+  accent-color: #0F766E;
+}
+
+/* ─── 6. Tab Thiết lập lương: Bảo hiểm & Hệ số OT ─── */
+.efm-salary-preview {
+  font-size: 11px;
+  color: #0F766E;
+  font-weight: 600;
+}
+
+.efm-insurance-section {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px dashed #E2E8F0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.efm-contract-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #0F172A;
+}
+
+.efm-contract-checkbox {
+  width: 16px;
+  height: 16px;
+  accent-color: #0F766E;
+}
+
+.emp-form-group.efm-insurance-group {
+  margin-bottom: 0;
+  max-width: 380px;
+}
+
+.efm-insurance-hint {
+  font-size: 11.5px;
+  color: #64748B;
+  margin-top: 4px;
+}
+
+.efm-insurance-hint strong {
+  color: #0F172A;
+}
+
+.efm-ot-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.emp-section-title.efm-section-title--tight {
+  margin-bottom: 2px;
+}
+
+.efm-ot-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.efm-ot-suffix {
+  position: absolute;
+  right: 12px;
+  color: #64748B;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+/* ─── 7. Tab Thiết lập lương: Bảng phụ cấp & tổng phụ cấp ─── */
+.emp-section-title.efm-section-title--between {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.efm-allowance-title-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.efm-allowance-toggle-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.efm-add-allowance-btn {
+  background: #F0FDFA;
+  border: 1px solid #99F6E4;
+  color: #0F766E;
+  border-radius: 6px;
+  padding: 4px 12px;
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.emp-table.efm-allowance-table {
+  border: 1px solid #E2E8F0;
+  border-radius: 8px;
+  margin-top: 8px;
+}
+
+.emp-table th.efm-col-narrow-center {
+  width: 44px;
+  text-align: center;
+}
+
+.emp-table th.efm-col-amount {
+  width: 220px;
+}
+
+.emp-table td.efm-cell-center {
+  text-align: center;
+}
+
+.efm-allowance-delete-btn {
+  background: transparent;
+  border: none;
+  color: #EF4444;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+}
+
+.emp-table td.efm-allowance-empty {
+  text-align: center;
+  color: #94A3B8;
+  padding: 20px;
+}
+
+.efm-allowance-summary {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+  padding: 8px 14px;
+  background: #F8FAFC;
+  border-radius: 6px;
+  border: 1px solid #E2E8F0;
+  font-size: 13px;
+  font-weight: 600;
+  color: #334155;
+}
+
+.efm-allowance-summary-value {
+  color: #0F766E;
+  font-size: 15px;
+  font-weight: 700;
+}

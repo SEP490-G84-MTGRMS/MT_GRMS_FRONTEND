@@ -3,6 +3,6 @@
  */
 export { AttendanceDetailModal } from './attendance-detail/AttendanceDetailModal';
 export { FaceIdAttendanceModal } from './face-id/FaceIdAttendanceModal';
-export { AttendanceToolbar } from './list/AttendanceToolbar';
-export { AttendanceTable } from './list/AttendanceTable';
+export { AttendanceToolbar, AttendanceTable } from './list/AttendanceList';
+export type { AttendanceMenuPosition } from './list/AttendanceList';
 export type { ShiftRowItem } from './list/attendancePageUtils';

@@ -9,6 +9,7 @@ import {
   ScheduleRequestTypeLabels,
   type ScheduleApprovalRequestDto,
 } from '../../../types/scheduleApprovalTypes';
+import './ReviewActionConfirmModal.css';
 
 export interface ReviewActionConfirmModalProps {
   isOpen: boolean;
@@ -48,46 +49,24 @@ export const ReviewActionConfirmModal: React.FC<ReviewActionConfirmModalProps> =
   if (!isOpen || !request) return null;
 
   return (
-    <div
-      className="emp-modal-overlay"
-      style={{
-        zIndex: 1200,
-        background: 'rgba(15, 23, 42, 0.45)',
-        backdropFilter: 'blur(3px)',
-      }}
-    >
+    <div className="emp-modal-overlay racm-overlay">
       <div
-        className="emp-modal-box"
-        style={{
-          maxWidth: showSummaryDetails ? 520 : 440,
-          width: '92%',
-          overflow: 'hidden',
-        }}
+        className={`emp-modal-box racm-modal-box${showSummaryDetails ? ' racm-modal-box--wide' : ''}`}
       >
         {/* Header */}
         <div
-          className="emp-modal-header"
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            background: showSummaryDetails
+          className={`emp-modal-header racm-header${
+            showSummaryDetails
               ? isApproveAction
-                ? '#F0FDFA'
-                : '#FEF2F2'
-              : undefined,
-          }}
+                ? ' racm-header--approve'
+                : ' racm-header--reject'
+              : ''
+          }`}
         >
           <h4
-            style={{
-              margin: 0,
-              fontSize: showSummaryDetails ? 16 : 15,
-              fontWeight: 700,
-              color: isApproveAction ? '#0F766E' : '#DC2626',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-            }}
+            className={`racm-title ${
+              isApproveAction ? 'racm-title--approve' : 'racm-title--reject'
+            }${showSummaryDetails ? ' racm-title--lg' : ''}`}
           >
             {showSummaryDetails &&
               (isApproveAction ? <CheckCircle2 size={18} /> : <XCircle size={18} />)}
@@ -97,51 +76,24 @@ export const ReviewActionConfirmModal: React.FC<ReviewActionConfirmModalProps> =
           </h4>
           <button
             type="button"
+            className="racm-close-btn"
             onClick={onClose}
             disabled={submitting}
-            style={{
-              background: 'transparent',
-              border: 'none',
-              cursor: 'pointer',
-              color: '#94A3B8',
-              display: 'flex',
-            }}
           >
             <X size={18} />
           </button>
         </div>
 
         <form onSubmit={onSubmit} noValidate>
-          <div
-            className="emp-modal-body"
-            style={{ padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 14 }}
-          >
+          <div className="emp-modal-body racm-body">
             {reviewError && (
-              <div
-                role="alert"
-                style={{
-                  padding: '8px 12px',
-                  background: '#FEF2F2',
-                  border: '1px solid #FCA5A5',
-                  borderRadius: 8,
-                  color: '#DC2626',
-                  fontSize: 12.5,
-                }}
-              >
+              <div role="alert" className="racm-error-alert">
                 {reviewError}
               </div>
             )}
 
             {showSummaryDetails ? (
-              <div
-                style={{
-                  background: '#F8FAFC',
-                  borderRadius: 8,
-                  padding: '12px 14px',
-                  fontSize: 13,
-                  lineHeight: 1.6,
-                }}
-              >
+              <div className="racm-summary-card">
                 <div>
                   <strong>Nhân viên:</strong> {request.employeeName} ({request.employeeCode})
                 </div>
@@ -156,22 +108,17 @@ export const ReviewActionConfirmModal: React.FC<ReviewActionConfirmModalProps> =
                   <strong>Lý do gửi:</strong> {request.reason}
                 </div>
                 {request.evidenceImageUrls && request.evidenceImageUrls.length > 0 && (
-                  <div style={{ marginTop: 8 }}>
+                  <div className="racm-evidence-section">
                     <strong>Ảnh minh chứng:</strong>
-                    <div style={{ display: 'flex', gap: 8, marginTop: 6, flexWrap: 'wrap' }}>
+                    <div className="racm-evidence-grid">
                       {request.evidenceImageUrls.map((url, idx) => (
                         <img
                           key={url}
                           src={url}
                           alt={`Minh chứng ${idx + 1}`}
-                          style={{
-                            width: 50,
-                            height: 50,
-                            borderRadius: 6,
-                            objectFit: 'cover',
-                            border: '1px solid #CBD5E1',
-                            cursor: onOpenLightbox ? 'pointer' : 'default',
-                          }}
+                          className={`racm-evidence-thumb${
+                            onOpenLightbox ? ' racm-evidence-thumb--clickable' : ''
+                          }`}
                           onClick={() => onOpenLightbox?.(request.evidenceImageUrls!, idx)}
                           title="Bấm để xem phóng to"
                         />
@@ -181,7 +128,7 @@ export const ReviewActionConfirmModal: React.FC<ReviewActionConfirmModalProps> =
                 )}
               </div>
             ) : (
-              <div style={{ fontSize: 13, color: '#334155' }}>
+              <div className="racm-employee-brief">
                 Nhân viên: <b>{request.employeeName}</b> ({request.employeeCode})
               </div>
             )}
@@ -189,15 +136,7 @@ export const ReviewActionConfirmModal: React.FC<ReviewActionConfirmModalProps> =
             {/* Số phút OT phê duyệt */}
             {isApproveAction && request.requestType === ScheduleRequestType.Overtime && (
               <div>
-                <label
-                  style={{
-                    fontSize: 12.5,
-                    fontWeight: 600,
-                    color: '#334155',
-                    display: 'block',
-                    marginBottom: 4,
-                  }}
-                >
+                <label className="racm-field-label">
                   Số phút OT phê duyệt
                 </label>
                 <input
@@ -205,13 +144,12 @@ export const ReviewActionConfirmModal: React.FC<ReviewActionConfirmModalProps> =
                   min={0}
                   max={480}
                   step={15}
-                  className="emp-form-input"
+                  className="emp-form-input racm-ot-input"
                   value={approvedMinutes}
                   onChange={(e) => onChangeApprovedMinutes(parseInt(e.target.value, 10) || 0)}
-                  style={{ width: '100%', height: 36, fontSize: 13 }}
                 />
                 {showSummaryDetails && (
-                  <span style={{ fontSize: 12, color: '#64748B', display: 'block', marginTop: 4 }}>
+                  <span className="racm-ot-hint">
                     Yêu cầu ban đầu: {request.requestedOvertimeMinutes || 0} phút
                   </span>
                 )}
@@ -220,23 +158,18 @@ export const ReviewActionConfirmModal: React.FC<ReviewActionConfirmModalProps> =
 
             {/* Tùy chọn nghỉ có hưởng lương */}
             {isApproveAction && request.requestType === ScheduleRequestType.LeaveRequest && (
-              <label
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 8,
-                  fontSize: 13,
-                  color: '#334155',
-                  cursor: 'pointer',
-                }}
-              >
+              <label className="racm-checkbox-label">
                 <input
                   type="checkbox"
                   checked={isPaidLeave}
                   onChange={(e) => onChangeIsPaidLeave(e.target.checked)}
-                  style={{ accentColor: '#0F766E', width: 15, height: 15 }}
+                  className="racm-checkbox-input"
                 />
-                <span style={{ fontWeight: showSummaryDetails ? 600 : 400 }}>
+                <span
+                  className={`racm-checkbox-text${
+                    showSummaryDetails ? ' racm-checkbox-text--bold' : ''
+                  }`}
+                >
                   Tính là ngày nghỉ có hưởng lương
                 </span>
               </label>
@@ -244,66 +177,36 @@ export const ReviewActionConfirmModal: React.FC<ReviewActionConfirmModalProps> =
 
             {/* Ghi chú / Lý do phản hồi */}
             <div>
-              <label
-                style={{
-                  fontSize: 12.5,
-                  fontWeight: 600,
-                  color: '#334155',
-                  display: 'block',
-                  marginBottom: 4,
-                }}
-              >
+              <label className="racm-field-label">
                 Ghi chú / Lý do {isApproveAction ? 'phản hồi' : 'từ chối'}
-                {!isApproveAction && <span style={{ color: '#DC2626' }}> *</span>}
+                {!isApproveAction && <span className="racm-required-star"> *</span>}
               </label>
               <textarea
-                className="emp-form-input"
+                className="emp-form-input racm-note-textarea"
                 rows={showSummaryDetails ? 3 : 2}
                 maxLength={500}
                 value={reviewNote}
                 onChange={(e) => onChangeReviewNote(e.target.value)}
                 placeholder="Nhập ghi chú phản hồi cho nhân viên..."
-                style={{ width: '100%', fontSize: 13, padding: 8, minHeight: 68 }}
               />
             </div>
           </div>
 
-          <div
-            className="emp-modal-footer"
-            style={{
-              padding: '12px 20px',
-              borderTop: '1px solid #E2E8F0',
-              display: 'flex',
-              justifyContent: 'flex-end',
-              gap: 8,
-            }}
-          >
+          <div className="emp-modal-footer racm-footer">
             <button
               type="button"
-              className="emp-btn emp-btn-secondary"
+              className="emp-btn emp-btn-secondary racm-cancel-btn"
               onClick={onClose}
               disabled={submitting}
-              style={{ fontSize: 13 }}
             >
               Quay lại
             </button>
             <button
               type="submit"
               disabled={submitting}
-              style={{
-                padding: '6px 16px',
-                borderRadius: 6,
-                border: 'none',
-                background: isApproveAction ? '#0F766E' : '#DC2626',
-                color: '#FFFFFF',
-                fontSize: 13,
-                fontWeight: 600,
-                cursor: submitting ? 'not-allowed' : 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6,
-                opacity: submitting ? 0.7 : 1,
-              }}
+              className={`racm-submit-btn ${
+                isApproveAction ? 'racm-submit-btn--approve' : 'racm-submit-btn--reject'
+              }${submitting ? ' racm-submit-btn--submitting' : ''}`}
             >
               {submitting ? (
                 <Loader2 size={14} className="emp-spin" />

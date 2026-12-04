@@ -1,8 +1,8 @@
 /**
  * Các hàm thuần xử lý dữ liệu bảng chấm công theo tuần:
- * - Định dạng giờ `HH:mm` và chuyển sang phút để tính ngưỡng đi muộn / về sớm theo AttendancePolicy.
- * - Ánh xạ `ScheduleResponse` sang `AttendanceRecord`.
- * - Gộp danh sách hàng ca làm việc từ ShiftConfigs + Schedules thực tế (tránh trùng tên/mã ca).
+ * - Định dạng giờ `HH:mm` và chuyển sang phút để tính ngưỡng đi muộn / về sớm theo `AttendancePolicy`.
+ * - Ánh xạ `ScheduleResponse` từ API sang `AttendanceRecord` hiển thị trên ma trận chấm công.
+ * - Gộp danh sách hàng ca làm việc từ `ShiftConfigs` và `Schedules` thực tế (tránh trùng tên/mã ca).
  */
 import type { AttendanceRecord } from '../../../types';
 import { getShiftColor, type ScheduleResponse } from '../../../api/scheduleApi';
@@ -10,17 +10,30 @@ import type { ShiftConfigDto } from '../../../api/shiftConfigApi';
 import type { AttendancePolicyDto } from '../../../api/attendancePolicyApi';
 import { getVietnamToday } from '../../../lib/vietnamTime';
 
+/**
+ * Mô hình một hàng ca làm việc trên ma trận bảng chấm công (trục dọc Ca × 7 ngày).
+ * Có thể gộp nhiều `ids` và `codes` khi các bản ghi từ nhiều nguồn cùng trùng tên hoặc mã ca.
+ */
 export interface ShiftRowItem {
+  /** ID định danh chính của hàng ca */
   id: string;
+  /** Mã ca (nếu có) */
   code?: string;
+  /** Tên hiển thị của ca làm việc */
   name: string;
+  /** Giờ bắt đầu dự kiến (`HH:mm`) */
   startTime: string;
+  /** Giờ kết thúc dự kiến (`HH:mm`) */
   endTime: string;
+  /** Mã màu đại diện cho ca */
   color: string;
+  /** Tập hợp tất cả `shiftConfigId` / `shiftId` đã được gộp vào hàng này */
   ids?: string[];
+  /** Tập hợp mã ca (chữ thường) đã được gộp vào hàng này để đối chiếu bản ghi */
   codes?: string[];
 }
 
+/** Bảng ánh xạ chỉ số `Date.getDay()` (0 = Chủ Nhật ... 6 = Thứ Bảy) sang khóa ngày tiếng Việt */
 const DAY_KEYS: Array<'CN' | 'T2' | 'T3' | 'T4' | 'T5' | 'T6' | 'T7'> = [
   'CN',
   'T2',
@@ -31,6 +44,12 @@ const DAY_KEYS: Array<'CN' | 'T2' | 'T3' | 'T4' | 'T5' | 'T6' | 'T7'> = [
   'T7',
 ];
 
+/**
+ * Chuẩn hóa chuỗi ISO DateTime hoặc chuỗi giờ (`HH:mm:ss`, `H:m`) sang định dạng `HH:mm`.
+ *
+ * @param isoOrTime Chuỗi thời gian cần định dạng.
+ * @returns Chuỗi `HH:mm` (ví dụ `'08:30'`) hoặc `undefined` nếu đầu vào rỗng.
+ */
 export const formatAttendanceTime = (isoOrTime?: string | null): string | undefined => {
   if (!isoOrTime) return undefined;
   if (isoOrTime.includes('T') || isoOrTime.includes(' ')) {
@@ -53,6 +72,12 @@ export const formatAttendanceTime = (isoOrTime?: string | null): string | undefi
   return isoOrTime;
 };
 
+/**
+ * Chuyển đổi chuỗi giờ `HH:mm` thành tổng số phút tính từ `00:00` trong ngày.
+ *
+ * @param hhmm Chuỗi giờ dạng `HH:mm`.
+ * @returns Tổng số phút (0..1439), hoặc `null` nếu chuỗi rỗng, `'--:--'` hoặc không hợp lệ.
+ */
 export const parseMinutesFromHHmm = (hhmm?: string | null): number | null => {
   if (!hhmm || hhmm === '--:--') return null;
   const parts = hhmm.split(':');
@@ -63,6 +88,17 @@ export const parseMinutesFromHHmm = (hhmm?: string | null): number | null => {
   return h * 60 + m;
 };
 
+/**
+ * Tính số phút đi muộn và về sớm thực tế áp dụng chính sách ngưỡng (`AttendancePolicyDto`) của chi nhánh.
+ * - Hỗ trợ ca qua đêm (nếu chênh lệch < -720 phút thì cộng thêm 1440 phút).
+ * - Nếu không có cấu hình `policy`, giữ nguyên số phút đi muộn/về sớm từ bản ghi backend.
+ *
+ * @param s Bản ghi lịch làm việc thô từ API.
+ * @param checkInTime Giờ vào ca thực tế đã chuẩn hóa `HH:mm`.
+ * @param checkOutTime Giờ ra ca thực tế đã chuẩn hóa `HH:mm`.
+ * @param policy Chính sách ngưỡng đi muộn / về sớm của chi nhánh (nếu có).
+ * @returns `{ effectiveLateMinutes, effectiveEarlyLeaveMinutes }` sau khi áp dụng ngưỡng cho phép.
+ */
 export const evaluateAttendanceThresholds = (
   s: ScheduleResponse,
   checkInTime?: string | null,
@@ -106,6 +142,15 @@ export const evaluateAttendanceThresholds = (
   return { effectiveLateMinutes, effectiveEarlyLeaveMinutes };
 };
 
+/**
+ * Chuyển đổi đối tượng `ScheduleResponse` từ API sang `AttendanceRecord` phục vụ hiển thị trên bảng chấm công.
+ * Tự động suy luận trạng thái hiển thị (`ontime`, `late`, `early`, `missing`, `absent`, `not_checked`)
+ * dựa trên giờ vào/ra, loại nghỉ phép, chính sách ngưỡng chi nhánh và ngày hiện tại theo giờ Việt Nam.
+ *
+ * @param s Dữ liệu lịch làm việc thô từ API.
+ * @param policyMap Bản đồ chính sách chấm công theo `branchId` (tùy chọn).
+ * @returns Bản ghi `AttendanceRecord` đã chuẩn hóa đầy đủ trường hiển thị.
+ */
 export const mapScheduleToAttendanceRecord = (
   s: ScheduleResponse,
   policyMap?: Map<string, AttendancePolicyDto>
@@ -198,6 +243,16 @@ export const mapScheduleToAttendanceRecord = (
   };
 };
 
+/**
+ * Tổng hợp và khử trùng lặp danh sách hàng ca làm việc (`ShiftRowItem[]`) từ cả cấu hình ca mẫu (`shiftConfigs`)
+ * và các lịch phân ca thực tế trong tuần (`rawSchedules`), lọc theo chi nhánh đang chọn nếu có.
+ * Các ca trùng ID, trùng tên (không phân biệt hoa/thường) hoặc trùng mã sẽ được gộp `ids` và `codes` vào cùng một hàng.
+ *
+ * @param shiftConfigs Danh sách cấu hình ca mẫu của hệ thống/chi nhánh.
+ * @param rawSchedules Danh sách lịch phân ca thực tế trong tuần đang xem.
+ * @param branchParam ID chi nhánh cần lọc (bỏ qua nếu xem tất cả chi nhánh).
+ * @returns Mảng các hàng ca làm việc đã khử trùng lặp để render trục dọc của bảng chấm công.
+ */
 export function mergeShiftRows(
   shiftConfigs: ShiftConfigDto[],
   rawSchedules: ScheduleResponse[],

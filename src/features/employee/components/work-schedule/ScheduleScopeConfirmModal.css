@@ -1,0 +1,168 @@
+/* ==========================================================================
+   ScheduleScopeConfirmModal — Modal xác nhận phạm vi cập nhật / xóa ca làm việc
+   ========================================================================== */
+
+/* ─── Lớp phủ & Khung modal ─── */
+.emp-modal-overlay.sscm-overlay {
+  z-index: 1200;
+}
+
+.emp-modal-card.sscm-card {
+  padding: 24px 28px;
+  justify-content: space-between;
+  width: 100%;
+  max-width: 640px;
+}
+
+/* ─── Phần tiêu đề modal ─── */
+.sscm-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 20px;
+}
+
+.sscm-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sscm-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: #0F172A;
+  letter-spacing: -0.2px;
+}
+
+.sscm-loader {
+  color: #0F766E;
+}
+
+.sscm-close-btn {
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  color: #64748B;
+  padding: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  transition: all 0.15s ease;
+}
+
+.sscm-close-btn:hover {
+  background-color: #F1F5F9;
+  color: #0F172A;
+}
+
+/* ─── Danh sách lựa chọn phạm vi (Radio options) ─── */
+.sscm-options {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sscm-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 16px;
+  border-radius: 8px;
+  border: 1px solid #E2E8F0;
+  background-color: #FFFFFF;
+  cursor: pointer;
+  user-select: none;
+  transition: all 0.15s ease;
+}
+
+.sscm-option:hover {
+  background-color: #F8FAFC;
+}
+
+.sscm-option--selected,
+.sscm-option--selected:hover {
+  border: 1.5px solid #0F766E;
+  background-color: #F0FDFA;
+}
+
+.sscm-radio {
+  width: 18px;
+  height: 18px;
+  min-width: 18px;
+  min-height: 18px;
+  max-width: 18px;
+  max-height: 18px;
+  flex-shrink: 0;
+  accent-color: #0F766E;
+  cursor: pointer;
+  margin: 0;
+}
+
+.sscm-option-label {
+  font-size: 14.5px;
+  font-weight: 500;
+  color: #1E293B;
+  line-height: 1.4;
+}
+
+.sscm-option-label--selected {
+  font-weight: 600;
+  color: #0F766E;
+}
+
+/* ─── Hộp ghi chú phạm vi ─── */
+.sscm-note {
+  margin-top: 20px;
+  margin-bottom: 24px;
+  font-size: 13.5px;
+  color: #334155;
+  line-height: 1.5;
+  background: #F8FAFC;
+  padding: 10px 14px;
+  border-radius: 6px;
+  border: 1px solid #E2E8F0;
+}
+
+/* ─── Thanh nút thao tác chân modal ─── */
+.sscm-footer {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+}
+
+.sscm-btn-cancel {
+  background: #FFFFFF;
+  border: 1px solid #CBD5E1;
+  border-radius: 8px;
+  padding: 8px 18px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #334155;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.sscm-btn-cancel:hover {
+  background-color: #F8FAFC;
+}
+
+.sscm-btn-confirm {
+  background: #0F766E;
+  border: none;
+  border-radius: 8px;
+  padding: 8px 22px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #FFFFFF;
+  cursor: pointer;
+  box-shadow: 0 2px 4px rgba(15, 118, 110, 0.2);
+  transition: all 0.15s ease;
+}
+
+.sscm-btn-confirm:hover {
+  background-color: #115E59;
+}

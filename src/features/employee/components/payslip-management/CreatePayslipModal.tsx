@@ -7,6 +7,7 @@ import { scheduleApi } from '../../api/scheduleApi';
 import { attendancePolicyApi } from '../../api/attendancePolicyApi';
 import { getVietnamCurrentMonthIso } from '../../lib/vietnamTime';
 import { NotificationModal } from '../../../../components/common';
+import './CreatePayslipModal.css';
 
 interface CreatePayslipModalProps {
   isOpen: boolean;
@@ -149,10 +150,10 @@ export const CreatePayslipModal: React.FC<CreatePayslipModalProps> = ({
 
   return (
     <div className="emp-modal-overlay">
-      <div className="emp-modal-card" style={{ maxWidth: 680, width: '100%' }}>
+      <div className="emp-modal-card cpm-modal-card">
         {/* Header */}
         <div className="emp-modal-header">
-          <h3 style={{ margin: 0 }}>Khởi tạo bảng lương</h3>
+          <h3 className="cpm-modal-title">Khởi tạo bảng lương</h3>
           <button type="button" className="emp-modal-close-btn" onClick={onClose} disabled={isSubmitting}>
             &times;
           </button>
@@ -160,29 +161,17 @@ export const CreatePayslipModal: React.FC<CreatePayslipModalProps> = ({
 
         {/* Body */}
         <form onSubmit={handleSubmit}>
-          <div className="emp-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div className="emp-modal-body cpm-modal-body">
             {submitError && (
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 8,
-                  padding: '10px 12px',
-                  background: '#FEF2F2',
-                  border: '1px solid #FCA5A5',
-                  borderRadius: 8,
-                  color: '#991B1B',
-                  fontSize: 13,
-                }}
-              >
-                <AlertCircle size={16} color="#DC2626" style={{ flexShrink: 0 }} />
+              <div className="cpm-error-banner">
+                <AlertCircle size={16} color="#DC2626" className="cpm-icon-shrink" />
                 <span>{submitError}</span>
               </div>
             )}
 
             {/* Hàng 1: Kỳ tháng & Chi nhánh */}
             <div className="emp-grid-2">
-              <div className="emp-form-group" style={{ marginBottom: 0 }}>
+              <div className="emp-form-group cpm-form-group">
                 <label className="emp-form-label">
                   Kỳ lương <span className="required">*</span>
                 </label>
@@ -195,7 +184,7 @@ export const CreatePayslipModal: React.FC<CreatePayslipModalProps> = ({
                 />
               </div>
 
-              <div className="emp-form-group" style={{ marginBottom: 0 }}>
+              <div className="emp-form-group cpm-form-group">
                 <label className="emp-form-label">Chi nhánh</label>
                 <select
                   className="emp-form-select"
@@ -216,9 +205,9 @@ export const CreatePayslipModal: React.FC<CreatePayslipModalProps> = ({
             </div>
 
             {/* Hình thức lương (chọn nhanh 1 chạm) */}
-            <div className="emp-form-group" style={{ marginBottom: 0 }}>
+            <div className="emp-form-group cpm-form-group">
               <label className="emp-form-label">Hình thức lương</label>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
+              <div className="cpm-salary-type-grid">
                 {(
                   [
                     { value: 'ALL', label: 'Tất cả' },
@@ -233,17 +222,7 @@ export const CreatePayslipModal: React.FC<CreatePayslipModalProps> = ({
                       key={opt.value}
                       type="button"
                       onClick={() => setSalaryTypeFilter(opt.value)}
-                      style={{
-                        padding: '8px 10px',
-                        borderRadius: 8,
-                        border: active ? '1.5px solid #0F766E' : '1px solid #CBD5E1',
-                        background: active ? '#F0FDFA' : '#FFFFFF',
-                        color: active ? '#0F766E' : '#475569',
-                        fontSize: 13,
-                        fontWeight: active ? 600 : 500,
-                        cursor: 'pointer',
-                        transition: 'all 0.15s ease',
-                      }}
+                      className={`cpm-salary-type-btn${active ? ' cpm-salary-type-btn--active' : ''}`}
                     >
                       {opt.label}
                     </button>
@@ -253,23 +232,12 @@ export const CreatePayslipModal: React.FC<CreatePayslipModalProps> = ({
             </div>
 
             {/* Thanh cấu hình chính sách gọn */}
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 12,
-                padding: '9px 12px',
-                background: '#F8FAFC',
-                border: '1px solid #E2E8F0',
-                borderRadius: 8,
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, fontSize: 13, color: '#334155' }}>
-                <Sliders size={15} color="#0F766E" style={{ flexShrink: 0 }} />
+            <div className="cpm-policy-bar">
+              <div className="cpm-policy-info">
+                <Sliders size={15} color="#0F766E" className="cpm-icon-shrink" />
                 {policyFeedback ? (
-                  <span style={{ color: '#047857', display: 'inline-flex', alignItems: 'center', gap: 4, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    <CheckCircle2 size={14} style={{ flexShrink: 0 }} />
+                  <span className="cpm-policy-feedback">
+                    <CheckCircle2 size={14} className="cpm-icon-shrink" />
                     {policyFeedback}
                   </span>
                 ) : (
@@ -281,17 +249,7 @@ export const CreatePayslipModal: React.FC<CreatePayslipModalProps> = ({
 
               <button
                 type="button"
-                className="emp-btn emp-btn-secondary"
-                style={{
-                  fontSize: 12,
-                  padding: '4px 10px',
-                  height: 'auto',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 5,
-                  whiteSpace: 'nowrap',
-                  flexShrink: 0,
-                }}
+                className="emp-btn emp-btn-secondary cpm-config-btn"
                 onClick={() => setIsAttendanceConfigOpen(true)}
                 title="Cấu hình giờ chuẩn, quy đổi công & OT"
               >
@@ -301,27 +259,26 @@ export const CreatePayslipModal: React.FC<CreatePayslipModalProps> = ({
             </div>
 
             {/* Ghi chú */}
-            <div className="emp-form-group" style={{ marginBottom: 0 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                <label className="emp-form-label" style={{ marginBottom: 0 }}>Ghi chú</label>
+            <div className="emp-form-group cpm-form-group">
+              <div className="cpm-note-header">
+                <label className="emp-form-label cpm-note-label">Ghi chú</label>
                 {batchNote.length > 0 && (
-                  <span style={{ fontSize: 11, color: batchNote.length > 500 ? '#EF4444' : '#94A3B8' }}>
+                  <span className={`cpm-note-counter${batchNote.length > 500 ? ' cpm-note-counter--over' : ''}`}>
                     {batchNote.length}/500
                   </span>
                 )}
               </div>
               <input
                 type="text"
-                className="emp-form-input"
+                className={`emp-form-input${batchNote.length > 500 ? ' cpm-input--error' : ''}`}
                 maxLength={500}
                 placeholder="Ghi chú kỳ lương (không bắt buộc)"
                 value={batchNote}
                 onChange={(e) => setBatchNote(e.target.value)}
-                style={{ borderColor: batchNote.length > 500 ? '#EF4444' : undefined }}
               />
             </div>
 
-            <div style={{ fontSize: 12, color: '#64748B' }}>
+            <div className="cpm-hint-text">
               Tự động tổng hợp công, OT, phụ cấp và cấn trừ tạm ứng trong kỳ.
             </div>
           </div>
@@ -332,9 +289,8 @@ export const CreatePayslipModal: React.FC<CreatePayslipModalProps> = ({
             </button>
             <button
               type="submit"
-              className="emp-btn emp-btn-primary"
+              className="emp-btn emp-btn-primary cpm-submit-btn"
               disabled={isSubmitting}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
             >
               {isSubmitting && <Loader2 size={16} className="animate-spin" />}
               <span>{isSubmitting ? 'Đang tính lương...' : 'Tính lương'}</span>

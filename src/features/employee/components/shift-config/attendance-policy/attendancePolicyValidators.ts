@@ -6,19 +6,39 @@
 import type { WorkHourConversionRule } from '../../../api/attendancePolicyApi';
 import type { AttendanceConfig } from './attendancePolicyRules';
 
+/**
+ * Kết quả kiểm tra lỗi chi tiết cho từng dòng bậc quy đổi giờ làm -> ngày công,
+ * dùng để tô viền đỏ chính xác từng ô input bị sai trên giao diện.
+ */
 export interface RuleItemErrors {
+  /** `true` nếu mốc bắt đầu (`fromHours`, `fromMinutes`) sai miền giá trị hoặc vượt 24:00 */
   isFromInvalid: boolean;
+  /** `true` nếu mốc kết thúc (`toHours`, `toMinutes`) của bậc dạng `range` sai miền giá trị */
   isToInvalid: boolean;
+  /** `true` nếu mốc kết thúc <= mốc bắt đầu trên bậc dạng `range` */
   isRangeOrderInvalid: boolean;
+  /** `true` nếu số công quy đổi (`workUnits`) <= 0, > 5 hoặc nhiều hơn 2 chữ số thập phân */
   isWorkUnitsInvalid: boolean;
+  /** Tổng hợp cho biết bậc quy đổi hiện tại có ít nhất một lỗi hợp lệ hay không */
   hasError: boolean;
 }
 
+/**
+ * Kết quả validate tổng thể toàn bộ danh sách bậc quy đổi giờ làm -> ngày công.
+ */
 export interface RulesValidationResult {
+  /** Thông báo lỗi đầu tiên phát hiện được (hoặc `null` nếu toàn bộ danh sách hợp lệ) */
   error: string | null;
+  /** Tập hợp `id` các bậc quy đổi bị chồng lấn khoảng giờ hoặc trùng loại `gte` */
   overlappingIds: Set<string>;
 }
 
+/**
+ * Kiểm tra chi nhánh được chọn để áp dụng chính sách chấm công không bị trống.
+ *
+ * @param selectedBranchId Mã định danh chi nhánh đang chọn.
+ * @returns Thông báo lỗi tiếng Việt hoặc `null` nếu hợp lệ.
+ */
 export function validateBranchId(selectedBranchId: string): string | null {
   if (!selectedBranchId) {
     return 'Chi nhánh không được để trống.';
@@ -26,6 +46,13 @@ export function validateBranchId(selectedBranchId: string): string | null {
   return null;
 }
 
+/**
+ * Kiểm tra số giờ chuẩn của 1 ngày công: phải là số hữu hạn trong khoảng `(0, 24]`
+ * và có tối đa 2 chữ số thập phân.
+ *
+ * @param val Số giờ chuẩn người dùng nhập.
+ * @returns Thông báo lỗi tiếng Việt hoặc `null` nếu hợp lệ.
+ */
 export function validateStandardDayHours(val: number): string | null {
   if (typeof val !== 'number' || !Number.isFinite(val) || val <= 0 || val > 24) {
     return 'Số giờ chuẩn của 1 ngày công phải lớn hơn 0 và không vượt quá 24 giờ.';
@@ -36,6 +63,14 @@ export function validateStandardDayHours(val: number): string | null {
   return null;
 }
 
+/**
+ * Kiểm tra ngưỡng số phút đi muộn tối đa khi chế độ tính đi muộn đang bật:
+ * bắt buộc là số nguyên trong đoạn `[0, 240]` (tối đa 4 giờ).
+ *
+ * @param enabled Trạng thái checkbox bật/tắt tính đi muộn.
+ * @param val Số phút đi muộn người dùng nhập.
+ * @returns Thông báo lỗi tiếng Việt hoặc `null` nếu hợp lệ (hoặc khi checkbox đang tắt).
+ */
 export function validateLateThresholdMinutes(enabled: boolean, val: number): string | null {
   if (!enabled) return null;
   if (typeof val !== 'number' || !Number.isFinite(val) || !Number.isInteger(val) || val < 0 || val > 240) {
@@ -44,6 +79,14 @@ export function validateLateThresholdMinutes(enabled: boolean, val: number): str
   return null;
 }
 
+/**
+ * Kiểm tra ngưỡng số phút về sớm tối đa khi chế độ tính về sớm đang bật:
+ * bắt buộc là số nguyên trong đoạn `[0, 240]` (tối đa 4 giờ).
+ *
+ * @param enabled Trạng thái checkbox bật/tắt tính về sớm.
+ * @param val Số phút về sớm người dùng nhập.
+ * @returns Thông báo lỗi tiếng Việt hoặc `null` nếu hợp lệ (hoặc khi checkbox đang tắt).
+ */
 export function validateEarlyLeaveThresholdMinutes(enabled: boolean, val: number): string | null {
   if (!enabled) return null;
   if (typeof val !== 'number' || !Number.isFinite(val) || !Number.isInteger(val) || val < 0 || val > 240) {
@@ -53,8 +96,11 @@ export function validateEarlyLeaveThresholdMinutes(enabled: boolean, val: number
 }
 
 /**
- * Chuẩn hóa số phút dung sai về số nguyên hợp lệ [0..240] khi checkbox đang tắt,
- * đảm bảo khớp tuyệt đối với UpsertAttendancePolicyRequestValidator bên Backend.
+ * Chuẩn hóa số phút dung sai về số nguyên hợp lệ `[0..240]` khi checkbox đang tắt,
+ * đảm bảo payload gửi lên khớp tuyệt đối với `UpsertAttendancePolicyRequestValidator` bên Backend.
+ *
+ * @param val Giá trị phút hiện có trong state (có thể không hợp lệ khi input bị disable).
+ * @returns Chính `val` nếu là số nguyên thuộc `[0, 240]`, ngược lại trả về `0`.
  */
 export function sanitizeThresholdMinutes(val: number): number {
   if (typeof val === 'number' && Number.isInteger(val) && val >= 0 && val <= 240) {
@@ -63,6 +109,15 @@ export function sanitizeThresholdMinutes(val: number): number {
   return 0;
 }
 
+/**
+ * Kiểm tra chi tiết tính hợp lệ của một bậc quy đổi đơn lẻ:
+ * - Mốc `from`: giờ nguyên `[0..24]`, phút nguyên `[0..59]`, tổng phút <= 1440 (riêng `gte` phải < 1440).
+ * - Mốc `to` (nếu `type === 'range'`): giờ nguyên `[0..24]`, phút nguyên `[0..59]`, tổng phút <= 1440 và `to > from`.
+ * - Số công (`workUnits`): số hữu hạn trong `(0, 5]` và tối đa 2 chữ số thập phân.
+ *
+ * @param rule Bậc quy đổi giờ làm -> ngày công cần kiểm tra.
+ * @returns Object `RuleItemErrors` chứa cờ lỗi chi tiết cho từng thành phần.
+ */
 export function getRuleItemErrors(rule: WorkHourConversionRule): RuleItemErrors {
   const fromH = rule.fromHours ?? 0;
   const fromM = rule.fromMinutes ?? 0;
@@ -120,6 +175,17 @@ export function getRuleItemErrors(rule: WorkHourConversionRule): RuleItemErrors 
   };
 }
 
+/**
+ * Validate toàn bộ danh sách bậc quy đổi khi bật chế độ quy đổi giờ làm thành ngày công:
+ * 1. Đảm bảo danh sách không rỗng.
+ * 2. Kiểm tra lỗi chi tiết từng dòng bằng `getRuleItemErrors`.
+ * 3. Kiểm tra chéo giữa các dòng: tối đa 1 bậc dạng `gte`, không chồng lấn giữa các khoảng `range`
+ *    và không có khoảng `range` nào vượt qua mốc bắt đầu của bậc `gte`.
+ *
+ * @param isConvertHoursToDays Cờ bật/tắt quy đổi giờ làm sang ngày công.
+ * @param rules Danh sách bậc quy đổi hiện tại.
+ * @returns `RulesValidationResult` gồm thông báo lỗi đầu tiên và tập `overlappingIds`.
+ */
 export function validateConversionRules(
   isConvertHoursToDays: boolean,
   rules: WorkHourConversionRule[]
@@ -205,6 +271,16 @@ export function validateConversionRules(
   return { error: firstCrossError, overlappingIds };
 }
 
+/**
+ * Kiểm tra tính hợp lệ của chi nhánh nguồn và danh sách chi nhánh đích trước khi sao chép chính sách:
+ * - Chi nhánh nguồn không được rỗng.
+ * - Phải chọn ít nhất 1 chi nhánh đích.
+ * - Danh sách chi nhánh đích không được chứa chính chi nhánh nguồn.
+ *
+ * @param sourceBranchId Mã chi nhánh nguồn đang cấu hình.
+ * @param targetBranchIds Danh sách mã chi nhánh đích sẽ nhận bản sao.
+ * @returns Thông báo lỗi tiếng Việt hoặc `null` nếu hợp lệ.
+ */
 export function validateCopyPolicyTargets(
   sourceBranchId: string,
   targetBranchIds: string[]
@@ -221,6 +297,15 @@ export function validateCopyPolicyTargets(
   return null;
 }
 
+/**
+ * Chạy tuần tự toàn bộ các hàm validate cấu hình chính sách chấm công và trả về lỗi đầu tiên
+ * theo thứ tự ưu tiên: Chi nhánh -> Số giờ chuẩn -> Đi muộn -> Về sớm -> Bậc quy đổi giờ công.
+ *
+ * @param selectedBranchId Mã chi nhánh đang cấu hình.
+ * @param config Trạng thái cấu hình hiện tại của chi nhánh.
+ * @param rules Danh sách bậc quy đổi giờ làm -> ngày công hiện tại.
+ * @returns Thông báo lỗi đầu tiên phát hiện được hoặc `null` nếu toàn bộ hợp lệ.
+ */
 export function getFirstPolicyConfigError(
   selectedBranchId: string,
   config: AttendanceConfig,

@@ -1,6 +1,12 @@
+/**
+ * Bộ hàm kiểm tra dữ liệu đầu vào (Pure Validators) và tiện ích hỗ trợ cho `EmployeeFormModal`.
+ * - Không phụ thuộc React state hay gọi API để dễ đọc, tái sử dụng và viết unit test độc lập.
+ * - Quy ước trả về: `null` nếu hợp lệ, hoặc chuỗi thông báo lỗi tiếng Việt để hiển thị inline.
+ */
 import type { Employee, AllowanceItem, SalaryType } from '../../../types';
 import { getVietnamToday, normalizeVietnameseComparison } from '../../../lib/vietnamTime';
 
+/** Danh sách ngân hàng phổ biến tại Việt Nam hiển thị sẵn trong dropdown chọn ngân hàng */
 export const PREDEFINED_BANKS = [
   { value: 'Techcombank', label: 'Techcombank (TCB)' },
   { value: 'Vietcombank', label: 'Vietcombank (VCB)' },
@@ -20,6 +26,10 @@ export const PREDEFINED_BANKS = [
   { value: 'SeABank', label: 'SeABank' },
 ];
 
+/**
+ * Đọc một tệp ảnh (`File`) thành chuỗi DataURL (base64) bằng `FileReader`
+ * để hiển thị xem trước avatar / ảnh mẫu FaceID và trích xuất đặc trưng khuôn mặt.
+ */
 export const readFileAsDataUrl = (file: File): Promise<string> =>
   new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -34,6 +44,10 @@ export const readFileAsDataUrl = (file: File): Promise<string> =>
     reader.readAsDataURL(file);
   });
 
+/**
+ * Kiểm tra Họ và tên nhân viên:
+ * bắt buộc nhập, độ dài từ 2–100 ký tự, chỉ chứa chữ cái Unicode, khoảng trắng, dấu nháy đơn, chấm hoặc gạch ngang.
+ */
 export function validateFullName(fullName: string): string | null {
   const trimmed = fullName.trim();
   if (!trimmed) return 'Họ và tên nhân viên không được để trống.';
@@ -45,6 +59,10 @@ export function validateFullName(fullName: string): string | null {
   return null;
 }
 
+/**
+ * Kiểm tra Số điện thoại di động Việt Nam:
+ * bắt buộc nhập, tự chuẩn hóa tiền tố `+84` → `0`, gồm đúng 10 chữ số bắt đầu bằng `03`, `05`, `07`, `08`, `09`.
+ */
 export function validatePhone(phone: string): string | null {
   const trimmed = phone.trim().replace(/^\+84/, '0');
   if (!trimmed) return 'Số điện thoại không được để trống.';
@@ -54,6 +72,10 @@ export function validatePhone(phone: string): string | null {
   return null;
 }
 
+/**
+ * Kiểm tra cảnh báo mềm khi Họ và tên trùng (không phân biệt dấu tiếng Việt và chữ hoa/thường)
+ * với một nhân viên khác đã tồn tại trong danh sách (chỉ cảnh báo, không chặn lưu).
+ */
 export function findDuplicateNameWarning(
   fullName: string,
   existingEmployees: Employee[],
@@ -72,6 +94,11 @@ export function findDuplicateNameWarning(
   return null;
 }
 
+/**
+ * Kiểm tra ràng buộc Ngày sinh và Ngày bắt đầu làm việc theo quy định lao động (múi giờ Việt Nam UTC+7):
+ * - Nhân viên phải trong độ tuổi từ 15 đến 75 tuổi.
+ * - Nếu có ngày bắt đầu làm việc, ngày đó phải lớn hơn hoặc bằng mốc đủ 15 tuổi.
+ */
 export function validateDateOfBirthAndStartDate(dateOfBirth: string, startDate: string): string | null {
   if (dateOfBirth) {
     const dob = new Date(dateOfBirth);
@@ -94,6 +121,10 @@ export function validateDateOfBirthAndStartDate(dateOfBirth: string, startDate: 
   return null;
 }
 
+/**
+ * Kiểm tra danh sách khoản phụ cấp đang được bật (`enabled = true`):
+ * tên không được trống, <= 100 ký tự, không trùng lặp tên không dấu và số tiền trong khoảng `0..500.000.000đ`.
+ */
 export function validateAllowances(enableAllowance: boolean, allowances: AllowanceItem[]): string | null {
   if (!enableAllowance || allowances.length === 0) return null;
   const enabledList = allowances.filter((a) => a.enabled);
@@ -120,6 +151,10 @@ export function validateAllowances(enableAllowance: boolean, allowances: Allowan
   return null;
 }
 
+/**
+ * Kiểm tra số CMND / CCCD:
+ * bắt buộc nhập, gồm đúng 12 chữ số với 3 chữ số đầu thuộc mã tỉnh/thành hợp lệ (`001`–`096`).
+ */
 export function validateCitizenId(citizenId: string): string | null {
   const trimmed = citizenId.trim();
   if (!trimmed) return 'Số CMND / CCCD không được để trống.';
@@ -129,6 +164,10 @@ export function validateCitizenId(citizenId: string): string | null {
   return null;
 }
 
+/**
+ * Kiểm tra Mã nhân viên (tùy chọn — bỏ trống hệ thống tự sinh `NVxxxx`):
+ * nếu nhập thì tối đa 30 ký tự, chỉ gồm chữ không dấu, chữ số, gạch ngang `-` hoặc gạch dưới `_`.
+ */
 export function validateEmployeeCode(employeeCode: string): string | null {
   const trimmed = employeeCode.trim();
   if (!trimmed) return null;
@@ -139,6 +178,7 @@ export function validateEmployeeCode(employeeCode: string): string | null {
   return null;
 }
 
+/** Kiểm tra định dạng Email (tùy chọn): nếu có nhập phải <= 100 ký tự và đúng cú pháp `user@domain.tld` */
 export function validateEmail(email: string): string | null {
   const trimmed = email.trim();
   if (!trimmed) return null;
@@ -149,6 +189,7 @@ export function validateEmail(email: string): string | null {
   return null;
 }
 
+/** Kiểm tra Mức lương cơ bản: không được âm và không vượt quá `1.000.000.000đ` */
 export function validateBaseSalary(baseSalary: number | ''): string | null {
   if (baseSalary === '' || baseSalary === undefined) return null;
   const num = Number(baseSalary);
@@ -157,6 +198,10 @@ export function validateBaseSalary(baseSalary: number | ''): string | null {
   return null;
 }
 
+/**
+ * Kiểm tra Mức lương căn cứ đóng bảo hiểm (chỉ áp dụng khi `salaryType === 'monthly'` và có hợp đồng lao động):
+ * bắt buộc `> 0` và `<= 1.000.000.000đ` (nếu bỏ trống sẽ tự lấy theo `baseSalary`).
+ */
 export function validateInsuranceBaseSalary(
   salaryType: SalaryType,
   hasLaborContract: boolean,
@@ -177,6 +222,7 @@ export function validateInsuranceBaseSalary(
   return null;
 }
 
+/** Kiểm tra hệ số tăng ca ngày thường: nếu nhập phải `>= 100%` */
 export function validateOtWeekday(otWeekday: string): string | null {
   if (!otWeekday) return null;
   const num = parseInt(otWeekday.replace('%', ''), 10);
@@ -186,6 +232,7 @@ export function validateOtWeekday(otWeekday: string): string | null {
   return null;
 }
 
+/** Kiểm tra hệ số tăng ca Chủ nhật / Ngày nghỉ tuần: nếu nhập phải `>= 100%` */
 export function validateOtSunday(otSunday: string): string | null {
   if (!otSunday) return null;
   const num = parseInt(otSunday.replace('%', ''), 10);
@@ -195,16 +242,22 @@ export function validateOtSunday(otSunday: string): string | null {
   return null;
 }
 
+/** Kiểm tra Ghi chú nhân sự: tối đa 500 ký tự */
 export function validateNote(note: string): string | null {
   if (note && note.length > 500) return 'Ghi chú không vượt quá 500 ký tự.';
   return null;
 }
 
+/** Kiểm tra Địa chỉ liên hệ: tối đa 255 ký tự */
 export function validateAddress(address: string): string | null {
   if (address && address.length > 255) return 'Địa chỉ không vượt quá 255 ký tự.';
   return null;
 }
 
+/**
+ * Kiểm tra Số tài khoản ngân hàng (tùy chọn):
+ * tối đa 30 ký tự, viết liền không khoảng trắng, chỉ chứa chữ cái ASCII không dấu (`A-Z`) và chữ số (`0-9`).
+ */
 export function validateBankAccountNumber(bankAccountNumber: string): string | null {
   const trimmed = bankAccountNumber.trim();
   if (!trimmed) return null;
@@ -221,6 +274,7 @@ export function validateBankAccountNumber(bankAccountNumber: string): string | n
   return null;
 }
 
+/** Kiểm tra Tên chủ tài khoản ngân hàng (tùy chọn): tối đa 100 ký tự */
 export function validateBankAccountHolder(bankAccountHolder: string): string | null {
   if (bankAccountHolder && bankAccountHolder.length > 100) {
     return 'Chủ tài khoản ngân hàng không vượt quá 100 ký tự.';

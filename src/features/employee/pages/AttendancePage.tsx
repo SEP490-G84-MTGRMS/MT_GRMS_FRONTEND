@@ -26,7 +26,7 @@ import {
   AttendanceToolbar,
   AttendanceTable,
 } from '../components/attendance';
-import type { AttendanceMenuPosition } from '../components/attendance/list/AttendanceTable';
+import type { AttendanceMenuPosition } from '../components/attendance/list/AttendanceList';
 import {
   ApprovalRequestsModal,
   CreateScheduleRequestModal,

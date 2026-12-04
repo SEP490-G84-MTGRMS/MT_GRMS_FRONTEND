@@ -1,0 +1,286 @@
+/* ==========================================================================
+   CreateUserModal Stylesheet (prefix: cum-)
+   Modal cấp mới và cập nhật tài khoản đăng nhập hệ thống (Identity).
+   ========================================================================== */
+
+/* ─── 1. Lớp phủ & khung Modal ─── */
+.emp-modal-overlay.cum-overlay {
+  z-index: 1250;
+  background-color: rgba(15, 23, 42, 0.65);
+  backdrop-filter: blur(3px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.emp-modal-card.cum-card {
+  width: 100%;
+  max-width: 480px;
+  max-height: min(90vh, 640px);
+  background-color: #FFFFFF;
+  border-radius: 12px;
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ─── 2. Phần đầu Modal ─── */
+.cum-header {
+  padding: 16px 22px;
+  border-bottom: 1px solid #E2E8F0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background-color: #F8FAFC;
+  flex-shrink: 0;
+}
+
+.cum-header-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.cum-header-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  background-color: #CCFBF1;
+  color: #0F766E;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.cum-header-title {
+  margin: 0;
+  font-size: 16.5px;
+  font-weight: 700;
+  color: #0F172A;
+}
+
+.cum-header-subtitle {
+  margin: 0;
+  font-size: 12px;
+  color: #64748B;
+}
+
+.cum-close-btn {
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  color: #94A3B8;
+  padding: 4px;
+}
+
+/* ─── 3. Bố cục biểu mẫu & nội dung cuộn ─── */
+.emp-modal-card > form.cum-form,
+.cum-form {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.cum-body {
+  padding: 20px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+}
+
+/* ─── 4. Banner nhân viên & các thông báo trạng thái ─── */
+.cum-employee-banner {
+  background-color: #F0FDFA;
+  border: 1px solid #99F6E4;
+  border-radius: 8px;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12.5px;
+  color: #0F766E;
+}
+
+.cum-employee-name {
+  font-weight: 700;
+}
+
+.cum-employee-code {
+  margin-left: 6px;
+  color: #0D9488;
+}
+
+.cum-employee-branch {
+  font-size: 11.5px;
+  color: #115E59;
+}
+
+.cum-alert {
+  padding: 10px 14px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  display: flex;
+  gap: 8px;
+}
+
+.cum-alert--error {
+  background-color: #FEE2E2;
+  border: 1px solid #FCA5A5;
+  color: #B91C1C;
+  align-items: flex-start;
+}
+
+.cum-alert--success {
+  background-color: #DCFCE7;
+  border: 1px solid #86EFAC;
+  color: #15803D;
+  align-items: center;
+}
+
+.cum-alert--warning {
+  background-color: #FEF3C7;
+  border: 1px solid #FDE68A;
+  padding: 8px 12px;
+  align-items: flex-start;
+  font-size: 12px;
+  color: #92400E;
+}
+
+.cum-alert-icon {
+  flex-shrink: 0;
+}
+
+.cum-alert-icon--top {
+  margin-top: 2px;
+}
+
+/* ─── 5. Trường nhập liệu, bộ đếm ký tự & lỗi inline ─── */
+.cum-field-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 5px;
+}
+
+.cum-field-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #334155;
+  margin: 0;
+}
+
+.cum-required {
+  color: #EF4444;
+}
+
+.cum-label-hint {
+  font-size: 11px;
+  font-weight: 400;
+  color: #64748B;
+}
+
+.cum-char-count {
+  font-size: 11px;
+  color: #94A3B8;
+}
+
+.cum-char-count--over {
+  color: #EF4444;
+}
+
+.cum-input-wrap {
+  position: relative;
+}
+
+.cum-input {
+  width: 100%;
+  padding: 8.5px 12px;
+  border-radius: 6px;
+  border: 1px solid #CBD5E1;
+  font-size: 13px;
+  color: #0F172A;
+  box-sizing: border-box;
+  outline: none;
+}
+
+.cum-input--password {
+  padding: 8.5px 36px 8.5px 12px;
+}
+
+.cum-input--error {
+  border-color: #EF4444;
+}
+
+.cum-password-toggle {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: #94A3B8;
+  padding: 4px;
+}
+
+.cum-field-error {
+  font-size: 12px;
+  color: #DC2626;
+  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.cum-field-hint {
+  font-size: 11px;
+  color: #64748B;
+  margin-top: 4px;
+  display: block;
+}
+
+/* ─── 6. Chân trang & nhóm nút hành động ─── */
+.cum-footer {
+  padding: 12px 22px;
+  border-top: 1px solid #E2E8F0;
+  background-color: #F8FAFC;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.cum-btn-cancel {
+  padding: 8.5px 16px;
+  border-radius: 6px;
+  border: 1px solid #CBD5E1;
+  background-color: #FFFFFF;
+  color: #475569;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cum-btn-submit {
+  padding: 8.5px 20px;
+  border-radius: 6px;
+  border: none;
+  background-color: #0F766E;
+  color: #FFFFFF;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  box-shadow: 0 2px 4px rgba(15, 118, 110, 0.2);
+}

@@ -1,0 +1,802 @@
+/* ==========================================================================
+   AttendanceDetailModal Styles (Modal Chi tiết & Chấm công thủ công)
+   Prefix: adm-
+   ========================================================================== */
+
+/* ─── Nhãn phương thức chấm công (FaceID / Chủ chấm / Thủ công) ─── */
+.adm-method-badge {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.adm-method-badge--faceid {
+  background-color: #ECFDF5;
+  color: #065F46;
+}
+
+.adm-method-badge--manual {
+  background-color: #EFF6FF;
+  color: #1E40AF;
+}
+
+.adm-method-text {
+  font-size: 11px;
+  color: #64748B;
+}
+
+/* ─── Khung modal dùng chung (Staff & Owner) ─── */
+.emp-modal-overlay.adm-overlay {
+  z-index: 1100;
+  padding: 16px;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.emp-modal-card.adm-card {
+  width: 100%;
+  height: auto;
+  max-height: calc(100dvh - 32px);
+  border-radius: 16px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+}
+
+.emp-modal-card.adm-card--staff {
+  max-width: min(760px, 100%);
+  min-height: min(540px, calc(100dvh - 32px));
+}
+
+.emp-modal-card.adm-card--owner {
+  max-width: min(920px, 100%);
+  min-height: min(620px, calc(100dvh - 32px));
+}
+
+.emp-modal-header.adm-header {
+  padding: 16px 20px;
+  flex-shrink: 0;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.emp-modal-header.adm-header--staff {
+  background: linear-gradient(to right, #F8FAFC, #FFFFFF);
+  border-bottom: 1px solid #E2E8F0;
+}
+
+.emp-modal-header.adm-header--owner {
+  background: #F8FAFC;
+}
+
+.adm-header-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.emp-modal-close-btn.adm-close-btn {
+  flex-shrink: 0;
+}
+
+.emp-modal-body.adm-body {
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.emp-modal-footer.adm-footer {
+  display: flex;
+  align-items: center;
+  padding: 14px 20px;
+  background: #F8FAFC;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.emp-modal-footer.adm-footer--staff {
+  justify-content: flex-end;
+  border-top: 1px solid #E2E8F0;
+}
+
+.emp-modal-footer.adm-footer--owner {
+  justify-content: space-between;
+}
+
+.adm-icon-shrink {
+  flex-shrink: 0;
+}
+
+.adm-icon-top {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+/* ─── Phần đầu & metadata chung ─── */
+.adm-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.emp-modal-header .adm-staff-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: #0F172A;
+}
+
+.emp-modal-header .adm-owner-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: #0F172A;
+}
+
+.adm-status-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 20px;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.adm-meta-row {
+  font-size: 12.5px;
+  color: #64748B;
+  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+
+.adm-meta-row--owner {
+  font-size: 13px;
+}
+
+.adm-meta-sep {
+  color: #CBD5E1;
+}
+
+.adm-branch-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #0F766E;
+  font-weight: 600;
+}
+
+.adm-owner-status-text {
+  font-weight: 600;
+}
+
+/* ─── Giao diện xem chi tiết (Nhân viên / ReadOnly) ─── */
+.adm-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 0;
+  gap: 10px;
+  color: #64748B;
+}
+
+.adm-loading-text {
+  font-size: 13px;
+}
+
+.adm-plan-card {
+  background: #F8FAFC;
+  border-radius: 12px;
+  padding: 14px 16px;
+  border: 1px solid #E2E8F0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.adm-plan-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1 1 200px;
+}
+
+.adm-plan-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  background-color: #E0F2FE;
+  color: #0284C7;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.adm-plan-info {
+  min-width: 0;
+}
+
+.adm-plan-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: #0F172A;
+  overflow-wrap: anywhere;
+}
+
+.adm-plan-date {
+  font-size: 12px;
+  color: #64748B;
+  margin-top: 2px;
+}
+
+.adm-plan-date-val {
+  color: #334155;
+}
+
+.adm-plan-right {
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.adm-plan-time {
+  font-size: 13px;
+  font-weight: 700;
+  color: #0F766E;
+}
+
+.adm-plan-duration {
+  font-size: 11px;
+  color: #64748B;
+  margin-top: 2px;
+}
+
+/* ─── Khối đối soát Vào ca / Ra ca & Ảnh snapshot ─── */
+.adm-inout-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
+}
+
+.adm-inout-card {
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+  padding: 14px 16px;
+  background: #FFFFFF;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.adm-inout-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.adm-inout-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #0F172A;
+}
+
+.adm-inout-planned {
+  font-size: 11px;
+  color: #94A3B8;
+}
+
+.adm-inout-time {
+  font-size: 22px;
+  font-weight: 800;
+  color: #0F172A;
+}
+
+.adm-inout-time--empty {
+  color: #94A3B8;
+}
+
+.adm-inout-tags {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  flex-wrap: wrap;
+}
+
+.adm-inout-tag {
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.adm-inout-tag--danger {
+  color: #DC2626;
+}
+
+.adm-inout-tag--success {
+  color: #059669;
+}
+
+.adm-inout-tag--teal {
+  color: #0F766E;
+}
+
+.adm-inout-tag--warning {
+  color: #D97706;
+}
+
+.adm-inout-empty {
+  font-size: 11px;
+  color: #94A3B8;
+  margin-top: 4px;
+}
+
+.adm-snapshot-block {
+  margin-top: 4px;
+}
+
+.adm-snapshot-label {
+  font-size: 11px;
+  color: #64748B;
+  margin-bottom: 4px;
+}
+
+.adm-snapshot-thumb {
+  position: relative;
+  width: 100%;
+  height: 70px;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid #E2E8F0;
+  cursor: pointer;
+}
+
+.adm-snapshot-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.adm-snapshot-overlay {
+  position: absolute;
+  inset: 0;
+  background-color: rgba(0, 0, 0, 0.25);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #FFFFFF;
+  opacity: 0.9;
+}
+
+/* ─── Thống kê tổng giờ làm tính lương & Ghi chú ─── */
+.adm-summary-card {
+  background: #F0FDFA;
+  border-radius: 12px;
+  padding: 14px 16px;
+  border: 1px solid #CCFBF1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.adm-summary-left {
+  min-width: 0;
+}
+
+.adm-summary-label {
+  font-size: 12px;
+  color: #0F766E;
+  font-weight: 600;
+}
+
+.adm-summary-value {
+  font-size: 20px;
+  font-weight: 800;
+  color: #0F766E;
+  margin-top: 2px;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.adm-summary-right {
+  text-align: right;
+}
+
+.adm-summary-quota {
+  font-size: 12px;
+  color: #64748B;
+}
+
+.adm-summary-ot {
+  font-size: 11px;
+  font-weight: 600;
+  margin-top: 2px;
+}
+
+.adm-summary-ot--approved {
+  color: #059669;
+}
+
+.adm-summary-ot--pending {
+  color: #D97706;
+}
+
+.adm-note-box {
+  background-color: #F8FAFC;
+  border-radius: 8px;
+  padding: 10px 14px;
+  border: 1px solid #E2E8F0;
+  font-size: 12.5px;
+  color: #475569;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.adm-note-text {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+/* ─── Lightbox phóng to ảnh Snapshot FaceID ─── */
+.adm-lightbox-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1300;
+  background-color: rgba(15, 23, 42, 0.85);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.adm-lightbox-inner {
+  position: relative;
+  max-width: 640px;
+  width: 100%;
+}
+
+.adm-lightbox-img {
+  width: 100%;
+  border-radius: 12px;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+}
+
+.adm-lightbox-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 32px;
+  height: 32px;
+  border-radius: 16px;
+  background-color: rgba(0, 0, 0, 0.6);
+  color: #FFFFFF;
+  border: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ─── Giao diện Chấm công thủ công (Chủ cửa hàng / Quản lý) ─── */
+.adm-info-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid #E2E8F0;
+}
+
+.adm-info-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+.adm-info-row--top {
+  align-items: flex-start;
+}
+
+.adm-info-label {
+  width: 112px;
+  flex-shrink: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: #0F172A;
+}
+
+.adm-info-label--top {
+  padding-top: 8px;
+}
+
+.adm-info-value {
+  flex: 1 1 220px;
+  min-width: 0;
+  font-size: 13px;
+  color: #334155;
+}
+
+.adm-info-branch {
+  flex: 1 1 220px;
+  min-width: 0;
+  font-size: 13px;
+  color: #0F766E;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+
+.adm-info-field {
+  flex: 1 1 220px;
+  min-width: 0;
+  max-width: 540px;
+}
+
+.emp-form-select.adm-shift-select {
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  font-size: 13px;
+  box-sizing: border-box;
+}
+
+.emp-form-textarea.adm-note-textarea {
+  font-size: 13px;
+  min-height: 68px;
+  max-height: 120px;
+  line-height: 1.5;
+  resize: vertical;
+  padding: 8px 12px;
+  border-radius: 6px;
+  border: 1px solid #CBD5E1;
+  background: #FFFFFF;
+  width: 100%;
+  box-sizing: border-box;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.emp-form-textarea.adm-note-textarea:focus {
+  border-color: #0F766E;
+  box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.1);
+}
+
+/* ─── Khu vực thiết lập chế độ chấm công 3 tiêu chí ─── */
+.adm-mode-card {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 10px;
+  padding: 16px 20px;
+}
+
+.adm-mode-title {
+  font-weight: 700;
+  font-size: 14px;
+  color: #0F172A;
+  margin-bottom: 12px;
+}
+
+.adm-radio-group {
+  display: flex;
+  gap: 20px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.adm-radio-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 400;
+  color: #475569;
+  cursor: pointer;
+}
+
+.adm-radio-option--working {
+  font-weight: 600;
+  color: inherit;
+}
+
+.adm-radio-option--paid-active {
+  font-weight: 600;
+  color: #0F766E;
+}
+
+.adm-radio-option--unpaid-active {
+  font-weight: 600;
+  color: #DC2626;
+}
+
+.adm-accent-input {
+  accent-color: #0F766E;
+}
+
+.adm-info-trigger {
+  display: inline-flex;
+  cursor: pointer;
+}
+
+.adm-leave-banner {
+  border-radius: 8px;
+  padding: 10px 14px;
+  font-size: 12.5px;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  line-height: 1.5;
+}
+
+.adm-leave-banner--paid {
+  background: #EFF6FF;
+  border: 1px solid #BFDBFE;
+  color: #1E40AF;
+}
+
+.adm-leave-banner--unpaid {
+  background: #FEF2F2;
+  border: 1px solid #FECACA;
+  color: #991B1B;
+}
+
+.adm-time-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 4px;
+}
+
+.adm-time-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.adm-time-check-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: 80px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #0F172A;
+  cursor: pointer;
+}
+
+.adm-time-input-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.emp-form-input.adm-time-input {
+  width: 130px;
+  height: 34px;
+  font-size: 13px;
+}
+
+/* ─── Nút thao tác ở Footer modal ─── */
+.emp-btn.adm-footer-btn {
+  font-size: 13px;
+  min-width: 90px;
+}
+
+.emp-btn.emp-btn-secondary.adm-reset-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: #DC2626;
+  border-color: #FECACA;
+  background: #FEF2F2;
+  opacity: 1;
+  cursor: pointer;
+}
+
+.emp-btn.emp-btn-secondary.adm-reset-btn--disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.adm-footer-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.emp-btn.emp-btn-primary.adm-save-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+/* ─── Nội dung hộp thoại xác nhận hủy chấm công ─── */
+.adm-confirm-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  text-align: left;
+}
+
+.adm-confirm-lead {
+  margin: 0;
+}
+
+.adm-confirm-note {
+  font-size: 12.5px;
+  color: #475569;
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 6px;
+  padding: 8px 10px;
+  line-height: 1.5;
+}
+
+.adm-confirm-label {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #334155;
+  margin-bottom: 4px;
+}
+
+.adm-confirm-required {
+  color: #DC2626;
+}
+
+.adm-confirm-optional {
+  color: #64748B;
+  font-weight: 400;
+}
+
+.adm-confirm-textarea {
+  width: 100%;
+  padding: 8px 10px;
+  font-size: 13px;
+  border-radius: 6px;
+  border: 1px solid #CBD5E1;
+  resize: vertical;
+  font-family: inherit;
+  box-sizing: border-box;
+}
+
+.adm-confirm-textarea--error {
+  border-color: #DC2626;
+}
+
+.adm-confirm-error {
+  color: #DC2626;
+  font-size: 12px;
+  margin-top: 4px;
+}

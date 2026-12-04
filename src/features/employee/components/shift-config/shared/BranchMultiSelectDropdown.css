@@ -1,0 +1,220 @@
+/* ============================================================================
+ * BranchMultiSelectDropdown — Dropdown chọn nhiều chi nhánh áp dụng dạng chips
+ * Prefix: bmsd-
+ * ============================================================================ */
+
+/* === 1. Khung bao ngoài & nút kích hoạt (trigger) === */
+.bmsd-root {
+  position: relative;
+  width: 100%;
+}
+
+.bmsd-trigger {
+  min-height: 42px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid #CBD5E1;
+  box-shadow: none;
+  background: #FFFFFF;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  transition: all 0.15s ease;
+}
+
+.bmsd-trigger--open {
+  border-color: var(--blue-primary, #0F766E);
+  box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.15);
+}
+
+.bmsd-trigger--error {
+  border-color: #EF4444;
+  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.15);
+}
+
+.bmsd-placeholder {
+  color: #94A3B8;
+  font-size: 13px;
+  padding: 4px 6px;
+}
+
+/* === 2. Thẻ chip chi nhánh đã chọn & biểu tượng mũi tên === */
+.bmsd-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--blue-primary, #0F766E);
+  color: #FFFFFF;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 8px;
+}
+
+.bmsd-chip-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  border-radius: 50%;
+  width: 16px;
+  height: 16px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.bmsd-chevron-wrap {
+  margin-left: auto;
+  padding-right: 4px;
+  color: #94A3B8;
+}
+
+.bmsd-chevron {
+  transform: none;
+  transition: transform 0.2s ease;
+}
+
+.bmsd-chevron--open {
+  transform: rotate(180deg);
+}
+
+/* === 3. Thông báo lỗi validation === */
+.bmsd-error {
+  color: #DC2626;
+  font-size: 12px;
+  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* === 4. Menu xổ xuống: tìm kiếm, chọn tất cả, danh sách & chân menu === */
+.bmsd-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 10px;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.15), 0 4px 10px -4px rgba(0, 0, 0, 0.08);
+  z-index: 2000;
+  overflow: hidden;
+}
+
+.bmsd-search-wrap {
+  padding: 8px 10px;
+  border-bottom: 1px solid #F1F5F9;
+  position: relative;
+}
+
+.bmsd-search-input {
+  width: 100%;
+  padding: 6px 45px 6px 10px;
+  border: 1px solid #CBD5E1;
+  border-radius: 6px;
+  font-size: 12px;
+  outline: none;
+}
+
+.bmsd-char-count {
+  position: absolute;
+  right: 18px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 10.5px;
+  color: #94A3B8;
+  pointer-events: none;
+}
+
+.bmsd-char-count--limit {
+  color: #EF4444;
+}
+
+.bmsd-actions {
+  display: flex;
+  justify-content: space-between;
+  padding: 6px 12px;
+  background: #F8FAFC;
+  border-bottom: 1px solid #F1F5F9;
+  font-size: 12px;
+}
+
+.bmsd-action-select-all {
+  border: none;
+  background: transparent;
+  color: var(--blue-primary, #0F766E);
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+}
+
+.bmsd-action-clear {
+  border: none;
+  background: transparent;
+  color: #64748B;
+  cursor: pointer;
+  padding: 0;
+}
+
+.bmsd-list {
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.bmsd-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  cursor: pointer;
+  background: transparent;
+  font-size: 13px;
+}
+
+.bmsd-option--selected {
+  background: var(--blue-light, #F0FDFA);
+}
+
+.bmsd-option-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.bmsd-option-checkbox {
+  accent-color: var(--blue-primary, #0F766E);
+  width: 15px;
+  height: 15px;
+}
+
+.bmsd-option-name {
+  font-weight: 400;
+  color: #1E293B;
+}
+
+.bmsd-option-name--selected {
+  font-weight: 600;
+}
+
+.bmsd-footer {
+  padding: 6px 12px;
+  background: #F8FAFC;
+  border-top: 1px solid #F1F5F9;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.bmsd-done-btn {
+  padding: 4px 12px;
+  font-size: 12px;
+  background: var(--blue-primary, #0F766E);
+  color: #FFFFFF;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  font-weight: 600;
+}

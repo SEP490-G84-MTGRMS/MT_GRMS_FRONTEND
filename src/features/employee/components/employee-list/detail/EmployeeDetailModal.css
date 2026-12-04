@@ -1,0 +1,232 @@
+/* ==========================================================================
+   EmployeeDetailModal Stylesheet (prefix: edm-)
+   Modal xem chi tiết hồ sơ nhân viên 360° (Tab Thông tin & Thiết lập lương).
+   ========================================================================== */
+
+/* ─── 1. Phần đầu Modal & thông tin tóm tắt nhân viên ─── */
+.emp-modal-header.edm-header {
+  background: #F8FAFC;
+}
+
+.edm-header-profile {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.emp-avatar-cell.edm-avatar {
+  width: 44px;
+  height: 44px;
+  font-size: 20px;
+}
+
+.edm-name-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.emp-modal-header .edm-name-title {
+  margin: 0;
+  font-size: 18px;
+}
+
+.edm-meta-row {
+  font-size: 13px;
+  color: #64748B;
+  margin-top: 2px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.edm-sync-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #0F766E;
+  font-size: 12px;
+  font-weight: 500;
+  margin-left: 6px;
+}
+
+.edm-header-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.edm-debt-summary {
+  text-align: right;
+  margin-right: 12px;
+}
+
+.edm-debt-label {
+  font-size: 11px;
+  color: #64748B;
+  font-weight: 600;
+}
+
+.emp-debt-value.edm-debt-value {
+  font-size: 16px;
+}
+
+/* ─── 2. Thông báo lỗi tải chi tiết ─── */
+.edm-load-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 16px;
+  background: #FEF2F2;
+  border: 1px solid #FECACA;
+  border-radius: 8px;
+  color: #DC2626;
+  font-size: 13px;
+  margin-bottom: 16px;
+}
+
+.edm-retry-btn {
+  border: none;
+  background: transparent;
+  color: #DC2626;
+  cursor: pointer;
+  font-weight: 600;
+  text-decoration: underline;
+  padding: 0;
+}
+
+/* ─── 3. Tab Thông tin: danh sách trường & cấp tài khoản ─── */
+.edm-info-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: 13px;
+}
+
+.edm-field-label {
+  color: #64748B;
+}
+
+.edm-field-label--sm {
+  font-size: 12px;
+}
+
+.edm-field-value {
+  font-weight: 600;
+}
+
+.edm-field-value--spaced {
+  letter-spacing: 0.5px;
+}
+
+.edm-account-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.edm-create-account-btn {
+  background: #F0FDFA;
+  border: 1px solid #99F6E4;
+  color: #0F766E;
+  border-radius: 4px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.edm-note-block {
+  margin-top: 8px;
+}
+
+.edm-note-text {
+  font-style: normal;
+  color: #475569;
+}
+
+.edm-note-text--empty {
+  font-style: italic;
+}
+
+/* ─── 4. Tab Thiết lập lương, bảo hiểm & bảng phụ cấp ─── */
+.emp-btn.edm-adjust-salary-btn {
+  height: 32px;
+  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.emp-grid-2.edm-salary-grid {
+  font-size: 14px;
+}
+
+.edm-salary-value {
+  font-weight: 600;
+  margin-top: 4px;
+}
+
+.edm-salary-highlight {
+  font-weight: 700;
+  font-size: 18px;
+  color: #0F766E;
+  margin-top: 4px;
+}
+
+.emp-grid-2.edm-insurance-grid {
+  font-size: 14px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed #E2E8F0;
+}
+
+.edm-insurance-value {
+  font-weight: 700;
+  font-size: 15px;
+  color: #0F172A;
+  margin-top: 4px;
+}
+
+.emp-section-title.edm-section-title--between {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.edm-allowance-total {
+  font-size: 13px;
+  font-weight: 600;
+  color: #0F766E;
+}
+
+.emp-table.edm-allowance-table {
+  border: 1px solid #E2E8F0;
+  border-radius: 8px;
+}
+
+.emp-table th.edm-allowance-col-amount {
+  width: 220px;
+}
+
+.emp-table td.edm-allowance-name {
+  font-weight: 600;
+}
+
+.emp-table td.edm-allowance-amount {
+  font-weight: 600;
+  color: #0F766E;
+}
+
+.emp-table td.edm-allowance-empty {
+  text-align: center;
+  color: #94A3B8;
+  padding: 24px;
+}
+
+/* ─── 5. Chân trang Modal ─── */
+.emp-btn.edm-delete-btn {
+  margin-right: auto;
+}
