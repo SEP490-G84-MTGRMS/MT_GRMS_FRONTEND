@@ -42,10 +42,7 @@ const GENERIC_BANK_TOKENS = new Set([
   'việt nam',
 ]);
 
-/**
- * Tìm mã ngân hàng (code hoặc bin) dựa trên tên ngân hàng người dùng nhập/chọn.
- * Trả về null nếu không nhận diện được ngân hàng để tránh sinh QR sai tài khoản.
- */
+/** Nhận diện mã ngân hàng hoặc BIN từ tên/mã được nhập để dùng tạo đường dẫn VietQR. */
 export function resolveBankCodeOrBin(bankNameInput?: string): string | null {
   if (!bankNameInput) return null;
   const input = bankNameInput.trim().toLowerCase();
@@ -89,10 +86,7 @@ export interface VietQrOptions {
   template?: 'compact' | 'compact2' | 'qr_only' | 'print';
 }
 
-/**
- * Tạo URL mã QR VietQR chuẩn từ thông tin tài khoản ngân hàng.
- * Trả về chuỗi rỗng nếu không nhận diện được mã ngân hàng hoặc số tài khoản không hợp lệ.
- */
+/** Tạo URL ảnh VietQR từ ngân hàng, số tài khoản và thông tin thanh toán; không ghi nhận trả nợ. */
 export function getVietQrUrl({
   bankName,
   accountNo,

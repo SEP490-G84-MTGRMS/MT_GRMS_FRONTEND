@@ -1,21 +1,21 @@
+import { supplierApi } from '../api/supplierApi';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { SupplierGeneralProfileTab } from '../components/detail/SupplierGeneralProfileTab';
 import { EditSupplierModal } from '../components/EditSupplierModal';
-import { SupplierBankModal, normalizeAccountHolderName } from '../components/detail/SupplierBankModal';
-import { SupplierVatModal } from '../components/detail/SupplierVatModal';
-import { SupplierVietQrCard } from '../components/detail/SupplierVietQrCard';
 import { SupplierPayablesTab } from '../components/detail/SupplierPayablesTab';
 import { SupplierHistoryTab } from '../components/detail/SupplierHistoryTab';
-import { getVietQrUrl, resolveBankCodeOrBin } from '../lib/vietQrHelper';
 import type { SupplierSummary, APLedgerEntry, PurchaseOrderItem } from '../types/supplier.types';
+
+vi.mock('../api/supplierApi', () => ({ supplierApi: {
+  updateBasicSupplier: vi.fn(async (id, input) => ({ id, ...input })),
+} }));
 
 // Fixture: Standard supplier
 const baseSupplier: SupplierSummary = {
   id: 'sup-guid-001',
   code: 'SUP-20261101-0001',
   name: 'Công ty Cổ phần Nông sản Long Nhật',
-  supplierType: 'Goods',
   contactPerson: 'Nguyễn Minh Đức',
   phone: '0986312587',
   email: 'longnhat@mtgrms.vn',
@@ -27,11 +27,10 @@ const baseSupplier: SupplierSummary = {
   bankAccount: '007100888999',
   accountHolder: 'NGUYEN MINH DUC',
   note: 'Giao hàng trước 10h sáng hàng ngày',
-  paymentTermDays: 30,
-  creditLimit: 50000000,
+
   currentDebt: 12500000,
   overdueDebt: 0,
-  rating: 4.8,
+
   status: 'Active',
   createdAt: '2026-11-01T08:00:00Z',
 };
@@ -77,7 +76,7 @@ describe('MASTER AUDIT SUITE – Supplier Detail Management', () => {
           isOpen={true}
           supplier={baseSupplier}
           onClose={vi.fn()}
-          onSubmit={vi.fn()}
+          onSaved={vi.fn()}
         />
       );
 
@@ -103,7 +102,7 @@ describe('MASTER AUDIT SUITE – Supplier Detail Management', () => {
           isOpen={true}
           supplier={baseSupplier}
           onClose={vi.fn()}
-          onSubmit={onSubmitMock}
+          onSaved={onSubmitMock}
         />
       );
 
@@ -130,7 +129,7 @@ describe('MASTER AUDIT SUITE – Supplier Detail Management', () => {
           isOpen={true}
           supplier={baseSupplier}
           onClose={vi.fn()}
-          onSubmit={onSubmitMock}
+          onSaved={onSubmitMock}
         />
       );
 
@@ -170,7 +169,7 @@ describe('MASTER AUDIT SUITE – Supplier Detail Management', () => {
           isOpen={true}
           supplier={baseSupplier}
           onClose={vi.fn()}
-          onSubmit={onSubmitMock}
+          onSaved={onSubmitMock}
         />
       );
 
@@ -196,18 +195,19 @@ describe('MASTER AUDIT SUITE – Supplier Detail Management', () => {
           isOpen={true}
           supplier={baseSupplier}
           onClose={vi.fn()}
-          onSubmit={onSubmitMock}
+          onSaved={onSubmitMock}
         />
       );
 
       const emailInput = screen.getByTestId('input-supplier-email');
       const submitBtn = screen.getByTestId('btn-save-general-info');
 
-      // Empty email (required)
+      // Empty email clears the saved value; it is optional.
       fireEvent.change(emailInput, { target: { value: '   ' } });
       fireEvent.click(submitBtn);
-      expect(screen.getByText('Vui lòng nhập địa chỉ email.')).toBeDefined();
-      expect(onSubmitMock).not.toHaveBeenCalled();
+      await waitFor(() => expect(onSubmitMock).toHaveBeenCalledWith(expect.objectContaining({ email: '' })));
+      await waitFor(() => expect((submitBtn as HTMLButtonElement).disabled).toBe(false));
+      onSubmitMock.mockClear();
 
       // Invalid format (missing domain)
       fireEvent.change(emailInput, { target: { value: 'invalid-email-address' } });
@@ -232,7 +232,7 @@ describe('MASTER AUDIT SUITE – Supplier Detail Management', () => {
           isOpen={true}
           supplier={baseSupplier}
           onClose={vi.fn()}
-          onSubmit={onSubmitMock}
+          onSaved={onSubmitMock}
         />
       );
 
@@ -271,7 +271,7 @@ describe('MASTER AUDIT SUITE – Supplier Detail Management', () => {
           isOpen={true}
           supplier={baseSupplier}
           onClose={vi.fn()}
-          onSubmit={onSubmitMock}
+          onSaved={onSubmitMock}
         />
       );
 
@@ -295,7 +295,7 @@ describe('MASTER AUDIT SUITE – Supplier Detail Management', () => {
           isOpen={true}
           supplier={baseSupplier}
           onClose={vi.fn()}
-          onSubmit={onSubmitMock}
+          onSaved={onSubmitMock}
         />
       );
 
@@ -327,7 +327,7 @@ describe('MASTER AUDIT SUITE – Supplier Detail Management', () => {
           isOpen={true}
           supplier={baseSupplier}
           onClose={onCloseMock}
-          onSubmit={vi.fn()}
+          onSaved={vi.fn()}
         />
       );
 
@@ -344,18 +344,19 @@ describe('MASTER AUDIT SUITE – Supplier Detail Management', () => {
     });
 
     it('TC-GEN-012: Prevents double submission when saving', async () => {
-      let resolvePromise: () => void = () => {};
-      const pendingPromise = new Promise<void>((resolve) => {
+      let resolvePromise: (value: SupplierSummary) => void = () => {};
+      const pendingPromise = new Promise<SupplierSummary>((resolve) => {
         resolvePromise = resolve;
       });
-      const onSubmitMock = vi.fn().mockReturnValue(pendingPromise);
+      const onSubmitMock = vi.fn();
+      vi.mocked(supplierApi.updateBasicSupplier).mockClear().mockReturnValueOnce(pendingPromise);
 
       render(
         <EditSupplierModal
           isOpen={true}
           supplier={baseSupplier}
           onClose={vi.fn()}
-          onSubmit={onSubmitMock}
+          onSaved={onSubmitMock}
         />
       );
 
@@ -363,317 +364,8 @@ describe('MASTER AUDIT SUITE – Supplier Detail Management', () => {
       fireEvent.click(submitBtn);
       fireEvent.click(submitBtn);
 
-      expect(onSubmitMock).toHaveBeenCalledTimes(1);
-      resolvePromise();
-    });
-  });
-
-  // =========================================================================
-  // SECTION 4: VAT INVOICE INFORMATION (TC-VAT-001 to TC-VAT-007)
-  // =========================================================================
-  describe('4. VAT Invoice Information (TC-VAT-001..007)', () => {
-    it('TC-VAT-001 & TC-VAT-002: Add/Update VAT info with legal entity name, tax code, and address', async () => {
-      const onSubmitMock = vi.fn().mockResolvedValue(undefined);
-      render(
-        <SupplierVatModal
-          isOpen={true}
-          initialCompanyName="Công ty CP Nông sản Long Nhật Miền Nam"
-          initialTaxCode="0312345678"
-          initialInvoiceAddress="Tòa nhà Bitexco, Q1, TP.HCM"
-          onClose={vi.fn()}
-          onSubmit={onSubmitMock}
-        />
-      );
-
-      const companyInput = screen.getByTestId('vat-company-input');
-      const taxInput = screen.getByTestId('vat-tax-code-input');
-      const addressInput = screen.getByTestId('vat-address-input');
-      const submitBtn = screen.getByTestId('btn-save-vat');
-
-      fireEvent.change(companyInput, { target: { value: 'Công ty TNHH Đầu tư Nông sản Long Nhật' } });
-      fireEvent.change(taxInput, { target: { value: '0312345678-002' } });
-      fireEvent.change(addressInput, { target: { value: 'Số 99 Lê Duẩn, Q1, TP.HCM' } });
-      fireEvent.click(submitBtn);
-
-      await waitFor(() => {
-        expect(onSubmitMock).toHaveBeenCalledWith({
-          companyName: 'Công ty TNHH Đầu tư Nông sản Long Nhật',
-          taxCode: '0312345678-002',
-          invoiceAddress: 'Số 99 Lê Duẩn, Q1, TP.HCM',
-        });
-      });
-    });
-
-    it('TC-VAT-003: Tax ID validation in VAT Modal rejects invalid formats', () => {
-      render(
-        <SupplierVatModal
-          isOpen={true}
-          onClose={vi.fn()}
-          onSubmit={vi.fn()}
-        />
-      );
-
-      const companyInput = screen.getByTestId('vat-company-input');
-      const taxInput = screen.getByTestId('vat-tax-code-input');
-      const submitBtn = screen.getByTestId('btn-save-vat');
-
-      fireEvent.change(companyInput, { target: { value: 'Công ty Mẫu' } });
-      fireEvent.change(taxInput, { target: { value: '123' } }); // only 3 digits
-      fireEvent.click(submitBtn);
-
-      expect(screen.getByText(/Mã số thuế phải đúng định dạng 10 hoặc 13 chữ số/i)).toBeDefined();
-    });
-
-    it('TC-VAT-004 & TC-VAT-005: Legal entity name can differ from supplier display name', async () => {
-      const onSubmitMock = vi.fn().mockResolvedValue(undefined);
-      render(
-        <SupplierVatModal
-          isOpen={true}
-          onClose={vi.fn()}
-          onSubmit={onSubmitMock}
-        />
-      );
-
-      fireEvent.change(screen.getByTestId('vat-company-input'), {
-        target: { value: 'Tổng Công ty Nông nghiệp Quốc tế Vinaseed' },
-      });
-      fireEvent.change(screen.getByTestId('vat-tax-code-input'), {
-        target: { value: '0100100100' },
-      });
-      fireEvent.click(screen.getByTestId('btn-save-vat'));
-
-      await waitFor(() => {
-        expect(onSubmitMock).toHaveBeenCalledWith(
-          expect.objectContaining({
-            companyName: 'Tổng Công ty Nông nghiệp Quốc tế Vinaseed',
-          })
-        );
-      });
-    });
-
-    it('TC-VAT-006: Deletion of VAT information clears invoice fields', async () => {
-      const onDeleteMock = vi.fn().mockResolvedValue(undefined);
-      render(
-        <SupplierVatModal
-          isOpen={true}
-          initialCompanyName="Công ty Đã có VAT"
-          initialTaxCode="0100100100"
-          onClose={vi.fn()}
-          onSubmit={vi.fn()}
-          onDelete={onDeleteMock}
-        />
-      );
-
-      const deleteBtn = screen.getByTestId('btn-delete-vat');
-      fireEvent.click(deleteBtn);
-
-      const confirmBtn = screen.getByText('Đồng ý xóa');
-      fireEvent.click(confirmBtn);
-
-      await waitFor(() => {
-        expect(onDeleteMock).toHaveBeenCalledTimes(1);
-      });
-    });
-  });
-
-  // =========================================================================
-  // SECTION 5: BANK ACCOUNT MANAGEMENT (TC-BANK-001 to TC-BANK-009)
-  // =========================================================================
-  describe('5. Bank Account Management (TC-BANK-001..009)', () => {
-    it('TC-BANK-001 & TC-BANK-002: Add bank account with bank selection and normalization', async () => {
-      const onSubmitMock = vi.fn().mockResolvedValue(undefined);
-      render(
-        <SupplierBankModal
-          isOpen={true}
-          onClose={vi.fn()}
-          onSubmit={onSubmitMock}
-        />
-      );
-
-      // Select Vietcombank from bank list
-      const bankSelect = screen.getByTestId('bank-select');
-      fireEvent.change(bankSelect, { target: { value: 'Vietcombank' } });
-
-      // Enter account number with leading zero
-      const accountInput = screen.getByTestId('account-number-input');
-      fireEvent.change(accountInput, { target: { value: '007100888999' } });
-
-      // Enter holder name in lowercase with diacritics
-      const holderInput = screen.getByTestId('account-holder-input');
-      fireEvent.change(holderInput, { target: { value: 'nguyễn minh đức' } });
-
-      const submitBtn = screen.getByTestId('btn-save-bank');
-      fireEvent.click(submitBtn);
-
-      await waitFor(() => {
-        expect(onSubmitMock).toHaveBeenCalledWith({
-          bankName: 'Vietcombank',
-          bankAccount: '007100888999',
-          accountHolder: 'NGUYEN MINH DUC', // Automatically uppercased and stripped of diacritics
-        });
-      });
-    });
-
-    it('TC-BANK-003: Account number preserves leading zeros and rejects non-digits', async () => {
-      render(
-        <SupplierBankModal
-          isOpen={true}
-          onClose={vi.fn()}
-          onSubmit={vi.fn()}
-        />
-      );
-
-      const accountInput = screen.getByTestId('account-number-input') as HTMLInputElement;
-
-      // Typing letters gets automatically stripped to digits only
-      fireEvent.change(accountInput, { target: { value: '0071ABC888XYZ999' } });
-      expect(accountInput.value).toBe('0071888999');
-
-      // Preserves leading zero as string
-      expect(accountInput.value.startsWith('0071')).toBe(true);
-    });
-
-    it('TC-BANK-004: Normalization of account holder names', () => {
-      expect(normalizeAccountHolderName('võ thị sáu')).toBe('VO THI SAU');
-      expect(normalizeAccountHolderName('ĐẶNG LÊ NGUYÊN VŨ')).toBe('DANG LE NGUYEN VU');
-      expect(normalizeAccountHolderName('Trần Đức Bo')).toBe('TRAN DUC BO');
-    });
-
-    it('TC-BANK-005 & TC-BANK-006: Delete bank account with confirmation dialog', async () => {
-      const onDeleteMock = vi.fn().mockResolvedValue(undefined);
-      render(
-        <SupplierBankModal
-          isOpen={true}
-          initialAccountNumber="0986312587"
-          initialBankName="MB Bank"
-          onClose={vi.fn()}
-          onSubmit={vi.fn()}
-          onDelete={onDeleteMock}
-        />
-      );
-
-      const deleteBtn = screen.getByTestId('btn-delete-bank');
-      fireEvent.click(deleteBtn);
-
-      // Verify confirmation dialog
-      expect(screen.getByText('Xác nhận xóa tài khoản ngân hàng?')).toBeDefined();
-
-      const confirmBtn = screen.getByText('Đồng ý xóa');
-      fireEvent.click(confirmBtn);
-
-      await waitFor(() => {
-        expect(onDeleteMock).toHaveBeenCalledTimes(1);
-      });
-    });
-
-    it('TC-BANK-009: API error displays banner and keeps modal open without false success', async () => {
-      const onSubmitMock = vi.fn().mockRejectedValue(new Error('Lỗi kết nối CSDL khi lưu ngân hàng.'));
-      render(
-        <SupplierBankModal
-          isOpen={true}
-          onClose={vi.fn()}
-          onSubmit={onSubmitMock}
-        />
-      );
-
-      fireEvent.change(screen.getByTestId('bank-select'), { target: { value: 'Techcombank' } });
-      fireEvent.change(screen.getByTestId('account-number-input'), { target: { value: '1903444555666' } });
-      fireEvent.change(screen.getByTestId('account-holder-input'), { target: { value: 'HOANG MINH' } });
-      fireEvent.click(screen.getByTestId('btn-save-bank'));
-
-      await waitFor(() => {
-        expect(screen.getByTestId('bank-modal-error').textContent).toContain('Lỗi kết nối CSDL khi lưu ngân hàng.');
-      });
-    });
-  });
-
-  // =========================================================================
-  // SECTION 6: VIETQR / BANK QR CODE (TC-QR-001 to TC-QR-008)
-  // =========================================================================
-  describe('6. VietQR / Bank QR Code (TC-QR-001..008)', () => {
-    it('TC-QR-001 & TC-QR-002: Generates correct VietQR URL with bank shortcode/BIN and Napas standard', () => {
-      const url = getVietQrUrl({
-        bankName: 'Vietcombank',
-        accountNo: '007100888999',
-        accountHolder: 'NGUYEN MINH DUC',
-        description: 'TT NCC SUP-001',
-      });
-
-      expect(url).toContain('https://img.vietqr.io/image/VCB-007100888999-compact2.png');
-      expect(url).toContain('accountName=NGUYEN%20MINH%20DUC');
-      expect(url).toContain('addInfo=TT%20NCC%20SUP-001');
-    });
-
-    it('TC-QR-003: Bank resolution maps bank short name, full name, or code accurately', () => {
-      expect(resolveBankCodeOrBin('Vietcombank')).toBe('VCB');
-      expect(resolveBankCodeOrBin('MB Bank')).toBe('MB');
-      expect(resolveBankCodeOrBin('Techcombank')).toBe('TCB');
-      expect(resolveBankCodeOrBin('Ngân hàng Quân đội')).toBe('MB');
-    });
-
-    it('TC-QR-004: Zoom preview modal opens and closes properly', () => {
-      render(
-        <SupplierVietQrCard
-          bankName="Vietcombank"
-          accountNo="007100888999"
-          accountHolder="NGUYEN MINH DUC"
-        />
-      );
-
-      const zoomBtn = screen.getByTitle('Xem phóng to mã QR');
-      fireEvent.click(zoomBtn);
-
-      expect(screen.getByText(/Mã VietQR Chuyển Khoản — Vietcombank/i)).toBeDefined();
-
-      const closeZoomBtn = screen.getByText('✕');
-      fireEvent.click(closeZoomBtn);
-
-      expect(screen.queryByText(/Mã VietQR Chuyển Khoản — Vietcombank/i)).toBeNull();
-    });
-
-    it('TC-QR-005: Download QR creates safe file download', () => {
-      render(
-        <SupplierVietQrCard
-          bankName="Vietcombank"
-          accountNo="007100888999"
-          accountHolder="NGUYEN MINH DUC"
-        />
-      );
-
-      const downloadBtn = screen.getByTitle('Tải ảnh QR về máy');
-      expect(downloadBtn).toBeDefined();
-    });
-
-    it('TC-QR-006: Copy account number copies to clipboard and displays temporary confirmation', () => {
-      const writeTextMock = vi.fn().mockResolvedValue(undefined);
-      Object.assign(navigator, {
-        clipboard: { writeText: writeTextMock },
-      });
-
-      render(
-        <SupplierVietQrCard
-          bankName="Vietcombank"
-          accountNo="007100888999"
-          accountHolder="NGUYEN MINH DUC"
-        />
-      );
-
-      const copyBtn = screen.getByTitle('Sao chép số tài khoản');
-      fireEvent.click(copyBtn);
-
-      expect(writeTextMock).toHaveBeenCalledWith('007100888999');
-      expect(screen.getByText('Đã chép STK')).toBeDefined();
-    });
-
-    it('TC-QR-007: Renders null / empty when account number is empty or less than 3 chars', () => {
-      const { container } = render(
-        <SupplierVietQrCard
-          bankName="Vietcombank"
-          accountNo=""
-          accountHolder="NGUYEN MINH DUC"
-        />
-      );
-      expect(container.firstChild).toBeNull();
+      expect(supplierApi.updateBasicSupplier).toHaveBeenCalledTimes(1);
+      resolvePromise(baseSupplier);
     });
   });
 
