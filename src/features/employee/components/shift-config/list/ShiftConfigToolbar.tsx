@@ -5,8 +5,9 @@
  */
 import React from 'react';
 import { Search, Plus, RotateCw, Building2, Sliders } from 'lucide-react';
-import type { ActiveBranch } from '../../../hooks/useActiveBranch';
-import type { ShiftStatusFilter } from '../../../hooks/useShiftConfigList';
+import type { ActiveBranch } from '../../../types';
+
+export type ShiftStatusFilter = 'all' | 'active' | 'inactive';
 
 interface ShiftConfigToolbarProps {
   searchTerm: string;

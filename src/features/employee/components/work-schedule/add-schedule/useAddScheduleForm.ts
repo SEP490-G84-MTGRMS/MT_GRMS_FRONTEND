@@ -434,6 +434,7 @@ export function useAddScheduleForm({
     );
   }, [currentEmpBranchIds, employees]);
 
+  /** Bật/tắt một thứ trong tuần cho lịch lặp lại (luôn giữ tối thiểu 1 ngày được chọn) */
   const handleToggleDay = (day: DayOfWeekKey) => {
     if (selectedDays.includes(day)) {
       if (selectedDays.length === 1) return;
@@ -443,6 +444,7 @@ export function useAddScheduleForm({
     }
   };
 
+  /** Chọn tất cả 7 thứ trong tuần hoặc thu gọn về 1 ngày mặc định */
   const handleToggleSelectAllDays = () => {
     if (selectedDays.length === DAYS.length) {
       setSelectedDays([defaultDayOfWeek || editingAssignment?.dayOfWeek || 'T2']);
@@ -451,6 +453,10 @@ export function useAddScheduleForm({
     }
   };
 
+  /**
+   * Bật/tắt chế độ lặp lại hàng tuần; khi bật sẽ gọi `getRecurringSeries`
+   * để tự nạp sẵn các thứ lặp và ngày kết thúc của chuỗi ca hiện có (nếu đã tồn tại).
+   */
   const handleToggleRepeating = (checked: boolean) => {
     setIsRepeating(checked);
     if (!checked) {
@@ -494,17 +500,22 @@ export function useAddScheduleForm({
       .finally(() => setIsLoadingRecurringSeries(false));
   };
 
+  /** Bật/tắt chọn một nhân viên khác để phân ca tương tự */
   const handleToggleOtherEmp = (empId: string) => {
     setSelectedOtherEmpIds((prev) =>
       prev.includes(empId) ? prev.filter((id) => id !== empId) : [...prev, empId]
     );
   };
 
+  /** Gỡ một nhân viên khỏi danh sách áp dụng ca tương tự */
   const handleRemoveOtherEmp = (empId: string) => {
     setSelectedOtherEmpIds((prev) => prev.filter((id) => id !== empId));
   };
 
-  // Nhánh 1: Submit Cập nhật ca (đơn hoặc đồng bộ chuỗi lặp)
+  /**
+   * Nhánh 1 — Submit cập nhật ca làm việc: kiểm tra ngày kết thúc & xung đột ca,
+   * sau đó đồng bộ chuỗi lặp (`syncRecurringSchedule`) hoặc cập nhật ca đơn (`onUpdate`).
+   */
   const submitEditSchedule = async (
     currentShift: WorkShiftDefinition,
     branchNameFinal: string
@@ -620,7 +631,10 @@ export function useAddScheduleForm({
     }
   };
 
-  // Nhánh 2: Submit Tạo mới ca (đơn, nhiều nhân viên hoặc lặp lại hàng tuần)
+  /**
+   * Nhánh 2 — Submit tạo mới ca làm việc (ca đơn, nhiều nhân viên cùng lúc hoặc lặp hàng tuần):
+   * kiểm tra ngày kết thúc & xung đột khung giờ rồi gọi `createRecurringSchedule`.
+   */
   const submitCreateSchedule = async (currentShift: WorkShiftDefinition) => {
     if (!currentEmp) return;
 
@@ -719,6 +733,7 @@ export function useAddScheduleForm({
     }
   };
 
+  /** Kiểm tra ngày bắt đầu làm việc của nhân viên & ca được chọn, rồi điều phối sang nhánh Sửa hoặc Tạo mới */
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentEmp) return;
@@ -753,7 +768,7 @@ export function useAddScheduleForm({
     }
   };
 
-  // Xóa ca theo phạm vi từ ScheduleScopeConfirmModal
+  /** Thực thi xóa ca theo phạm vi (`single`, `following`, `all`, `entire`) khi xác nhận từ `ScheduleScopeConfirmModal` */
   const handleConfirmScopedDelete = async (
     scope: ScheduleScopeType,
     dateRange?: ScheduleScopeDateRange

@@ -85,6 +85,7 @@ export const ScheduleRequestsHistoryModal: React.FC<ScheduleRequestsHistoryModal
     message: '',
   });
 
+  /** Tải toàn bộ lịch sử đơn yêu cầu gắn với `scheduleId` hiện tại */
   const fetchRequests = useCallback(() => {
     if (!scheduleId) return;
     setLoading(true);
@@ -101,6 +102,7 @@ export const ScheduleRequestsHistoryModal: React.FC<ScheduleRequestsHistoryModal
     }
   }, [isOpen, scheduleId, fetchRequests]);
 
+  /** Xác nhận hủy/xóa một đơn đang ở trạng thái Pending (`DELETE /api/schedule-approval-requests/{id}`) */
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
     try {

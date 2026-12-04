@@ -13,7 +13,7 @@ import {
   Store,
 } from 'lucide-react';
 import type { ScheduleResponse } from '../../../api/scheduleApi';
-import type { ActiveBranch } from '../../../hooks/useActiveBranch';
+import type { ActiveBranch } from '../../../types';
 import { formatAttendanceTime } from './attendancePageUtils';
 
 export interface AttendanceToolbarProps {

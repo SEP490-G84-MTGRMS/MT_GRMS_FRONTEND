@@ -54,6 +54,7 @@ export function useShiftConfigForm({
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  /** Đánh dấu trường đã được người dùng chạm tới để bật hiển thị lỗi inline */
   const markTouched = (field: string) => {
     setTouched((prev) => ({ ...prev, [field]: true }));
   };
@@ -129,6 +130,7 @@ export function useShiftConfigForm({
     [shiftName, shiftCode, startTime, endTime, selectedBranchIds, description, existingShifts, shiftToEdit?.id]
   );
 
+  /** Bật/tắt chọn một chi nhánh áp dụng cho ca mẫu */
   const handleToggleBranch = (bId: string) => {
     setSelectedBranchIds((prev) =>
       prev.includes(bId) ? prev.filter((id) => id !== bId) : [...prev, bId]
@@ -136,22 +138,26 @@ export function useShiftConfigForm({
     if (!touched.branches) markTouched('branches');
   };
 
+  /** Gỡ nhanh một chip chi nhánh đã chọn (chặn nổi bọt để không mở/đóng dropdown) */
   const handleRemoveBranch = (e: React.MouseEvent, bId: string) => {
     e.stopPropagation();
     setSelectedBranchIds((prev) => prev.filter((id) => id !== bId));
     if (!touched.branches) markTouched('branches');
   };
 
+  /** Chọn toàn bộ danh sách chi nhánh áp dụng */
   const handleSelectAllBranches = () => {
     setSelectedBranchIds(allBranches.map((b) => b.id));
     if (!touched.branches) markTouched('branches');
   };
 
+  /** Bỏ chọn toàn bộ chi nhánh áp dụng */
   const handleClearAllBranches = () => {
     setSelectedBranchIds([]);
     if (!touched.branches) markTouched('branches');
   };
 
+  /** Validate 5 nhóm trường (tên, mã, khung giờ/trùng ca, chi nhánh, mô tả) và gọi `createShiftConfig` / `updateShiftConfig` */
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setHasSubmitted(true);

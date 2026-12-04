@@ -69,6 +69,10 @@ export const CreatePayslipModal: React.FC<CreatePayslipModalProps> = ({
 
   if (!isOpen) return null;
 
+  /**
+   * Validate kỳ tháng & ghi chú, kiểm tra sự tồn tại của ca làm việc hợp lệ trong tháng
+   * rồi gọi `POST /api/payslips/generate-batch` để khởi tạo bảng lương hàng loạt.
+   */
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!periodMonth || !/^\d{4}-(0[1-9]|1[0-2])$/.test(periodMonth.trim())) {

@@ -5,7 +5,7 @@
  */
 import React from 'react';
 import { Search, Plus, RefreshCw, RotateCw, Building2, Clock } from 'lucide-react';
-import type { ActiveBranch } from '../../../hooks/useActiveBranch';
+import type { ActiveBranch } from '../../../types';
 
 interface WorkScheduleToolbarProps {
   isEmployeeRole: boolean;

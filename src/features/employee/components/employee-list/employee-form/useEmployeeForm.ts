@@ -104,6 +104,7 @@ export function useEmployeeForm({
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [hasSubmitted, setHasSubmitted] = useState(false);
 
+  /** Đánh dấu trường đã được người dùng tương tác (blur/change) để bật hiển thị lỗi inline */
   const markTouched = (field: string) => {
     setTouched((prev) => ({ ...prev, [field]: true }));
   };
@@ -311,13 +312,17 @@ export function useEmployeeForm({
     b.name.toLowerCase().includes(branchSearchKeyword.trim().toLowerCase())
   );
 
+  /** Chọn chi nhánh làm việc từ dropdown, đóng menu và xóa từ khóa tìm kiếm chi nhánh */
   const handleSelectBranch = (branchId: string) => {
     setWorkingBranchId(branchId);
     setIsBranchDropdownOpen(false);
     setBranchSearchKeyword('');
   };
 
-  // Avatar & FaceID handlers
+  /**
+   * Tải ảnh đại diện (giới hạn 5MB), đọc DataURL hiển thị ngay và chạy AI `extractDescriptorFromImage`
+   * trích xuất vector FaceID 128 chiều để lưu vào danh sách mẫu khuôn mặt (tối đa 4 mẫu).
+   */
   const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -375,6 +380,10 @@ export function useEmployeeForm({
     }
   };
 
+  /**
+   * Thêm ảnh mẫu huấn luyện FaceID (tối đa 4 ảnh, mỗi ảnh <= 5MB), trích xuất vector 128 chiều
+   * và tự gán làm ảnh đại diện nếu nhân viên chưa có avatar.
+   */
   const handleTrainingImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -435,6 +444,7 @@ export function useEmployeeForm({
     }
   };
 
+  /** Xóa một ảnh mẫu FaceID theo chỉ số và đồng bộ lại mảng vector `faceDescriptor` + avatar dự phòng */
   const handleRemoveTrainingImage = (index: number) => {
     const removedUrl = faceImageUrls[index];
     const newUrls = faceImageUrls.filter((_, i) => i !== index);
@@ -458,6 +468,7 @@ export function useEmployeeForm({
     }
   };
 
+  /** Xóa ảnh đại diện hiện tại (nếu còn nhiều mẫu FaceID thì đẩy mẫu kế tiếp lên thay thế) */
   const handleRemoveAvatar = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (faceImageUrls.length > 1) {
@@ -475,25 +486,29 @@ export function useEmployeeForm({
     }
   };
 
-  // Allowance handlers
+  /** Cập nhật tên của một dòng phụ cấp theo `id` */
   const handleAllowanceNameChange = (id: string, name: string) => {
     setAllowances(allowances.map((item) => (item.id === id ? { ...item, name } : item)));
   };
 
+  /** Cập nhật số tiền của một dòng phụ cấp theo `id` */
   const handleAllowanceAmountChange = (id: string, amount: number) => {
     setAllowances(allowances.map((item) => (item.id === id ? { ...item, amount } : item)));
   };
 
+  /** Bật/tắt áp dụng một khoản phụ cấp theo `id` */
   const handleAllowanceToggle = (id: string) => {
     setAllowances(
       allowances.map((item) => (item.id === id ? { ...item, enabled: !item.enabled } : item))
     );
   };
 
+  /** Xóa một dòng phụ cấp khỏi danh sách */
   const handleDeleteAllowance = (id: string) => {
     setAllowances(allowances.filter((item) => item.id !== id));
   };
 
+  /** Thêm một dòng phụ cấp trống mới và tự bật công tắc áp dụng phụ cấp */
   const handleAddAllowanceRow = () => {
     setEnableAllowance(true);
     const newAl: AllowanceItem = {
@@ -512,6 +527,7 @@ export function useEmployeeForm({
         .reduce((sum, a) => sum + (Number(a.amount) || 0), 0)
     : 0;
 
+  /** Nhận thông tin tài khoản đăng nhập từ `CreateUserModal` để gắn vào hồ sơ nhân viên */
   const handleCreateUserSuccess = (user: { id: string; username: string; password?: string }) => {
     setUserId(user.id);
     setUserName(user.username);
@@ -520,6 +536,13 @@ export function useEmployeeForm({
     }
   };
 
+  /**
+   * Luồng submit lưu hồ sơ nhân viên (Tạo mới / Cập nhật):
+   * 1. Chặn gửi khi đang xử lý ảnh; kiểm tra toàn bộ lỗi Tab Thông tin & Tab Lương (tự chuyển sang tab lỗi).
+   * 2. Chuẩn hóa SĐT (`+84`/`84` -> `0`), CCCD, dữ liệu FaceID và map sang payload API (`mapFormToCreatePayload`).
+   * 3. Gọi `updateEmployee` hoặc `createEmployee`; nếu tạo mới có kèm `userName` thì tự động gọi `createIdentityAccount`.
+   * 4. Báo kết quả qua `onSave`; đóng modal hoặc giữ modal và reset các trường chính nếu `isAddNew = true`.
+   */
   const handleSave = async (isAddNew: boolean = false) => {
     setHasSubmitted(true);
     setFormError(null);

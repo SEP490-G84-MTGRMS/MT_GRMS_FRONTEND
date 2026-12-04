@@ -9,7 +9,7 @@ import {
   Building2,
   Clock,
 } from 'lucide-react';
-import type { ActiveBranch } from '../../../hooks/useActiveBranch';
+import type { ActiveBranch } from '../../../types';
 
 interface EmployeeListToolbarProps {
   searchTerm: string;

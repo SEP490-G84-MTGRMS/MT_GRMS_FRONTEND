@@ -74,6 +74,7 @@ export function useFaceIdCamera({ isOpen, onClose, branchId, onSuccess }: UseFac
   const [actionErrorMsg, setActionErrorMsg] = useState<string | null>(null);
   const [hasCheckedInForPos, setHasCheckedInForPos] = useState(false);
 
+/** Dừng vòng lặp `requestAnimationFrame` và giải phóng toàn bộ track webcam WebRTC */
   const stopCamera = useCallback(() => {
     if (animationFrameRef.current) {
       cancelAnimationFrame(animationFrameRef.current);
@@ -88,6 +89,7 @@ export function useFaceIdCamera({ isOpen, onClose, branchId, onSuccess }: UseFac
     }
   }, []);
 
+  /** Xin quyền truy cập camera trước (`facingMode: 'user'`, 640×480) và phát luồng video lên `videoRef` */
   const startCamera = useCallback(async () => {
     setCameraError(null);
     try {
@@ -311,6 +313,7 @@ export function useFaceIdCamera({ isOpen, onClose, branchId, onSuccess }: UseFac
   );
   const isSelectedShiftDisabled = selectedSchedule ? isShiftDisabled(selectedSchedule) : false;
 
+  /** Chuyển ca làm việc được chọn để điểm danh (khi nhân viên có từ 2 ca trong ngày) và xóa thông báo cũ */
   const handleSelectSchedule = (scheduleId: string) => {
     setSelectedScheduleId(scheduleId);
     setActionErrorMsg(null);
@@ -318,7 +321,10 @@ export function useFaceIdCamera({ isOpen, onClose, branchId, onSuccess }: UseFac
     setHasCheckedInForPos(false);
   };
 
-  // 3. Gửi Check-in / Check-out FaceID kèm snapshot
+  /**
+   * Kiểm tra khớp khuôn mặt 1:1 (`distance <= DISTANCE_THRESHOLD`), chụp ảnh nén base64
+   * và gọi `checkInFaceId` / `checkOutFaceId`, đồng thời phát sự kiện `pos-attendance-updated`.
+   */
   const handleAttendance = async (type: 'in' | 'out') => {
     setActionErrorMsg(null);
     setActionSuccessMsg(null);

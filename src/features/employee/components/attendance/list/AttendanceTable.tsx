@@ -17,8 +17,14 @@ import {
 import type { AttendanceRecord } from '../../../types';
 import { ScheduleRequestType } from '../../../types/scheduleApprovalTypes';
 import type { WeekDayHeader } from '../../work-schedule/list/weekDateUtils';
-import type { AttendanceMenuPosition } from '../../../hooks/useAttendancePage';
 import type { ShiftRowItem } from './attendancePageUtils';
+
+export interface AttendanceMenuPosition {
+  top?: number;
+  bottom?: number;
+  left?: number;
+  right?: number;
+}
 
 export interface AttendanceTableProps {
   isStoreOwnerOrAdmin: boolean;

@@ -187,6 +187,12 @@ export function usePayslipPayment({
   const remainingAfter = Math.max(0, currentPayable - totalAmount);
   const selectedAccount = filteredAccounts.find((acc) => acc.id === selectedAccountId) || null;
 
+  /**
+   * Thực thi gọi API thanh toán tương ứng theo chế độ hiện tại:
+   * - `advance`: tạo phiếu chi tạm ứng lương (`advanceSalary`).
+   * - `batch`: thanh toán hàng loạt bằng Tiền mặt (`batchPayPayslips`).
+   * - `pay` đơn lẻ: thanh toán 1 phiếu theo VietQR hoặc Tiền mặt (`payPayslip`).
+   */
   const executePayment = async () => {
     setIsSubmitting(true);
     setSubmitError(null);
@@ -239,6 +245,7 @@ export function usePayslipPayment({
     }
   };
 
+  /** Validate số tiền chi; thực thi ngay nếu tạm ứng, hoặc bật ConfirmModal cảnh báo khóa tháng lương trước khi thanh toán */
   const handleSubmit = async () => {
     const validationErr = validatePayslipPayment({
       isAdvanceMode,

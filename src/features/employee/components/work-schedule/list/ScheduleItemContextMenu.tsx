@@ -14,7 +14,13 @@ import {
 } from 'lucide-react';
 import type { ScheduleAssignment } from '../../../types';
 import { ScheduleRequestType } from '../../../types/scheduleApprovalTypes';
-import type { ScheduleMenuPosition } from '../../../hooks/useWorkSchedule';
+
+export interface ScheduleMenuPosition {
+  top?: number;
+  bottom?: number;
+  left?: number;
+  right?: number;
+}
 
 interface ScheduleItemContextMenuProps {
   item: ScheduleAssignment;

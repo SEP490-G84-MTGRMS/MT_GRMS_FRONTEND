@@ -8,6 +8,10 @@ import {
 } from './createUserValidators';
 import type { CreateUserModalProps } from './CreateUserModal';
 
+/**
+ * Custom hook quản lý state, validate realtime và luồng cấp / cập nhật tài khoản đăng nhập (Identity)
+ * cho nhân viên trong `CreateUserModal` (hỗ trợ cả gọi API trực tiếp lẫn chế độ lưu tạm `deferSave`).
+ */
 export function useCreateUserForm({
   isOpen,
   onClose,
@@ -32,6 +36,7 @@ export function useCreateUserForm({
 
   const isUpdateMode = Boolean(initialUsername && initialUsername.trim());
 
+  /** Đánh dấu trường đã tương tác để kích hoạt hiển thị lỗi inline */
   const markTouched = (field: string) => {
     setTouched((prev) => ({ ...prev, [field]: true }));
   };
@@ -68,6 +73,7 @@ export function useCreateUserForm({
     [password, confirmPassword, isUpdateMode]
   );
 
+  /** Kiểm tra tuần tự 4 trường (Tên hiển thị, Tên đăng nhập, Mật khẩu, Xác nhận mật khẩu) trước khi gửi */
   const validate = (): boolean => {
     if (displayNameError) {
       setErrorMessage(displayNameError);
@@ -88,6 +94,12 @@ export function useCreateUserForm({
     return true;
   };
 
+  /**
+   * Xử lý submit cấp mới hoặc cập nhật tài khoản Identity:
+   * - Khi đã có `employeeId` và `!deferSave`: gọi `updateIdentityAccount` (fallback sang `createIdentityAccount` nếu chưa tồn tại) hoặc `createIdentityAccount`.
+   * - Khi `deferSave = true` (đang tạo mới NV chưa lưu DB): trả thông tin tài khoản tạm về `EmployeeFormModal` để cấp sau khi tạo hồ sơ.
+   * - Chuẩn hóa mã lỗi trùng tên đăng nhập (`DUPLICATE_USERNAME`) / xung đột (`CONFLICT`) để hiển thị rõ trên form.
+   */
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setHasSubmitted(true);

@@ -9,7 +9,7 @@ import {
   ScheduleRequestType,
   ScheduleApprovalStatus,
 } from '../../../types/scheduleApprovalTypes';
-import type { ActiveBranch } from '../../../hooks/useActiveBranch';
+import type { ActiveBranch } from '../../../types';
 
 export interface ApprovalRequestsToolbarProps {
   isLoading: boolean;

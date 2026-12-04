@@ -9,10 +9,9 @@ import type { Employee, WorkShiftDefinition, ScheduleAssignment } from '../../..
 import { ScheduleRequestType } from '../../../types/scheduleApprovalTypes';
 import { isLeaveSchedule } from '../../../api/scheduleApi';
 import { TablePagination } from '../../../../../components/common';
-import type { ScheduleMenuPosition } from '../../../hooks/useWorkSchedule';
 import type { WeekDayHeader } from './weekDateUtils';
 import type { DayOfWeekKey } from '../add-schedule/scheduleConflictUtils';
-import { ScheduleItemContextMenu } from './ScheduleItemContextMenu';
+import { ScheduleItemContextMenu, type ScheduleMenuPosition } from './ScheduleItemContextMenu';
 
 interface WorkScheduleGridProps {
   viewMode: 'by_employee' | 'by_shift';

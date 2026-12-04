@@ -14,7 +14,7 @@ import {
   RotateCw,
   Building2,
 } from 'lucide-react';
-import type { ActiveBranch } from '../../../hooks/useActiveBranch';
+import type { ActiveBranch } from '../../../types';
 
 export interface PayslipToolbarProps {
   isOwnerOrAdmin: boolean;

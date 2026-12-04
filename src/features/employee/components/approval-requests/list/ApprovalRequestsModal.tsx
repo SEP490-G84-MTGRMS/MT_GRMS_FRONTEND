@@ -1,14 +1,16 @@
 /**
  * Modal duyệt danh sách phiếu yêu cầu chờ xử lý (hoặc xem chi tiết 1 phiếu yêu cầu),
- * tái sử dụng hook `useApprovalRequests`, thẻ `ApprovalRequestCard` và `ReviewActionConfirmModal`.
+ * quản lý trực tiếp state tải đơn chờ duyệt, lọc theo loại đơn và xác nhận Duyệt / Từ chối.
  */
-import React from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { X, Loader2 } from 'lucide-react';
 import {
   ScheduleRequestType,
   type ScheduleApprovalRequestDto,
+  type ReviewScheduleApprovalRequestDto,
 } from '../../../types/scheduleApprovalTypes';
-import { useApprovalRequests } from '../../../hooks/useApprovalRequests';
+import { scheduleApprovalApi } from '../../../api/scheduleApprovalApi';
+import { validateReviewInput } from '../shared/approvalRequestMeta';
 import { ReviewActionConfirmModal } from '../shared/ReviewActionConfirmModal';
 import { ApprovalRequestCard } from './ApprovalRequestCard';
 
@@ -27,38 +29,141 @@ export const ApprovalRequestsModal: React.FC<ApprovalRequestsModalProps> = ({
   request = null,
   onSuccess,
 }) => {
-  const vm = useApprovalRequests({
-    mode: 'pending',
-    enabled: isOpen,
-    branchIdOverride: branchId,
-    singleRequest: request,
-    onReviewed: () => {
+  const [requests, setRequests] = useState<ScheduleApprovalRequestDto[]>([]);
+  const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [selectedType, setSelectedType] = useState<string>('ALL');
+
+  // Review confirm modal state
+  const [selectedRequest, setSelectedRequest] = useState<ScheduleApprovalRequestDto | null>(null);
+  const [isApproveAction, setIsApproveAction] = useState<boolean>(true);
+  const [isConfirmModalOpen, setIsConfirmModalOpen] = useState<boolean>(false);
+  const [reviewNote, setReviewNote] = useState<string>('');
+  const [approvedMinutes, setApprovedMinutes] = useState<number>(60);
+  const [isPaidLeave, setIsPaidLeave] = useState<boolean>(false);
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [reviewError, setReviewError] = useState<string | null>(null);
+
+  /** Tải danh sách các phiếu yêu cầu đang ở trạng thái Pending theo chi nhánh */
+  const fetchRequests = useCallback(async () => {
+    try {
+      setIsLoading(true);
+      setErrorMessage(null);
+      const res = await scheduleApprovalApi.getPendingRequests(branchId);
+      setRequests(res.items || []);
+    } catch (err) {
+      console.error('Lỗi khi tải danh sách đơn yêu cầu:', err);
+      setErrorMessage('Không thể tải danh sách phiếu yêu cầu chờ duyệt.');
+    } finally {
+      setIsLoading(false);
+    }
+  }, [branchId]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    if (request) {
+      setErrorMessage(null);
+      setIsLoading(false);
+      setRequests([request]);
+      return;
+    }
+    fetchRequests();
+  }, [isOpen, request, fetchRequests]);
+
+  const filteredRequests = useMemo(() => {
+    if (selectedType === 'ALL') return requests;
+    return requests.filter((req) => req.requestType === selectedType);
+  }, [requests, selectedType]);
+
+  /** Đếm số phiếu chờ duyệt theo từng loại đơn để hiển thị trên thanh tab */
+  const getCountByType = useCallback(
+    (type: ScheduleRequestType) => requests.filter((r) => r.requestType === type).length,
+    [requests]
+  );
+
+  /** Mở sub-modal xác nhận Duyệt hoặc Từ chối kèm giá trị mặc định cho ghi chú / phút OT / loại nghỉ */
+  const handleOpenAction = useCallback((req: ScheduleApprovalRequestDto, approve: boolean) => {
+    setSelectedRequest(req);
+    setIsApproveAction(approve);
+    setReviewNote(approve ? 'Đã duyệt yêu cầu' : 'Từ chối yêu cầu do không đủ điều kiện');
+    setApprovedMinutes(req.requestedOvertimeMinutes || 60);
+    setIsPaidLeave(req.isPaidLeave);
+    setReviewError(null);
+    setIsConfirmModalOpen(true);
+  }, []);
+
+  /** Validate và gửi kết quả duyệt/từ chối (`reviewRequest`), sau đó gọi `onSuccess` và tải lại danh sách */
+  const handleConfirmReview = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedRequest) return;
+    setReviewError(null);
+
+    const validationErr = validateReviewInput({
+      isApprove: isApproveAction,
+      requestType: selectedRequest.requestType,
+      reviewNote,
+      approvedMinutes,
+    });
+    if (validationErr) {
+      setReviewError(validationErr.message);
+      return;
+    }
+
+    try {
+      setIsSubmitting(true);
+      const payload: ReviewScheduleApprovalRequestDto = {
+        isApproved: isApproveAction,
+        reviewNote: reviewNote.trim(),
+      };
+
+      if (isApproveAction) {
+        if (selectedRequest.requestType === ScheduleRequestType.Overtime) {
+          payload.approvedOvertimeMinutes = approvedMinutes;
+        } else if (selectedRequest.requestType === ScheduleRequestType.LeaveRequest) {
+          payload.isPaidLeave = isPaidLeave;
+        }
+      }
+
+      await scheduleApprovalApi.reviewRequest(selectedRequest.id, payload);
+      setIsConfirmModalOpen(false);
+      setSelectedRequest(null);
+      setReviewError(null);
+
       onSuccess?.();
       if (request) {
         onClose();
+      } else {
+        fetchRequests();
       }
-    },
-  });
+    } catch (err: unknown) {
+      const msg =
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+        'Xử lý yêu cầu thất bại.';
+      setReviewError(msg);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
   if (!isOpen) return null;
 
   const tabs = [
-    { key: 'ALL', label: `Tất cả (${vm.requests.length})` },
+    { key: 'ALL', label: `Tất cả (${requests.length})` },
     {
       key: ScheduleRequestType.LeaveRequest,
-      label: `Nghỉ phép (${vm.getCountByType(ScheduleRequestType.LeaveRequest)})`,
+      label: `Nghỉ phép (${getCountByType(ScheduleRequestType.LeaveRequest)})`,
     },
     {
       key: ScheduleRequestType.ShiftSwap,
-      label: `Đổi ca (${vm.getCountByType(ScheduleRequestType.ShiftSwap)})`,
+      label: `Đổi ca (${getCountByType(ScheduleRequestType.ShiftSwap)})`,
     },
     {
       key: ScheduleRequestType.CheckInIncident,
-      label: `Sự cố công (${vm.getCountByType(ScheduleRequestType.CheckInIncident)})`,
+      label: `Sự cố công (${getCountByType(ScheduleRequestType.CheckInIncident)})`,
     },
     {
       key: ScheduleRequestType.Overtime,
-      label: `Làm thêm OT (${vm.getCountByType(ScheduleRequestType.Overtime)})`,
+      label: `Làm thêm OT (${getCountByType(ScheduleRequestType.Overtime)})`,
     },
   ];
 
@@ -94,7 +199,7 @@ export const ApprovalRequestsModal: React.FC<ApprovalRequestsModalProps> = ({
                   color: '#DC2626',
                 }}
               >
-                {vm.requests.length} chờ xử lý
+                {requests.length} chờ xử lý
               </span>
             )}
           </div>
@@ -123,16 +228,16 @@ export const ApprovalRequestsModal: React.FC<ApprovalRequestsModalProps> = ({
               <button
                 key={tab.key}
                 type="button"
-                onClick={() => vm.setSelectedType(tab.key)}
+                onClick={() => setSelectedType(tab.key)}
                 style={{
                   padding: '10px 14px',
                   fontSize: 13,
-                  fontWeight: vm.selectedType === tab.key ? 600 : 500,
-                  color: vm.selectedType === tab.key ? '#0F766E' : '#64748B',
+                  fontWeight: selectedType === tab.key ? 600 : 500,
+                  color: selectedType === tab.key ? '#0F766E' : '#64748B',
                   border: 'none',
                   background: 'transparent',
                   borderBottom:
-                    vm.selectedType === tab.key ? '2px solid #0F766E' : '2px solid transparent',
+                    selectedType === tab.key ? '2px solid #0F766E' : '2px solid transparent',
                   cursor: 'pointer',
                   whiteSpace: 'nowrap',
                 }}
@@ -145,7 +250,7 @@ export const ApprovalRequestsModal: React.FC<ApprovalRequestsModalProps> = ({
 
         {/* Body */}
         <div className="emp-modal-body" style={{ padding: '16px 20px', overflowY: 'auto', flex: 1 }}>
-          {vm.errorMessage && (
+          {errorMessage && (
             <div
               style={{
                 padding: '8px 12px',
@@ -157,11 +262,11 @@ export const ApprovalRequestsModal: React.FC<ApprovalRequestsModalProps> = ({
                 marginBottom: 12,
               }}
             >
-              {vm.errorMessage}
+              {errorMessage}
             </div>
           )}
 
-          {vm.isLoading ? (
+          {isLoading ? (
             <div
               style={{
                 display: 'flex',
@@ -176,14 +281,14 @@ export const ApprovalRequestsModal: React.FC<ApprovalRequestsModalProps> = ({
               <Loader2 size={18} className="emp-spin" />
               <span>Đang tải danh sách phiếu chờ duyệt...</span>
             </div>
-          ) : vm.filteredRequests.length === 0 ? (
+          ) : filteredRequests.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '40px 0', color: '#94A3B8', fontSize: 13 }}>
               Không có yêu cầu nào chờ duyệt trong mục này.
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              {vm.filteredRequests.map((r) => (
-                <ApprovalRequestCard key={r.id} request={r} onAction={vm.handleOpenAction} />
+              {filteredRequests.map((r) => (
+                <ApprovalRequestCard key={r.id} request={r} onAction={handleOpenAction} />
               ))}
             </div>
           )}
@@ -212,19 +317,19 @@ export const ApprovalRequestsModal: React.FC<ApprovalRequestsModalProps> = ({
 
       {/* Sub-modal xác nhận Duyệt / Từ chối */}
       <ReviewActionConfirmModal
-        isOpen={vm.isConfirmModalOpen}
-        request={vm.selectedRequest}
-        isApproveAction={vm.isApproveAction}
-        reviewNote={vm.reviewNote}
-        approvedMinutes={vm.approvedMinutes}
-        isPaidLeave={vm.isPaidLeave}
-        submitting={vm.isSubmitting}
-        reviewError={vm.reviewError}
-        onChangeReviewNote={vm.setReviewNote}
-        onChangeApprovedMinutes={vm.setApprovedMinutes}
-        onChangeIsPaidLeave={vm.setIsPaidLeave}
-        onClose={() => vm.setIsConfirmModalOpen(false)}
-        onSubmit={vm.handleConfirmReview}
+        isOpen={isConfirmModalOpen}
+        request={selectedRequest}
+        isApproveAction={isApproveAction}
+        reviewNote={reviewNote}
+        approvedMinutes={approvedMinutes}
+        isPaidLeave={isPaidLeave}
+        submitting={isSubmitting}
+        reviewError={reviewError}
+        onChangeReviewNote={setReviewNote}
+        onChangeApprovedMinutes={setApprovedMinutes}
+        onChangeIsPaidLeave={setIsPaidLeave}
+        onClose={() => setIsConfirmModalOpen(false)}
+        onSubmit={handleConfirmReview}
       />
     </div>
   );

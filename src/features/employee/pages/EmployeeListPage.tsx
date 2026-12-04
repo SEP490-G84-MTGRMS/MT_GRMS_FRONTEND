@@ -1,7 +1,11 @@
-import React from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, RotateCw } from 'lucide-react';
-import { useEmployeeList } from '../hooks/useEmployeeList';
+import type { Employee, Branch, ActiveBranch, EmployeeStatus } from '../types';
+import { employeeApi } from '../api/employeeApi';
+import { scheduleApprovalApi } from '../api/scheduleApprovalApi';
+import { matchesAnyVietnameseSearch } from '../lib/vietnamTime';
+import { exportEmployeesToExcel } from '../lib/employeeExcelExporter';
 import {
   EmployeeListToolbar,
   EmployeeListTable,
@@ -12,9 +16,501 @@ import { ApprovalRequestsModal } from '../components/approval-requests';
 import { NotificationModal, ConfirmModal } from '../../../components/common';
 import '../employee.css';
 
+const ACTIVE_BRANCH_STORAGE_KEY = 'mtgrms_active_branch';
+
+/** Đọc và parse thông tin chi nhánh đang chọn từ localStorage */
+function readStoredActiveBranch(): ActiveBranch | null {
+  try {
+    const stored = localStorage.getItem(ACTIVE_BRANCH_STORAGE_KEY);
+    if (stored) {
+      return JSON.parse(stored);
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+export interface EmployeeNotificationState {
+  isOpen: boolean;
+  type?: 'success' | 'error' | 'warning' | 'info';
+  title: string;
+  message: string | React.ReactNode;
+  itemCode?: string;
+}
+
 export const EmployeeListPage: React.FC = () => {
   const navigate = useNavigate();
-  const state = useEmployeeList();
+
+  // State data
+  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [branches, setBranches] = useState<Branch[]>([]);
+  const [pendingRequestCount, setPendingRequestCount] = useState<number>(0);
+  const [totalItems, setTotalItems] = useState<number>(0);
+  const [page, setPage] = useState<number>(1);
+  const [pageSize, setPageSize] = useState<number>(10);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  // Modals confirmation & notification
+  const [employeeToDelete, setEmployeeToDelete] = useState<Employee | null>(null);
+  const [isDeleting, setIsDeleting] = useState<boolean>(false);
+  const [notification, setNotification] = useState<EmployeeNotificationState | null>(null);
+
+  // Search input & Debounced filters
+  const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
+  const [activeBranch, setActiveBranch] = useState<ActiveBranch | null>(readStoredActiveBranch);
+
+  // Đồng bộ chi nhánh đang chọn từ StoreOwnerLayout (cùng tab & liên tab)
+  useEffect(() => {
+    const handleBranchChanged = (e: Event) => {
+      const customEvent = e as CustomEvent<ActiveBranch>;
+      if (customEvent.detail) {
+        setActiveBranch(customEvent.detail);
+        setPage(1);
+      }
+    };
+
+    const handleStorageChange = (e: StorageEvent) => {
+      if (e.key === ACTIVE_BRANCH_STORAGE_KEY && e.newValue) {
+        try {
+          const parsed = JSON.parse(e.newValue);
+          setActiveBranch(parsed);
+          setPage(1);
+        } catch {
+          // ignore
+        }
+      }
+    };
+
+    window.addEventListener('mtgrms:branch-changed', handleBranchChanged);
+    window.addEventListener('storage', handleStorageChange);
+    return () => {
+      window.removeEventListener('mtgrms:branch-changed', handleBranchChanged);
+      window.removeEventListener('storage', handleStorageChange);
+    };
+  }, []);
+
+  // Debounce search input
+  const [debouncedKeyword, setDebouncedKeyword] = useState('');
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedKeyword(searchTerm);
+      setPage(1);
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [searchTerm]);
+
+  // Load branches
+  useEffect(() => {
+    let isMounted = true;
+    employeeApi.getBranches().then((bList) => {
+      if (isMounted && bList && bList.length > 0) {
+        setBranches(bList);
+      }
+    });
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  /**
+   * Tải danh sách nhân viên theo chi nhánh, trạng thái và từ khóa tìm kiếm.
+   * - Không có từ khóa: phân trang trực tiếp phía Server.
+   * - Có từ khóa: tải tối đa 1.000 bản ghi rồi lọc tiếng Việt không dấu phía Client trên 5 trường và tự cắt trang.
+   */
+  const fetchEmployees = useCallback(async () => {
+    try {
+      setIsLoading(true);
+      setErrorMessage(null);
+
+      // Chi nhánh được lấy từ StoreOwnerLayout (activeBranch)
+      const currentBranchId =
+        activeBranch && activeBranch.id && activeBranch.id !== 'ALL'
+          ? activeBranch.id
+          : undefined;
+
+      const trimmedKeyword = debouncedKeyword.trim();
+      const res = await employeeApi.getEmployeesPaged({
+        branchId: currentBranchId,
+        status: statusFilter !== 'all' ? statusFilter : undefined,
+        page: trimmedKeyword ? 1 : page,
+        pageSize: trimmedKeyword ? 1000 : pageSize,
+      });
+
+      const filteredItems = trimmedKeyword
+        ? res.items.filter((emp) =>
+            matchesAnyVietnameseSearch(
+              [emp.fullName, emp.employeeCode, emp.phone, emp.citizenId, emp.email],
+              trimmedKeyword
+            )
+          )
+        : res.items;
+
+      // Thứ tự Active trước / CreatedAt giảm dần đã được sắp xếp từ SQL (EmployeeRepository.GetPagedListAsync)
+      if (trimmedKeyword) {
+        const startIdx = (page - 1) * pageSize;
+        setEmployees(filteredItems.slice(startIdx, startIdx + pageSize));
+        setTotalItems(filteredItems.length);
+      } else {
+        setEmployees(filteredItems);
+        setTotalItems(res.totalItems);
+      }
+    } catch (err: any) {
+      const msg = err?.response?.data?.message || err?.message || 'Không thể tải danh sách nhân viên.';
+      setErrorMessage(msg);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [debouncedKeyword, activeBranch, statusFilter, page, pageSize]);
+
+  useEffect(() => {
+    fetchEmployees();
+  }, [fetchEmployees]);
+
+  // Modals state
+  const [showFormModal, setShowFormModal] = useState(false);
+  const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
+  const [selectedDetailEmployee, setSelectedDetailEmployee] = useState<Employee | null>(null);
+  const [showApprovalModal, setShowApprovalModal] = useState(false);
+  const [showActionDropdown, setShowActionDropdown] = useState(false);
+  const actionDropdownRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (actionDropdownRef.current && !actionDropdownRef.current.contains(event.target as Node)) {
+        setShowActionDropdown(false);
+      }
+    };
+    if (showActionDropdown) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [showActionDropdown]);
+
+  // Selection
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+
+  /** Chọn hoặc bỏ chọn toàn bộ nhân viên đang hiển thị trên trang hiện tại */
+  const handleSelectAll = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.checked) {
+      setSelectedIds(employees.map((item) => item.id));
+    } else {
+      setSelectedIds([]);
+    }
+  };
+
+  /** Bật/tắt chọn một dòng nhân viên (chặn nổi bọt sự kiện để không mở modal chi tiết) */
+  const handleToggleSelect = (id: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (selectedIds.includes(id)) {
+      setSelectedIds(selectedIds.filter((item) => item !== id));
+    } else {
+      setSelectedIds([...selectedIds, id]);
+    }
+  };
+
+  /** Mở modal tạo mới hồ sơ nhân viên với dữ liệu form trống */
+  const handleCreateNew = () => {
+    setEditingEmployee(null);
+    setShowFormModal(true);
+  };
+
+  /**
+   * Mở modal chỉnh sửa nhân viên: hiển thị ngay dữ liệu tóm tắt từ bảng,
+   * đồng thời gọi `GET /api/employees/{id}` để nạp đầy đủ chi tiết (lương, phụ cấp, ngân hàng, FaceID).
+   */
+  const handleEdit = async (emp: Employee) => {
+    setEditingEmployee(emp);
+    setShowFormModal(true);
+    try {
+      const fullDetail = await employeeApi.getEmployeeById(emp.id);
+      setEditingEmployee(fullDetail);
+    } catch (err) {
+      console.warn('Lỗi khi tải thông tin chi tiết nhân viên để sửa:', err);
+    }
+  };
+
+  /**
+   * Callback sau khi lưu hồ sơ thành công từ `EmployeeFormModal`:
+   * tải lại danh sách, đồng bộ modal chi tiết nếu đang mở, đóng modal (trừ chế độ Lưu & Thêm mới)
+   * và hiển thị thông báo thành công hoặc cảnh báo khi bước tự cấp tài khoản thất bại.
+   */
+  const handleSaveEmployee = (savedEmp: Employee, isAddNew: boolean = false, warning?: string) => {
+    fetchEmployees();
+
+    if (selectedDetailEmployee?.id === savedEmp.id) {
+      setSelectedDetailEmployee(savedEmp);
+    }
+
+    if (!isAddNew) {
+      setShowFormModal(false);
+      setEditingEmployee(null);
+    }
+
+    if (warning) {
+      setNotification({
+        isOpen: true,
+        type: 'warning',
+        title: 'Đã lưu nhân viên nhưng chưa cấp được tài khoản',
+        message: `Hồ sơ nhân viên "${savedEmp.fullName}" đã được lưu vào hệ thống, nhưng tự động cấp tài khoản đăng nhập thất bại: ${warning} Vui lòng mở chi tiết nhân viên để cấp lại tài khoản.`,
+        itemCode: savedEmp.employeeCode,
+      });
+      return;
+    }
+
+    if (!isAddNew) {
+      setNotification({
+        isOpen: true,
+        type: 'success',
+        title: 'Cập nhật nhân viên thành công',
+        message: `Thông tin nhân viên "${savedEmp.fullName}" đã được cập nhật thành công vào hệ thống.`,
+        itemCode: savedEmp.employeeCode,
+      });
+    } else {
+      setNotification({
+        isOpen: true,
+        type: 'success',
+        title: 'Thêm mới nhân viên thành công',
+        message: `Hồ sơ nhân viên "${savedEmp.fullName}" đã được tạo mới thành công.`,
+        itemCode: savedEmp.employeeCode,
+      });
+    }
+  };
+
+  /**
+   * Chuyển đổi trạng thái làm việc của nhân viên (`active` ↔ `inactive`) qua `PATCH /api/employees/{id}/status`
+   * và cập nhật tức thời UI (Backend tự đồng bộ khóa/mở tài khoản đăng nhập liên kết).
+   */
+  const handleToggleEmployeeStatus = async (employeeId: string) => {
+    const currentEmp = employees.find((e) => e.id === employeeId) || selectedDetailEmployee;
+    if (!currentEmp) return;
+    const newStatus: EmployeeStatus = currentEmp.status === 'active' ? 'inactive' : 'active';
+    try {
+      await employeeApi.updateEmployeeStatus(employeeId, newStatus);
+      setEmployees((prev) =>
+        prev.map((e) => (e.id === employeeId ? { ...e, status: newStatus } : e))
+      );
+      if (selectedDetailEmployee?.id === employeeId) {
+        setSelectedDetailEmployee({ ...selectedDetailEmployee, status: newStatus });
+      }
+      const lockAccountNote = currentEmp.userId
+        ? newStatus === 'inactive'
+          ? ' Tài khoản đăng nhập liên kết đã bị khóa.'
+          : ' Tài khoản đăng nhập liên kết đã được mở khóa.'
+        : '';
+      setNotification({
+        isOpen: true,
+        type: 'success',
+        title: 'Cập nhật trạng thái thành công',
+        message: `Trạng thái của nhân viên "${currentEmp.fullName}" đã chuyển sang ${newStatus === 'active' ? 'Đang làm việc' : 'Tạm dừng hoạt động'}.${lockAccountNote}`,
+        itemCode: currentEmp.employeeCode,
+      });
+    } catch (err: any) {
+      setNotification({
+        isOpen: true,
+        type: 'error',
+        title: 'Cập nhật trạng thái thất bại',
+        message: err?.response?.data?.message || err?.message || 'Cập nhật trạng thái nhân viên thất bại.',
+      });
+    }
+  };
+
+  /**
+   * Xử lý xác nhận xóa nhân viên (`DELETE /api/employees/{id}`):
+   * - Nếu nhân viên đã có lịch làm việc hoặc phiếu lương (`action === 'deactivated'` hoặc `EMPLOYEE_HAS_WORK_HISTORY`):
+   *   chuyển trạng thái sang `inactive` (Đã nghỉ) để bảo toàn lịch sử và thông báo cảnh báo.
+   * - Nếu chưa có lịch sử: loại bỏ khỏi danh sách và thông báo xóa thành công.
+   */
+  const handleConfirmDeleteEmployee = async () => {
+    if (!employeeToDelete) return;
+    setIsDeleting(true);
+    const target = employeeToDelete;
+    try {
+      const result = await employeeApi.deleteEmployee(target.id);
+      setEmployeeToDelete(null);
+
+      if (result.action === 'deactivated') {
+        setEmployees((prev) =>
+          prev.map((e) => (e.id === target.id ? { ...e, status: 'inactive' } : e))
+        );
+        if (selectedDetailEmployee?.id === target.id) {
+          setSelectedDetailEmployee({ ...selectedDetailEmployee, status: 'inactive' });
+        }
+        await fetchEmployees();
+        setNotification({
+          isOpen: true,
+          type: 'warning',
+          title: 'Đã chuyển sang trạng thái Đã nghỉ',
+          message:
+            result.message ||
+            `Nhân viên "${target.fullName}" đã có dữ liệu lịch làm việc hoặc phiếu lương nên hệ thống không xóa cứng, mà đã chuyển sang trạng thái "Đã nghỉ" (Ngừng làm việc).`,
+          itemCode: target.employeeCode,
+        });
+      } else {
+        setEmployees((prev) => prev.filter((e) => e.id !== target.id));
+        setTotalItems((prev) => Math.max(0, prev - 1));
+        setSelectedIds((prev) => prev.filter((id) => id !== target.id));
+        if (selectedDetailEmployee?.id === target.id) {
+          setSelectedDetailEmployee(null);
+        }
+        await fetchEmployees();
+        setNotification({
+          isOpen: true,
+          type: 'success',
+          title: 'Xóa nhân viên thành công',
+          message: `Đã xóa nhân viên "${target.fullName}" khỏi hệ thống thành công.`,
+          itemCode: target.employeeCode,
+        });
+      }
+    } catch (err: any) {
+      const errCode = err?.response?.data?.errorCode;
+      if (errCode === 'EMPLOYEE_HAS_WORK_HISTORY') {
+        setEmployeeToDelete(null);
+        setEmployees((prev) =>
+          prev.map((e) => (e.id === target.id ? { ...e, status: 'inactive' } : e))
+        );
+        if (selectedDetailEmployee?.id === target.id) {
+          setSelectedDetailEmployee({ ...selectedDetailEmployee, status: 'inactive' });
+        }
+        await fetchEmployees();
+        setNotification({
+          isOpen: true,
+          type: 'warning',
+          title: 'Đã chuyển sang trạng thái Đã nghỉ',
+          message:
+            err?.response?.data?.message ||
+            `Nhân viên "${target.fullName}" đã có dữ liệu lịch làm việc hoặc phiếu lương nên đã được chuyển sang trạng thái "Đã nghỉ".`,
+          itemCode: target.employeeCode,
+        });
+      } else {
+        setNotification({
+          isOpen: true,
+          type: 'error',
+          title: 'Xóa nhân viên thất bại',
+          message: err?.response?.data?.message || err?.message || 'Có lỗi xảy ra khi xóa nhân viên.',
+        });
+      }
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  /** Đếm số lượng đơn yêu cầu phê duyệt đang ở trạng thái Pending theo chi nhánh để hiển thị badge */
+  const fetchPendingApprovalCount = useCallback(async () => {
+    try {
+      const branchParam = activeBranch && activeBranch.id !== 'ALL' ? activeBranch.id : undefined;
+      const res = await scheduleApprovalApi.getPendingRequests(branchParam);
+      setPendingRequestCount(res.total ?? res.items.length);
+    } catch {
+      // Giữ nguyên số lượng hiện tại nếu lỗi mạng tạm thời
+    }
+  }, [activeBranch]);
+
+  useEffect(() => {
+    fetchPendingApprovalCount();
+  }, [fetchPendingApprovalCount]);
+
+  /**
+   * Xuất toàn bộ danh sách nhân viên khớp bộ lọc hiện tại ra file Excel (`.xlsx`),
+   * ưu tiên sắp xếp nhân viên đang làm việc (`active`) lên đầu.
+   */
+  const handleExportExcel = async () => {
+    setShowActionDropdown(false);
+    try {
+      const currentBranchId =
+        activeBranch && activeBranch.id && activeBranch.id !== 'ALL'
+          ? activeBranch.id
+          : undefined;
+
+      const trimmedKeyword = (searchTerm || debouncedKeyword).trim();
+      const res = await employeeApi.getEmployeesPaged({
+        branchId: currentBranchId,
+        status: statusFilter !== 'all' ? statusFilter : undefined,
+        page: 1,
+        pageSize: 10000,
+      });
+
+      const filteredItems = trimmedKeyword
+        ? res.items.filter((emp) =>
+            matchesAnyVietnameseSearch(
+              [emp.fullName, emp.employeeCode, emp.phone, emp.citizenId, emp.email],
+              trimmedKeyword
+            )
+          )
+        : res.items;
+
+      const sortedItems = [...filteredItems].sort((a, b) => {
+        const aActive = a.status === 'active' ? 0 : 1;
+        const bActive = b.status === 'active' ? 0 : 1;
+        return aActive - bActive;
+      });
+
+      if (sortedItems.length === 0) {
+        setNotification({
+          isOpen: true,
+          type: 'warning',
+          title: 'Không có dữ liệu',
+          message: 'Không có nhân viên nào phù hợp với bộ lọc hiện tại để xuất file Excel.',
+        });
+        return;
+      }
+
+      const statusLabel =
+        statusFilter === 'active'
+          ? 'Đang làm việc'
+          : statusFilter === 'inactive'
+            ? 'Đã nghỉ việc'
+            : 'Tất cả trạng thái';
+
+      await exportEmployeesToExcel(sortedItems, {
+        branchName: activeBranch?.name,
+        statusLabel,
+      });
+
+      setNotification({
+        isOpen: true,
+        type: 'success',
+        title: 'Xuất Excel thành công',
+        message: `Đã xuất danh sách ${sortedItems.length} nhân viên ra file Excel (.xlsx).`,
+      });
+    } catch (err: any) {
+      setNotification({
+        isOpen: true,
+        type: 'error',
+        title: 'Xuất Excel thất bại',
+        message: err?.response?.data?.message || err?.message || 'Không thể xuất file Excel danh sách nhân viên.',
+      });
+    }
+  };
+
+  /** Kích hoạt tìm kiếm ngay lập tức khi người dùng nhấn Enter (bỏ qua độ trễ debounce) */
+  const handleSearchEnter = () => {
+    setDebouncedKeyword(searchTerm);
+    setPage(1);
+  };
+
+  /** Xóa nhanh từ khóa tìm kiếm và đưa danh sách về trang 1 */
+  const handleClearSearch = () => {
+    setSearchTerm('');
+    setDebouncedKeyword('');
+    setPage(1);
+  };
+
+  /** Thay đổi bộ lọc trạng thái làm việc (`all` / `active` / `inactive`) và reset về trang 1 */
+  const handleStatusFilterChange = (nextStatus: 'all' | 'active' | 'inactive') => {
+    setStatusFilter(nextStatus);
+    setPage(1);
+  };
+
+  /** Đặt lại toàn bộ bộ lọc tìm kiếm, trạng thái và phân trang về mặc định */
+  const handleResetFilters = () => {
+    setSearchTerm('');
+    setDebouncedKeyword('');
+    setStatusFilter('all');
+    setPage(1);
+  };
 
   return (
     <div className="emp-page-container">
@@ -27,29 +523,29 @@ export const EmployeeListPage: React.FC = () => {
 
       {/* ─── TOP FILTER BAR ─── */}
       <EmployeeListToolbar
-        searchTerm={state.searchTerm}
-        onSearchTermChange={state.setSearchTerm}
-        onSearchEnter={state.handleSearchEnter}
-        onClearSearch={state.handleClearSearch}
-        activeBranch={state.activeBranch}
-        statusFilter={state.statusFilter}
-        onStatusFilterChange={state.handleStatusFilterChange}
-        onResetFilters={state.handleResetFilters}
-        onCreateNew={state.handleCreateNew}
-        onOpenApprovalModal={() => state.setShowApprovalModal(true)}
-        pendingRequestCount={state.pendingRequestCount}
-        showActionDropdown={state.showActionDropdown}
-        onToggleActionDropdown={() => state.setShowActionDropdown(!state.showActionDropdown)}
-        actionDropdownRef={state.actionDropdownRef}
-        onExportExcel={state.handleExportExcel}
+        searchTerm={searchTerm}
+        onSearchTermChange={setSearchTerm}
+        onSearchEnter={handleSearchEnter}
+        onClearSearch={handleClearSearch}
+        activeBranch={activeBranch}
+        statusFilter={statusFilter}
+        onStatusFilterChange={handleStatusFilterChange}
+        onResetFilters={handleResetFilters}
+        onCreateNew={handleCreateNew}
+        onOpenApprovalModal={() => setShowApprovalModal(true)}
+        pendingRequestCount={pendingRequestCount}
+        showActionDropdown={showActionDropdown}
+        onToggleActionDropdown={() => setShowActionDropdown(!showActionDropdown)}
+        actionDropdownRef={actionDropdownRef}
+        onExportExcel={handleExportExcel}
         onNavigateShiftConfig={() => {
           navigate('/store-owner/employees/shifts');
-          state.setShowActionDropdown(false);
+          setShowActionDropdown(false);
         }}
       />
 
       {/* Error Alert Banner if fetch fails */}
-      {state.errorMessage && (
+      {errorMessage && (
         <div
           style={{
             margin: '0 0 16px',
@@ -66,11 +562,11 @@ export const EmployeeListPage: React.FC = () => {
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <AlertTriangle size={18} />
-            <span>{state.errorMessage}</span>
+            <span>{errorMessage}</span>
           </div>
           <button
             type="button"
-            onClick={() => state.fetchEmployees()}
+            onClick={() => fetchEmployees()}
             style={{
               background: '#FFFFFF',
               border: '1px solid #F87171',
@@ -92,65 +588,65 @@ export const EmployeeListPage: React.FC = () => {
 
       {/* ─── FULL-WIDTH TABLE CONTAINER ─── */}
       <EmployeeListTable
-        employees={state.employees}
-        isLoading={state.isLoading}
-        selectedIds={state.selectedIds}
-        onSelectAll={state.handleSelectAll}
-        onToggleSelect={state.handleToggleSelect}
-        onRowClick={(emp) => state.setSelectedDetailEmployee(emp)}
-        onDeleteClick={(emp) => state.setEmployeeToDelete(emp)}
-        page={state.page}
-        pageSize={state.pageSize}
-        totalItems={state.totalItems}
-        onPageChange={(newPage) => state.setPage(newPage)}
+        employees={employees}
+        isLoading={isLoading}
+        selectedIds={selectedIds}
+        onSelectAll={handleSelectAll}
+        onToggleSelect={handleToggleSelect}
+        onRowClick={(emp) => setSelectedDetailEmployee(emp)}
+        onDeleteClick={(emp) => setEmployeeToDelete(emp)}
+        page={page}
+        pageSize={pageSize}
+        totalItems={totalItems}
+        onPageChange={(newPage) => setPage(newPage)}
         onPageSizeChange={(newSize) => {
-          state.setPageSize(newSize);
-          state.setPage(1);
+          setPageSize(newSize);
+          setPage(1);
         }}
       />
 
       {/* ─── MODALS ─── */}
       <EmployeeFormModal
-        isOpen={state.showFormModal}
+        isOpen={showFormModal}
         onClose={() => {
-          state.setShowFormModal(false);
-          state.setEditingEmployee(null);
+          setShowFormModal(false);
+          setEditingEmployee(null);
         }}
-        employee={state.editingEmployee}
-        onSave={state.handleSaveEmployee}
-        branches={state.branches}
-        existingEmployees={state.employees}
+        employee={editingEmployee}
+        onSave={handleSaveEmployee}
+        branches={branches}
+        existingEmployees={employees}
       />
 
       <EmployeeDetailModal
-        isOpen={!!state.selectedDetailEmployee}
-        onClose={() => state.setSelectedDetailEmployee(null)}
-        employee={state.selectedDetailEmployee}
+        isOpen={!!selectedDetailEmployee}
+        onClose={() => setSelectedDetailEmployee(null)}
+        employee={selectedDetailEmployee}
         onEdit={(emp) => {
-          state.setSelectedDetailEmployee(null);
-          state.handleEdit(emp);
+          setSelectedDetailEmployee(null);
+          handleEdit(emp);
         }}
-        onToggleStatus={state.handleToggleEmployeeStatus}
+        onToggleStatus={handleToggleEmployeeStatus}
         onDelete={(empId) => {
           const target =
-            state.employees.find((e) => e.id === empId) || state.selectedDetailEmployee;
+            employees.find((e) => e.id === empId) || selectedDetailEmployee;
           if (target) {
-            state.setEmployeeToDelete(target);
+            setEmployeeToDelete(target);
           }
         }}
       />
 
       <ApprovalRequestsModal
-        isOpen={state.showApprovalModal}
-        onClose={() => state.setShowApprovalModal(false)}
+        isOpen={showApprovalModal}
+        onClose={() => setShowApprovalModal(false)}
         branchId={
-          state.activeBranch && state.activeBranch.id !== 'ALL'
-            ? state.activeBranch.id
+          activeBranch && activeBranch.id !== 'ALL'
+            ? activeBranch.id
             : undefined
         }
         onSuccess={() => {
-          state.fetchPendingApprovalCount();
-          state.setNotification({
+          fetchPendingApprovalCount();
+          setNotification({
             isOpen: true,
             type: 'success',
             title: 'Đã xử lý yêu cầu',
@@ -160,35 +656,35 @@ export const EmployeeListPage: React.FC = () => {
       />
 
       <ConfirmModal
-        isOpen={Boolean(state.employeeToDelete)}
-        onClose={() => state.setEmployeeToDelete(null)}
-        onConfirm={state.handleConfirmDeleteEmployee}
+        isOpen={Boolean(employeeToDelete)}
+        onClose={() => setEmployeeToDelete(null)}
+        onConfirm={handleConfirmDeleteEmployee}
         title="Xác nhận xóa nhân viên"
-        itemName={state.employeeToDelete?.fullName}
-        itemCode={state.employeeToDelete?.employeeCode}
+        itemName={employeeToDelete?.fullName}
+        itemCode={employeeToDelete?.employeeCode}
         message={
           <>
             <p style={{ margin: 0 }}>
-              Bạn có chắc chắn muốn xóa nhân viên <b>"{state.employeeToDelete?.fullName}"</b> khỏi hệ thống? Thao tác này sẽ ẩn nhân viên khỏi danh sách làm việc.
+              Bạn có chắc chắn muốn xóa nhân viên <b>"{employeeToDelete?.fullName}"</b> khỏi hệ thống? Thao tác này sẽ ẩn nhân viên khỏi danh sách làm việc.
             </p>
             <p style={{ margin: '10px 0 0', fontSize: 12.5, color: '#B45309', backgroundColor: '#FEF3C7', padding: '8px 12px', borderRadius: 6, lineHeight: 1.5 }}>
               ⚠️ <b>Lưu ý:</b> Nếu nhân viên đã phát sinh lịch làm việc hoặc phiếu lương, hệ thống sẽ <b>không xóa cứng</b> mà tự động chuyển trạng thái nhân viên sang <b>"Đã nghỉ" (Ngừng làm việc)</b> để bảo toàn lịch sử dữ liệu.
             </p>
           </>
         }
-        isLoading={state.isDeleting}
+        isLoading={isDeleting}
         confirmText="Đồng ý xóa"
         cancelText="Hủy bỏ"
       />
 
-      {state.notification && (
+      {notification && (
         <NotificationModal
-          isOpen={state.notification.isOpen}
-          onClose={() => state.setNotification(null)}
-          type={state.notification.type}
-          title={state.notification.title}
-          message={state.notification.message}
-          itemCode={state.notification.itemCode}
+          isOpen={notification.isOpen}
+          onClose={() => setNotification(null)}
+          type={notification.type}
+          title={notification.title}
+          message={notification.message}
+          itemCode={notification.itemCode}
         />
       )}
     </div>

@@ -201,6 +201,7 @@ export function useAttendanceDetail({
     return inMethod === 'FACE_ID' || outMethod === 'FACE_ID';
   }, [scheduleDetail, record.checkInMethod]);
 
+  /** Đổi ca làm việc đang chọn và đồng bộ giờ check-in/check-out mặc định theo khung giờ ca mẫu */
   const handleSelectShift = (shiftId: string) => {
     setSelectedShiftId(shiftId);
     const targetShift = availableShifts.find((s) => s.id === shiftId);
@@ -210,6 +211,7 @@ export function useAttendanceDetail({
     }
   };
 
+  /** Mở hộp thoại thông báo thông tin/cảnh báo ngay trong modal chấm công */
   const showInfoModal = (title: string, message: string) => {
     setNotification({
       isOpen: true,
@@ -220,6 +222,10 @@ export function useAttendanceDetail({
     });
   };
 
+  /**
+   * Validate dữ liệu chấm công thủ công, cập nhật ca mẫu nếu có thay đổi,
+   * gửi `POST /api/schedules/{id}/attendance` (Đi làm / Nghỉ có lương / Nghỉ không lương) và đồng bộ trạng thái bảng.
+   */
   const handleSave = async () => {
     const validationErr = validateManualAttendanceInputs(
       attendanceType,
@@ -343,6 +349,7 @@ export function useAttendanceDetail({
     }
   };
 
+  /** Kiểm tra xem ca đã có dữ liệu chấm công chưa trước khi mở hộp thoại xác nhận hủy chấm công */
   const handleResetAttendance = () => {
     if (!hasAttendanceData) {
       showInfoModal(
@@ -356,6 +363,7 @@ export function useAttendanceDetail({
     setConfirmResetOpen(true);
   };
 
+  /** Validate lý do hủy chấm công (bắt buộc nếu chấm công bằng FaceID) và gọi `POST /api/schedules/{id}/attendance/reset` */
   const handleConfirmResetAttendance = async () => {
     const err = validateResetAttendanceReason(resetReason, isFaceIdAttendance);
     if (err) {

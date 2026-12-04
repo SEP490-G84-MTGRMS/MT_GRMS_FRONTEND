@@ -22,10 +22,16 @@ export interface UsePayslipDetailParams {
   canManage: boolean;
 }
 
+/** Định dạng số tiền làm tròn sang chuỗi có dấu phẩy phân tách hàng nghìn */
 export function formatPayslipAmount(num?: number): string {
   return Math.round(num || 0).toLocaleString('en-US');
 }
 
+/**
+ * Custom hook quản lý vòng đời dữ liệu cho `PayslipDetailModal`:
+ * nạp chi tiết phiếu lương (`getPayslipById`), nạp danh sách ca chấm công trong tháng
+ * và lazy-load lịch sử giao dịch sổ quỹ khi chuyển sang tab Lịch sử thanh toán.
+ */
 export function usePayslipDetail({
   isOpen,
   payslipId,

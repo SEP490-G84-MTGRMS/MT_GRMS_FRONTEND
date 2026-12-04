@@ -94,6 +94,11 @@ export interface Branch {
   phone?: string;
 }
 
+export interface ActiveBranch {
+  id: string;
+  name: string;
+}
+
 export interface AllowanceItem {
   id: string;
   name: string;

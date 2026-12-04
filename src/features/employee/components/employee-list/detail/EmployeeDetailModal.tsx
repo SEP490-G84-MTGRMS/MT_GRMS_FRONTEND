@@ -27,6 +27,7 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
+  /** Tải thông tin chi tiết đầy đủ của nhân viên (`GET /api/employees/{id}`) để đồng bộ modal 360° */
   const fetchDetail = React.useCallback(async (id: string) => {
     setIsLoading(true);
     setLoadError(null);
@@ -66,11 +67,13 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
 
   if (!isOpen || !employee) return null;
 
+  /** Định dạng số tiền sang chuỗi VNĐ */
   const formatVND = (num?: number) => {
     if (num === undefined || num === null) return '0 ₫';
     return `${num.toLocaleString('vi-VN')} ₫`;
   };
 
+  /** Chuyển chuỗi ngày ISO (`yyyy-MM-dd`) sang định dạng hiển thị `dd/MM/yyyy` */
   const formatDateDisplay = (dateStr?: string) => {
     if (!dateStr) return 'Chưa cập nhật';
     try {

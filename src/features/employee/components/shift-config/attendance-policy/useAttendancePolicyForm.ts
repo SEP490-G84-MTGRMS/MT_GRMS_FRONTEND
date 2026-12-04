@@ -71,10 +71,12 @@ export function useAttendancePolicyForm({
   const [copySearch, setCopySearch] = useState('');
   const [copyFeedback, setCopyFeedback] = useState<CopyFeedbackState | null>(null);
 
+  /** Đánh dấu trường đã tương tác để hiển thị lỗi inline */
   const markTouched = (field: string) => {
     setTouched((prev) => ({ ...prev, [field]: true }));
   };
 
+  /** Tải chính sách chấm công của chi nhánh từ Backend (`GET /api/attendance-policies/branch/{branchId}`) */
   const fetchBranchPolicy = useCallback(async (branchId: string) => {
     if (!branchId) return;
     try {
@@ -141,6 +143,7 @@ export function useAttendancePolicyForm({
     [currentConfig.isConvertHoursToDays, rules]
   );
 
+  /** Đóng gói state form hiện tại thành payload `UpsertAttendancePolicyRequest` chuẩn gửi lên Backend */
   const buildUpsertPayload = (): UpsertAttendancePolicyRequest => {
     const hasValidRules = !validateConversionRules(true, rules).error;
     return {
@@ -158,11 +161,13 @@ export function useAttendancePolicyForm({
     };
   };
 
+  /** Chuyển chi nhánh đang cấu hình và nạp lại chính sách tương ứng từ Backend */
   const handleSwitchBranch = (nextBranchId: string) => {
     setSelectedBranchId(nextBranchId);
     fetchBranchPolicy(nextBranchId);
   };
 
+  /** Bật/tắt chế độ quy đổi giờ làm sang ngày công (đảm bảo luôn có tối thiểu 2 bậc chuẩn hóa) */
   const handleToggleConvertHoursToDays = (checked: boolean) => {
     setCurrentConfig((prev) => ({
       ...prev,
@@ -173,21 +178,25 @@ export function useAttendancePolicyForm({
     }
   };
 
+  /** Thêm một bậc quy đổi giờ → ngày công mới ở cuối danh sách */
   const handleAddRule = () => {
     setRules((prev) => addTieredRule(prev));
     if (!touched.rules) markTouched('rules');
   };
 
+  /** Xóa một bậc quy đổi theo `id` (chỉ áp dụng từ Mức 3 trở đi) và chuẩn hóa lại bậc liền trước */
   const handleRemoveRule = (id: string) => {
     setRules((prev) => removeTieredRule(prev, id));
     if (!touched.rules) markTouched('rules');
   };
 
+  /** Cập nhật giá trị của một bậc quy đổi và tự đồng bộ mốc `Từ` của bậc kế tiếp */
   const handleUpdateRule = (id: string, updates: Partial<WorkHourConversionRule>) => {
     setRules((prev) => updateTieredRule(prev, id, updates));
     if (!touched.rules) markTouched('rules');
   };
 
+  /** Mở sub-modal sao chép chính sách và mặc định chọn toàn bộ các chi nhánh khác */
   const handleOpenCopyModal = () => {
     const otherBranchIds = branches.filter((b) => b.id !== selectedBranchId).map((b) => b.id);
     setTargetBranchIds(otherBranchIds);
@@ -196,12 +205,14 @@ export function useAttendancePolicyForm({
     setShowCopyModal(true);
   };
 
+  /** Bật/tắt chọn một chi nhánh đích trong sub-modal sao chép */
   const handleToggleTargetBranch = (branchId: string) => {
     setTargetBranchIds((prev) =>
       prev.includes(branchId) ? prev.filter((id) => id !== branchId) : [...prev, branchId]
     );
   };
 
+  /** Chọn hoặc bỏ chọn tất cả các chi nhánh đích khớp từ khóa tìm kiếm trong sub-modal sao chép */
   const handleToggleSelectAllCopyTargets = () => {
     const filteredOtherIds = branches
       .filter((b) => b.id !== selectedBranchId)
@@ -217,6 +228,10 @@ export function useAttendancePolicyForm({
     }
   };
 
+  /**
+   * Validate cấu hình nguồn và danh sách chi nhánh đích, lưu `upsertPolicy` chi nhánh nguồn trước
+   * rồi gọi `POST /api/attendance-policies/copy` để đồng bộ sang các chi nhánh đã chọn.
+   */
   const handleConfirmCopy = async () => {
     const targetErr = validateCopyPolicyTargets(selectedBranchId, targetBranchIds);
     if (targetErr) {
@@ -263,6 +278,7 @@ export function useAttendancePolicyForm({
     }
   };
 
+  /** Validate toàn bộ thông số chính sách chấm công và lưu lên Backend (`PUT /api/attendance-policies/branch/{branchId}`) */
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setHasSubmitted(true);

@@ -203,6 +203,7 @@ export function useCreateScheduleRequest({
     };
   }, [isOpen, editRequest, selectedSchedule?.id]);
 
+  /** Kiểm tra xem loại phiếu yêu cầu có bị khóa do xung đột với trạng thái ca hoặc đơn hiện có hay không */
   const checkOptionDisabledReason = useCallback(
     (optType: ScheduleRequestType) =>
       getOptionDisabledReason({
@@ -233,6 +234,7 @@ export function useCreateScheduleRequest({
     requestType,
   ]);
 
+  /** Chuyển ca làm việc đang chọn từ dropdown cá nhân và đồng bộ giờ vào/ra dự kiến */
   const handleSelectScheduleChange = (scheduleId: string) => {
     const found = mySchedules.find((s) => s.id === scheduleId);
     if (found) {
@@ -242,6 +244,7 @@ export function useCreateScheduleRequest({
     }
   };
 
+  /** Validate định dạng/dung lượng ảnh minh chứng và đọc sang DataURL để hiển thị preview */
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
     if (files.length === 0) return;
@@ -266,15 +269,21 @@ export function useCreateScheduleRequest({
     }
   };
 
+  /** Xóa một ảnh minh chứng khỏi danh sách đính kèm theo vị trí */
   const handleRemoveImage = (indexToRemove: number) => {
     setEvidenceImageUrls((prev) => prev.filter((_, idx) => idx !== indexToRemove));
   };
 
+  /** Hiển thị lỗi trên đầu form và cuộn mượt vùng nội dung modal lên trên cùng */
   const showFormError = (msg: string) => {
     setErrorMessage(msg);
     modalBodyRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  /**
+   * Validate toàn bộ điều kiện (chọn ca, tương thích loại đơn, ảnh đang tải, phút OT, lý do),
+   * đóng gói payload và gọi API tạo mới (`createRequest`) hoặc cập nhật đơn Pending (`updateRequest`).
+   */
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setReasonTouched(true);
