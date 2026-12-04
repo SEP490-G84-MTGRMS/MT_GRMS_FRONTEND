@@ -13,6 +13,7 @@ interface Props {
   onPageChange: (page: number) => void;
   onPageSizeChange: (size: number) => void;
   onViewBatches: (item: InventoryItem) => void;
+  onRowClick?: (item: InventoryItem) => void;
 }
 
 type SortField = 'sku' | 'productName' | 'onHand' | 'available' | 'totalValue' | 'status';
@@ -28,20 +29,17 @@ const statusBadge = (status: InventoryItem['status']) => {
 };
 
 const COL_WIDTHS: CSSProperties[] = [
-  { width: '3%' },
+  { width: '4%' },
+  { width: '11%' },
+  { width: '22%' },
+  { width: '6%' },
   { width: '9%' },
-  { width: '13%' },
-  { width: '6%' },
+  { width: '9%' },
   { width: '8%' },
-  { width: '5%' },
+  { width: '8%' },
+  { width: '9%' },
   { width: '7%' },
-  { width: '8%' },
-  { width: '8%' },
   { width: '7%' },
-  { width: '6%' },
-  { width: '6%' },
-  { width: '6%' },
-  { width: '8%' },
 ];
 
 const tableColGroup = (
@@ -85,6 +83,7 @@ export const InventoryTable: FC<Props> = ({
   onPageChange,
   onPageSizeChange,
   onViewBatches,
+  onRowClick,
 }) => {
   const [sortField, setSortField] = useState<SortField | null>(null);
   const [sortDir, setSortDir] = useState<SortDirection>('asc');
@@ -226,10 +225,7 @@ export const InventoryTable: FC<Props> = ({
               <th style={{ ...thBaseStyle, textAlign: 'center' }}>#</th>
               {renderSortTh('sku', 'Mã hàng')}
               {renderSortTh('productName', 'Tên sản phẩm')}
-              <th style={thBaseStyle}>Nhóm</th>
-              <th style={thBaseStyle}>Chi nhánh</th>
               <th style={{ ...thBaseStyle, textAlign: 'center' }} title="Đơn vị nhập">ĐVT</th>
-              {renderSortTh('onHand', 'Tồn', 'right')}
               <th style={{ ...thBaseStyle, textAlign: 'right' }}>Cách ly/Giữ</th>
               {renderSortTh('available', 'Khả dụng', 'right')}
               <th style={{ ...thBaseStyle, textAlign: 'right' }}>Đang đặt</th>
@@ -257,9 +253,11 @@ export const InventoryTable: FC<Props> = ({
                 return (
                   <tr
                     key={item.id}
+                    onClick={() => onRowClick?.(item)}
                     style={{
                       backgroundColor: '#ffffff',
                       transition: 'background-color 0.12s ease',
+                      cursor: onRowClick ? 'pointer' : 'default',
                     }}
                     onMouseEnter={(e) => {
                       e.currentTarget.style.backgroundColor = '#f8fafc';
@@ -283,19 +281,7 @@ export const InventoryTable: FC<Props> = ({
                     <td className="so-list-td--wrap" style={tdBase} title={item.productName}>
                       <div className="so-list-name">{item.productName}</div>
                     </td>
-                    <td style={tdBase}>{item.categoryLabel}</td>
-                    <td style={tdBase}>{item.branchName}</td>
                     <td style={{ ...tdBase, textAlign: 'center' }}>{item.unit}</td>
-                    <td
-                      style={{
-                        ...tdBase,
-                        textAlign: 'right',
-                        fontWeight: 700,
-                        color: item.onHand === 0 ? '#dc2626' : '#0f172a',
-                      }}
-                    >
-                      {fmt(item.onHand)}
-                    </td>
                     <td
                       style={{
                         ...tdBase,
@@ -336,27 +322,23 @@ export const InventoryTable: FC<Props> = ({
                     <td style={{ ...tdBase, textAlign: 'center' }}>
                       <span
                         style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          padding: '2px 7px',
-                          borderRadius: 9999,
-                          fontSize: 10.5,
+                          fontSize: 12,
                           fontWeight: 600,
-                          backgroundColor: badge.bg,
                           color: badge.color,
-                          border: `1px solid ${badge.border}`,
                           whiteSpace: 'nowrap',
                         }}
                       >
                         {badge.label}
                       </span>
                     </td>
-                      <td style={{ ...tdBase, textAlign: 'center', whiteSpace: 'nowrap' }}>
+                      <td
+                        style={{ ...tdBase, textAlign: 'center', whiteSpace: 'nowrap' }}
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         <button
                           type="button"
                           onClick={() => onViewBatches(item)}
-                          title="Mở màn hạn sử dụng để xem từng lô của sản phẩm này"
+                          title="Xem chi tiết tồn kho theo lô & hạn sử dụng"
                           style={{
                             display: 'inline-flex',
                             alignItems: 'center',
@@ -374,7 +356,7 @@ export const InventoryTable: FC<Props> = ({
                           }}
                         >
                           <Hourglass size={12} />
-                          <span>HSD</span>
+                          <span>Chi tiết</span>
                         </button>
                       </td>
                   </tr>
@@ -383,7 +365,7 @@ export const InventoryTable: FC<Props> = ({
             ) : (
               <tr>
                 <td
-                  colSpan={14}
+                  colSpan={11}
                   style={{
                     textAlign: 'center',
                     padding: '48px 16px',
@@ -412,7 +394,7 @@ export const InventoryTable: FC<Props> = ({
         currentPage={pageIndex}
         pageSize={pageSize}
         totalItems={totalCount}
-        pageSizeOptions={[10, 15, 20, 50]}
+        pageSizeOptions={[15, 20, 30, 50]}
         onPageChange={onPageChange}
         onPageSizeChange={onPageSizeChange}
         itemLabel="dòng tồn kho"

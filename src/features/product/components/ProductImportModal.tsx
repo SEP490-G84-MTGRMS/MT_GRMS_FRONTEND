@@ -391,16 +391,16 @@ export const ProductImportModal: FC<ProductImportModalProps> = ({
                 }}
               >
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, fontSize: 12.5, fontWeight: 700 }}>
-                  <span style={{ padding: '4px 10px', borderRadius: 999, background: '#ecfdf5', color: '#047857', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  <span style={{ padding: '4px 10px', borderRadius: 6, background: '#ecfdf5', color: '#047857', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                     <PlusCircle size={13} /> Tạo mới: {result.summary.createCount}
                   </span>
-                  <span style={{ padding: '4px 10px', borderRadius: 999, background: '#eff6ff', color: '#1d4ed8', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  <span style={{ padding: '4px 10px', borderRadius: 6, background: '#eff6ff', color: '#1d4ed8', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                     <Edit3 size={13} /> Cập nhật: {result.summary.updateCount}
                   </span>
-                  <span style={{ padding: '4px 10px', borderRadius: 999, background: '#f1f5f9', color: '#475569', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  <span style={{ padding: '4px 10px', borderRadius: 6, background: '#f1f5f9', color: '#475569', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                     <MinusCircle size={13} /> Không đổi: {result.summary.unchangedCount}
                   </span>
-                  <span style={{ padding: '4px 10px', borderRadius: 999, background: '#fef2f2', color: '#b91c1c', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  <span style={{ padding: '4px 10px', borderRadius: 6, background: '#fef2f2', color: '#b91c1c', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                     <XCircle size={13} /> Lỗi: {result.summary.errorCount}
                   </span>
                 </div>
@@ -539,7 +539,7 @@ export const ProductImportModal: FC<ProductImportModalProps> = ({
                                 style={{
                                   display: 'inline-block',
                                   padding: '2px 8px',
-                                  borderRadius: 999,
+                                  borderRadius: 6,
                                   fontSize: 11.5,
                                   fontWeight: 700,
                                   background: meta.bg,

@@ -40,7 +40,7 @@ const mapDtoToReceipt = (dto: BackendGoodsReceiptDto): GoodsReceiptListItem => (
   id: dto.id,
   code: dto.code,
   type: 'FROM_PO',
-  typeLabel: 'Từ PO',
+  typeLabel: 'Nhập trực tiếp',
   receiveDate: new Date(dto.receivedAtUtc).toLocaleString('vi-VN'),
   rawDate: dto.receivedAtUtc.slice(0, 10),
   branchId: dto.branchId,
@@ -48,37 +48,36 @@ const mapDtoToReceipt = (dto: BackendGoodsReceiptDto): GoodsReceiptListItem => (
   supplierId: dto.supplierId,
   supplierName: dto.supplierName,
   supplierCode: dto.supplierCode,
-  poReference: dto.purchaseOrderCode || '-',
+  poReference: '-',
   lineCount: dto.totalItems,
   totalAmount: dto.grandTotal,
-  status: mapStatus(dto.status, !!dto.hasMismatch),
+  status: mapStatus(dto.status, false),
   receiverName: dto.receiverName?.trim() || '—',
   confirmedByName: dto.confirmedByName?.trim() || undefined,
   cancelledByName: dto.cancelledByName?.trim() || undefined,
-  hasMismatch: !!dto.hasMismatch,
+  hasMismatch: false,
   notes: dto.note,
   cancelledReason: dto.cancellationReason,
   items: (dto.lines ?? []).map((l) => ({
     id: l.id,
     productId: l.productId,
-    purchaseOrderDetailId: l.purchaseOrderDetailId,
+    unitId: l.unitId,
+    conversionRate: l.conversionRate ?? 1,
     productCode: l.productCode,
     productName: l.productName,
-    unit: l.unit,
-    orderedQty: l.orderedQty,
+    unit: l.unitName || l.unit,
+    orderedQty: l.acceptedQty ?? l.deliveredQty,
     receivedQty: l.deliveredQty,
     acceptedQty: l.acceptedQty,
-    rejectedQty: l.rejectedQty,
-    shortageQty: l.shortageQty,
-    differenceQty: l.differenceQty,
+    rejectedQty: 0,
+    shortageQty: 0,
+    differenceQty: 0,
     unitPrice: l.unitPrice,
     lineTotal: l.lineAmount,
     batchCode: l.batchCode,
     manufactureDate: l.manufactureDate,
     expiryDate: l.expiryDate,
     hasBatches: l.hasBatches,
-    rejectionReason: l.rejectionReason as any,
-    rejectionNote: l.rejectionNote,
     note: l.note,
   })),
 });
@@ -242,14 +241,7 @@ export const GoodsReceiptDetailPage: FC<{ defaultRole?: UserRole }> = ({
         await goodsReceiptApi.completeGoodsReceipt(receipt.id, notes);
         setStatus('CONFIRMED');
         setIsSuccessModalOpen(true);
-        const shortHint =
-          mismatchedItems.length > 0
-            ? ' PO đã đóng — phần thiếu phải đặt bù đơn mới (không nhập lại trên cùng PO).'
-            : ' PO nguồn đã chuyển COMPLETED.';
-        showToast(
-          `Đã hoàn tất phiếu ${receipt.code}. Tồn kho đã cập nhật.${shortHint}`,
-          'success'
-        );
+        showToast(`Đã hoàn tất phiếu ${receipt.code}. Tồn kho đã cập nhật.`, 'success');
       } catch (err: any) {
         showToast(err.response?.data?.message || err.message || 'Hoàn tất phiếu thất bại.', 'error');
       } finally {
@@ -258,11 +250,6 @@ export const GoodsReceiptDetailPage: FC<{ defaultRole?: UserRole }> = ({
     };
 
     const handleConfirmClick = () => {
-      // Nếu có hàng lệch hoặc hàng bị từ chối, bật modal xác nhận xử lý chênh lệch
-      if (mismatchedItems.length > 0) {
-        setIsMismatchModalOpen(true);
-        return;
-      }
       void proceedCompleteGrn();
     };
 

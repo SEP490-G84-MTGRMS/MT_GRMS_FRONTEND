@@ -18,9 +18,6 @@ import {
 } from 'lucide-react';
 import { useAuthStore } from '../../../stores/useAuthStore';
 import { AdminToast, type ToastState } from '../../admin/components';
-import { supplierReturnApi } from '../../supplier-return/api/supplierReturnApi';
-import type { EligibleGrnLookup } from '../../supplier-return/types/supplierReturn.types';
-import { supplierApi } from '../../supplier/api/supplierApi';
 import { stocktakeApi } from '../api/stocktakeApi';
 import { stocktakeStatusBadge } from './StocktakeListPage';
 import {
@@ -78,6 +75,15 @@ const isWithinReturnWindow = (
   const diffDays = Math.floor((Date.now() - received.getTime()) / (24 * 60 * 60 * 1000));
   return diffDays <= maxDays;
 };
+
+interface EligibleGrnLookup {
+  id: string;
+  code: string;
+  receivedAtUtc?: string;
+  receivedDate: string;
+  supplierId: string;
+  supplierName: string;
+}
 
 type LineDispositionState = {
   damagedAction: StockDispositionAction;
@@ -166,63 +172,8 @@ export const StocktakeDetailPage: FC<{ defaultRole?: 'store_owner' | 'employee' 
       setReturnQtys(initialQtys);
       setLineDispositions(dispositions);
       if (firstGrnId) setSelectedGrnId(firstGrnId);
-
-      supplierReturnApi
-        .getEligibleGrns(data.branchId)
-        .then((grns) => {
-          setEligibleGrns(grns);
-          if (!firstGrnId && grns.length > 0) {
-            setSelectedGrnId(grns[0].id);
-          }
-        })
-        .catch(() => {});
-
-      const supplierIds = [
-        ...new Set(data.lines.map((l) => l.supplierId).filter((x): x is string => Boolean(x))),
-      ];
-      if (supplierIds.length > 0) {
-        const policyEntries = await Promise.all(
-          supplierIds.map(async (supplierId) => {
-            try {
-              const policy = await supplierApi.getReturnPolicy(supplierId);
-              const types = (policy?.allowedReturnTypes || []).map((t) => t.toUpperCase());
-              const allowReturn = !!policy?.allowReturn && !!policy?.isActive;
-              return [
-                supplierId,
-                {
-                  allowReturn,
-                  allowDamagedReturn: allowReturn && types.includes('QUALITY_DEFECT'),
-                  allowExpiredReturn: allowReturn && types.includes('EXPIRED'),
-                  allowedResolutions: (policy?.allowedResolutionTypes || []).map((t) =>
-                    t.toUpperCase()
-                  ),
-                  defaultResolutionType: (
-                    policy?.defaultResolutionType || 'REDUCE_PAYABLE'
-                  ).toUpperCase(),
-                  maxReturnDaysAfterReceipt: policy?.maxReturnDaysAfterReceipt ?? null,
-                  notes: policy?.notes || null,
-                } satisfies SupplierPolicyHint,
-              ] as const;
-            } catch {
-              return [
-                supplierId,
-                {
-                  allowReturn: false,
-                  allowDamagedReturn: false,
-                  allowExpiredReturn: false,
-                  allowedResolutions: [],
-                  defaultResolutionType: 'REDUCE_PAYABLE',
-                  maxReturnDaysAfterReceipt: null,
-                  notes: null,
-                } satisfies SupplierPolicyHint,
-              ] as const;
-            }
-          })
-        );
-        setSupplierPolicies(Object.fromEntries(policyEntries));
-      } else {
-        setSupplierPolicies({});
-      }
+      setEligibleGrns([]);
+      setSupplierPolicies({});
     } catch (err: unknown) {
       const e = err as { response?: { data?: { message?: string } }; message?: string };
       const msg = e.response?.data?.message || e.message || 'Không thể tải chi tiết phiếu kiểm kê.';
@@ -311,57 +262,8 @@ export const StocktakeDetailPage: FC<{ defaultRole?: 'store_owner' | 'employee' 
   };
 
   const handleCreateReturn = async () => {
-    if (!detail) return;
-    const selectedLines = Object.entries(returnQtys)
-      .filter(([, qty]) => qty > 0)
-      .map(([stocktakeLineId, requestedQty]) => {
-        const stLine = detail.lines.find((l) => l.id === stocktakeLineId);
-        return {
-          stocktakeLineId,
-          goodsReceiptId: stLine?.goodsReceiptId || selectedGrnId || null,
-          goodsReceiptLineId: stLine?.goodsReceiptLineId || null,
-          requestedQty,
-          note: null,
-        };
-      });
-
-    if (selectedLines.length === 0) {
-      showToast('Vui lòng chọn ít nhất 1 dòng hàng lỗi có số lượng > 0 để tạo phiếu trả NCC.', 'error');
-      return;
-    }
-
-    setIsSubmitting(true);
-    setErrorMsg('');
-    try {
-      const createdIds = await stocktakeApi.createReturnFromStocktake(detail.id, {
-        goodsReceiptId: selectedGrnId || selectedLines[0]?.goodsReceiptId || null,
-        resolutionType,
-        note: returnNote.trim() || null,
-        submitImmediately: submitReturnImmediately,
-        lines: selectedLines,
-      });
-      setIsCreateReturnOpen(false);
-      if (createdIds.length === 1) {
-        showToast('Đã tạo phiếu trả hàng nhà cung cấp từ phiếu kiểm kê thành công!', 'success');
-        navigate(`/store-owner/supplier-returns/${createdIds[0]}`);
-      } else {
-        showToast(
-          `Đã tạo ${createdIds.length} phiếu trả NCC (tách theo GRN/NCC) từ phiếu kiểm kê.`,
-          'success'
-        );
-        await loadDetail();
-      }
-    } catch (err: unknown) {
-      const e = err as { response?: { data?: { message?: string } }; message?: string };
-      showToast(
-        e.response?.data?.message ||
-          e.message ||
-          'Không thể tạo phiếu trả hàng NCC từ phiếu kiểm kê.',
-        'error'
-      );
-    } finally {
-      setIsSubmitting(false);
-    }
+    setIsCreateReturnOpen(false);
+    showToast('Chức năng trả hàng nhà cung cấp đã được gỡ bỏ.', 'error');
   };
 
   if (isLoading) {

@@ -358,17 +358,6 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
             <Package size={14} />
             <span>Tồn kho &amp; Lô hàng</span>
           </button>
-          {isStoreOwner && (
-            <button
-              type="button"
-              className="po-btn po-btn-secondary"
-              onClick={() => navigate('/store-owner/supplier-returns')}
-              title="Theo dõi phiếu trả/đổi hàng đã tạo từ kiểm kê"
-            >
-              <RotateCcw size={14} />
-              <span>Phiếu trả hàng NCC</span>
-            </button>
-          )}
           <button
             type="button"
             className="po-btn po-btn-primary"

@@ -4,7 +4,6 @@ import {
   ArrowUpDown,
   PackageOpen,
   Eye,
-  AlertTriangle,
   ClipboardCheck,
   ChefHat,
 } from 'lucide-react';
@@ -31,12 +30,6 @@ const isKgBatch = (row: BatchItem) =>
 
 const fmtQty = (n: number) =>
   n.toLocaleString('vi-VN', { maximumFractionDigits: 3 });
-
-/** Tồn đang lưu theo ĐVT tồn (base). Chỉ quy đổi khi cần hiển thị theo ĐVT nhập. */
-const getPurchaseQty = (stockQty: number, rate: number) => {
-  const r = rate > 0 ? rate : 1;
-  return Math.round((stockQty / r) * 1000) / 1000;
-};
 
 const getUnitMeta = (row: BatchItem) => {
   const stockUnit = (row.stockUnit || row.unit || 'Cái').trim() || 'Cái';
@@ -90,7 +83,7 @@ export const BatchTable: FC<BatchTableProps> = ({
   onWriteOffClick: _onWriteOffClick,
   onResetFilters,
 }) => {
-  const [sortField, setSortField] = useState<SortField | null>('sku');
+  const [sortField, setSortField] = useState<SortField | null>('expiryDate');
   const [sortOrder, setSortOrder] = useState<SortOrder>('asc');
 
   const headerRef = useRef<HTMLDivElement>(null);
@@ -117,7 +110,7 @@ export const BatchTable: FC<BatchTableProps> = ({
         return Number(
           r.rawSellableQty ??
             r.qtyAvailable ??
-            Math.max(0, (Number(r.qtyCurrent) || 0) - (Number(r.packagedQty) || 0))
+            Math.max(0, Number(r.qtyCurrent) || 0)
         );
       }
       return Number(r.qtyCurrent) || 0;
@@ -205,27 +198,20 @@ export const BatchTable: FC<BatchTableProps> = ({
   };
 
   const tableFitStyle: CSSProperties = {
-    // Giữ nhịp đọc ổn định ở màn hình nhỏ; màn hình rộng sẽ phân bổ theo colgroup.
-    minWidth: 1680,
+    minWidth: 960,
     width: '100%',
     tableLayout: 'fixed',
   };
 
   const tableColGroup = (
     <colgroup>
-      <col style={{ width: '7%' }} />
+      <col style={{ width: '20%' }} />
+      <col style={{ width: '14%' }} />
+      <col style={{ width: '12%' }} />
+      <col style={{ width: '16%' }} />
       <col style={{ width: '13%' }} />
-      <col style={{ width: '10%' }} />
-      <col style={{ width: '7%' }} />
-      <col style={{ width: '11%' }} />
-      <col style={{ width: '7%' }} />
-      <col style={{ width: '7%' }} />
-      <col style={{ width: '5%' }} />
-      <col style={{ width: '6%' }} />
-      <col style={{ width: '8%' }} />
-      <col style={{ width: '6%' }} />
-      <col style={{ width: '6%' }} />
-      <col style={{ width: '7%' }} />
+      <col style={{ width: '12%' }} />
+      <col style={{ width: '13%' }} />
     </colgroup>
   );
 
@@ -244,7 +230,7 @@ export const BatchTable: FC<BatchTableProps> = ({
           alignItems: 'center',
           justifyContent: 'center',
           padding: '2px 7px',
-          borderRadius: 9999,
+          borderRadius: 6,
           fontSize: 10.5,
           fontWeight: 600,
           color: s.color,
@@ -255,45 +241,6 @@ export const BatchTable: FC<BatchTableProps> = ({
       >
         {s.label}
       </span>
-    );
-  };
-
-  const renderDaysLeft = (days: number, expiryDate?: string, status?: BatchStatus) => {
-    if (days >= 9999 || !expiryDate || expiryDate === '—') {
-      return (
-        <span style={{ color: '#94a3b8', fontWeight: 600, fontFamily: 'monospace' }}>—</span>
-      );
-    }
-    if (days < 0 || status === 'Expired') {
-      return (
-        <span
-          style={{
-            color: '#e11d48',
-            fontWeight: 800,
-            fontFamily: 'monospace',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 3,
-          }}
-        >
-          <AlertTriangle size={12} color="#e11d48" />
-          {days}
-        </span>
-      );
-    }
-    // Màu theo Status BE (ngưỡng NearExpiryThresholdDays từng SP) — không hardcode 30 ngày
-    if (status === 'Critical') {
-      return (
-        <span style={{ color: '#d97706', fontWeight: 800, fontFamily: 'monospace' }}>{days}</span>
-      );
-    }
-    if (status === 'Warning') {
-      return (
-        <span style={{ color: '#2563eb', fontWeight: 700, fontFamily: 'monospace' }}>{days}</span>
-      );
-    }
-    return (
-      <span style={{ color: '#334155', fontWeight: 600, fontFamily: 'monospace' }}>{days}</span>
     );
   };
 
@@ -340,14 +287,8 @@ export const BatchTable: FC<BatchTableProps> = ({
           {tableColGroup}
           <thead>
             <tr>
-              <SortTh field="sku" label="Mã SKU" />
-              <SortTh field="productName" label="Tên sản phẩm" />
               <SortTh field="batchCode" label="Mã lô" />
-              <th style={thBaseStyle}>Vị trí kệ</th>
-              <th style={thBaseStyle}>Chi nhánh</th>
-              <th style={{ ...thBaseStyle, textAlign: 'center' }}>Ngày SX</th>
               <SortTh field="expiryDate" label="Hạn dùng" align="center" />
-              <SortTh field="daysLeft" label="Còn (ngày)" align="right" />
               <th
                 style={{ ...thBaseStyle, textAlign: 'center' }}
                 title="Đơn vị nhập (purchase UoM)"
@@ -378,7 +319,7 @@ export const BatchTable: FC<BatchTableProps> = ({
             {sortedBatches.length === 0 ? (
               <tr>
                 <td
-                  colSpan={13}
+                  colSpan={7}
                   style={{
                     padding: '48px 16px',
                     textAlign: 'center',
@@ -417,22 +358,6 @@ export const BatchTable: FC<BatchTableProps> = ({
                 return (
                   <tr key={row.id} className="so-list-row">
                     <td>
-                      <span
-                        style={{
-                          fontFamily: 'var(--font-mono, monospace)',
-                          fontSize: 11,
-                          fontWeight: 600,
-                          color: '#0f766e',
-                          overflowWrap: 'anywhere',
-                          wordBreak: 'break-word',
-                          lineHeight: 1.35,
-                        }}
-                      >
-                        {row.sku}
-                      </span>
-                    </td>
-
-                    <td className="so-list-td--wrap">
                       <button
                         type="button"
                         onClick={() => onSelectBatch(row)}
@@ -445,78 +370,37 @@ export const BatchTable: FC<BatchTableProps> = ({
                         }}
                         title="Xem chi tiết lô"
                       >
-                        <div className="so-list-name" style={{ color: '#0f766e' }}>
-                          {row.productName}
-                        </div>
+                        <span
+                          style={{
+                            fontFamily: 'var(--font-mono, monospace)',
+                            fontSize: 11.5,
+                            fontWeight: 700,
+                            color: row.batchCode === '—' ? '#94a3b8' : '#0f766e',
+                            overflowWrap: 'anywhere',
+                            wordBreak: 'break-word',
+                            lineHeight: 1.35,
+                          }}
+                        >
+                          {row.batchCode}
+                        </span>
                       </button>
-                    </td>
-
-                    <td>
-                      <span
-                        style={{
-                          fontFamily: 'var(--font-mono, monospace)',
-                          fontSize: 11,
-                          fontWeight: 700,
-                          color: row.batchCode === '—' ? '#94a3b8' : '#0f172a',
-                          overflowWrap: 'anywhere',
-                          wordBreak: 'break-word',
-                          lineHeight: 1.35,
-                        }}
-                      >
-                        {row.batchCode}
-                      </span>
-                    </td>
-
-                    <td>
-                      <span
-                        style={{
-                          fontFamily: 'var(--font-mono, monospace)',
-                          fontSize: 11,
-                          fontWeight: 600,
-                          color: '#334155',
-                          overflowWrap: 'anywhere',
-                          wordBreak: 'break-word',
-                          lineHeight: 1.35,
-                        }}
-                      >
-                        {row.shelfLocation}
-                      </span>
-                    </td>
-
-                    <td style={{ color: '#475569', fontSize: 11, lineHeight: 1.35 }}>
-                      {row.branchName}
-                    </td>
-
-                    <td style={{ textAlign: 'center', fontWeight: 500, color: row.mfgDate === '—' ? '#94a3b8' : '#334155' }}>
-                      {row.mfgDate || '—'}
                     </td>
 
                     <td style={{ textAlign: 'center', fontWeight: 600, color: row.expiryDate === '—' ? '#94a3b8' : '#1e293b' }}>
                       {row.expiryDate || '—'}
                     </td>
 
-                    <td style={{ textAlign: 'right' }}>
-                      {renderDaysLeft(row.daysLeft, row.expiryDate, row.status)}
-                    </td>
-
                     {(() => {
-                      const { stockUnit, purchaseUnit, rate, sameUnit, rateLabel } = getUnitMeta(row);
+                      const { stockUnit, purchaseUnit, sameUnit, rateLabel } = getUnitMeta(row);
                       const stockQty = Number(row.qtyCurrent) || 0;
-                      const packagedQty = Number(row.packagedQty) || 0;
                       const isWeight = isKgBatch(row);
-                      // SP kg: Tồn = nguyên quả còn (đã trừ kg đóng khay). QOH vẫn gồm kg trong khay.
                       const displayStock = isWeight
-                        ? Number(
-                            row.rawSellableQty ??
-                              row.qtyAvailable ??
-                              Math.max(0, stockQty - packagedQty)
-                          ) || 0
+                        ? Number(row.rawSellableQty ?? row.qtyAvailable ?? Math.max(0, stockQty)) || 0
                         : stockQty;
                       const availStock = row.qtyAvailable ?? stockQty;
                       const hasHold =
                         !isWeight &&
                         ((row.qtyQuarantined ?? 0) > 0 || (row.qtyReserved ?? 0) > 0);
-                      const packagedPurchase = getPurchaseQty(packagedQty, rate);
 
                       return (
                         <>
@@ -546,11 +430,7 @@ export const BatchTable: FC<BatchTableProps> = ({
                             }}
                             title={
                               isWeight
-                                ? `Nguyên quả còn: ${fmtQty(displayStock)} ${stockUnit}` +
-                                  (packagedQty > 0
-                                    ? ` · Đã đóng khay: ${fmtQty(packagedQty)} ${stockUnit}` +
-                                      ` · Tổng tồn: ${fmtQty(stockQty)} ${stockUnit}`
-                                    : ` · Tổng tồn: ${fmtQty(stockQty)} ${stockUnit}`)
+                                ? `Khả dụng: ${fmtQty(displayStock)} ${stockUnit} · Tổng tồn: ${fmtQty(stockQty)} ${stockUnit}`
                                 : sameUnit
                                   ? undefined
                                   : `Tồn gốc: ${fmtQty(stockQty)} ${stockUnit}`
@@ -560,11 +440,6 @@ export const BatchTable: FC<BatchTableProps> = ({
                               {fmtQty(displayStock)}{' '}
                               <span style={{ fontWeight: 600, color: '#64748b' }}>{stockUnit}</span>
                             </div>
-                            {isWeight && packagedQty > 0 && (
-                              <div style={{ fontSize: 10, fontWeight: 600, color: '#0f766e', lineHeight: 1.2 }}>
-                                Khay: {fmtQty(packagedPurchase)} {purchaseUnit}
-                              </div>
-                            )}
                             {showHoldBreakdown && hasHold && (
                               <div style={{ fontSize: 10, fontWeight: 600, color: '#b45309', lineHeight: 1.2 }}>
                                 KD: {fmtQty(Number(availStock) || 0)} {stockUnit}

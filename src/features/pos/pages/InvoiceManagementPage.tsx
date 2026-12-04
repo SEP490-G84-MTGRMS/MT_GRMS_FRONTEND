@@ -31,6 +31,7 @@ import { ReturnExchangeModal } from '../components/modals/ReturnExchangeModal';
 import { CreatePreOrderModal } from '../components/modals/CreatePreOrderModal';
 import { FulfillPreOrderModal } from '../components/modals/FulfillPreOrderModal';
 import { PosReceiptModal } from '../components/PosReceiptModal';
+import { PosSelectDropdown } from '../components/PosSelectDropdown';
 import type { Product, Customer, ReceiptData } from '../types/pos.types';
 import { posOrderApi } from '../api/posOrderApi';
 import { posShiftApi } from '../api/posShiftApi';
@@ -1478,17 +1479,46 @@ export const InvoiceManagementPage: FC = () => {
           </div>
         </div>
 
-        {/* Khối phải: Bán hàng [F1] + Badge Thu ngân */}
-        <div className="unified-header-right">
-          {/* <button
-            type="button"
-            className="pos-btn-primary-pill"
-            onClick={() => navigate(salesPath)}
-            title="Trở về màn hình bán hàng POS"
-          >
-            <ShoppingCart size={14} />
-            <span>Bán Hàng [F1]</span>
-          </button> */}
+        {/* Khối phải: Dropdown chọn chi nhánh + Badge Thu ngân */}
+        <div className="unified-header-right" style={{ gap: 10 }}>
+          {isStoreOwner ? (
+            <PosSelectDropdown
+              value={branchFilter}
+              options={availableBranches.map((b) => ({ value: b.id, label: b.name }))}
+              onChange={(val) => {
+                setBranchFilter(val);
+                setInvoicePage(1);
+                setPreOrderPage(1);
+              }}
+              variant="box"
+              icon={<Building2 size={14} />}
+              title="Chọn chi nhánh"
+              ariaLabel="Chọn chi nhánh"
+              minWidth={220}
+              width={230}
+            />
+          ) : (
+            <div
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                height: 34,
+                padding: '0 12px',
+                backgroundColor: '#f0fdfa',
+                border: '1px solid #99f6e4',
+                borderRadius: 8,
+                fontSize: 12.5,
+                fontWeight: 600,
+                color: '#0f766e',
+                whiteSpace: 'nowrap',
+              }}
+              title="Chi nhánh được giao ca làm việc của bạn"
+            >
+              <Building2 size={14} />
+              <span>{assignedBranch.name}</span>
+            </div>
+          )}
 
           <div className="pos-cashier-badge">
             {isStoreOwner ? (
@@ -1517,69 +1547,6 @@ export const InvoiceManagementPage: FC = () => {
           {/* BỘ LỌC TÌM KIẾM - CHUẨN CARD VÀ PRESET BUTTONS CỦA POS */}
           <div className="so-list-filter">
             <div className="so-list-filter-row">
-              {/* LỌC THEO CHI NHÁNH (MULTI-BRANCH FILTER) */}
-              {!isStoreOwner ? (
-                <div
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 8,
-                    height: 36,
-                    padding: '0 14px',
-                    backgroundColor: '#f0fdfa',
-                    border: '1.5px solid #99f6e4',
-                    borderRadius: 8,
-                    fontSize: 13,
-                    fontWeight: 700,
-                    color: '#0f766e',
-                    whiteSpace: 'nowrap',
-                  }}
-                  title="Chi nhánh được giao ca làm việc của bạn"
-                >
-                  <Building2 size={15} className="text-teal-700" />
-                  <span>Chi nhánh: {assignedBranch.name}</span>
-                </div>
-              ) : (
-                <div style={{ position: 'relative', minWidth: 260 }}>
-                  <select
-                    className="so-list-filter-select w-full"
-                    style={{
-                      height: 36,
-                      paddingLeft: 32,
-                      fontWeight: 600,
-                      backgroundColor: '#ffffff',
-                      borderColor: '#cbd5e1',
-                      color: '#0f172a',
-                      cursor: 'pointer',
-                    }}
-                    value={branchFilter}
-                    onChange={(e) => {
-                      setBranchFilter(e.target.value);
-                      setInvoicePage(1);
-                      setPreOrderPage(1);
-                    }}
-                    title="Lọc hóa đơn theo chi nhánh hoặc xem toàn bộ để đổi trả hàng"
-                  >
-                    {availableBranches.map((b) => (
-                      <option key={b.id} value={b.id}>
-                        {b.name}
-                      </option>
-                    ))}
-                  </select>
-                  <Building2
-                    size={15}
-                    style={{
-                      position: 'absolute',
-                      left: 10,
-                      top: '50%',
-                      transform: 'translateY(-50%)',
-                      color: '#0f766e',
-                      pointerEvents: 'none',
-                    }}
-                  />
-                </div>
-              )}
-
               {/* Ô TÌM KIẾM TÁCH RIÊNG: MÃ ĐƠN & KHÁCH HÀNG / SĐT */}
               <div style={{ position: 'relative', display: 'flex', alignItems: 'center', flex: '0 1 145px', minWidth: 125 }}>
                 <input
@@ -1623,64 +1590,85 @@ export const InvoiceManagementPage: FC = () => {
               {/* LỌC THỜI GIAN DẠNG DROPDOWN CHUẨN THIẾT KẾ */}
               <div className="so-list-filter-field">
                 <label className="so-list-filter-label">Thời gian:</label>
-                <select
-                  className={`so-list-filter-select ${timePreset !== 'all' ? 'so-list-filter-select--active' : ''}`}
-                  style={{ height: 34 }}
+                <PosSelectDropdown
                   value={timePreset}
-                  onChange={(e) => {
-                    setTimePreset(e.target.value as 'all' | 'today' | 'yesterday' | 'week' | 'month');
+                  options={[
+                    { value: 'all', label: 'Tất cả thời gian' },
+                    { value: 'today', label: 'Hôm nay' },
+                    { value: 'yesterday', label: 'Hôm qua' },
+                    { value: 'week', label: 'Tuần này' },
+                    { value: 'month', label: 'Tháng này' },
+                  ]}
+                  onChange={(val) => {
+                    setTimePreset(val as 'all' | 'today' | 'yesterday' | 'week' | 'month');
                     setInvoicePage(1);
                     setPreOrderPage(1);
                   }}
-                >
-                  <option value="all">Tất cả thời gian</option>
-                  <option value="today">Hôm nay</option>
-                  <option value="yesterday">Hôm qua</option>
-                  <option value="week">Tuần này</option>
-                  <option value="month">Tháng này</option>
-                </select>
+                  variant="box"
+                  active={timePreset !== 'all'}
+                  width={148}
+                  minWidth={155}
+                />
               </div>
 
               {/* LỌC PHƯƠNG THỨC & TRẠNG THÁI */}
               {activeTab === 'invoices' ? (
                 <div style={{ display: 'flex', gap: 6 }}>
-                  <select
-                    className="so-list-filter-select"
-                    style={{ height: 34 }}
+                  <PosSelectDropdown
                     value={paymentMethodFilter}
-                    onChange={(e) => { setPaymentMethodFilter(e.target.value as any); setInvoicePage(1); }}
-                  >
-                    <option value="ALL">Tất cả phương thức</option>
-                    <option value="VIETQR">Chuyển khoản VietQR</option>
-                    <option value="CASH">Tiền mặt</option>
-                    <option value="DEBT">Đơn bán nợ</option>
-                  </select>
+                    options={[
+                      { value: 'ALL', label: 'Tất cả phương thức' },
+                      { value: 'VIETQR', label: 'Chuyển khoản VietQR' },
+                      { value: 'CASH', label: 'Tiền mặt' },
+                      { value: 'DEBT', label: 'Đơn bán nợ' },
+                    ]}
+                    onChange={(val) => {
+                      setPaymentMethodFilter(val as any);
+                      setInvoicePage(1);
+                    }}
+                    variant="box"
+                    active={paymentMethodFilter !== 'ALL'}
+                    width={170}
+                    minWidth={180}
+                  />
 
-                  <select
-                    className="so-list-filter-select"
-                    style={{ height: 34 }}
+                  <PosSelectDropdown
                     value={statusFilter}
-                    onChange={(e) => { setStatusFilter(e.target.value as any); setInvoicePage(1); }}
-                  >
-                    <option value="ALL">Tất cả trạng thái</option>
-                    <option value="COMPLETED">Hoàn thành</option>
-                    <option value="PENDING_PAYMENT">Chờ chuyển khoản</option>
-                    <option value="CANCELLED">Đã hủy</option>
-                    <option value="RETURNED">Đã đổi/trả</option>
-                  </select>
+                    options={[
+                      { value: 'ALL', label: 'Tất cả trạng thái' },
+                      { value: 'COMPLETED', label: 'Hoàn thành' },
+                      { value: 'PENDING_PAYMENT', label: 'Chờ chuyển khoản' },
+                      { value: 'CANCELLED', label: 'Đã hủy' },
+                      { value: 'RETURNED', label: 'Đã đổi/trả' },
+                    ]}
+                    onChange={(val) => {
+                      setStatusFilter(val as any);
+                      setInvoicePage(1);
+                    }}
+                    variant="box"
+                    active={statusFilter !== 'ALL'}
+                    width={154}
+                    minWidth={165}
+                  />
                 </div>
               ) : (
-                <select
-                  className="so-list-filter-select"
-                  style={{ height: 34 }}
+                <PosSelectDropdown
                   value={preOrderStatusFilter}
-                  onChange={(e) => { setPreOrderStatusFilter(e.target.value as any); setPreOrderPage(1); }}
-                >
-                  <option value="ALL">Tất cả trạng thái</option>
-                  <option value="RESERVED">Đang giữ kho</option>
-                  <option value="COMPLETED">Đã hoàn thành</option>
-                  <option value="CANCELLED">Đã hủy</option>
-                </select>
+                  options={[
+                    { value: 'ALL', label: 'Tất cả trạng thái' },
+                    { value: 'RESERVED', label: 'Đang giữ kho' },
+                    { value: 'COMPLETED', label: 'Đã hoàn thành' },
+                    { value: 'CANCELLED', label: 'Đã hủy' },
+                  ]}
+                  onChange={(val) => {
+                    setPreOrderStatusFilter(val as any);
+                    setPreOrderPage(1);
+                  }}
+                  variant="box"
+                  active={preOrderStatusFilter !== 'ALL'}
+                  width={154}
+                  minWidth={165}
+                />
               )}
               <button
                 type="button"
@@ -1707,6 +1695,22 @@ export const InvoiceManagementPage: FC = () => {
                 setInvoicePage(1);
                 setPreOrderPage(1);
               }}><RotateCcw size={14} /> Đặt lại</button>
+              {activeTab === 'preorders' && (
+                <button
+                  type="button"
+                  className="pos-btn-primary-pill"
+                  style={{ height: 34, padding: '0 14px', fontSize: 12.5, backgroundColor: '#0f766e', marginLeft: 'auto' }}
+                  onClick={() => {
+                    if (branchFilter === 'ALL' && !assignedBranch.id) {
+                      showToast('Vui lòng chọn một chi nhánh cụ thể trước khi tạo đơn đặt trước.', 'warning');
+                      return;
+                    }
+                    setIsCreatePreOrderModalOpen(true);
+                  }}
+                >
+                  + Tạo đơn đặt trước
+                </button>
+              )}
             </div>
           </div>
 
@@ -1732,26 +1736,22 @@ export const InvoiceManagementPage: FC = () => {
               </div>
 
               <div className="pos-shift-table-responsive">
-                <table className="pos-shift-table so-list-table invoice-list-table" style={{ minWidth: 1170 }}>
+                <table className="pos-shift-table so-list-table invoice-list-table" style={{ minWidth: 1060 }}>
                   <colgroup>
                     <col style={{ width: 178 }} />
+                    <col style={{ width: 130 }} />
                     <col style={{ width: 112 }} />
-                    <col style={{ width: 116 }} />
-                    <col style={{ width: 106 }} />
-                    <col style={{ width: 96 }} />
-                    <col style={{ width: 94 }} />
                     <col style={{ width: 98 }} />
-                    <col style={{ width: 104 }} />
-                    <col style={{ width: 104 }} />
+                    <col style={{ width: 96 }} />
+                    <col style={{ width: 100 }} />
+                    <col style={{ width: 130 }} />
+                    <col style={{ width: 112 }} />
                     <col style={{ width: 162 }} />
                   </colgroup>
                   <thead>
                     <tr>
                       <th style={{ textAlign: 'left' }}>
                         <SortableHeader label="Mã hóa đơn" active={invSort.key === 'invoiceId'} direction={invSort.direction} onClick={() => handleInvSort('invoiceId')} />
-                      </th>
-                      <th style={{ textAlign: 'left' }}>
-                        <SortableHeader label="Chi nhánh" active={invSort.key === 'branchName'} direction={invSort.direction} onClick={() => handleInvSort('branchName')} />
                       </th>
                       <th style={{ textAlign: 'left' }}>
                         <SortableHeader label="Khách hàng" active={invSort.key === 'customerName'} direction={invSort.direction} onClick={() => handleInvSort('customerName')} />
@@ -1780,7 +1780,7 @@ export const InvoiceManagementPage: FC = () => {
                   {isLoadingOrders ? (
                     <tbody>
                       <tr>
-                        <td colSpan={10} style={{ textAlign: 'center', padding: '40px 16px', color: '#64748b' }}>
+                        <td colSpan={9} style={{ textAlign: 'center', padding: '40px 16px', color: '#64748b' }}>
                           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
                             <Loader2 size={18} className="animate-spin" color="#0f766e" />
                             <span>Đang tải danh sách hóa đơn...</span>
@@ -1791,7 +1791,7 @@ export const InvoiceManagementPage: FC = () => {
                   ) : paginatedInvoices.length === 0 ? (
                     <tbody>
                       <tr>
-                        <td colSpan={10} style={{ textAlign: 'center', padding: '40px 16px', color: '#64748b' }}>
+                        <td colSpan={9} style={{ textAlign: 'center', padding: '40px 16px', color: '#64748b' }}>
                           Không tìm thấy hóa đơn nào phù hợp với bộ lọc.
                         </td>
                       </tr>
@@ -1809,6 +1809,7 @@ export const InvoiceManagementPage: FC = () => {
                             cursor: 'pointer',
                             backgroundColor: isExpanded ? '#f0fdfa' : undefined,
                           }}
+                          title={isExpanded ? 'Bấm vào dòng để đóng chi tiết' : 'Bấm vào dòng để xem chi tiết'}
                           onClick={() => toggleExpand(inv.invoiceId)}
                         >
                           <td>
@@ -1831,9 +1832,6 @@ export const InvoiceManagementPage: FC = () => {
                                 </div>
                               </div>
                             </div>
-                          </td>
-                          <td style={{ fontSize: 12, color: '#334155' }}>
-                            {inv.branchName || '—'}
                           </td>
                           <td>
                             <div style={{ fontWeight: 700, color: '#0f172a', fontSize: 12.5 }}>{inv.customerName}</div>
@@ -1938,54 +1936,66 @@ export const InvoiceManagementPage: FC = () => {
                           </td>
                           <td style={{ textAlign: 'left' }}>
                             <span
-                              className={`pos-method-pill ${inv.paymentMethod === 'VIETQR' || inv.paymentMethod === 'BANK' ? 'vietqr' : isDebtMethod ? 'debt' : 'cash'
-                                }`}
-                              style={
-                                isDebtMethod
-                                  ? { backgroundColor: '#fffbeb', color: '#b45309', border: '1px solid #fde68a' }
-                                  : undefined
-                              }
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 5,
+                                fontSize: 12.5,
+                                fontWeight: 600,
+                                color:
+                                  inv.paymentMethod === 'VIETQR' || inv.paymentMethod === 'BANK'
+                                    ? '#0369a1'
+                                    : isDebtMethod
+                                      ? '#b45309'
+                                      : '#0f766e',
+                              }}
                             >
                               {inv.paymentMethod === 'VIETQR' || inv.paymentMethod === 'BANK' ? (
-                                <QrCode size={12} />
+                                <QrCode size={13} />
                               ) : isDebtMethod ? (
-                                <CreditCard size={12} />
+                                <CreditCard size={13} />
                               ) : (
-                                <Banknote size={12} />
+                                <Banknote size={13} />
                               )}
-                              <span>{inv.paymentMethodLabel}</span>
+                              <span>
+                                {inv.paymentMethod === 'VIETQR' || inv.paymentMethod === 'BANK'
+                                  ? 'Chuyển khoản'
+                                  : inv.paymentMethodLabel}
+                              </span>
                             </span>
                           </td>
                           <td style={{ textAlign: 'left' }}>
                             <span
-                              className={`pos-status-pill ${isCompleted ? 'completed' : inv.status === 'PENDING_PAYMENT' ? 'debt' : 'cancelled'
-                                }`}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 5,
+                                fontSize: 12.5,
+                                fontWeight: 600,
+                                color: isCompleted
+                                  ? '#15803d'
+                                  : inv.status === 'PENDING_PAYMENT' || isDebt
+                                    ? '#b45309'
+                                    : '#dc2626',
+                              }}
                             >
                               {isCompleted ? (
-                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                                  <CheckCircle2 size={12} /> {(returnRecordsByOrder[inv.invoiceId]?.length ?? 0) > 0 ? 'Đã đổi/trả' : 'Hoàn thành'}
-                                </span>
+                                <>
+                                  <CheckCircle2 size={13} /> {(returnRecordsByOrder[inv.invoiceId]?.length ?? 0) > 0 ? 'Đã đổi/trả' : 'Hoàn thành'}
+                                </>
                               ) : inv.status === 'PENDING_PAYMENT' ? (
-                                'Chờ chuyển khoản'
+                                'Chờ'
                               ) : isDebt ? (
-                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                                  <DollarSign size={12} /> Còn nợ {(inv.debtAmount || 0).toLocaleString('vi-VN')} đ
-                                </span>
+                                <>
+                                  <DollarSign size={13} /> Còn nợ {(inv.debtAmount || 0).toLocaleString('vi-VN')} đ
+                                </>
                               ) : (
                                 'Đã hủy'
                               )}
                             </span>
                           </td>
                           <td style={{ textAlign: 'left' }} onClick={(e) => e.stopPropagation()}>
-                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, justifyContent: 'flex-start' }}>
-                              <button
-                                type="button"
-                                className="pos-btn-secondary-pill"
-                                style={{ height: 26, padding: '0 8px', fontSize: 11 }}
-                                onClick={() => toggleExpand(inv.invoiceId)}
-                              >
-                                {isExpanded ? 'Đóng' : 'Chi tiết'}
-                              </button>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, justifyContent: 'flex-start', alignItems: 'center' }}>
                               <button
                                 type="button"
                                 className="pos-btn-secondary-pill"
@@ -2011,10 +2021,11 @@ export const InvoiceManagementPage: FC = () => {
                                   <span>Đổi/Trả</span>
                                 </button>
                               )}
-                              {isCompleted ? null : inv.status === 'PENDING_PAYMENT' ? (
+                              {!isCompleted && inv.status === 'PENDING_PAYMENT' && (
                                 <button
                                   type="button"
                                   className="pos-btn-secondary-pill"
+                                  style={{ height: 26, padding: '0 8px', fontSize: 11 }}
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     setCancelReason('Khách không chuyển khoản / hủy đơn chờ');
@@ -2024,10 +2035,6 @@ export const InvoiceManagementPage: FC = () => {
                                 >
                                   Hủy đơn chờ
                                 </button>
-                              ) : isDebt ? null : (
-                                <span style={{ fontSize: 11, color: '#94a3b8', fontStyle: 'italic', alignSelf: 'center' }}>
-                                  Đã hủy
-                                </span>
                               )}
                             </div>
                           </td>
@@ -2036,7 +2043,7 @@ export const InvoiceManagementPage: FC = () => {
                         {/* ACCORDION CHI TIẾT */}
                         {isExpanded && (
                           <tr>
-                            <td colSpan={10} style={{ padding: 12, backgroundColor: '#f8fafc' }}>
+                            <td colSpan={9} style={{ padding: 12, backgroundColor: '#f8fafc' }}>
                               <div
                                 style={{
                                   backgroundColor: '#ffffff',
@@ -2353,59 +2360,23 @@ export const InvoiceManagementPage: FC = () => {
           ) : (
             /* TAB 2: ĐƠN ĐẶT TRƯỚC (PRE-ORDER) */
             <div className="pos-shift-card so-list-table-card">
-              <div className="pos-shift-card-header">
-                <div>
-                  <h3 className="pos-shift-card-title">
-                    <PackageCheck size={16} className="text-teal-700" />
-                    <span>Đơn Đặt Trước &amp; Giữ Kho</span>
-                  </h3>
-                  <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 2 }}>
-                    Khách đặt hàng &amp; cọc tối thiểu 10% tại quầy &bull; Giữ kho theo lô FEFO &bull; Nhận hàng tại chi nhánh đã đăng ký
-                  </div>
-                </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <div className="shift-status-badge on-duty">
-                    <CheckCircle2 size={12} /> Đã trích giữ kho lô FEFO
-                  </div>
-                  <button
-                    type="button"
-                    className="pos-btn-primary-pill"
-                    style={{ height: 28, padding: '0 12px', fontSize: 11.5, backgroundColor: '#0f766e' }}
-                    onClick={() => {
-                      if (branchFilter === 'ALL' && !assignedBranch.id) {
-                        showToast('Vui lòng chọn một chi nhánh cụ thể từ bộ lọc trên thanh công cụ trước khi tạo đơn đặt trước.', 'warning');
-                        return;
-                      }
-                      setIsCreatePreOrderModalOpen(true);
-                    }}
-                  >
-                    + Tạo đơn đặt trước
-                  </button>
-                </div>
-              </div>
-
               <div className="pos-shift-table-responsive">
-                <table className="pos-shift-table so-list-table invoice-list-table" style={{ minWidth: 1170 }}>
+                <table className="pos-shift-table so-list-table invoice-list-table" style={{ minWidth: 1060 }}>
                   <colgroup>
                     <col style={{ width: 172 }} />
-                    <col style={{ width: 108 }} />
-                    <col style={{ width: 114 }} />
-                    <col style={{ width: 104 }} />
-                    <col style={{ width: 118 }} />
+                    <col style={{ width: 130 }} />
+                    <col style={{ width: 112 }} />
+                    <col style={{ width: 124 }} />
+                    <col style={{ width: 100 }} />
                     <col style={{ width: 98 }} />
-                    <col style={{ width: 96 }} />
-                    <col style={{ width: 98 }} />
-                    <col style={{ width: 104 }} />
+                    <col style={{ width: 100 }} />
+                    <col style={{ width: 110 }} />
                     <col style={{ width: 158 }} />
                   </colgroup>
                   <thead>
                     <tr>
                       <th style={{ textAlign: 'left' }}>
                         <SortableHeader label="Mã đơn" active={preSort.key === 'preOrderId'} direction={preSort.direction} onClick={() => handlePreSort('preOrderId')} />
-                      </th>
-                      <th style={{ textAlign: 'left' }}>
-                        <SortableHeader label="Chi nhánh" active={preSort.key === 'branchName'} direction={preSort.direction} onClick={() => handlePreSort('branchName')} />
                       </th>
                       <th style={{ textAlign: 'left' }}>
                         <SortableHeader label="Khách hàng" active={preSort.key === 'customerName'} direction={preSort.direction} onClick={() => handlePreSort('customerName')} />
@@ -2434,7 +2405,7 @@ export const InvoiceManagementPage: FC = () => {
                   <tbody>
                     {isLoadingOrders ? (
                       <tr>
-                        <td colSpan={10} style={{ textAlign: 'center', padding: '40px 16px', color: '#64748b' }}>
+                        <td colSpan={9} style={{ textAlign: 'center', padding: '40px 16px', color: '#64748b' }}>
                           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
                             <Loader2 size={18} className="animate-spin" color="#0f766e" />
                             <span>Đang tải danh sách đơn đặt trước...</span>
@@ -2443,7 +2414,7 @@ export const InvoiceManagementPage: FC = () => {
                       </tr>
                     ) : paginatedPreOrders.length === 0 ? (
                       <tr>
-                        <td colSpan={10} style={{ textAlign: 'center', padding: '40px 16px', color: '#64748b' }}>
+                        <td colSpan={9} style={{ textAlign: 'center', padding: '40px 16px', color: '#64748b' }}>
                           Không tìm thấy đơn đặt trước nào phù hợp với bộ lọc.
                         </td>
                       </tr>
@@ -2458,6 +2429,7 @@ export const InvoiceManagementPage: FC = () => {
                               cursor: 'pointer',
                               backgroundColor: isExpanded ? '#f0fdfa' : undefined,
                             }}
+                            title={isExpanded ? 'Bấm vào dòng để đóng chi tiết' : 'Bấm vào dòng để xem chi tiết'}
                             onClick={() => toggleExpandPreOrder(pre.preOrderId)}
                           >
                             <td>
@@ -2476,9 +2448,6 @@ export const InvoiceManagementPage: FC = () => {
                                   <div style={{ color: '#64748b', fontSize: 11, fontFamily: 'var(--font-mono, monospace)', whiteSpace: 'nowrap' }}>{pre.createdAt}</div>
                                 </div>
                               </div>
-                            </td>
-                            <td style={{ fontSize: 12, color: '#334155' }}>
-                              {pre.branchName || '—'}
                             </td>
                             <td>
                               <div style={{ fontWeight: 700, color: '#0f172a', fontSize: 12.5 }}>{pre.customerName}</div>
@@ -2527,19 +2496,7 @@ export const InvoiceManagementPage: FC = () => {
                             </td>
                             <td style={{ textAlign: 'left' }} onClick={(e) => e.stopPropagation()}>
                               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-start', gap: 5, flexWrap: 'wrap' }}>
-                                <button
-                                  type="button"
-                                  className="pos-btn-secondary-pill"
-                                  style={{ height: 26, padding: '0 8px', fontSize: 11, whiteSpace: 'nowrap' }}
-                                  onClick={() => toggleExpandPreOrder(pre.preOrderId)}
-                                >
-                                  {isExpanded ? 'Đóng' : 'Chi tiết'}
-                                </button>
-                                {pre.status === 'CANCELLED' ? (
-                                  <span style={{ fontSize: 11, color: '#94a3b8', fontStyle: 'italic' }}>
-                                    Đã hủy
-                                  </span>
-                                ) : pre.status === 'COMPLETED' ? (
+                                {pre.status === 'CANCELLED' ? null : pre.status === 'COMPLETED' ? (
                                   <>
                                     <button
                                       type="button"

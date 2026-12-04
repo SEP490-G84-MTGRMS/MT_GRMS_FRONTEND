@@ -6,4 +6,3 @@ export * from './components/BatchTable';
 export * from './components/BatchDetailDrawer';
 export * from './components/BatchExpiryAlertModal';
 export * from './pages/BatchListPage';
-export * from './pages/BatchPackageManagePage';

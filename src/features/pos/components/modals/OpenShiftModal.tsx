@@ -127,7 +127,7 @@ export const OpenShiftModal: FC<Props> = ({
           maxWidth: 540,
           maxHeight: 'min(90vh, 740px)',
           backgroundColor: '#ffffff',
-          borderRadius: 16,
+          borderRadius: 8,
           boxShadow: '0 20px 40px -8px rgba(0, 0, 0, 0.25)',
           overflow: 'hidden',
           display: 'flex',

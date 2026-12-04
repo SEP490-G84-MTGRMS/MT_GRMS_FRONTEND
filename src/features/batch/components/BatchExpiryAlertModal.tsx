@@ -2,9 +2,6 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type FC } fro
 import { AlertTriangle, ClipboardCheck, ImagePlus, Loader2, Trash2, X } from 'lucide-react';
 import type { BatchFilterState, BatchItem } from '../types/batch.types';
 import { batchApi } from '../api/batchApi';
-import { supplierApi } from '../../supplier/api/supplierApi';
-import type { SupplierReturnPolicy } from '../../supplier/types/supplier.types';
-import { supplierReturnApi } from '../../supplier-return/api/supplierReturnApi';
 import { uploadImageToCloudinary } from '../../../utils/cloudinary';
 
 export type BatchAlertMode = 'near_expiry' | 'expired';
@@ -47,12 +44,6 @@ const discountStatusLabel = (status?: BatchItem['fefoDiscountStatus']) => {
   }
 };
 
-const GUID_RE =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-const hasValidGrn = (batch: BatchItem): boolean =>
-  Boolean(batch.originalGrnId && GUID_RE.test(batch.originalGrnId));
-
 interface BatchExpiryAlertModalProps {
   isOpen: boolean;
   mode: BatchAlertMode;
@@ -75,17 +66,6 @@ const emptyFilters = (branchId: string, status: BatchFilterState['status']): Bat
   pageIndex: 1,
   pageSize: 100,
 });
-
-const canReturnNearExpiry = (policy: SupplierReturnPolicy | null, daysLeft: number): boolean => {
-  if (!policy || !policy.isActive || !policy.allowReturn) return false;
-  const types = (policy.allowedReturnTypes || []).map((t) => t.toUpperCase());
-  if (!types.includes('NEAR_EXPIRY')) return false;
-  if (daysLeft < 0) return false;
-  if (policy.nearExpiryMinDaysLeft != null) {
-    return daysLeft <= policy.nearExpiryMinDaysLeft;
-  }
-  return true;
-};
 
 /** qtyCurrent trên BatchItem là ĐVT tồn; popup này nhập/hiển thị theo ĐVT nhập. */
 const getPurchaseRate = (batch: BatchItem) =>
@@ -131,7 +111,7 @@ export const BatchExpiryAlertModal: FC<BatchExpiryAlertModalProps> = ({
   mode,
   branchId,
   onClose,
-  onCreated,
+  onCreated: _onCreated,
   onCreateStocktake,
   canManageDiscount,
   onDiscountSaved,
@@ -170,28 +150,6 @@ export const BatchExpiryAlertModal: FC<BatchExpiryAlertModalProps> = ({
         const unique = new Map<string, BatchItem>();
         lots.forEach((b) => unique.set(b.id, b));
 
-        let policies: Record<string, SupplierReturnPolicy | null> = {};
-        if (!isExpiredMode) {
-          const supplierIds = [
-            ...new Set(
-              [...unique.values()].map((b) => b.supplierId).filter((id) => id && id !== '—')
-            ),
-          ];
-          const policyEntries = await Promise.all(
-            supplierIds.map(async (id) => {
-              try {
-                return [id, await supplierApi.getReturnPolicy(id)] as const;
-              } catch {
-                return [id, null] as const;
-              }
-            })
-          );
-          policies = Object.fromEntries(policyEntries) as Record<
-            string,
-            SupplierReturnPolicy | null
-          >;
-        }
-
         if (cancelled) return;
 
         const nextRows: AlertRow[] = [...unique.values()].map((batch) => {
@@ -210,54 +168,12 @@ export const BatchExpiryAlertModal: FC<BatchExpiryAlertModalProps> = ({
             };
           }
 
-          const hasGrn = hasValidGrn(batch);
-          if (!hasGrn) {
-            return {
-              batch,
-              selected: false,
-              confirmQty: confirmPurchaseQty,
-              action: 'markdown' as const,
-              hint: 'Lô không gắn phiếu nhập gốc — có thể chọn giảm giá kích cầu.',
-              canReturn: false,
-              discountPercent: batch.discountPercent && batch.discountPercent >= 10 ? batch.discountPercent : 20,
-              startDaysBeforeExpiry: Math.max(0, batch.daysLeft),
-              startTime: '00:00',
-            };
-          }
-          const policy = policies[batch.supplierId] || null;
-          const ok = canReturnNearExpiry(policy, batch.daysLeft);
-          if (ok) {
-            // Cận hạn "Trả/đổi NCC": ưu tiên EXCHANGE (để sinh PO đổi hàng) nếu policy cho phép.
-            const allowedRes = (policy?.allowedResolutionTypes || []).map((t) =>
-              String(t || '').toUpperCase()
-            );
-            const preferExchange = allowedRes.length === 0 || allowedRes.includes('EXCHANGE');
-            const resolution = preferExchange
-              ? 'EXCHANGE'
-              : policy?.defaultResolutionType || 'REDUCE_PAYABLE';
-            const needEvidence = policy?.requireEvidenceImage !== false;
-            return {
-              batch,
-              selected: true,
-              confirmQty: confirmPurchaseQty,
-              action: 'return' as const,
-              hint: needEvidence
-                ? `Đủ điều kiện NEAR_EXPIRY · ${resolution} · NCC yêu cầu ảnh minh chứng`
-                : `Đủ điều kiện NEAR_EXPIRY · xử lý mặc định: ${resolution}`,
-              resolutionType: resolution,
-              requireEvidenceImage: needEvidence,
-              canReturn: true,
-              discountPercent: batch.discountPercent && batch.discountPercent >= 10 ? batch.discountPercent : 20,
-              startDaysBeforeExpiry: Math.max(0, batch.daysLeft),
-              startTime: '00:00',
-            };
-          }
           return {
             batch,
             selected: false,
             confirmQty: confirmPurchaseQty,
             action: 'markdown' as const,
-            hint: 'Policy NCC không cho trả cận hạn — có thể lập lịch giảm giá kích cầu.',
+            hint: 'Có thể lập lịch giảm giá kích cầu FEFO để bán nhanh.',
             canReturn: false,
             discountPercent: batch.discountPercent && batch.discountPercent >= 10 ? batch.discountPercent : 20,
             startDaysBeforeExpiry: Math.max(0, batch.daysLeft),
@@ -384,66 +300,7 @@ export const BatchExpiryAlertModal: FC<BatchExpiryAlertModalProps> = ({
   };
 
   const handleCreateReturns = async () => {
-    if (selectedReturnRows.length === 0) {
-      setErrorMsg('Chọn ít nhất 1 lô đủ điều kiện trả/đổi NCC và nhập SL xác nhận > 0.');
-      return;
-    }
-
-    const missingGrn = selectedReturnRows.filter((r) => !r.batch.originalGrnId);
-    if (missingGrn.length) {
-      setErrorMsg('Có lô được chọn nhưng thiếu GRN gốc.');
-      return;
-    }
-
-    if (evidenceRequired && !evidenceUrl) {
-      setErrorMsg('Chính sách NCC yêu cầu ảnh minh chứng khi trả/đổi hàng. Vui lòng đính kèm ảnh.');
-      return;
-    }
-
-    setIsSubmitting(true);
-    setErrorMsg('');
-    try {
-      const grouped = new Map<string, AlertRow[]>();
-      selectedReturnRows.forEach((row) => {
-        const key = row.batch.originalGrnId as string;
-        const list = grouped.get(key) || [];
-        list.push(row);
-        grouped.set(key, list);
-      });
-
-      const createdCodes: string[] = [];
-      for (const [grnId, group] of grouped) {
-        const first = group[0];
-        const created = await supplierReturnApi.create(
-          {
-            goodsReceiptId: grnId,
-            supplierId: first.batch.supplierId,
-            branchId: first.batch.branchId,
-            reason: 'Hàng sắp hết hạn (Near-Expiry)',
-            reasonNotes: `Tạo từ cảnh báo cận hạn · ${group.length} lô · xác nhận SL trên kệ.`,
-            attachmentUrl: evidenceUrl || undefined,
-            autoSubmit: false,
-            resolutionType: first.resolutionType || 'EXCHANGE',
-            lines: group.map((r) => ({
-              productId: r.batch.productId,
-              batchCode: r.batch.batchCode !== '—' ? r.batch.batchCode : undefined,
-              expiryDate: r.batch.rawExpiryDate || undefined,
-              // API / tồn kho dùng ĐVT tồn (base)
-              requestedQty: purchaseToStock(r.confirmQty, getPurchaseRate(r.batch)),
-              unitCost: r.batch.costPrice || 0,
-              notes: `Lô ${r.batch.batchCode} · còn ${r.batch.daysLeft} ngày · ${fmtQty(r.confirmQty)} ${purchaseUnitOf(r.batch)}`,
-            })),
-          },
-          { allowMock: false }
-        );
-        createdCodes.push(created.code);
-      }
-      onCreated(createdCodes);
-    } catch (err: unknown) {
-      setErrorMsg(err instanceof Error ? err.message : 'Không tạo được phiếu trả hàng.');
-    } finally {
-      setIsSubmitting(false);
-    }
+    setErrorMsg('Chức năng trả hàng nhà cung cấp đã được gỡ bỏ.');
   };
 
   const handleCreateStocktake = () => {
@@ -494,7 +351,7 @@ export const BatchExpiryAlertModal: FC<BatchExpiryAlertModalProps> = ({
           alignItems: 'center',
           height: 22,
           padding: '0 8px',
-          borderRadius: 999,
+          borderRadius: 6,
           background: bg,
           color,
           fontSize: 11.5,
@@ -581,7 +438,7 @@ export const BatchExpiryAlertModal: FC<BatchExpiryAlertModalProps> = ({
                     height: 22,
                     minWidth: 22,
                     padding: '0 7px',
-                    borderRadius: 999,
+                    borderRadius: 6,
                     background: '#0f172a',
                     color: '#fff',
                     fontSize: 11.5,

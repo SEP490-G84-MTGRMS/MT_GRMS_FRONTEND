@@ -49,7 +49,7 @@ export const PosCatalogModal: FC<Props> = ({
           display: 'flex',
           flexDirection: 'column',
           backgroundColor: '#ffffff',
-          borderRadius: 18,
+          borderRadius: 8,
           overflow: 'hidden',
           boxShadow: '0 25px 50px -12px rgba(15, 23, 42, 0.25)',
         }}

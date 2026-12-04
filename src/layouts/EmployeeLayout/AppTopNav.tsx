@@ -12,13 +12,9 @@ import {
   FileText,
   FilePlus,
   ClipboardCheck,
-  Package,
   Boxes,
   Hourglass,
   ArrowLeftRight,
-  LayoutGrid,
-  ClipboardList,
-  Warehouse,
 } from 'lucide-react';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { ApprovalRequestsModal } from '../../features/employee/components/approval-requests/ApprovalRequestsModal';
@@ -62,14 +58,11 @@ export const AppTopNav: FC = () => {
   const { user, logout } = useAuthStore();
 
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
-  const [purchasingMenuOpen, setPurchasingMenuOpen] = useState(false);
   const [goodsMenuOpen, setGoodsMenuOpen] = useState(false);
   const [showApprovalRequestsModal, setShowApprovalRequestsModal] = useState(false);
   const [showCreateRequestModal, setShowCreateRequestModal] = useState(false);
   const [pendingApprovalCount, setPendingApprovalCount] = useState(0);
   const accountMenuRef = useRef<HTMLDivElement | null>(null);
-  const purchasingMenuRef = useRef<HTMLDivElement | null>(null);
-  const purchasingCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const goodsMenuRef = useRef<HTMLDivElement | null>(null);
   const goodsCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -115,27 +108,6 @@ export const AppTopNav: FC = () => {
   }, [accountMenuOpen]);
 
   useEffect(() => {
-    if (!purchasingMenuOpen) return;
-    const handleClickOutside = (event: MouseEvent) => {
-      if (
-        purchasingMenuRef.current &&
-        !purchasingMenuRef.current.contains(event.target as Node)
-      ) {
-        setPurchasingMenuOpen(false);
-      }
-    };
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setPurchasingMenuOpen(false);
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [purchasingMenuOpen]);
-
-  useEffect(() => {
     if (!goodsMenuOpen) return;
     const handleClickOutside = (event: MouseEvent) => {
       if (
@@ -157,26 +129,14 @@ export const AppTopNav: FC = () => {
   }, [goodsMenuOpen]);
 
   useEffect(() => {
-    setPurchasingMenuOpen(false);
     setGoodsMenuOpen(false);
   }, [location.pathname]);
 
   useEffect(() => {
     return () => {
-      if (purchasingCloseTimer.current) clearTimeout(purchasingCloseTimer.current);
       if (goodsCloseTimer.current) clearTimeout(goodsCloseTimer.current);
     };
   }, []);
-
-  const openPurchasingMenu = () => {
-    if (purchasingCloseTimer.current) clearTimeout(purchasingCloseTimer.current);
-    setPurchasingMenuOpen(true);
-  };
-
-  const scheduleClosePurchasingMenu = () => {
-    if (purchasingCloseTimer.current) clearTimeout(purchasingCloseTimer.current);
-    purchasingCloseTimer.current = setTimeout(() => setPurchasingMenuOpen(false), 160);
-  };
 
   const openGoodsMenu = () => {
     if (goodsCloseTimer.current) clearTimeout(goodsCloseTimer.current);
@@ -209,10 +169,6 @@ export const AppTopNav: FC = () => {
     location.pathname.startsWith('/employee/stocktakes') ||
     location.pathname.startsWith('/employee/transfers');
 
-  const isPurchasingActive =
-    location.pathname.startsWith('/employee/purchase-orders') ||
-    location.pathname.startsWith('/employee/goods-receipts');
-
   const goodsItems = [
     {
       label: 'Tồn kho cửa hàng',
@@ -233,24 +189,6 @@ export const AppTopNav: FC = () => {
       label: 'Chuyển hàng liên kho',
       to: '/employee/transfers',
       icon: ArrowLeftRight,
-    },
-  ] as const;
-
-  const purchasingItems = [
-    {
-      label: 'Đề xuất đặt hàng',
-      to: '/employee/purchase-orders/create-matrix',
-      icon: LayoutGrid,
-    },
-    {
-      label: 'Danh sách đơn mua hàng',
-      to: '/employee/purchase-orders/list',
-      icon: ClipboardList,
-    },
-    {
-      label: 'Phiếu nhập kho & Lịch nhận',
-      to: '/employee/goods-receipts',
-      icon: Warehouse,
     },
   ] as const;
 
@@ -537,132 +475,6 @@ export const AppTopNav: FC = () => {
               )}
             </div>
 
-            {/* Nhập hàng — chỉ 3 mục, dữ liệu khóa theo chi nhánh được assign */}
-            <div
-              ref={purchasingMenuRef}
-              style={{ position: 'relative', height: '100%' }}
-              onMouseEnter={openPurchasingMenu}
-              onMouseLeave={scheduleClosePurchasingMenu}
-            >
-              <button
-                type="button"
-                aria-haspopup="menu"
-                aria-expanded={purchasingMenuOpen}
-                onClick={() => setPurchasingMenuOpen((v) => !v)}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 8,
-                  padding: '0 16px',
-                  height: '100%',
-                  border: 'none',
-                  cursor: 'pointer',
-                  fontSize: 13.5,
-                  fontWeight: isPurchasingActive || purchasingMenuOpen ? 700 : 500,
-                  color: '#ffffff',
-                  backgroundColor:
-                    isPurchasingActive || purchasingMenuOpen
-                      ? 'rgba(0, 0, 0, 0.2)'
-                      : 'transparent',
-                  borderBottom:
-                    isPurchasingActive || purchasingMenuOpen
-                      ? '3px solid #FCD34D'
-                      : '3px solid transparent',
-                  transition: 'all 0.15s ease',
-                  whiteSpace: 'nowrap',
-                  boxSizing: 'border-box',
-                }}
-              >
-                <Package size={17} color="currentColor" />
-                <span>Nhập hàng</span>
-                <ChevronDown
-                  size={14}
-                  color="currentColor"
-                  style={{
-                    opacity: 0.85,
-                    transform: purchasingMenuOpen ? 'rotate(180deg)' : 'none',
-                    transition: 'transform 0.15s ease',
-                  }}
-                />
-              </button>
-
-              {purchasingMenuOpen && (
-                <div
-                  role="menu"
-                  style={{
-                    position: 'absolute',
-                    top: 'calc(100% - 2px)',
-                    left: 0,
-                    zIndex: 300,
-                    minWidth: 280,
-                    paddingTop: 6,
-                  }}
-                  onMouseEnter={openPurchasingMenu}
-                  onMouseLeave={scheduleClosePurchasingMenu}
-                >
-                  <div
-                    style={{
-                      backgroundColor: '#ffffff',
-                      borderRadius: 12,
-                      boxShadow:
-                        '0 12px 36px rgba(0, 30, 90, 0.15), 0 2px 8px rgba(0, 30, 90, 0.06)',
-                      border: '1px solid #E2E8F0',
-                      padding: '14px 12px',
-                    }}
-                  >
-                    <div
-                      style={{
-                        fontSize: 12.5,
-                        fontWeight: 600,
-                        color: '#64748B',
-                        padding: '2px 10px 10px',
-                        userSelect: 'none',
-                      }}
-                    >
-                      Đặt hàng & Nhập kho
-                    </div>
-                    {purchasingItems.map((item) => {
-                      const Icon = item.icon;
-                      const isActive =
-                        location.pathname === item.to ||
-                        location.pathname.startsWith(`${item.to}/`);
-                      return (
-                        <Link
-                          key={item.to}
-                          to={item.to}
-                          role="menuitem"
-                          onClick={() => setPurchasingMenuOpen(false)}
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: 10,
-                            padding: '9px 10px',
-                            borderRadius: 8,
-                            textDecoration: 'none',
-                            fontSize: 13.5,
-                            fontWeight: isActive ? 600 : 500,
-                            color: isActive ? '#0F766E' : '#0F172A',
-                            backgroundColor: isActive ? '#F0FDFA' : 'transparent',
-                          }}
-                          onMouseEnter={(e) => {
-                            if (!isActive)
-                              e.currentTarget.style.backgroundColor = '#F8FAFC';
-                          }}
-                          onMouseLeave={(e) => {
-                            if (!isActive)
-                              e.currentTarget.style.backgroundColor = 'transparent';
-                          }}
-                        >
-                          <Icon size={16} color={isActive ? '#0F766E' : '#64748B'} />
-                          <span>{item.label}</span>
-                        </Link>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-            </div>
-
             {/* 4. Làm đơn (Xin nghỉ, Đổi ca, Sự cố FaceID, Làm thêm OT) */}
             <button
               type="button"
@@ -728,7 +540,7 @@ export const AppTopNav: FC = () => {
                 fontWeight: 600,
                 cursor: 'pointer',
                 padding: '6px 8px',
-                borderRadius: 20,
+                borderRadius: 10,
                 transition: 'background-color 0.15s ease',
               }}
               onMouseEnter={(e) => {
@@ -828,7 +640,7 @@ export const AppTopNav: FC = () => {
                   border: 'none',
                   cursor: 'pointer',
                   padding: '4px 6px',
-                  borderRadius: 20,
+                  borderRadius: 10,
                   transition: 'background-color 0.15s ease',
                 }}
                 onMouseEnter={(e) => {

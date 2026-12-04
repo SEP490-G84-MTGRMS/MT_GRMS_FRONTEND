@@ -41,7 +41,7 @@ export const StatusToggle: FC<StatusToggleProps> = ({
       style={{
         width: 52,
         height: 28,
-        borderRadius: 999,
+        borderRadius: 6,
         border: 'none',
         padding: 3,
         cursor: disabled ? 'not-allowed' : 'pointer',

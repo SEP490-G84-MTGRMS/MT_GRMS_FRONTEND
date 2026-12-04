@@ -5,8 +5,6 @@ import { useAuthStore } from '../../../stores/useAuthStore';
 import type {
   SupplierSummary,
   SupplierApSummary,
-  SupplierDeliveryConfig,
-  SupplierReturnPolicy,
   PurchaseOrderItem,
   UpdateBasicSupplierInput,
   UpdateSupplierBankInput,
@@ -14,9 +12,6 @@ import type {
 } from '../types/supplier.types';
 import { SupplierDetailHeader } from '../components/detail/SupplierDetailHeader';
 import { SupplierGeneralProfileTab } from '../components/detail/SupplierGeneralProfileTab';
-import { SupplierDeliveryConfigTab } from '../components/detail/SupplierDeliveryConfigTab';
-import { SupplierHolidaysTab } from '../components/detail/SupplierHolidaysTab';
-import { SupplierReturnPolicyTab, DEFAULT_RETURN_POLICY } from '../components/detail/SupplierReturnPolicyTab';
 import { SupplierPayablesTab } from '../components/detail/SupplierPayablesTab';
 import { SupplierHistoryTab } from '../components/detail/SupplierHistoryTab';
 import { EditSupplierModal } from '../components/EditSupplierModal';
@@ -37,82 +32,13 @@ interface Props {
   onSupplierUpdated?: (supplier: SupplierSummary) => void;
 }
 
-type TabKey = 'profile' | 'delivery' | 'holidays' | 'returnPolicy' | 'payables' | 'history';
+type TabKey = 'profile' | 'payables' | 'history';
 
 const ALL_TABS: { key: TabKey; label: string }[] = [
   { key: 'profile', label: 'Hồ sơ chung' },
-  { key: 'delivery', label: 'Giao hàng & Cutoff' },
-  { key: 'holidays', label: 'Ngày nghỉ lễ' },
-  { key: 'returnPolicy', label: 'Chính sách trả hàng' },
   { key: 'payables', label: 'Công nợ & thanh toán' },
   { key: 'history', label: 'Lịch sử giao dịch' },
 ];
-
-const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
-
-function mapDeliveryDaysToJs(days?: string[]): number[] {
-  if (!days?.length) return [1, 2, 3, 4, 5, 6];
-  return days
-    .map((day) => DAY_NAMES.indexOf(day as (typeof DAY_NAMES)[number]))
-    .filter((index) => index >= 0);
-}
-
-function mapJsDaysToNames(days: number[]): string[] {
-  return days.map((day) => DAY_NAMES[day]).filter(Boolean);
-}
-
-function mapApiToDeliveryConfig(data: any, fallback: SupplierDeliveryConfig): SupplierDeliveryConfig {
-  const rawOffset = data.cutoffDayOffset;
-  const cutoffDayOffset =
-    typeof rawOffset === 'number' && rawOffset >= 0
-      ? rawOffset
-      : fallback.cutoffDayOffset ?? 1;
-
-  return {
-    ...fallback,
-    minOrderQuantity: data.minOrderQuantity ?? 0,
-    cutoffDayOffset,
-    cutoffTime: data.orderCutoffTime || data.cutoffTime || fallback.cutoffTime,
-    activeDeliveryDays: mapDeliveryDaysToJs(data.deliveryDays),
-    allowStoreEdit:
-      typeof data.allowStoreEdit === 'boolean' ? data.allowStoreEdit : fallback.allowStoreEdit,
-    editWindowType: data.editWindowType || fallback.editWindowType,
-    hoursBeforeDelivery:
-      typeof data.hoursBeforeDelivery === 'number'
-        ? data.hoursBeforeDelivery
-        : fallback.hoursBeforeDelivery,
-    hoursAfterOrder:
-      typeof data.hoursAfterOrder === 'number' ? data.hoursAfterOrder : fallback.hoursAfterOrder,
-    holidays: Array.isArray(data.blackoutDates)
-      ? data.blackoutDates.map((item: any) => ({
-          id: String(item.id || `hol-${item.startDate}`),
-          fromDate: String(item.startDate || '').slice(0, 10),
-          toDate: String(item.endDate || '').slice(0, 10),
-          reason: item.reason || '',
-        }))
-      : fallback.holidays,
-  };
-}
-
-function mapDeliveryConfigToApi(cfg: SupplierDeliveryConfig) {
-  return {
-    cutoffDayOffset: Math.max(0, Number(cfg.cutoffDayOffset) || 0),
-    cutoffTime: cfg.cutoffTime,
-    orderCutoffTime: cfg.cutoffTime,
-    deliveryDays: mapJsDaysToNames(cfg.activeDeliveryDays),
-    minOrderQuantity: cfg.minOrderQuantity,
-    allowStoreEdit: cfg.allowStoreEdit,
-    editWindowType: cfg.editWindowType,
-    hoursBeforeDelivery: Math.max(0, Number(cfg.hoursBeforeDelivery) || 0),
-    hoursAfterOrder: Math.max(0, Number(cfg.hoursAfterOrder) || 0),
-    blackoutDates: cfg.holidays.map((holiday) => ({
-      startDate: holiday.fromDate,
-      endDate: holiday.toDate,
-      reason: holiday.reason,
-      isRecurringAnnual: false,
-    })),
-  };
-}
 
 export const SupplierDetailPage: FC<Props> = ({
   supplier: propSupplier,
@@ -158,21 +84,7 @@ export const SupplierDetailPage: FC<Props> = ({
     }, 3200);
   };
 
-  // Dynamic delivery config state
-  const [deliveryConfig, setDeliveryConfig] = useState<SupplierDeliveryConfig>({
-    minOrderQuantity: 0,
-    activeDeliveryDays: [1, 2, 3, 4, 5, 6],
-    cutoffDayOffset: 1,
-    cutoffTime: '17:00',
-    allowStoreEdit: true,
-    editWindowType: 'BEFORE_CUTOFF',
-    hoursBeforeDelivery: 24,
-    hoursAfterOrder: 2,
-    holidays: [],
-  });
-
   const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrderItem[]>([]);
-  const [returnPolicy, setReturnPolicy] = useState<SupplierReturnPolicy | null>(null);
 
   // Load real supplier from API if not provided in props
   useEffect(() => {
@@ -234,35 +146,6 @@ export const SupplierDetailPage: FC<Props> = ({
         })
         .catch(() => {
           // empty history
-        });
-
-      supplierApi
-        .getDeliveryConfig(targetId)
-        .then((data) => {
-          if (!isMounted || !data) return;
-          setDeliveryConfig((prev) => mapApiToDeliveryConfig(data, prev));
-        })
-        .catch(() => {
-          // keep local defaults
-        });
-
-      supplierApi
-        .getReturnPolicy(targetId)
-        .then((data) => {
-          if (!isMounted) return;
-          setReturnPolicy(
-            data || {
-              ...DEFAULT_RETURN_POLICY,
-              supplierId: targetId,
-            }
-          );
-        })
-        .catch(() => {
-          if (!isMounted) return;
-          setReturnPolicy({
-            ...DEFAULT_RETURN_POLICY,
-            supplierId: targetId,
-          });
         });
     }
 
@@ -329,34 +212,6 @@ export const SupplierDetailPage: FC<Props> = ({
     onSupplierUpdated?.(updated);
     showToast('Đã gỡ bỏ thông tin hóa đơn VAT thành công!', 'success');
     setIsVatModalOpen(false);
-  };
-
-  const handleSaveDeliveryConfig = async (
-    newCfg: SupplierDeliveryConfig,
-    options?: { silentToast?: boolean; toastMessage?: string },
-  ) => {
-    const supplierId = currentSupplier?.id;
-    if (!supplierId) {
-      throw new Error('Không xác định được nhà cung cấp.');
-    }
-    await supplierApi.updateDeliveryConfig(supplierId, mapDeliveryConfigToApi(newCfg));
-    setDeliveryConfig(newCfg);
-    if (options?.silentToast) return;
-    showToast(
-      options?.toastMessage ||
-        `Đã lưu cấu hình lịch giao hàng và thời gian Cutoff thành công cho ${currentSupplier?.name || 'nhà cung cấp'}!`,
-      'success',
-    );
-  };
-
-  const handleSaveReturnPolicy = async (policy: SupplierReturnPolicy) => {
-    const supplierId = currentSupplier?.id;
-    if (!supplierId) {
-      throw new Error('Không xác định được nhà cung cấp.');
-    }
-    const saved = await supplierApi.upsertReturnPolicy(supplierId, policy);
-    setReturnPolicy(saved);
-    showToast('Đã lưu chính sách trả/đổi hàng thành công!', 'success');
   };
 
   const handleApDebtChanged = async (summary: SupplierApSummary) => {
@@ -490,35 +345,6 @@ export const SupplierDetailPage: FC<Props> = ({
               }}
               onEditBank={() => setIsBankModalOpen(true)}
               onEditVat={() => setIsVatModalOpen(true)}
-            />
-          )}
-
-          {activeTab === 'delivery' && (
-            <SupplierDeliveryConfigTab
-              supplier={currentSupplier}
-              initialConfig={deliveryConfig}
-              onSaveConfig={handleSaveDeliveryConfig}
-            />
-          )}
-
-          {activeTab === 'holidays' && (
-            <SupplierHolidaysTab
-              supplier={currentSupplier}
-              initialConfig={deliveryConfig}
-              onSaveConfig={handleSaveDeliveryConfig}
-            />
-          )}
-
-          {activeTab === 'returnPolicy' && (
-            <SupplierReturnPolicyTab
-              initialPolicy={
-                returnPolicy || {
-                  ...DEFAULT_RETURN_POLICY,
-                  supplierId: currentSupplier.id,
-                }
-              }
-              readOnly={!isStoreOwner}
-              onSave={handleSaveReturnPolicy}
             />
           )}
 

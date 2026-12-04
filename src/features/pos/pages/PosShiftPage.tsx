@@ -1724,7 +1724,7 @@ export const PosShiftPage: FC<PosShiftPageProps> = ({ dailyClosing }) => {
                                       style={{
                                         display: 'inline-block',
                                         padding: '2px 7px',
-                                        borderRadius: 999,
+                                        borderRadius: 6,
                                         fontSize: 11,
                                         fontWeight: 700,
                                         backgroundColor: statusBadge.bg,

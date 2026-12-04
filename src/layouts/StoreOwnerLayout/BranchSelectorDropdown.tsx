@@ -89,7 +89,7 @@ export const BranchSelectorDropdown: FC = () => {
               return ALL_BRANCHES_OPTION;
             }
 
-            // 3. Nếu có >= 2 chi nhánh: Có quyền chọn chi nhánh cụ thể hoặc Toàn hệ thống
+            // 3. Nếu có >= 2 chi nhánh: chỉ chọn chi nhánh cụ thể (không dùng Toàn hệ thống)
             if (options?.selectBranchId) {
               const target = mapped.find((b) => b.id === options.selectBranchId);
               if (target) {
@@ -105,11 +105,8 @@ export const BranchSelectorDropdown: FC = () => {
               }
             }
 
-            // Nếu đang chọn "ALL", giữ nguyên
-            if (current.id === "ALL") return current;
-
             // Nếu chi nhánh đang chọn có trong danh sách
-            const exists = mapped.find((b) => b.id === current.id);
+            const exists = current.id !== "ALL" ? mapped.find((b) => b.id === current.id) : undefined;
             if (exists) {
               if (
                 exists.name !== current.name ||
@@ -125,8 +122,17 @@ export const BranchSelectorDropdown: FC = () => {
               return exists;
             }
 
-            // Fallback về Toàn hệ thống khi có nhiều chi nhánh
-            return ALL_BRANCHES_OPTION;
+            // Fallback về chi nhánh đầu tiên (bỏ Toàn hệ thống)
+            const firstBranch = mapped[0];
+            try {
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(firstBranch));
+              window.dispatchEvent(
+                new CustomEvent("mtgrms:branch-changed", { detail: firstBranch }),
+              );
+            } catch {
+              // ignore
+            }
+            return firstBranch;
           });
         }
       } catch {
@@ -478,7 +484,7 @@ export const BranchSelectorDropdown: FC = () => {
                 color: "#475569",
                 backgroundColor: "#E2E8F0",
                 padding: "2px 8px",
-                borderRadius: 9999,
+                borderRadius: 6,
               }}
             >
               {branches.length} chi nhánh
@@ -496,68 +502,6 @@ export const BranchSelectorDropdown: FC = () => {
               gap: 4,
             }}
           >
-            {/* Tùy chọn Toàn hệ thống */}
-            <button
-              type="button"
-              onClick={() => handleSelectBranch(ALL_BRANCHES_OPTION)}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                padding: "9px 12px",
-                borderRadius: 8,
-                border: "none",
-                backgroundColor:
-                  selectedBranch.id === "ALL" ? "#F0FDF4" : "transparent",
-                cursor: "pointer",
-                textAlign: "left",
-                transition: "background-color 0.12s ease",
-                width: "100%",
-              }}
-              onMouseEnter={(e) => {
-                if (selectedBranch.id !== "ALL") {
-                  e.currentTarget.style.backgroundColor = "#F8FAFC";
-                }
-              }}
-              onMouseLeave={(e) => {
-                if (selectedBranch.id !== "ALL") {
-                  e.currentTarget.style.backgroundColor = "transparent";
-                }
-              }}
-            >
-              <div
-                style={{
-                  display: "flex",
-                  flexDirection: "column",
-                  minWidth: 0,
-                }}
-              >
-                <span
-                  style={{
-                    fontSize: 13,
-                    fontWeight: selectedBranch.id === "ALL" ? 700 : 600,
-                    color: selectedBranch.id === "ALL" ? "#15803D" : "#0F172A",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
-                  }}
-                >
-                  Toàn hệ thống
-                </span>
-                <span style={{ fontSize: 11, color: "#64748B", marginTop: 2 }}>
-                  Dữ liệu gộp toàn chuỗi
-                </span>
-              </div>
-              {selectedBranch.id === "ALL" && (
-                <Check
-                  size={16}
-                  color="#15803D"
-                  strokeWidth={2.5}
-                  style={{ flexShrink: 0, marginLeft: 8 }}
-                />
-              )}
-            </button>
-
             {/* Từng chi nhánh cụ thể (Bỏ icon và bỏ mã chi nhánh, chỉ hiển thị tên & địa chỉ) */}
             {branches.length === 0 ? (
               <div

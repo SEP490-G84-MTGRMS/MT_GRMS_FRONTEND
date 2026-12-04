@@ -113,16 +113,16 @@ const NAV_GROUPS: NavGroup[] = [
             to: "/store-owner/products",
           },
           {
+            label: "Sản xuất",
+            to: "/store-owner/productions",
+          },
+          {
+            label: "Cấu hình giá bán",
+            to: "/store-owner/selling-prices",
+          },
+          {
             label: "Nhóm hàng",
             to: "/store-owner/categories",
-          },
-          {
-            label: "Sản phẩm theo NCC",
-            to: "/store-owner/suppliers/products",
-          },
-          {
-            label: "Sản phẩm theo Cửa hàng",
-            to: "/store-owner/stores/products",
           },
         ],
       },
@@ -155,41 +155,15 @@ const NAV_GROUPS: NavGroup[] = [
     icon: TruckIcon,
     sections: [
       {
-        title: "Nhà cung cấp",
-        items: [
-          { label: "Danh sách nhà cung cấp", to: "/store-owner/suppliers" },
-          {
-            label: "Cửa Hàng với nhà cung cấp",
-            to: "/store-owner/suppliers/branches",
-          },
-        ],
-      },
-      {
-        title: "Đặt hàng & Nhập kho",
+        title: "Nhập hàng & Nhà cung cấp",
         items: [
           {
-            label: "Đặt hàng theo chi nhánh",
-            to: "/store-owner/purchase-orders/branches",
-          },
-          {
-            label: "Đề xuất đặt hàng",
-            to: "/store-owner/purchase-orders/create-matrix",
-          },
-          {
-            label: "Chốt đơn với nhà cung cấp",
-            to: "/store-owner/purchase-orders/dispatch-hub",
-          },
-          {
-            label: "Danh sách đơn mua hàng",
-            to: "/store-owner/purchase-orders/list",
-          },
-          {
-            label: "Phiếu nhập kho & Lịch nhận",
+            label: "Nhập hàng",
             to: "/store-owner/goods-receipts",
           },
           {
-            label: "Trả hàng nhà cung cấp",
-            to: "/store-owner/supplier-returns",
+            label: "Danh sách nhà cung cấp",
+            to: "/store-owner/suppliers",
           },
         ],
       },

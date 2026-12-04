@@ -274,7 +274,7 @@ export const SupplierGeneralProfileTab: FC<Props> = ({
         ) : (
           <div
             data-testid="bank-empty-state"
-            style={{ padding: '20px', textAlign: 'center', color: 'var(--text-muted)', background: 'var(--bg-soft-blue, #f0f7ff)', borderRadius: 16 }}
+            style={{ padding: '20px', textAlign: 'center', color: 'var(--text-muted)', background: 'var(--bg-soft-blue, #f0f7ff)', borderRadius: 8 }}
           >
             <p style={{ margin: '0 0 10px 0', fontSize: 13 }}>Chưa cập nhật thông tin tài khoản ngân hàng.</p>
             {canEdit && (

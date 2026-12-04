@@ -583,7 +583,7 @@ export const StorePosCashControlPage: FC = () => {
                     fontSize: 11.5,
                     fontWeight: 700,
                     padding: '3px 8px',
-                    borderRadius: 20,
+                    borderRadius: 10,
                     backgroundColor: filteredPendingMovements.length > 0 ? '#ffe4e6' : '#f1f5f9',
                     color: filteredPendingMovements.length > 0 ? '#b91c1c' : '#64748b',
                   }}
@@ -769,7 +769,7 @@ export const StorePosCashControlPage: FC = () => {
                     fontSize: 11.5,
                     fontWeight: 700,
                     padding: '3px 8px',
-                    borderRadius: 20,
+                    borderRadius: 10,
                     backgroundColor: filteredUnconfirmedDrops.length > 0 ? '#e0f2fe' : '#f1f5f9',
                     color: filteredUnconfirmedDrops.length > 0 ? '#0284c7' : '#64748b',
                   }}

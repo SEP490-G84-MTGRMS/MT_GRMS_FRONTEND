@@ -90,7 +90,7 @@ export const SupplierDetailDrawer: FC<Props> = ({
               {/* Loại hình + Hạn nợ */}
               <div style={{
                 display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                background: '#f7faff', border: '1px solid #dbe9fe', borderRadius: 16,
+                background: '#f7faff', border: '1px solid #dbe9fe', borderRadius: 8,
                 padding: '12px 16px', marginBottom: 20,
               }}>
                 <div>
@@ -146,7 +146,7 @@ export const SupplierDetailDrawer: FC<Props> = ({
                 {supplier.bankAccount ? (
                   <div style={{
                     background: 'linear-gradient(135deg, #eff6ff, #eef2ff)',
-                    border: '1px solid #bfdbfe', borderRadius: 16, padding: '14px 16px',
+                    border: '1px solid #bfdbfe', borderRadius: 8, padding: '14px 16px',
                   }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                       <span style={{ fontWeight: 700, color: '#1e3a8a', fontSize: '0.8rem' }}>{supplier.bankName}</span>
@@ -274,7 +274,7 @@ export const SupplierDetailDrawer: FC<Props> = ({
             <>
               {/* Hướng dẫn */}
               <div style={{
-                background: '#fffbeb', border: '1px solid #fcd34d', borderRadius: 16,
+                background: '#fffbeb', border: '1px solid #fcd34d', borderRadius: 8,
                 padding: '14px 16px', marginBottom: 20,
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, color: '#78350f', fontSize: '0.8rem', marginBottom: 8 }}>

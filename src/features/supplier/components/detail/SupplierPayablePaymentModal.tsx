@@ -303,7 +303,7 @@ export const SupplierPayablePaymentModal: FC<Props> = ({
       <div
         style={{
           background: '#ffffff',
-          borderRadius: 16,
+          borderRadius: 8,
           width: '100%',
           maxWidth: showQrPanel ? 820 : 520,
           maxHeight: '92vh',

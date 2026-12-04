@@ -120,11 +120,6 @@ export const storeProductApi = {
               isBaseUnit: Boolean(u.isBaseUnit),
             }))
           : undefined,
-        allowRepack: Boolean(x.allowRepack),
-        processedSellingPricePerKg:
-          x.processedSellingPricePerKg != null && Number(x.processedSellingPricePerKg) > 0
-            ? Number(x.processedSellingPricePerKg)
-            : null,
       }));
       return { items, total: paged.totalItems };
     }
@@ -236,6 +231,7 @@ export const storeProductApi = {
     input: EditStoreProductInput
   ): Promise<void> => {
     await httpClient.put(`/branches/${storeId}/products/${productId}`, {
+      name: input.name?.trim() || undefined,
       retailPrice: input.retailPrice,
       unitPrices: input.unitPrices?.map((u) => ({
         unitId: u.unitId || undefined,
@@ -246,10 +242,6 @@ export const storeProductApi = {
       })),
       status: input.status,
       shelfLocation: input.shelfLocation,
-      processedSellingPricePerKg:
-        input.processedSellingPricePerKg != null && Number(input.processedSellingPricePerKg) > 0
-          ? Number(input.processedSellingPricePerKg)
-          : undefined,
     });
   },
 

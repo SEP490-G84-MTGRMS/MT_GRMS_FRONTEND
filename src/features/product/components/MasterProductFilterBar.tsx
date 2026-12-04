@@ -339,8 +339,7 @@ export const MasterProductFilterBar: FC<MasterProductFilterBarProps> = ({
               alignItems: 'center',
               flexWrap: 'nowrap',
               gap: 4,
-              padding: '0 28px 0 6px',
-              borderRadius: 6,
+              padding: '0 28px 0 12px',
               border: hasValues || isOpen ? '1px solid #0d9488' : '1px solid #cbd5e1',
               backgroundColor: hasValues ? '#f0fdfa' : '#ffffff',
               cursor: 'text',
@@ -500,7 +499,7 @@ export const MasterProductFilterBar: FC<MasterProductFilterBarProps> = ({
   };
 
   return (
-    <div ref={containerRef} className="so-list-filter">
+    <div ref={containerRef} className="so-list-filter master-product-filter">
       <div
         style={{
           display: 'grid',
@@ -535,8 +534,7 @@ export const MasterProductFilterBar: FC<MasterProductFilterBarProps> = ({
             style={{
               height: 32,
               flex: 1,
-              padding: '0 8px',
-              borderRadius: 6,
+              padding: '0 12px',
               border: categoryId !== 'ALL' ? '1px solid #0d9488' : '1px solid #cbd5e1',
               fontSize: 12.5,
               fontWeight: 600,
@@ -569,8 +567,7 @@ export const MasterProductFilterBar: FC<MasterProductFilterBarProps> = ({
             style={{
               height: 32,
               flex: 1,
-              padding: '0 8px',
-              borderRadius: 6,
+              padding: '0 12px',
               border: '1px solid #cbd5e1',
               fontSize: 12.5,
               fontWeight: 600,

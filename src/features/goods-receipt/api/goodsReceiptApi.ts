@@ -1,15 +1,10 @@
 import { httpClient } from '../../../api/httpClient';
 import type { ApiResponse, PagedResult } from '../../../api/types';
-import type {
-  GoodsReceiptListItem,
-  GrnFilterState,
-  PoLookupOption,
-} from '../types/grn.types';
+import type { GoodsReceiptListItem, GrnFilterState } from '../types/grn.types';
+
 export interface BackendGoodsReceiptDto {
   id: string;
   code: string;
-  purchaseOrderId?: string;
-  purchaseOrderCode?: string;
   supplierId: string;
   supplierCode: string;
   supplierName: string;
@@ -36,29 +31,21 @@ export interface BackendGoodsReceiptDto {
   paymentMethod: string;
   paymentDueDate?: string;
   totalItems: number;
-  totalOrderedQty: number;
   totalReceivedQty: number;
   totalAcceptedQty: number;
-  totalRejectedQty: number;
-  totalShortageQty: number;
-  hasMismatch: boolean;
   note?: string;
-  createdReturnId?: string;
-  createdReturnCode?: string;
   lines: Array<{
     id: string;
     productId: string;
     productCode: string;
     productName: string;
+    unitId?: string;
     unit: string;
+    unitName?: string;
+    conversionRate?: number;
     hasBatches: boolean;
-    purchaseOrderDetailId?: string;
-    orderedQty: number;
     deliveredQty: number;
     acceptedQty: number;
-    rejectedQty: number;
-    shortageQty: number;
-    differenceQty: number;
     unitPrice: number;
     lineAmount: number;
     batchCode?: string;
@@ -69,8 +56,6 @@ export interface BackendGoodsReceiptDto {
     vatAllocated: number;
     purchaseUnitCost: number;
     qualityStatus: string;
-    rejectionReason?: string;
-    rejectionNote?: string;
     note?: string;
   }>;
 }
@@ -85,11 +70,10 @@ const mapUiStatusToBackend = (status?: string): string | undefined => {
 };
 
 const mapBackendStatusToUi = (
-  status: BackendGoodsReceiptDto['status'],
-  hasMismatch: boolean
+  status: BackendGoodsReceiptDto['status']
 ): GoodsReceiptListItem['status'] => {
   if (status === 'CANCELLED') return 'CANCELED';
-  if (status === 'COMPLETED') return hasMismatch ? 'MISMATCH' : 'CONFIRMED';
+  if (status === 'COMPLETED') return 'CONFIRMED';
   return status;
 };
 
@@ -99,7 +83,7 @@ const mapDtoToListItem = (dto: BackendGoodsReceiptDto): GoodsReceiptListItem => 
     id: dto.id,
     code: dto.code,
     type: 'FROM_PO',
-    typeLabel: 'Từ PO',
+    typeLabel: 'Nhập trực tiếp',
     receiveDate: new Date(dto.receivedAtUtc).toLocaleString('vi-VN'),
     rawDate: dto.receivedAtUtc.slice(0, 10),
     branchId: dto.branchId,
@@ -107,43 +91,41 @@ const mapDtoToListItem = (dto: BackendGoodsReceiptDto): GoodsReceiptListItem => 
     supplierId: dto.supplierId,
     supplierName: dto.supplierName,
     supplierCode: dto.supplierCode,
-    poReference: dto.purchaseOrderCode || '-',
+    poReference: '-',
     lineCount: dto.totalItems ?? lines.length,
     totalAmount: dto.grandTotal,
-    status: mapBackendStatusToUi(dto.status, !!dto.hasMismatch),
+    status: mapBackendStatusToUi(dto.status),
     receiverName: dto.receiverName?.trim() || '—',
     confirmedByName: dto.confirmedByName?.trim() || undefined,
     cancelledByName: dto.cancelledByName?.trim() || undefined,
-    hasMismatch: !!dto.hasMismatch,
+    hasMismatch: false,
     notes: dto.note,
     cancelledReason: dto.cancellationReason,
     items: lines.map((l) => ({
       id: l.id,
+      productId: l.productId,
+      unitId: l.unitId,
+      conversionRate: l.conversionRate ?? 1,
       productCode: l.productCode,
       productName: l.productName,
-      unit: l.unit,
-      orderedQty: l.orderedQty,
+      unit: l.unitName || l.unit,
+      orderedQty: l.acceptedQty ?? l.deliveredQty,
       receivedQty: l.deliveredQty,
       acceptedQty: l.acceptedQty,
-      rejectedQty: l.rejectedQty,
-      shortageQty: l.shortageQty,
-      differenceQty: l.differenceQty,
+      rejectedQty: 0,
+      shortageQty: 0,
+      differenceQty: 0,
       unitPrice: l.unitPrice,
       lineTotal: l.lineAmount,
       batchCode: l.batchCode,
       manufactureDate: l.manufactureDate,
       expiryDate: l.expiryDate,
-      rejectionReason: l.rejectionReason as any,
-      rejectionNote: l.rejectionNote,
       note: l.note,
     })),
   };
 };
 
 export const goodsReceiptApi = {
-  /**
-   * Lấy danh sách phiếu nhập kho phân trang & bộ lọc
-   */
   async getGoodsReceipts(
     filter: Partial<GrnFilterState>
   ): Promise<{ items: GoodsReceiptListItem[]; totalCount: number }> {
@@ -156,8 +138,6 @@ export const goodsReceiptApi = {
       params.append('isTodayDelivery', 'true');
     } else if (tab === 'DRAFT') {
       params.append('status', 'DRAFT');
-    } else if (tab === 'MISMATCH') {
-      params.append('hasMismatch', 'true');
     } else if (tab === 'COMPLETED') {
       params.append('status', 'COMPLETED');
     } else if (tab === 'CANCELLED') {
@@ -165,7 +145,6 @@ export const goodsReceiptApi = {
     } else {
       const backendStatus = mapUiStatusToBackend(filter.status);
       if (backendStatus) params.append('status', backendStatus);
-      if (filter.status === 'MISMATCH') params.append('hasMismatch', 'true');
       if (filter.status === 'TODAY') params.append('isTodayDelivery', 'true');
     }
 
@@ -196,9 +175,6 @@ export const goodsReceiptApi = {
     }
   },
 
-  /**
-   * Lấy chi tiết một phiếu nhập kho
-   */
   async getGoodsReceiptById(id: string): Promise<BackendGoodsReceiptDto | null> {
     const res = await httpClient.get<ApiResponse<BackendGoodsReceiptDto>>(`/goods-receipts/${id}`);
     if (res.data?.success && res.data.data) {
@@ -207,71 +183,6 @@ export const goodsReceiptApi = {
     return null;
   },
 
-  /**
-   * Tra cứu danh sách đơn PO hợp lệ để lập phiếu nhập kho
-   */
-  async getPoLookup(branchId?: string): Promise<PoLookupOption[]> {
-    try {
-      const param = branchId && branchId !== 'ALL' ? `?branchId=${branchId}` : '';
-      const res = await httpClient.get<ApiResponse<any[]>>(`/goods-receipts/po-lookup${param}`);
-      if (res.data?.success && Array.isArray(res.data.data)) {
-        return res.data.data.map((po) => ({
-          id: String(po.id),
-          poCode: po.code,
-          branchId: String(po.branchId),
-          branchName: po.branchName || po.branchCode || '',
-          supplierId: String(po.supplierId),
-          supplierName: po.supplierName,
-          supplierCode: po.supplierCode,
-          orderDate: '',
-          expectedDeliveryDate: po.deliveryDate ? String(po.deliveryDate).slice(0, 10) : '',
-          items: [],
-          notes: '',
-        }));
-      }
-      return [];
-    } catch (err: any) {
-      throw new Error(err.response?.data?.message || err.message || 'Không thể tải danh sách PO.');
-    }
-  },
-
-  /**
-   * Lấy chi tiết mặt hàng theo ID PO để điền tự động vào bảng kiểm đếm
-   */
-  async getPoReceiptDetails(poId: string): Promise<{
-    id: string;
-    code: string;
-    supplierId: string;
-    supplierCode: string;
-    supplierName: string;
-    branchId: string;
-    branchCode: string;
-    branchName: string;
-    deliveryDate?: string | null;
-    sourceType?: string | null;
-    sourceSupplierReturnId?: string | null;
-    items: Array<{
-      purchaseOrderDetailId: string;
-      productId: string;
-      productCode: string;
-      productName: string;
-      unit: string;
-      hasBatches: boolean;
-      orderedQty: number;
-      unitPrice: number;
-      lineAmount: number;
-    }>;
-  } | null> {
-    const res = await httpClient.get<ApiResponse<any>>(`/goods-receipts/po-details/${poId}`);
-    if (res.data?.success && res.data.data) {
-      return res.data.data;
-    }
-    return null;
-  },
-
-  /**
-   * Tạo phiếu nhập kho (DRAFT hoặc COMPLETED)
-   */
   async createGoodsReceipt(command: Record<string, unknown>): Promise<BackendGoodsReceiptDto> {
     const res = await httpClient.post<ApiResponse<BackendGoodsReceiptDto>>('/goods-receipts', command);
     if (!res.data?.success || !res.data.data) {
@@ -280,9 +191,6 @@ export const goodsReceiptApi = {
     return res.data.data;
   },
 
-  /**
-   * Cập nhật dòng kiểm đếm phiếu nháp — giữ nguyên mã GRN.
-   */
   async updateDraftGoodsReceipt(
     id: string,
     command: Record<string, unknown>
@@ -297,9 +205,6 @@ export const goodsReceiptApi = {
     return res.data.data;
   },
 
-  /**
-   * Hoàn tất phiếu nhập kho: cập nhật tồn kho chi nhánh & chuyển trạng thái PO sang COMPLETED (GR-08)
-   */
   async completeGoodsReceipt(id: string, note?: string): Promise<BackendGoodsReceiptDto> {
     const res = await httpClient.post<ApiResponse<BackendGoodsReceiptDto>>(
       `/goods-receipts/${id}/complete`,
@@ -311,9 +216,6 @@ export const goodsReceiptApi = {
     return res.data.data;
   },
 
-  /**
-   * Hủy phiếu nhập kho DRAFT và giải phóng đơn PO (GR-09)
-   */
   async cancelGoodsReceipt(id: string, reason: string): Promise<BackendGoodsReceiptDto> {
     const res = await httpClient.post<ApiResponse<BackendGoodsReceiptDto>>(
       `/goods-receipts/${id}/cancel`,

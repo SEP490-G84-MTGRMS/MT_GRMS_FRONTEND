@@ -38,7 +38,7 @@ export const ProductDeleteConfirmModal: React.FC<ProductDeleteConfirmModalProps>
         className="custom-modal-box"
         style={{
           backgroundColor: '#FFFFFF',
-          borderRadius: 16,
+          borderRadius: 8,
           padding: 24,
           maxWidth: 450,
           width: '92vw',

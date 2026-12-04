@@ -14,7 +14,6 @@ import {
   VolumeX,
   X
 } from 'lucide-react';
-import { HubConnectionBuilder, LogLevel } from '@microsoft/signalr';
 import { useAuthStore } from '../../../../stores/useAuthStore';
 import { httpClient } from '../../../../api/httpClient';
 import {
@@ -25,14 +24,6 @@ import {
   unlockPaymentAudio,
 } from '../../utils/paymentVoiceAlert';
 import { resolveBankDisplayName } from '../../../../utils/vietQrHelper';
-
-function resolveHubUrl(): string {
-  const apiBase = import.meta.env.VITE_API_BASE_URL as string | undefined;
-  if (apiBase && /^https?:\/\//i.test(apiBase)) {
-    return `${apiBase.replace(/\/api\/?$/, '')}/hubs/notifications`;
-  }
-  return '/hubs/notifications';
-}
 
 interface Props {
   isOpen: boolean;
@@ -186,73 +177,6 @@ export const VietQrModal: FC<Props> = ({
   }, [isOpen, currentTenantId, branchId, orderCode]);
 
   const isManualMode = verificationMode === 'MANUAL';
-
-  // LẮNG NGHE SIGNALR REALTIME (Chỉ chạy ở chế độ SePay tự động gạch nợ)
-  useEffect(() => {
-    if (!isOpen || !orderCode || isConfigLoading || configError || isManualMode) return;
-
-    const connection = new HubConnectionBuilder()
-      .withUrl(resolveHubUrl(), { withCredentials: true })
-      .withAutomaticReconnect()
-      .configureLogging(LogLevel.Warning)
-      .build();
-
-    connection.on('PaymentReceived', (data: {
-      orderCode?: string;
-      isFullPayment?: boolean;
-      amountIn?: number;
-      totalPaid?: number;
-      remaining?: number;
-      finalAmount?: number;
-    }) => {
-      if (!data) return;
-      const incomingCode = String(data.orderCode || '').toUpperCase();
-      const currentCode = String(orderCode || '').toUpperCase();
-      if (incomingCode !== currentCode && !incomingCode.includes(currentCode) && !currentCode.includes(incomingCode)) return;
-
-      if (data.isFullPayment) {
-        announcePaymentReceived({
-          orderCode: data.orderCode || orderCode,
-          amountReceived: data.amountIn,
-          totalPaid: data.totalPaid || data.finalAmount || amount,
-          remainingAmount: 0,
-          isFullPayment: true,
-        });
-        scheduleConfirmAndPrint();
-      } else {
-        const paidSoFar = data.totalPaid || data.amountIn || 0;
-        const remainingAmt = data.remaining || 0;
-        announcePaymentReceived({
-          orderCode: data.orderCode || orderCode,
-          amountReceived: data.amountIn,
-          totalPaid: paidSoFar,
-          remainingAmount: remainingAmt,
-          isFullPayment: false,
-        });
-        setPartialPayment({
-          paidAmount: paidSoFar,
-          remainingAmount: remainingAmt,
-        });
-      }
-    });
-
-    let disposed = false;
-    const startPromise = connection
-      .start()
-      .then(() => {
-        if (disposed) return;
-        connection.invoke('JoinOrderGroup', orderCode).catch(() => { });
-      })
-      .catch(() => { });
-
-    return () => {
-      disposed = true;
-      void startPromise.finally(() => {
-        connection.invoke('LeaveOrderGroup', orderCode).catch(() => { });
-        void connection.stop().catch(() => { });
-      });
-    };
-  }, [isOpen, orderCode, amount, scheduleConfirmAndPrint, isConfigLoading, configError, isManualMode]);
 
   // LỚP 6: Tự động Polling kiểm tra trạng thái gạch nợ mỗi 2.5 giây khi đang mở QR (Chỉ chạy ở chế độ SePay tự động)
   useEffect(() => {
@@ -439,7 +363,7 @@ export const VietQrModal: FC<Props> = ({
                   fontSize: 11,
                   fontWeight: 700,
                   padding: '2px 8px',
-                  borderRadius: 999,
+                  borderRadius: 6,
                   backgroundColor: isManualMode ? '#eff6ff' : '#ecfdf5',
                   color: isManualMode ? '#1d4ed8' : '#047857',
                   border: isManualMode ? '1px solid #bfdbfe' : '1px solid #a7f3d0',

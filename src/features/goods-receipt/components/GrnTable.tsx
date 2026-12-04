@@ -26,7 +26,7 @@ interface GrnTableProps {
   onResetFilters: () => void;
 }
 
-type SortField = 'code' | 'receiveDate' | 'branchName' | 'supplierName' | 'totalAmount' | 'status';
+type SortField = 'code' | 'receiveDate' | 'supplierName' | 'totalAmount' | 'status';
 type SortOrder = 'asc' | 'desc';
 
 const formatCurrency = (val: number): string =>
@@ -76,10 +76,6 @@ export const GrnTable: FC<GrnTableProps> = ({
         case 'receiveDate':
           valA = a.rawDate;
           valB = b.rawDate;
-          break;
-        case 'branchName':
-          valA = a.branchName.toLowerCase();
-          valB = b.branchName.toLowerCase();
           break;
         case 'supplierName':
           valA = a.supplierName.toLowerCase();
@@ -135,16 +131,13 @@ export const GrnTable: FC<GrnTableProps> = ({
 
   const tableColGroup = (
     <colgroup>
+      <col style={{ width: '16%' }} />
+      <col style={{ width: '12%' }} />
+      <col style={{ width: '24%' }} />
+      <col style={{ width: '14%' }} />
       <col style={{ width: '13%' }} />
+      <col style={{ width: '12%' }} />
       <col style={{ width: '9%' }} />
-      <col style={{ width: '14%' }} />
-      <col style={{ width: '14%' }} />
-      <col style={{ width: '11%' }} />
-      <col style={{ width: '5%' }} />
-      <col style={{ width: '10%' }} />
-      <col style={{ width: '8%' }} />
-      <col style={{ width: '8%' }} />
-      <col style={{ width: '8%' }} />
     </colgroup>
   );
 
@@ -199,7 +192,7 @@ export const GrnTable: FC<GrnTableProps> = ({
           alignItems: 'center',
           justifyContent: 'center',
           padding: '3px 10px',
-          borderRadius: 9999,
+          borderRadius: 6,
           fontSize: 11.5,
           fontWeight: 600,
           whiteSpace: 'nowrap',
@@ -240,7 +233,6 @@ export const GrnTable: FC<GrnTableProps> = ({
                 [
                   ['code', 'Mã GRN'],
                   ['receiveDate', 'Ngày nhận'],
-                  ['branchName', 'Chi nhánh'],
                   ['supplierName', 'Nhà cung cấp'],
                 ] as Array<[SortField, string]>
               ).map(([field, label]) => (
@@ -255,8 +247,6 @@ export const GrnTable: FC<GrnTableProps> = ({
                   </div>
                 </th>
               ))}
-              <th style={thBaseStyle}>PO</th>
-              <th style={{ ...thBaseStyle, textAlign: 'center' }}>Dòng</th>
               <th
                 onClick={() => handleSort('totalAmount')}
                 style={{ ...thBaseStyle, cursor: 'pointer', userSelect: 'none', textAlign: 'right' }}
@@ -293,14 +283,14 @@ export const GrnTable: FC<GrnTableProps> = ({
           <tbody>
             {isLoading ? (
               <tr>
-                <td colSpan={10} style={{ textAlign: 'center', padding: '48px 16px', color: '#64748b' }}>
+                <td colSpan={7} style={{ textAlign: 'center', padding: '48px 16px', color: '#64748b' }}>
                   Đang tải danh sách phiếu nhập kho...
                 </td>
               </tr>
             ) : sortedReceipts.length === 0 ? (
               <tr>
                 <td
-                  colSpan={10}
+                  colSpan={7}
                   style={{
                     textAlign: 'center',
                     padding: '48px 16px',
@@ -315,7 +305,7 @@ export const GrnTable: FC<GrnTableProps> = ({
                       Không có phiếu nhập kho phù hợp bộ lọc
                     </span>
                     <span style={{ fontSize: 12, color: '#94a3b8' }}>
-                      Thử đổi điều kiện lọc hoặc tạo phiếu nhập kho từ PO.
+                      Thử đổi điều kiện lọc hoặc tạo phiếu nhập kho mới.
                     </span>
                     <button
                       type="button"
@@ -365,26 +355,8 @@ export const GrnTable: FC<GrnTableProps> = ({
                       {formatDisplayDate(row.rawDate, row.receiveDate)}
                     </td>
 
-                    <td style={{ ...cellEllipsis, fontSize: 12.5, fontWeight: 500 }} title={row.branchName}>
-                      {row.branchName}
-                    </td>
-
                     <td style={{ ...cellEllipsis, fontSize: 12.5, fontWeight: 600 }} title={row.supplierName}>
                       {row.supplierName}
-                    </td>
-
-                    <td style={cellEllipsis} title={row.poReference}>
-                      {row.poReference !== '—' && row.poReference !== '-' ? (
-                        <span style={{ color: '#0d9488', fontWeight: 600, fontFamily: 'monospace', fontSize: 12 }}>
-                          {row.poReference}
-                        </span>
-                      ) : (
-                        <span style={{ color: '#94a3b8' }}>—</span>
-                      )}
-                    </td>
-
-                    <td style={{ textAlign: 'center', fontSize: 12.5, color: '#475569' }}>
-                      {row.lineCount}
                     </td>
 
                     <td

@@ -32,19 +32,19 @@ export interface ProductResponse {
   isFavorite: boolean;
   taxCategory?: string;
   eligibleForVatReduction?: boolean;
-  allowRepack?: boolean;
+  isRawMaterial?: boolean;
   sellRawByWeight?: boolean;
-  /** Giá đ/kg khi đóng khay (PROCESSED). Null/0 = dùng sellingPrice (RAW). */
-  processedSellingPricePerKg?: number | null;
   isBaseUnitPurchaseUnit?: boolean;
   purchaseUnit?: string | null;
   unitPrices?: ProductUnitResponse[];
+  comboComponents?: ComboComponent[];
   createdAt: string;
   rawCreatedAt?: string;
   updatedAt?: string | null;
 }
 
 export interface ProductQueryFilter {
+  branchId?: string;
   searchTerm?: string;
   skus?: string[];
   names?: string[];
@@ -152,11 +152,12 @@ export interface ProductCreatePayload {
   internalNote?: string | null;
   hasBatches?: boolean;
   nearExpiryThresholdDays?: number | null;
-  allowRepack?: boolean;
-  processedSellingPricePerKg?: number | null;
+  isRawMaterial?: boolean;
   isFavorite?: boolean;
   isBaseUnitPurchaseUnit?: boolean;
   sellRawByWeight?: boolean;
+  productType?: string;
+  comboComponents?: ComboComponent[];
 }
 
 export interface ProductUpdatePayload {
@@ -177,12 +178,13 @@ export interface ProductUpdatePayload {
   internalNote?: string | null;
   hasBatches?: boolean;
   nearExpiryThresholdDays?: number | null;
-  allowRepack?: boolean;
-  processedSellingPricePerKg?: number | null;
+  isRawMaterial?: boolean;
   isFavorite?: boolean;
   eligibleForVatReduction?: boolean;
   isBaseUnitPurchaseUnit?: boolean;
   sellRawByWeight?: boolean;
+  productType?: string;
+  comboComponents?: ComboComponent[];
 }
 
 export interface ComboComponent {
@@ -229,9 +231,8 @@ export interface ProductItem {
   isFavorite?: boolean;
   hasBatches?: boolean;
   nearExpiryThresholdDays?: number | null;
-  allowRepack?: boolean;
+  isRawMaterial?: boolean;
   sellRawByWeight?: boolean;
-  processedSellingPricePerKg?: number | null;
   isCombo?: boolean;
   status: 'Active' | 'Discontinued' | 'Inactive';
   createdAt: string;
@@ -251,6 +252,7 @@ export interface ProductItem {
   purchaseUnit?: string;
   uomConversions?: UomConversion[];
   comboComponents?: ComboComponent[];
+  productionQuantity?: number;
   stockLedger?: StockLedgerEntry[];
   branchStocks?: BranchStock[];
 }
@@ -267,6 +269,7 @@ export interface ProductFilterState {
   pageSize: number;
 }
 
+export * from './production.types';
 export interface ProductPriceHistoryDto {
   id: string;
   productId: string;

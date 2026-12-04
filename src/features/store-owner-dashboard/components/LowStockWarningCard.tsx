@@ -102,7 +102,7 @@ export const LowStockWarningCard: React.FC = () => {
 
         <button
           type="button"
-          onClick={() => navigate('/store-owner/purchase-orders/branches')}
+          onClick={() => navigate('/store-owner/goods-receipts/create')}
           style={{
             fontSize: '12.5px',
             fontWeight: 700,
@@ -220,7 +220,7 @@ export const LowStockWarningCard: React.FC = () => {
 
               <button
                 type="button"
-                onClick={() => navigate('/store-owner/purchase-orders/create-matrix')}
+                onClick={() => navigate('/store-owner/goods-receipts/create')}
                 style={{
                   padding: '4px 12px',
                   borderRadius: 'var(--radius-pill, 9999px)',

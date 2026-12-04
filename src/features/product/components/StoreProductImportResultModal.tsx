@@ -92,13 +92,13 @@ export const StoreProductImportResultModal: FC<Props> = ({ isOpen, result, onClo
               fontWeight: 600,
             }}
           >
-            <span style={{ background: '#ecfdf5', color: '#065f46', padding: '4px 10px', borderRadius: 999 }}>
+            <span style={{ background: '#ecfdf5', color: '#065f46', padding: '4px 10px', borderRadius: 6 }}>
               {result.isPreview ? 'Hợp lệ' : 'Thành công'}: {result.summary.successCount}
             </span>
-            <span style={{ background: '#fef2f2', color: '#991b1b', padding: '4px 10px', borderRadius: 999 }}>
+            <span style={{ background: '#fef2f2', color: '#991b1b', padding: '4px 10px', borderRadius: 6 }}>
               Lỗi: {result.summary.failedCount}
             </span>
-            <span style={{ background: '#f1f5f9', color: '#334155', padding: '4px 10px', borderRadius: 999 }}>
+            <span style={{ background: '#f1f5f9', color: '#334155', padding: '4px 10px', borderRadius: 6 }}>
               Tổng dòng: {result.summary.totalRows}
             </span>
           </div>

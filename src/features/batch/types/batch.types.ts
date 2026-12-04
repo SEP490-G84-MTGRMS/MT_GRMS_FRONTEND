@@ -54,9 +54,6 @@ export interface BatchItem {
   movements: BatchMovement[];
   /** SP đơn vị nhập/gốc là kg */
   isWeightProduct?: boolean;
-  allowRepack?: boolean;
-  packagedQty?: number;
-  packageCount?: number;
   rawSellableQty?: number;
 }
 

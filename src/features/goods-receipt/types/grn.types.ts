@@ -36,16 +36,17 @@ export interface GrnBatchDetail {
 export interface GrnItemDetail {
   id: string;
   productId?: string;
-  purchaseOrderDetailId?: string;
+  unitId?: string;
+  conversionRate?: number;
   productCode: string;
   productName: string;
   unit: string;
-  orderedQty: number; // Số lượng đặt theo PO
-  receivedQty: number; // Số lượng thực nhận kiểm đếm từ NCC
-  acceptedQty?: number; // Số lượng chấp nhận nhập kho
-  rejectedQty?: number; // Số lượng bị từ chối = receivedQty - acceptedQty
-  shortageQty?: number; // Số lượng giao thiếu = Math.max(0, orderedQty - receivedQty)
-  differenceQty: number; // Chênh lệch thực tế nhập vs đặt = acceptedQty - orderedQty
+  orderedQty: number;
+  receivedQty: number;
+  acceptedQty?: number;
+  rejectedQty?: number;
+  shortageQty?: number;
+  differenceQty: number;
   rejectionReason?: RejectionReason; // Lý do từ chối nếu có hàng hỏng
   rejectionNote?: string; // Ghi chú lý do từ chối nếu là OTHER
   hasBatches?: boolean; // Gợi ý từ Product catalog
@@ -106,15 +107,7 @@ export interface GrnFilterState {
 
 export type UserRole = 'store_owner' | 'employee';
 
-export type PaymentTerm =
-  | '0'
-  | '15'
-  | '30'
-  | 'CREDIT_15'
-  | 'CREDIT_30'
-  | 'CREDIT_45'
-  | 'CASH_ON_DELIVERY'
-  | 'ADVANCE_PAID';
+export type PaymentTerm = string;
 
 export type PaymentMethod = 'Credit' | 'Cash' | 'Bank';
 

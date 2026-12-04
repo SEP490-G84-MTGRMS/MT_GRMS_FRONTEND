@@ -11,15 +11,10 @@ import {
   Folder,
   Plus,
   Loader2,
-  Tag,
-  History,
 } from 'lucide-react';
 import type { ProductItem, Category, UomConversion } from '../types';
 import { readFileAsDataUrl } from '../../../utils/imageFile';
 import { productApi } from '../api/productApi';
-import { masterCatalogApi } from '../../admin/api/masterCatalogApi';
-import type { MasterProductSuggestion } from '../../admin/types/masterCatalog.types';
-import { PriceHistoryModal } from './PriceHistoryModal';
 
 /** ĐVT "Khay/Tray" không dùng làm quy đổi cố định — giá khay = kg × PROCESSED lúc đóng khay. */
 const isTrayUnitName = (name?: string | null): boolean => {
@@ -140,7 +135,6 @@ const cellInputStyle: React.CSSProperties = { height: 34, padding: '6px 10px', f
 const errorBorderStyle: React.CSSProperties = { borderColor: '#EF4444', boxShadow: '0 0 0 2px rgba(239, 68, 68, 0.12)' };
 const cellErrorStyle: React.CSSProperties = { color: '#DC2626', fontSize: 11, marginTop: 3 };
 const cellWarnStyle: React.CSSProperties = { color: '#B45309', fontSize: 11, marginTop: 3, fontWeight: 600 };
-const radioStyle: React.CSSProperties = { accentColor: '#0F766E', width: 16, height: 16, cursor: 'pointer', margin: 0 };
 const toggleRowStyle: React.CSSProperties = {
   display: 'flex',
   alignItems: 'center',
@@ -170,7 +164,7 @@ const ToggleSwitch: React.FC<{ checked: boolean; disabled?: boolean; label?: str
       width: 40,
       height: 22,
       flexShrink: 0,
-      borderRadius: 999,
+      borderRadius: 6,
       border: 'none',
       padding: 0,
       background: checked ? '#0D9488' : '#CBD5E1',
@@ -186,7 +180,7 @@ const ToggleSwitch: React.FC<{ checked: boolean; disabled?: boolean; label?: str
         left: checked ? 21 : 3,
         width: 16,
         height: 16,
-        borderRadius: '50%',
+        borderRadius: 4,
         background: '#FFFFFF',
         boxShadow: '0 1px 2px rgba(0,0,0,0.2)',
         transition: 'left 0.15s ease',
@@ -219,37 +213,6 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   const [barcode, setBarcode] = useState('');
   const [productName, setProductName] = useState('');
   const [categoryId, setCategoryId] = useState('');
-
-  // Master Catalog auto-lookup state
-  const [masterSuggestion, setMasterSuggestion] = useState<MasterProductSuggestion | null>(null);
-  const [isLookingUpMaster, setIsLookingUpMaster] = useState(false);
-
-  useEffect(() => {
-    if (productToEdit || !isOpen) {
-      setMasterSuggestion(null);
-      return;
-    }
-
-    const trimmed = barcode.trim();
-    if (trimmed.length < 8) {
-      setMasterSuggestion(null);
-      return;
-    }
-
-    const timer = setTimeout(async () => {
-      setIsLookingUpMaster(true);
-      try {
-        const suggestion = await masterCatalogApi.lookupByBarcode(trimmed);
-        setMasterSuggestion(suggestion);
-      } catch {
-        setMasterSuggestion(null);
-      } finally {
-        setIsLookingUpMaster(false);
-      }
-    }, 450);
-
-    return () => clearTimeout(timer);
-  }, [barcode, productToEdit, isOpen]);
 
   // Category Searchable Dropdown state (phong cách tương tự EmployeeFormModal)
   const [isCategoryDropdownOpen, setIsCategoryDropdownOpen] = useState(false);
@@ -317,10 +280,8 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   const [hasBatches, setHasBatches] = useState<boolean>(false);
   /** Số ngày cận hạn; rỗng = mặc định 30. */
   const [nearExpiryThresholdDays, setNearExpiryThresholdDays] = useState<string>('');
-  const [allowRepack, setAllowRepack] = useState<boolean>(false);
-  /** Giá đ/kg khi đóng khay (PROCESSED). Mặc định = RAW khi bật chia khay. */
-  const [processedSellingPrice, setProcessedSellingPrice] = useState<number>(0);
-  const [processedPriceDirty, setProcessedPriceDirty] = useState<boolean>(false);
+  const [isRawMaterial, setIsRawMaterial] = useState<boolean>(false);
+  const [sellRawByWeight, setSellRawByWeight] = useState<boolean>(false);
   const [eligibleForVatReduction, setEligibleForVatReduction] = useState<boolean>(false);
 
   // Trạng thái lưu (loading)
@@ -333,61 +294,12 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   const [deletedUnitIds, setDeletedUnitIds] = useState<string[]>([]);
   const baseUnitInputRef = useRef<HTMLInputElement>(null);
 
-  const handleApplyMasterSuggestion = () => {
-    if (!masterSuggestion) return;
-
-    if (!productName.trim()) {
-      setProductName(masterSuggestion.name);
-    }
-    if (masterSuggestion.imageUrl && images.length === 0) {
-      setImages([masterSuggestion.imageUrl]);
-    }
-
-    if (categories && categories.length > 0 && masterSuggestion.categoryName) {
-      const match = categories.find(
-        (c) =>
-          c.name.toLowerCase().includes(masterSuggestion.categoryName.toLowerCase()) ||
-          masterSuggestion.categoryName.toLowerCase().includes(c.name.toLowerCase())
-      );
-      if (match) {
-        setCategoryId(match.id);
-      }
-    }
-
-    setUnitRows((previousRows) => {
-      const currentBase = previousRows.find((row) => row.isBaseUnit)
-        ?? createUnitRow({ isBaseUnit: true, isPurchaseUnit: true });
-      const basePrice = masterSuggestion.suggestedRetailPrice && currentBase.sellingPrice === 0
-        ? masterSuggestion.suggestedRetailPrice
-        : currentBase.sellingPrice;
-      const baseRow: FormUnitRow = {
-        ...currentBase,
-        unitName: masterSuggestion.baseUnit || currentBase.unitName,
-        sellingPrice: basePrice,
-      };
-      const suggestedUnits = (masterSuggestion.units || [])
-        .filter((unit) => unit.unitName.trim().toLowerCase() !== baseRow.unitName.trim().toLowerCase())
-        .map((unit) => createUnitRow({
-          unitName: unit.unitName,
-          convertsToQty: unit.conversionRate,
-          convertsToId: baseRow.id,
-          barcode: unit.barcode || '',
-          sellingPrice: basePrice > 0 ? Math.round(basePrice * unit.conversionRate) : 0,
-          isPurchaseUnit: Boolean(unit.isPurchaseUnit),
-        }));
-      return [baseRow, ...suggestedUnits];
-    });
-
-    setMasterSuggestion(null);
-  };
-
   // 5. Mô tả & Ghi chú sản phẩm
   const [description, setDescription] = useState('');
 
   // Alerts & Validation Popup
   const [warningMsg, setWarningMsg] = useState('');
   const [validationPopupMsg, setValidationPopupMsg] = useState<string>('');
-  const [showPriceHistory, setShowPriceHistory] = useState(false);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const [touched, setTouched] = useState<{
     productCode?: boolean;
@@ -424,14 +336,8 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
             ? String(productToEdit.nearExpiryThresholdDays)
             : ''
         );
-        setAllowRepack(Boolean(productToEdit.allowRepack));
-        {
-          const raw = productToEdit.sellingPrice || 0;
-          const processed = Number(productToEdit.processedSellingPricePerKg);
-          const hasCustomProcessed = Number.isFinite(processed) && processed > 0 && processed !== raw;
-          setProcessedSellingPrice(hasCustomProcessed ? processed : raw);
-          setProcessedPriceDirty(hasCustomProcessed);
-        }
+        setIsRawMaterial(Boolean(productToEdit.isRawMaterial));
+        setSellRawByWeight(Boolean(productToEdit.sellRawByWeight));
         setEligibleForVatReduction(Boolean((productToEdit as any).eligibleForVatReduction));
         setIsSubmitting(false);
         setDeletedUnitIds([]);
@@ -546,14 +452,12 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
         setCategoryId(categories[0]?.id || '');
         setImages([]);
 
-        setProcessedSellingPrice(0);
-        setProcessedPriceDirty(false);
-
         setIsFavorite(false);
         setProductStatus('Active');
         setHasBatches(false);
         setNearExpiryThresholdDays('');
-        setAllowRepack(false);
+        setIsRawMaterial(false);
+        setSellRawByWeight(false);
         setIsSubmitting(false);
 
         setUnitRows([createUnitRow({ isBaseUnit: true, isPurchaseUnit: true })]);
@@ -586,30 +490,9 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   const sellingPrice = baseRow?.sellingPrice ?? 0;
   const costPrice = baseRow?.costPrice ?? 0;
   const baseUnit = baseRow?.unitName ?? '';
-  const purchaseRow = unitRows.find((r) => r.isPurchaseUnit) ?? baseRow;
-  const effectivePurchaseUnitName = (purchaseRow?.unitName || '').trim();
-  const isPurchaseUnitKg = effectivePurchaseUnitName.toLowerCase() === 'kg';
 
   const patchUnitRow = (id: string, patch: Partial<FormUnitRow>) => {
     setUnitRows((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)));
-  };
-
-  const handleAllowRepackChange = (next: boolean) => {
-    setAllowRepack(next);
-    if (next) {
-      setHasBatches(true);
-      const tray = unitRows.filter((u) => isTrayUnitName(u.unitName));
-      if (tray.length > 0) {
-        setDeletedUnitIds((ids) => [
-          ...ids,
-          ...tray.map((u) => u.id).filter((id) => id && !id.startsWith('uom-') && !ids.includes(id)),
-        ]);
-        setUnitRows((prev) => prev.filter((u) => !isTrayUnitName(u.unitName)));
-      }
-      if (!processedPriceDirty) {
-        setProcessedSellingPrice(sellingPrice);
-      }
-    }
   };
 
   // Định dạng hiển thị số tiền có dấu chấm phân cách hàng nghìn (VD: 1.000.000)
@@ -670,8 +553,8 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       : '';
 
   const sellingPriceError =
-    sellingPrice <= 0 || sellingPrice > 1_000_000_000
-      ? 'Giá bán phải lớn hơn 0 và không vượt quá 1.000.000.000 đ.'
+    sellingPrice < 0 || sellingPrice > 1_000_000_000
+      ? 'Giá bán phải từ 0 đến 1.000.000.000 đ.'
       : '';
 
   const trimmedBaseUnit = baseUnit.trim();
@@ -712,7 +595,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
             : chain.error || '';
 
     const priceError =
-      row.sellingPrice <= 0 || row.sellingPrice > 1_000_000_000 ? 'Giá bán phải lớn hơn 0 và tối đa 1.000.000.000 đ.' : '';
+      row.sellingPrice < 0 || row.sellingPrice > 1_000_000_000 ? 'Giá bán phải từ 0 đến 1.000.000.000 đ.' : '';
 
     const rowCostError =
       row.costPrice < 0 || row.costPrice > 1_000_000_000 ? 'Giá vốn tối đa 1.000.000.000 đ.' : '';
@@ -773,14 +656,6 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
     });
   };
 
-  const handleSelectPurchaseUnit = (id: string) => {
-    const selected = unitRows.find((u) => u.id === id);
-    setUnitRows((prev) => prev.map((r) => ({ ...r, isPurchaseUnit: r.id === id })));
-    if ((selected?.unitName || '').trim().toLowerCase() !== 'kg') {
-      setAllowRepack(false);
-    }
-  };
-
   const handleUpdateUnitRow = (
     id: string,
     field: keyof FormUnitRow,
@@ -793,14 +668,8 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       return;
     }
     const row = unitRows.find((r) => r.id === id);
-    if (!row?.isBaseUnit && field === 'costPrice') {
+    if ((!row?.isBaseUnit || Boolean(productToEdit)) && field === 'costPrice') {
       return;
-    }
-    if (field === 'sellingPrice' && row?.isBaseUnit && allowRepack && !processedPriceDirty) {
-      setProcessedSellingPrice(Number(value) || 0);
-    }
-    if (field === 'unitName' && row?.isPurchaseUnit && String(value).trim().toLowerCase() !== 'kg') {
-      setAllowRepack(false);
     }
     if (row?.isBaseUnit && (field === 'convertsToQty' || field === 'convertsToId')) {
       patchUnitRow(id, { convertsToQty: 1, convertsToId: null });
@@ -876,9 +745,6 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       }
       return next;
     });
-    if (removed.isPurchaseUnit && (removed.unitName || '').trim().toLowerCase() === 'kg') {
-      setAllowRepack(false);
-    }
   };
 
   // Image preview handler (chỉ đọc cục bộ, backend upload lên Cloudinary khi bấm Lưu)
@@ -994,20 +860,9 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       return;
     }
 
-    if (sellingPrice <= 0 || sellingPrice > 1_000_000_000) {
-      triggerValidationError('Giá bán phải lớn hơn 0 và không vượt quá 1.000.000.000 đ.');
+    if (sellingPrice < 0 || sellingPrice > 1_000_000_000) {
+      triggerValidationError('Giá bán phải từ 0 đến 1.000.000.000 đ.');
       return;
-    }
-    if (isPurchaseUnitKg && allowRepack) {
-      const processed = processedSellingPrice > 0 ? processedSellingPrice : sellingPrice;
-      if (processed <= 0) {
-        triggerValidationError('Giá khi đóng khay (đ/kg) phải lớn hơn 0, hoặc để trùng giá nguyên quả.');
-        return;
-      }
-      if (processed > 1_000_000_000) {
-        triggerValidationError('Giá khi đóng khay không được vượt quá 1.000.000.000 đ.');
-        return;
-      }
     }
     if (costPrice < 0 || costPrice > 1_000_000_000) {
       triggerValidationError('Giá vốn không được nhỏ hơn 0 hoặc vượt quá 1.000.000.000 đ.');
@@ -1019,7 +874,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       return;
     }
 
-    if ((hasBatches || (isPurchaseUnitKg && allowRepack)) && nearExpiryThresholdDays.trim() !== '') {
+    if (hasBatches && nearExpiryThresholdDays.trim() !== '') {
       const parsedDays = Number(nearExpiryThresholdDays.trim());
       if (!Number.isInteger(parsedDays) || parsedDays < 1 || parsedDays > 3650) {
         triggerValidationError('Số ngày cảnh báo cận hạn phải là số nguyên từ 1 đến 3650 ngày.');
@@ -1048,9 +903,9 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
           triggerValidationError('Vui lòng nhập tên cho tất cả các đơn vị.');
           return;
         }
-        if ((!row.isBaseUnit || allowRepack) && isTrayUnitName(uName)) {
+        if (!row.isBaseUnit && isTrayUnitName(uName)) {
           triggerValidationError(
-            'Không dùng ĐVT "Khay" trong quy đổi. Dùng "Giá khi đóng khay (đ/kg)" khi bật chia khay / chế biến.'
+            'Không dùng ĐVT "Khay" trong quy đổi.'
           );
           return;
         }
@@ -1074,8 +929,8 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
           triggerValidationError(`Đơn vị "${uName}": hệ số quy đổi phải lớn hơn 0 và không vượt quá 100.000.`);
           return;
         }
-        if (row.sellingPrice <= 0 || row.sellingPrice > 1_000_000_000) {
-          triggerValidationError(`Giá bán của đơn vị "${uName}" phải lớn hơn 0 và không vượt quá 1.000.000.000 đ.`);
+        if (row.sellingPrice < 0 || row.sellingPrice > 1_000_000_000) {
+          triggerValidationError(`Giá bán của đơn vị "${uName}" phải từ 0 đến 1.000.000.000 đ.`);
           return;
         }
         if (row.isBaseUnit && (row.costPrice < 0 || row.costPrice > 1_000_000_000)) {
@@ -1116,13 +971,6 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
         (r) => r.id !== base.id && !isTrayUnitName(r.unitName)
       );
 
-      const repackOn = isPurchaseUnitKg && allowRepack;
-      const processedEffective = repackOn
-        ? processedSellingPrice > 0
-          ? processedSellingPrice
-          : base.sellingPrice
-        : null;
-
       const unitsToSave: UomConversion[] = extras.map((r) => {
         const chain = resolveUnitChain(r.id, unitRows);
         return {
@@ -1152,17 +1000,17 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
         imageUrls: images,
         baseUnit: base.unitName.trim(),
         sellingPrice: base.sellingPrice,
-        processedSellingPricePerKg: processedEffective,
         costPrice: costToSave,
         isFavorite,
         status: productStatus,
-        hasBatches: hasBatches || repackOn,
+        hasBatches,
         nearExpiryThresholdDays: (() => {
-          if (!(hasBatches || repackOn)) return null;
+          if (!hasBatches) return null;
           const n = Number(nearExpiryThresholdDays);
           return Number.isFinite(n) && n > 0 ? Math.floor(n) : null;
         })(),
-        allowRepack: repackOn,
+        isRawMaterial,
+        sellRawByWeight,
         eligibleForVatReduction,
         description: description.trim() || undefined,
         internalNote: productToEdit?.internalNote ?? undefined,
@@ -1180,15 +1028,14 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
         setBarcode('');
         setProductName('');
         setImages([]);
-        setProcessedSellingPrice(0);
-        setProcessedPriceDirty(false);
         setUnitRows([createUnitRow({ isBaseUnit: true, isPurchaseUnit: true })]);
         setDeletedUnitIds([]);
         setDescription('');
         setIsFavorite(false);
         setProductStatus('Active');
         setHasBatches(false);
-        setAllowRepack(false);
+        setIsRawMaterial(false);
+        setSellRawByWeight(false);
         setWarningMsg('');
         setValidationPopupMsg('');
         setHasSubmitted(false);
@@ -1215,7 +1062,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
             display: 'flex',
             flexDirection: 'column',
             overflow: 'hidden',
-            borderRadius: 16,
+            borderRadius: 8,
           }}
         >
           {/* ========================================================= */}
@@ -1234,7 +1081,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                   <span
                     style={{
                       padding: '1px 8px',
-                      borderRadius: 999,
+                      borderRadius: 6,
                       fontWeight: 600,
                       fontSize: 11.5,
                       ...(productStatus === 'Active'
@@ -1249,31 +1096,6 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
               )}
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              {isEditing && productToEdit && (
-                <button
-                  type="button"
-                  onClick={() => setShowPriceHistory(true)}
-                  disabled={isSubmitting}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 6,
-                    height: 34,
-                    padding: '0 12px',
-                    borderRadius: 8,
-                    border: '1px solid #ddd6fe',
-                    background: '#f5f3ff',
-                    color: '#6d28d9',
-                    fontSize: 12.5,
-                    fontWeight: 600,
-                    cursor: isSubmitting ? 'not-allowed' : 'pointer',
-                  }}
-                  title="Xem lịch sử thay đổi giá trước khi chỉnh sửa"
-                >
-                  <History size={15} />
-                  Lịch sử giá
-                </button>
-              )}
               <button
                 type="button"
                 className="custom-modal-close"
@@ -1402,11 +1224,6 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                           <label style={{ fontSize: 13, fontWeight: 600, color: '#334155' }}>
                             Mã vạch
                           </label>
-                          {isLookingUpMaster && (
-                            <span style={{ fontSize: 11, color: '#0066FF', fontStyle: 'italic' }}>
-                              (Đang tra mẫu...)
-                            </span>
-                          )}
                         </div>
                         <span style={{ fontSize: 11, color: barcode.length > 50 ? '#DC2626' : '#94A3B8' }}>
                           {barcode.length}/50
@@ -1428,53 +1245,6 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                         <div style={{ color: '#DC2626', fontSize: 11.5, marginTop: 4, display: 'flex', alignItems: 'center', gap: 4 }}>
                           <AlertCircle size={13} style={{ flexShrink: 0 }} />
                           <span>{barcodeError}</span>
-                        </div>
-                      )}
-                      {masterSuggestion && (
-                        <div
-                          style={{
-                            marginTop: 8,
-                            padding: '8px 12px',
-                            background: '#F0F6FF',
-                            border: '1px solid #BFDBFE',
-                            borderRadius: '10px',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            gap: 8,
-                          }}
-                        >
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, overflow: 'hidden' }}>
-                            {masterSuggestion.imageUrl ? (
-                              <img
-                                src={masterSuggestion.imageUrl}
-                                alt=""
-                                style={{ width: 28, height: 28, borderRadius: 6, objectFit: 'cover', flexShrink: 0 }}
-                              />
-                            ) : (
-                              <Tag size={16} color="#0066FF" style={{ flexShrink: 0 }} />
-                            )}
-                            <div style={{ fontSize: 12, color: '#1E40AF', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                              Thư viện mẫu: <strong>{masterSuggestion.name}</strong>
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={handleApplyMasterSuggestion}
-                            style={{
-                              padding: '4px 10px',
-                              borderRadius: '9999px',
-                              background: '#0066FF',
-                              color: '#FFFFFF',
-                              border: 'none',
-                              fontSize: 11.5,
-                              fontWeight: 600,
-                              cursor: 'pointer',
-                              whiteSpace: 'nowrap',
-                            }}
-                          >
-                            Tự động điền
-                          </button>
                         </div>
                       )}
                     </div>
@@ -1988,20 +1758,20 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                   </div>
 
                   {/* Hàng ảnh thumbnail preview */}
-                  <div
-                    style={{
-                      display: 'flex',
-                      gap: 8,
-                      marginTop: 10,
-                      width: '100%',
-                      paddingTop: 10,
-                      borderTop: '1px solid #E2E8F0',
-                      justifyContent: 'center',
-                      flexWrap: 'wrap',
-                    }}
-                  >
-                    {images.length > 0 ? (
-                      images.map((img, idx) => (
+                  {images.length > 0 && (
+                    <div
+                      style={{
+                        display: 'flex',
+                        gap: 8,
+                        marginTop: 10,
+                        width: '100%',
+                        paddingTop: 10,
+                        borderTop: '1px solid #E2E8F0',
+                        justifyContent: 'center',
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      {images.map((img, idx) => (
                         <div
                           key={idx}
                           onClick={() => setPreviewImageModalUrl(img)}
@@ -2090,28 +1860,9 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                             &times;
                           </button>
                         </div>
-                      ))
-                    ) : (
-                      // 4 ô thumbnail placeholder như wireframe
-                      [1, 2, 3, 4].map((i) => (
-                        <div
-                          key={i}
-                          style={{
-                            width: 40,
-                            height: 40,
-                            borderRadius: 6,
-                            border: '1px solid #E2E8F0',
-                            backgroundColor: '#F8FAFC',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                          }}
-                        >
-                          <span style={{ fontSize: 14, opacity: 0.4 }}>🖼️</span>
-                        </div>
-                      ))
-                    )}
-                  </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -2134,7 +1885,6 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                       <th style={{ ...thStyle, textAlign: 'right', width: 155, minWidth: 145 }}>
                         Giá bán <span style={{ color: '#EF4444' }}>*</span>
                       </th>
-                      <th style={{ ...thStyle, textAlign: 'center', width: 76 }}>ĐV nhập</th>
                       <th style={{ ...thStyle, width: 44 }}></th>
                     </tr>
                   </thead>
@@ -2160,6 +1910,8 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                       const effectiveCostPrice = row.isBaseUnit
                         ? costPrice
                         : Math.round(costPrice * rateToBase);
+                      const isEditingProduct = Boolean(productToEdit);
+                      const isCostDisabled = !row.isBaseUnit || isEditingProduct;
 
                       return (
                         <tr key={row.id} style={{ borderBottom: '1px solid #F1F5F9', verticalAlign: 'top' }}>
@@ -2287,28 +2039,33 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                                   className="filter-input"
                                   placeholder="0"
                                   value={formatCurrencyInput(effectiveCostPrice)}
-                                  disabled={!row.isBaseUnit}
-                                  readOnly={!row.isBaseUnit}
-                                  title={
-                                    !row.isBaseUnit
-                                      ? 'Giá vốn tự động tính theo Đơn vị cơ bản × Quy đổi'
-                                      : undefined
-                                  }
+                                  disabled={isCostDisabled}
                                   onChange={(e) => {
-                                    if (!row.isBaseUnit) return;
+                                    if (isCostDisabled) return;
                                     handleUpdateUnitRow(row.id, 'costPrice', parseCurrencyInput(e.target.value));
                                     setTouched((prev) => ({ ...prev, costPrice: true }));
                                   }}
                                   onFocus={(e) => {
-                                    if (row.isBaseUnit) e.target.select();
+                                    if (!isCostDisabled) e.target.select();
                                   }}
+                                  title={
+                                    !row.isBaseUnit
+                                      ? 'Giá vốn tự động tính theo Đơn vị cơ bản × Quy đổi'
+                                      : isEditingProduct
+                                        ? 'Không thể chỉnh sửa giá vốn khi cập nhật sản phẩm'
+                                        : 'Nhập giá vốn cho đơn vị cơ bản'
+                                  }
                                   style={{
                                     ...cellInputStyle,
                                     width: '100%',
                                     boxSizing: 'border-box',
                                     textAlign: 'right',
-                                    ...(!row.isBaseUnit
-                                      ? { backgroundColor: '#F1F5F9', color: '#64748B', cursor: 'not-allowed' }
+                                    ...(isCostDisabled
+                                      ? {
+                                          backgroundColor: '#F1F5F9',
+                                          color: '#64748B',
+                                          cursor: 'not-allowed',
+                                        }
                                       : {}),
                                     ...(showCostErr ? errorBorderStyle : {}),
                                   }}
@@ -2353,18 +2110,6 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                                 row.sellingPrice < effectiveCostPrice && (
                                   <div style={cellWarnStyle}>Thấp hơn giá vốn</div>
                                 )}
-                            </div>
-                          </td>
-                          <td style={{ ...tdStyle, textAlign: 'center' }}>
-                            <div style={{ paddingTop: 29, display: 'flex', justifyContent: 'center' }}>
-                              <input
-                                type="radio"
-                                name="product-purchase-unit"
-                                checked={row.isPurchaseUnit}
-                                onChange={() => handleSelectPurchaseUnit(row.id)}
-                                title="Đơn vị nhập hàng"
-                                style={radioStyle}
-                              />
                             </div>
                           </td>
                           <td style={{ ...tdStyle, textAlign: 'center' }}>
@@ -2429,20 +2174,17 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                   <div>
                     <div style={toggleTitleStyle}>Quản lý theo lô &amp; hạn sử dụng (FEFO)</div>
                     <div style={toggleHintStyle}>
-                      {allowRepack && isPurchaseUnitKg
-                        ? 'Bắt buộc bật khi cho chia khay.'
-                        : 'Mỗi lần nhập tạo một lô có HSD; xuất bán lô hết hạn trước.'}
+                      Mỗi lần nhập tạo một lô có HSD; xuất bán lô hết hạn trước.
                     </div>
                   </div>
                   <ToggleSwitch
                     label="Quản lý theo lô & hạn sử dụng (FEFO)"
-                    checked={hasBatches || (allowRepack && isPurchaseUnitKg)}
-                    disabled={allowRepack && isPurchaseUnitKg}
+                    checked={hasBatches}
                     onChange={setHasBatches}
                   />
                 </div>
 
-                {(hasBatches || (allowRepack && isPurchaseUnitKg)) && (
+                {hasBatches && (
                   <div style={{ ...toggleRowStyle, alignItems: 'center' }}>
                     <div style={{ flex: 1 }}>
                       <div style={toggleTitleStyle}>Thời gian cận hạn</div>
@@ -2468,62 +2210,33 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
 
                 <div style={toggleRowStyle}>
                   <div>
-                    <div style={{ ...toggleTitleStyle, color: isPurchaseUnitKg ? '#0F172A' : '#94A3B8' }}>
-                      Cho chia khay / chế biến
-                    </div>
+                    <div style={toggleTitleStyle}>Hàng nguyên liệu</div>
                     <div style={toggleHintStyle}>
-                      {isPurchaseUnitKg
-                        ? 'Hàng nhập theo KG có thể đóng khay; giá khay tính theo khối lượng thực tế lúc đóng.'
-                        : `Chỉ áp dụng khi đơn vị nhập là KG (hiện tại: ${effectivePurchaseUnitName || 'chưa chọn'}).`}
+                      Đánh dấu là hàng nguyên liệu để chọn làm hàng thành phần khi tạo hàng sản xuất.
                     </div>
                   </div>
                   <ToggleSwitch
-                    checked={allowRepack && isPurchaseUnitKg}
-                    disabled={!isPurchaseUnitKg}
-                    onChange={handleAllowRepackChange}
+                    label="Hàng nguyên liệu"
+                    checked={isRawMaterial}
+                    disabled={isSubmitting}
+                    onChange={setIsRawMaterial}
                   />
                 </div>
 
-                {isPurchaseUnitKg && allowRepack && (
-                  <div style={{ padding: '12px 14px', margin: '0 0 6px 0', background: '#F0FDFA', border: '1px solid #CCFBF1', borderRadius: 8 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
-                      <label style={{ fontSize: 13, fontWeight: 600, color: '#334155', minWidth: 170 }}>
-                        Giá khi đóng khay (đ/kg)
-                      </label>
-                      <div style={{ position: 'relative', display: 'flex', alignItems: 'center', width: 200 }}>
-                        <input
-                          type="text"
-                          inputMode="numeric"
-                          className="filter-input"
-                          style={{ paddingRight: 32, fontWeight: 600 }}
-                          placeholder="Mặc định = giá nguyên quả"
-                          value={formatCurrencyInput(processedSellingPrice)}
-                          onChange={(e) => {
-                            setProcessedPriceDirty(true);
-                            setProcessedSellingPrice(parseCurrencyInput(e.target.value));
-                          }}
-                          onFocus={(e) => e.target.select()}
-                        />
-                        <span style={{ position: 'absolute', right: 12, fontSize: 13, fontWeight: 600, color: '#64748B', pointerEvents: 'none' }}>
-                          đ
-                        </span>
-                      </div>
-                      {processedSellingPrice > 0 && (
-                        <span style={{ fontSize: 12.5, color: '#0F766E', fontWeight: 600 }}>
-                          Ví dụ: khay 0,5 kg → {(Math.round((0.5 * processedSellingPrice) / 100) * 100).toLocaleString('vi-VN')} đ
-                        </span>
-                      )}
+                <div style={{ ...toggleRowStyle, borderBottom: 'none' }}>
+                  <div>
+                    <div style={toggleTitleStyle}>Cho phép nhập số lượng thập phân</div>
+                    <div style={toggleHintStyle}>
+                      Cho phép nhập số lượng lẻ thập phân (VD: 0,5) khi bán hàng và khi tạo hàng sản xuất (kg, tấn, lít, mét...)
                     </div>
-                    <div style={{ ...toggleHintStyle, marginTop: 6 }}>
-                      Dưa/gọt sẵn: đặt khác giá nguyên quả. Thịt chỉ chia khay: để trùng giá nguyên quả.
-                    </div>
-                    {costPrice > 0 && processedSellingPrice > 0 && processedSellingPrice < costPrice && (
-                      <div style={{ ...cellWarnStyle, fontSize: 12 }}>
-                        Giá đóng khay đang thấp hơn giá vốn ({costPrice.toLocaleString('vi-VN')} đ/kg).
-                      </div>
-                    )}
                   </div>
-                )}
+                  <ToggleSwitch
+                    label="Cho phép nhập số lượng thập phân"
+                    checked={sellRawByWeight}
+                    disabled={isSubmitting}
+                    onChange={setSellRawByWeight}
+                  />
+                </div>
               </div>
             </div>
 
@@ -2574,6 +2287,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                 {productStatus === 'Active' ? 'Đang bán' : 'Ngừng KD'}
               </span>
               <ToggleSwitch
+                label="Trạng thái kinh doanh"
                 checked={productStatus === 'Active'}
                 disabled={isSubmitting}
                 onChange={(next) => setProductStatus(next ? 'Active' : 'Discontinued')}
@@ -2744,14 +2458,6 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
         )}
 
       </div>
-      {showPriceHistory && productToEdit && (
-        <PriceHistoryModal
-          isOpen={showPriceHistory}
-          onClose={() => setShowPriceHistory(false)}
-          productId={productToEdit.id}
-          productName={productToEdit.productName}
-        />
-      )}
     </>
   );
 };
