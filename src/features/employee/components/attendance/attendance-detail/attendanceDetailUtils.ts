@@ -2,7 +2,7 @@
  * Các hàm tiện ích thuần và hàm validate cho modal chi tiết & chấm công thủ công (`AttendanceDetailModal`):
  * - Nhận diện chế độ chấm công (`working` / `paid_leave` / `unpaid_leave`).
  * - Trích xuất giờ `HH:mm` từ chuỗi ISO hoặc chuỗi giờ.
- * - Kiểm tra hợp lệ đầu vào khi chấm công thủ công và lý do hủy chấm công FaceID.
+ * - Kiểm tra hợp lệ đầu vào khi chấm công thủ công và lý do hủy chấm công.
  * - Sinh cấu hình badge trạng thái hiển thị cho Nhân viên và Chủ cửa hàng / Quản lý.
  */
 import type { AttendanceRecord } from '../../../types';
@@ -20,7 +20,7 @@ export type AttendanceModeType = 'working' | 'paid_leave' | 'unpaid_leave';
  * Nhận diện chế độ chấm công hiện tại của ca làm việc dựa trên loại duyệt, phương thức check-in và trạng thái ca.
  *
  * @param approvalType Loại duyệt/phép của ca từ backend (VD: `'PAID_LEAVE'`, `'UNPAID_LEAVE'`, `'OVERTIME'`).
- * @param checkInMethod Phương thức chấm công vào ca (VD: `'FACE_ID'`, `'MANUAL'`, `'MANUAL_PAID_LEAVE'`, `'MANUAL_UNPAID_LEAVE'`).
+ * @param checkInMethod Phương thức chấm công vào ca (VD: `'MANUAL'`, `'INCIDENT_PENDING'`, `'INCIDENT_EXPLAINED'`, `'MANUAL_PAID_LEAVE'`, `'MANUAL_UNPAID_LEAVE'`).
  * @param status Trạng thái tổng thể của lịch làm việc (VD: `'Scheduled'`, `'InProgress'`, `'Completed'`, `'Cancelled'`).
  * @returns Chế độ chấm công tương ứng (`'paid_leave'`, `'unpaid_leave'` hoặc mặc định `'working'`).
  */
@@ -113,21 +113,13 @@ export function validateManualAttendanceInputs(
 
 /**
  * Kiểm tra hợp lệ lý do hủy kết quả chấm công (Reset).
- * - Bắt buộc nhập lý do đối với ca đã chấm công bằng FaceID để phục vụ đối soát audit.
  * - Giới hạn độ dài lý do tối đa 255 ký tự.
  *
  * @param reason Chuỗi lý do do quản lý nhập.
- * @param isFaceIdAttendance `true` nếu ca có phương thức check-in hoặc check-out bằng `FACE_ID`.
  * @returns Thông báo lỗi tiếng Việt nếu không hợp lệ, hoặc `null` nếu hợp lệ.
  */
-export function validateResetAttendanceReason(
-  reason: string,
-  isFaceIdAttendance: boolean
-): string | null {
+export function validateResetAttendanceReason(reason: string): string | null {
   const trimmed = reason.trim();
-  if (isFaceIdAttendance && !trimmed) {
-    return 'Ca làm việc đã chấm công bằng FaceID. Vui lòng nhập lý do hủy chấm công.';
-  }
   if (trimmed.length > 255) {
     return 'Lý do hủy chấm công tối đa 255 ký tự.';
   }

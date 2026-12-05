@@ -32,13 +32,12 @@ export interface EmployeeBackendSummaryDto {
   userId?: string | null;
   userName?: string | null;
   createdAt: string;
-  hasFaceId: boolean;
   /** Trường mở rộng tùy chọn nếu BE bổ sung chính sách HĐLĐ */
   hasLaborContract?: boolean;
   insuranceBaseSalary?: number | null;
 }
 
-/** Thông tin chi tiết đầy đủ hồ sơ nhân viên (cá nhân, lương, ngân hàng, tài khoản, FaceID) */
+/** Thông tin chi tiết đầy đủ hồ sơ nhân viên (cá nhân, lương, ngân hàng, tài khoản) */
 export interface EmployeeBackendDetailDto {
   id: string;
   employeeCode: string;
@@ -69,9 +68,6 @@ export interface EmployeeBackendDetailDto {
   bankAccountHolder?: string | null;
   createdAt: string;
   updatedAt?: string | null;
-  faceDescriptor?: string | null;
-  faceImageUrls?: string | null;
-  faceRegisteredAt?: string | null;
   /** Trường mở rộng tùy chọn phía FE / tương thích ngược */
   branchIds?: string[];
   hasLaborContract?: boolean;
@@ -192,13 +188,9 @@ export interface Employee {
   bankName?: string;
   bankAccountHolder?: string;
 
-  // Status, FaceID & Financial summary
+  // Status & Financial summary
   status: EmployeeStatus;
   debtAmount: number;
-  faceDescriptor?: string | null;
-  faceImageUrls?: string[] | string | null;
-  faceRegisteredAt?: string | null;
-  hasFaceId?: boolean;
   createdAt?: string;
   updatedAt?: string | null;
 

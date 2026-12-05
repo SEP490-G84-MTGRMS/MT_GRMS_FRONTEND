@@ -176,7 +176,7 @@ describe('PayslipPaymentModal - VietQR Napas 247', () => {
 
     expect(await screen.findByText('Xác nhận thanh toán lương')).toBeDefined();
     expect(screen.getByText(/khóa toàn bộ/i)).toBeDefined();
-    expect(screen.getByText(/Chấm công \(FaceID, tự chấm công, chấm công thủ công\)/i)).toBeDefined();
+    expect(screen.getByText(/Chấm công \(tự chấm công, chấm công thủ công\)/i)).toBeDefined();
     expect(screen.getByText(/Gửi và duyệt phiếu yêu cầu/i)).toBeDefined();
     expect(screen.getByText(/Tạo mới và chỉnh sửa lịch làm việc trong tháng/i)).toBeDefined();
     expect(payslipApi.payPayslip).not.toHaveBeenCalled();

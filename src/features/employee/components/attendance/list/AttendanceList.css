@@ -24,12 +24,20 @@
   flex-wrap: wrap;
 }
 
-.emp-btn.emp-btn-primary.attl-faceid-btn {
+.emp-btn.emp-btn-primary.attl-request-checkin-btn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   background-color: #0F766E;
   border-color: #0F766E;
+}
+
+.emp-btn.emp-btn-primary.attl-request-checkout-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background-color: #D97706;
+  border-color: #D97706;
 }
 
 .emp-btn.attl-inline-btn {

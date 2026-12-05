@@ -235,7 +235,7 @@ export const mapScheduleToAttendanceRecord = (
     lateMinutes: effectiveLateMinutes,
     workHours: s.actualWorkHours > 0 ? s.actualWorkHours : (s.durationHours || 0),
     gpsLocation: s.branchName || 'Chi nhánh',
-    deviceInfo: s.checkInMethod || (s.checkInFaceImageUrl ? 'Khuôn mặt (FaceID)' : 'QR Code / GPS'),
+    deviceInfo: s.checkInMethod || 'Chấm công hệ thống',
     checkInMethod: s.checkInMethod || undefined,
     approvalType: s.approvalType || undefined,
     approvalStatus: String(s.approvalStatus ?? ''),

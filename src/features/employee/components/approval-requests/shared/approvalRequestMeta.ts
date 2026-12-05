@@ -29,13 +29,13 @@ export const SCHEDULE_REQUEST_OPTIONS: RequestOptionMeta[] = [
     type: ScheduleRequestType.CheckInIncident,
     icon: LogIn,
     title: ScheduleRequestTypeLabels[ScheduleRequestType.CheckInIncident],
-    desc: 'Lỗi FaceID đầu ca / Mở ca bán hàng ngay',
+    desc: 'Sự cố chấm công đầu ca / Mở ca bán hàng ngay',
   },
   {
     type: ScheduleRequestType.CheckOutIncident,
     icon: LogOut,
     title: ScheduleRequestTypeLabels[ScheduleRequestType.CheckOutIncident],
-    desc: 'Lỗi FaceID cuối ca / Quên chấm công về',
+    desc: 'Sự cố chấm công cuối ca / Quên chấm công về',
   },
   {
     type: ScheduleRequestType.LeaveRequest,

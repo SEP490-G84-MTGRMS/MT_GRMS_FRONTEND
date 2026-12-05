@@ -1,10 +1,10 @@
 /**
  * Modal Thêm mới / Cập nhật hồ sơ nhân viên (`EmployeeFormModal`).
- * - Gộp trực tiếp toàn bộ state, đồng bộ dữ liệu, tải ảnh đại diện / mẫu FaceID (vector 128 chiều),
+ * - Gộp trực tiếp toàn bộ state, đồng bộ dữ liệu, tải ảnh đại diện,
  *   quản lý chi nhánh làm việc, thiết lập lương / OT / phụ cấp và luồng submit gọi API tạo/cập nhật nhân viên.
  * - Toàn bộ quy tắc kiểm tra dữ liệu thuần (16 hàm validate) được tách riêng tại `employeeFormValidators.ts`.
  * - Gồm 2 tab giao diện:
- *   1. Tab `Thông tin`: Thông tin khởi tạo + Upload Avatar & Mẫu FaceID, Thông tin công việc, Ngân hàng, Thông tin cá nhân.
+ *   1. Tab `Thông tin`: Thông tin khởi tạo + Upload Avatar, Thông tin công việc, Ngân hàng, Thông tin cá nhân.
  *   2. Tab `Thiết lập lương`: Hình thức trả lương, Mức lương chính, Hợp đồng đóng bảo hiểm 10.5%, Hệ số OT và Bảng phụ cấp.
  */
 import React, { useState, useEffect, useRef, useMemo } from 'react';
@@ -14,7 +14,6 @@ import {
   Camera,
   Check,
   ChevronDown,
-  Plus,
   RotateCw,
   Search,
   Trash2,
@@ -23,7 +22,6 @@ import {
 import type { Employee, Branch, AllowanceItem, SalaryType } from '../../../types';
 import { employeeApi } from '../../../api/employeeApi';
 import { mapFormToCreatePayload } from '../../../lib/employeeMapper';
-import { extractDescriptorFromImage } from '../../../lib/faceIdService';
 import { getVietnamTodayIso } from '../../../lib/vietnamTime';
 import { CreateUserModal } from '../identity-account/CreateUserModal';
 import {
@@ -71,20 +69,14 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
-  // ─── 2. TRẠNG THÁI TAB 1: THÔNG TIN CƠ BẢN, AVATAR & FACEID ───
+  // ─── 2. TRẠNG THÁI TAB 1: THÔNG TIN CƠ BẢN & AVATAR ───
   const [fullName, setFullName] = useState('');
   const [employeeCode, setEmployeeCode] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [avatarUrl, setAvatarUrl] = useState('');
-  const [faceDescriptor, setFaceDescriptor] = useState<string | null>(null);
-  const [faceImageUrls, setFaceImageUrls] = useState<string[]>([]);
-  const [faceDescriptorsList, setFaceDescriptorsList] = useState<number[][]>([]);
-  const [faceScanStatus, setFaceScanStatus] = useState<'idle' | 'scanning' | 'success' | 'warning'>('idle');
-  const [faceScanMessage, setFaceScanMessage] = useState<string | null>(null);
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
   const avatarInputRef = useRef<HTMLInputElement>(null);
-  const trainingInputRef = useRef<HTMLInputElement>(null);
   const [gender, setGender] = useState<'male' | 'female'>('male');
   const [dateOfBirth, setDateOfBirth] = useState('');
   const [citizenId, setCitizenId] = useState('');
@@ -127,8 +119,8 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
 
   /**
    * Đồng bộ dữ liệu vào form mỗi khi mở modal hoặc thay đổi nhân viên đang chỉnh sửa:
-   * - Chế độ Sửa: nạp thông tin cá nhân, parse mảng `faceImageUrls` và vector `faceDescriptor` (hỗ trợ cả mảng 1D/2D),
-   *   tự nhận diện ngân hàng thuộc danh sách có sẵn hay `OTHER`, và nạp cấu hình lương/OT/phụ cấp.
+   * - Chế độ Sửa: nạp thông tin cá nhân, tự nhận diện ngân hàng thuộc danh sách có sẵn hay `OTHER`,
+   *   và nạp cấu hình lương/OT/phụ cấp.
    * - Chế độ Tạo mới: reset toàn bộ trường về giá trị mặc định (ngày bắt đầu = hôm nay theo giờ VN).
    */
   useEffect(() => {
@@ -138,54 +130,6 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
       setPhone(employee.phone || '');
       setEmail(employee.email || '');
       setAvatarUrl(employee.avatarUrl || '');
-      setFaceDescriptor(employee.faceDescriptor || null);
-
-      let initialImages: string[] = [];
-      if (employee.faceImageUrls) {
-        try {
-          if (Array.isArray(employee.faceImageUrls)) {
-            initialImages = employee.faceImageUrls;
-          } else if (typeof employee.faceImageUrls === 'string') {
-            if (employee.faceImageUrls.startsWith('[')) {
-              initialImages = JSON.parse(employee.faceImageUrls);
-            } else {
-              initialImages = [employee.faceImageUrls];
-            }
-          }
-        } catch {
-          initialImages = [];
-        }
-      }
-      if (initialImages.length === 0 && employee.avatarUrl) {
-        initialImages = [employee.avatarUrl];
-      }
-      setFaceImageUrls(initialImages);
-
-      let initialDescriptors: number[][] = [];
-      if (employee.faceDescriptor) {
-        try {
-          const parsed = JSON.parse(employee.faceDescriptor);
-          if (Array.isArray(parsed)) {
-            if (parsed.length > 0 && Array.isArray(parsed[0])) {
-              initialDescriptors = parsed as number[][];
-            } else if (parsed.length === 128 && typeof parsed[0] === 'number') {
-              initialDescriptors = [parsed as number[]];
-            }
-          }
-        } catch {
-          initialDescriptors = [];
-        }
-      }
-      setFaceDescriptorsList(initialDescriptors);
-
-      if (initialDescriptors.length > 0) {
-        setFaceScanStatus('success');
-        setFaceScanMessage(`Đã kích hoạt FaceID (${initialDescriptors.length} mẫu khuôn mặt)`);
-      } else {
-        setFaceScanStatus('idle');
-        setFaceScanMessage(null);
-      }
-
       setGender(employee.gender || 'male');
       setDateOfBirth(employee.dateOfBirth || '');
       setCitizenId(employee.citizenId || '');
@@ -235,11 +179,6 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
       setPhone('');
       setEmail('');
       setAvatarUrl('');
-      setFaceDescriptor(null);
-      setFaceImageUrls([]);
-      setFaceDescriptorsList([]);
-      setFaceScanStatus('idle');
-      setFaceScanMessage(null);
       setGender('male');
       setDateOfBirth('');
       setCitizenId('');
@@ -341,11 +280,10 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
     setBranchSearchKeyword('');
   };
 
-  // ─── 6. CÁC HÀM XỬ LÝ ẢNH ĐẠI DIỆN & MẪU KHUÔN MẶT FACEID ───
+  // ─── 6. CÁC HÀM XỬ LÝ ẢNH ĐẠI DIỆN ───
 
   /**
-   * Tải ảnh đại diện (giới hạn 5MB), đọc DataURL hiển thị ngay và chạy AI `extractDescriptorFromImage`
-   * trích xuất vector FaceID 128 chiều để lưu vào danh sách mẫu khuôn mặt (tối đa 4 mẫu).
+   * Tải ảnh đại diện (giới hạn 5MB) và đọc DataURL để hiển thị xem trước ngay.
    */
   const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -359,43 +297,10 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
     try {
       setIsUploadingAvatar(true);
       setFormError(null);
-      setFaceScanStatus('scanning');
-      setFaceScanMessage('Đang đọc ảnh và trích xuất vector khuôn mặt...');
       const localDataUrl = await readFileAsDataUrl(file);
       setAvatarUrl(localDataUrl);
-
-      try {
-        const img = new Image();
-        img.src = localDataUrl;
-        await new Promise((resolve, reject) => {
-          img.onload = resolve;
-          img.onerror = reject;
-        });
-
-        const descriptor = await extractDescriptorFromImage(img);
-        if (descriptor && descriptor.length === 128) {
-          const remainingUrls = faceImageUrls.filter((u) => u !== localDataUrl);
-          const newUrls = [localDataUrl, ...remainingUrls].slice(0, 4);
-          const newDescriptors = [descriptor, ...faceDescriptorsList.slice(1)].slice(0, 4);
-
-          setFaceImageUrls(newUrls);
-          setFaceDescriptorsList(newDescriptors);
-          setFaceDescriptor(JSON.stringify(newDescriptors));
-          setFaceScanStatus('success');
-          setFaceScanMessage(`Đã nhận diện FaceID thành công (${newDescriptors.length} mẫu khuôn mặt).`);
-        } else {
-          setFaceScanStatus('warning');
-          setFaceScanMessage('Không phát hiện khuôn mặt rõ ràng trong ảnh đại diện. Vui lòng chọn ảnh chụp thẳng, rõ nét.');
-        }
-      } catch (scanErr) {
-        console.warn('Lỗi trích xuất khuôn mặt từ avatar:', scanErr);
-        setFaceScanStatus('warning');
-        setFaceScanMessage('Không thể trích xuất FaceID từ ảnh này.');
-      }
     } catch (err: any) {
       setFormError(err?.message || 'Không thể đọc ảnh đại diện. Vui lòng thử lại.');
-      setFaceScanStatus('idle');
-      setFaceScanMessage(null);
     } finally {
       setIsUploadingAvatar(false);
       if (avatarInputRef.current) {
@@ -404,109 +309,12 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
     }
   };
 
-  /**
-   * Thêm ảnh mẫu huấn luyện FaceID (tối đa 4 ảnh, mỗi ảnh <= 5MB), trích xuất vector 128 chiều
-   * và tự gán làm ảnh đại diện nếu nhân viên chưa có avatar.
-   */
-  const handleTrainingImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    if (faceImageUrls.length >= 4) {
-      setFormError('Hệ thống chỉ hỗ trợ tối đa 4 ảnh mẫu huấn luyện FaceID.');
-      return;
-    }
-
-    if (file.size > 5 * 1024 * 1024) {
-      setFormError('Kích thước ảnh không được vượt quá 5MB.');
-      return;
-    }
-
-    try {
-      setIsUploadingAvatar(true);
-      setFormError(null);
-      setFaceScanStatus('scanning');
-      setFaceScanMessage('Đang đọc ảnh mẫu và trích xuất vector khuôn mặt...');
-      const localDataUrl = await readFileAsDataUrl(file);
-
-      try {
-        const img = new Image();
-        img.src = localDataUrl;
-        await new Promise((resolve, reject) => {
-          img.onload = resolve;
-          img.onerror = reject;
-        });
-
-        const descriptor = await extractDescriptorFromImage(img);
-        if (descriptor && descriptor.length === 128) {
-          const newUrls = [...faceImageUrls, localDataUrl].slice(0, 4);
-          const newDescriptors = [...faceDescriptorsList, descriptor].slice(0, 4);
-          if (!avatarUrl) {
-            setAvatarUrl(localDataUrl);
-          }
-          setFaceImageUrls(newUrls);
-          setFaceDescriptorsList(newDescriptors);
-          setFaceDescriptor(JSON.stringify(newDescriptors));
-          setFaceScanStatus('success');
-          setFaceScanMessage(`Đã thêm mẫu FaceID thành công (${newDescriptors.length}/4 mẫu).`);
-        } else {
-          setFormError('Không phát hiện khuôn mặt rõ nét trong ảnh mẫu này. Vui lòng chọn góc mặt rõ ràng hơn.');
-          setFaceScanStatus('warning');
-          setFaceScanMessage('Ảnh mẫu không nhận diện được khuôn mặt.');
-        }
-      } catch (scanErr) {
-        console.warn('Lỗi trích xuất khuôn mặt từ ảnh mẫu:', scanErr);
-        setFormError('Không thể trích xuất đặc trưng khuôn mặt từ ảnh này.');
-      }
-    } catch (err: any) {
-      setFormError(err?.message || 'Không thể đọc ảnh mẫu.');
-    } finally {
-      setIsUploadingAvatar(false);
-      if (trainingInputRef.current) {
-        trainingInputRef.current.value = '';
-      }
-    }
-  };
-
-  /** Xóa một ảnh mẫu FaceID theo chỉ số và đồng bộ lại mảng vector `faceDescriptor` + avatar dự phòng */
-  const handleRemoveTrainingImage = (index: number) => {
-    const removedUrl = faceImageUrls[index];
-    const newUrls = faceImageUrls.filter((_, i) => i !== index);
-    const newDescriptors = faceDescriptorsList.filter((_, i) => i !== index);
-
-    setFaceImageUrls(newUrls);
-    setFaceDescriptorsList(newDescriptors);
-
-    if (avatarUrl === removedUrl) {
-      setAvatarUrl(newUrls.length > 0 ? newUrls[0] : '');
-    }
-
-    if (newDescriptors.length > 0) {
-      setFaceDescriptor(JSON.stringify(newDescriptors));
-      setFaceScanStatus('success');
-      setFaceScanMessage(`Còn lại ${newDescriptors.length} mẫu khuôn mặt FaceID`);
-    } else {
-      setFaceDescriptor(null);
-      setFaceScanStatus('idle');
-      setFaceScanMessage(null);
-    }
-  };
-
-  /** Xóa ảnh đại diện hiện tại (nếu còn nhiều mẫu FaceID thì đẩy mẫu kế tiếp lên thay thế) */
+  /** Xóa ảnh đại diện hiện tại */
   const handleRemoveAvatar = (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (faceImageUrls.length > 1) {
-      handleRemoveTrainingImage(0);
-    } else {
-      setAvatarUrl('');
-      setFaceDescriptor(null);
-      setFaceImageUrls([]);
-      setFaceDescriptorsList([]);
-      setFaceScanStatus('idle');
-      setFaceScanMessage(null);
-      if (avatarInputRef.current) {
-        avatarInputRef.current.value = '';
-      }
+    setAvatarUrl('');
+    if (avatarInputRef.current) {
+      avatarInputRef.current.value = '';
     }
   };
 
@@ -568,7 +376,7 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
   /**
    * Luồng submit lưu hồ sơ nhân viên (Tạo mới / Cập nhật):
    * 1. Chặn gửi khi đang xử lý ảnh; kiểm tra toàn bộ lỗi Tab Thông tin & Tab Lương (tự chuyển sang tab lỗi).
-   * 2. Chuẩn hóa SĐT (`+84`/`84` -> `0`), CCCD, dữ liệu FaceID và map sang payload API (`mapFormToCreatePayload`).
+   * 2. Chuẩn hóa SĐT (`+84`/`84` -> `0`), CCCD và map sang payload API (`mapFormToCreatePayload`).
    * 3. Gọi `updateEmployee` hoặc `createEmployee`; nếu tạo mới có kèm `userName` thì tự động gọi `createIdentityAccount`.
    * 4. Báo kết quả qua `onSave`; đóng modal hoặc giữ modal và reset các trường chính nếu `isAddNew = true`.
    */
@@ -623,15 +431,7 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
       return;
     }
 
-    const effectiveAvatar = avatarUrl || (faceImageUrls.length > 0 ? faceImageUrls[0] : undefined);
-    const effectiveFaceDesc =
-      faceDescriptorsList.length > 0 ? JSON.stringify(faceDescriptorsList) : faceDescriptor;
-    const effectiveFaceUrls =
-      faceImageUrls.length > 0
-        ? JSON.stringify(faceImageUrls)
-        : effectiveAvatar
-          ? JSON.stringify([effectiveAvatar])
-          : undefined;
+    const effectiveAvatar = avatarUrl || undefined;
 
     const normalizedPhone = phone
       .trim()
@@ -656,8 +456,6 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
         bankName: effectiveBankName,
         bankAccountHolder,
         avatarUrl: effectiveAvatar,
-        faceDescriptor: effectiveFaceDesc,
-        faceImageUrls: effectiveFaceUrls,
         salaryBranchId: targetBranchId,
         userId: userId && !userId.startsWith('temp_') ? userId : undefined,
         userName: userName.trim() || undefined,
@@ -725,11 +523,6 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
         setCitizenId('');
         setDateOfBirth('');
         setAvatarUrl('');
-        setFaceDescriptor(null);
-        setFaceImageUrls([]);
-        setFaceDescriptorsList([]);
-        setFaceScanStatus('idle');
-        setFaceScanMessage(null);
         setUserId('');
         setUserName('');
         setUserPassword('');
@@ -797,7 +590,7 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
             {/* ══════════════════ TAB 1: THÔNG TIN NHÂN VIÊN ══════════════════ */}
             {activeTab === 'info' && (
               <div>
-                {/* 1. THÔNG TIN KHỞI TẠO + AVATAR & MẪU FACEID */}
+                {/* 1. THÔNG TIN KHỞI TẠO + AVATAR */}
                 <div className="emp-section-card">
                   <div className="emp-section-title">Thông tin khởi tạo</div>
                   <div className="efm-init-layout">
@@ -932,7 +725,7 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
                       </div>
                     </div>
 
-                    {/* Khối tải ảnh đại diện chính & Thư viện tối đa 4 ảnh mẫu FaceID */}
+                    {/* Khối tải ảnh đại diện chính */}
                     <div className="efm-avatar-col">
                       <input
                         ref={avatarInputRef}
@@ -941,18 +734,11 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
                         className="efm-hidden-input"
                         onChange={handleAvatarUpload}
                       />
-                      <input
-                        ref={trainingInputRef}
-                        type="file"
-                        accept="image/png,image/jpeg,image/jpg,image/webp"
-                        className="efm-hidden-input"
-                        onChange={handleTrainingImageUpload}
-                      />
 
                       <div
                         className="emp-avatar-upload-box"
                         onClick={() => !isUploadingAvatar && avatarInputRef.current?.click()}
-                        title={avatarUrl ? 'Nhấn để thay đổi ảnh đại diện chính' : 'Nhấn để tải ảnh đại diện lên'}
+                        title={avatarUrl ? 'Nhấn để thay đổi ảnh đại diện' : 'Nhấn để tải ảnh đại diện lên'}
                       >
                         {isUploadingAvatar ? (
                           <div className="efm-avatar-state-box">
@@ -973,7 +759,7 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
                               <X size={13} />
                             </button>
                             <div className="efm-avatar-overlay-label">
-                              Đổi ảnh chính
+                              Đổi ảnh đại diện
                             </div>
                           </>
                         ) : (
@@ -986,77 +772,8 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
                         )}
                       </div>
                       <small className="efm-avatar-caption">
-                        Ảnh đại diện chính
+                        Ảnh đại diện
                       </small>
-
-                      {/* Thư viện ảnh mẫu huấn luyện FaceID */}
-                      <div className="efm-faceid-box">
-                        <div className="efm-faceid-header">
-                          <span className="efm-faceid-title">
-                            Mẫu FaceID ({faceImageUrls.length}/4)
-                          </span>
-                          {faceImageUrls.length < 4 && (
-                            <button
-                              type="button"
-                              onClick={() => !isUploadingAvatar && trainingInputRef.current?.click()}
-                              className="efm-faceid-add-btn"
-                              title="Tải thêm ảnh mẫu khuôn mặt khác để nhận diện chuẩn hơn (ngưỡng 65%)"
-                            >
-                              <Plus size={11} /> Thêm ảnh
-                            </button>
-                          )}
-                        </div>
-
-                        {faceImageUrls.length > 0 ? (
-                          <div className="efm-faceid-grid">
-                            {faceImageUrls.map((imgUrl, idx) => (
-                              <div
-                                key={idx}
-                                onClick={() => setAvatarUrl(imgUrl)}
-                                className={`efm-faceid-thumb ${imgUrl === avatarUrl ? 'efm-faceid-thumb--active' : ''}`}
-                                title={`Mẫu ${idx + 1}${imgUrl === avatarUrl ? ' (Đang là avatar chính)' : ' (Bấm để chọn làm avatar)'}`}
-                              >
-                                <img
-                                  src={imgUrl}
-                                  alt={`Sample ${idx + 1}`}
-                                  className="efm-faceid-thumb-img"
-                                />
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleRemoveTrainingImage(idx);
-                                  }}
-                                  className="efm-faceid-thumb-remove"
-                                  title="Xóa mẫu ảnh này"
-                                >
-                                  <X size={8} />
-                                </button>
-                              </div>
-                            ))}
-                          </div>
-                        ) : (
-                          <div className="efm-faceid-empty">
-                            Chưa có dữ liệu mẫu
-                          </div>
-                        )}
-                      </div>
-
-                      {faceScanStatus === 'scanning' && (
-                        <span className="efm-faceid-status efm-faceid-status--scanning">
-                          {faceScanMessage || 'Đang trích xuất FaceID...'}
-                        </span>
-                      )}
-                      {faceScanStatus === 'success' && (
-                        <span className="efm-faceid-status efm-faceid-status--success">
-                          ✓ {faceScanMessage || 'Đã kích hoạt FaceID'}
-                        </span>
-                      )}
-                      {faceScanStatus === 'warning' && (
-                        <span className="efm-faceid-status efm-faceid-status--warning" title={faceScanMessage || ''}>
-                          ⚠ {faceScanMessage || 'Chưa nhận diện được mặt'}
-                        </span>
-                      )}
                     </div>
                   </div>
                 </div>

@@ -12,7 +12,6 @@ import {
   RefreshCw,
   RotateCw,
   Building2,
-  Camera,
   Store,
   Check,
   Clock,
@@ -64,14 +63,18 @@ export interface AttendanceToolbarProps {
   onResetFilters: () => void;
   /** Tải lại dữ liệu bảng chấm công từ máy chủ */
   onRefresh: () => void;
-  /** Mở modal chấm công AI FaceID */
-  onOpenFaceId: () => void;
   /** Mở modal duyệt các yêu cầu chấm công chờ xử lý */
   onOpenApprovalModal: () => void;
   /** Số lượng đơn yêu cầu chấm công đang chờ duyệt hiển thị trên badge */
   pendingAttendanceCount: number;
-  /** Ca trực hôm nay mà nhân viên đã check-in thành công (để hiện banner vào POS) */
+  /** Ca trực hôm nay đang chờ nhân viên gửi yêu cầu chấm công vào ca */
+  pendingCheckInToday: ScheduleResponse | null;
+  /** Ca trực hôm nay mà nhân viên đã check-in thành công (để hiện banner vào POS và nút yêu cầu ra ca) */
   activeCheckedInToday: ScheduleResponse | null;
+  /** Mở modal gửi yêu cầu chấm công vào ca cho ca đang chờ hôm nay */
+  onRequestCheckIn: () => void;
+  /** Mở modal gửi yêu cầu chấm công ra ca cho ca đang làm việc hôm nay */
+  onRequestCheckOut: () => void;
   /** Điều hướng tới màn hình Bán hàng POS */
   onGoToPos: () => void;
 }
@@ -94,10 +97,12 @@ export const AttendanceToolbar: React.FC<AttendanceToolbarProps> = ({
   onCurrentWeek,
   onResetFilters,
   onRefresh,
-  onOpenFaceId,
   onOpenApprovalModal,
   pendingAttendanceCount,
+  pendingCheckInToday,
   activeCheckedInToday,
+  onRequestCheckIn,
+  onRequestCheckOut,
   onGoToPos,
 }) => {
   /** Kiểm tra có bộ lọc nào đang kích hoạt hay không để bật/tắt nút "Đặt lại bộ lọc" */
@@ -105,7 +110,7 @@ export const AttendanceToolbar: React.FC<AttendanceToolbarProps> = ({
 
   return (
     <>
-      {/* Thanh tiêu đề trang và nhóm nút hành động nhanh (Chấm công AI FaceID, Tải lại) */}
+      {/* Thanh tiêu đề trang và nhóm nút hành động nhanh (Chấm công Vào ca / Ra ca, Tải lại) */}
       <div className="attl-topbar">
         <div>
           <h2 className="emp-header-title attl-header-title">
@@ -114,15 +119,26 @@ export const AttendanceToolbar: React.FC<AttendanceToolbarProps> = ({
         </div>
 
         <div className="attl-topbar-actions">
-          {!isStoreOwnerOrAdmin && (
+          {!isStoreOwnerOrAdmin && activeCheckedInToday && (
             <button
               type="button"
-              className="emp-btn emp-btn-primary attl-faceid-btn"
-              onClick={onOpenFaceId}
-              title="Chấm công AI FaceID"
+              className="emp-btn emp-btn-primary attl-request-checkout-btn"
+              onClick={onRequestCheckOut}
+              title={`Gửi yêu cầu chấm công ra ca (${activeCheckedInToday.shiftName || 'Ca trực'})`}
             >
-              <Camera size={16} />
-              <span>Chấm công AI FaceID</span>
+              <LogOut size={16} />
+              <span>Yêu cầu Ra ca</span>
+            </button>
+          )}
+          {!isStoreOwnerOrAdmin && !activeCheckedInToday && pendingCheckInToday && (
+            <button
+              type="button"
+              className="emp-btn emp-btn-primary attl-request-checkin-btn"
+              onClick={onRequestCheckIn}
+              title={`Gửi yêu cầu chấm công vào ca (${pendingCheckInToday.shiftName || 'Ca trực'})`}
+            >
+              <LogIn size={16} />
+              <span>Yêu cầu Vào ca</span>
             </button>
           )}
           <button

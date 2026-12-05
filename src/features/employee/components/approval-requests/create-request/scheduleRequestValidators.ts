@@ -39,9 +39,9 @@ export interface ScheduleSelectionItem {
   checkInTime?: string | null;
   /** Thời điểm nhân viên đã check-out thực tế (nếu có) */
   checkOutTime?: string | null;
-  /** Phương thức check-in (ví dụ: FaceID, Manual, Incident) */
+  /** Phương thức check-in (ví dụ: MANUAL, INCIDENT_PENDING, INCIDENT_EXPLAINED) */
   checkInMethod?: string | null;
-  /** Phương thức check-out (ví dụ: FaceID, Manual, Incident) */
+  /** Phương thức check-out (ví dụ: MANUAL, INCIDENT_PENDING, INCIDENT_EXPLAINED) */
   checkOutMethod?: string | null;
 }
 

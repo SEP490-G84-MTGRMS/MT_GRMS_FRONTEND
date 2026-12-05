@@ -130,7 +130,7 @@
   position: relative;
 }
 
-/* ─── 3. Khối tải ảnh đại diện & thư viện mẫu FaceID ─── */
+/* ─── 3. Khối tải ảnh đại diện ─── */
 .efm-avatar-col {
   width: 170px;
   display: flex;
@@ -204,114 +204,6 @@
   color: #94A3B8;
   margin-top: 4px;
   text-align: center;
-}
-
-.efm-faceid-box {
-  width: 100%;
-  margin-top: 10px;
-  padding: 8px 10px;
-  background: #F8FAFC;
-  border-radius: 8px;
-  border: 1px solid #E2E8F0;
-}
-
-.efm-faceid-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 6px;
-}
-
-.efm-faceid-title {
-  font-size: 11px;
-  font-weight: 700;
-  color: #334155;
-}
-
-.efm-faceid-add-btn {
-  background: #ECFDF5;
-  border: 1px solid #A7F3D0;
-  border-radius: 4px;
-  color: #0F766E;
-  font-size: 10px;
-  font-weight: 600;
-  cursor: pointer;
-  padding: 2px 6px;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-
-.efm-faceid-grid {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.efm-faceid-thumb {
-  position: relative;
-  width: 32px;
-  height: 32px;
-  border-radius: 6px;
-  overflow: hidden;
-  border: 1px solid #CBD5E1;
-  cursor: pointer;
-  background: #E2E8F0;
-}
-
-.efm-faceid-thumb--active {
-  border: 2px solid #0F766E;
-}
-
-.efm-faceid-thumb-img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.efm-faceid-thumb-remove {
-  position: absolute;
-  top: 1px;
-  right: 1px;
-  width: 13px;
-  height: 13px;
-  border-radius: 50%;
-  background: rgba(0, 0, 0, 0.65);
-  color: #FFFFFF;
-  border: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  padding: 0;
-}
-
-.efm-faceid-empty {
-  font-size: 10px;
-  color: #94A3B8;
-  text-align: center;
-  padding: 2px 0;
-}
-
-.efm-faceid-status {
-  font-size: 11px;
-  margin-top: 6px;
-  text-align: center;
-  display: block;
-  font-weight: 600;
-}
-
-.efm-faceid-status--scanning {
-  color: #0F766E;
-}
-
-.efm-faceid-status--success {
-  color: #059669;
-}
-
-.efm-faceid-status--warning {
-  color: #D97706;
-  font-weight: 500;
 }
 
 /* ─── 4. Dropdown chọn chi nhánh làm việc ─── */

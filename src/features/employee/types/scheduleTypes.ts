@@ -194,10 +194,7 @@ export interface ScheduleResponse {
   checkInTime?: string | null;
   checkOutTime?: string | null;
   checkInMethod?: string | null;
-  checkInFaceImageUrl?: string | null;
-  faceMatchScore?: number | null;
   checkOutMethod?: string | null;
-  checkOutFaceImageUrl?: string | null;
   lateMinutes: number;
   earlyLeaveMinutes: number;
   overtimeMinutes: number;

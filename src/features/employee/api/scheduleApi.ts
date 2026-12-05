@@ -28,10 +28,6 @@ import {
   type ResetAttendanceRequest,
   type ResetAttendancePayload,
   type ResetAttendanceResponse,
-  type SelfCheckInRequest,
-  type FaceIdCheckInRequest,
-  type FaceIdCheckOutRequest,
-  type TodayStaffDescriptorDto,
   type RecurringSeriesResponse,
   type SyncRecurringScheduleRequest,
   type SyncRecurringSchedulePayload,
@@ -59,10 +55,6 @@ export type {
   ResetAttendanceRequest,
   ResetAttendancePayload,
   ResetAttendanceResponse,
-  SelfCheckInRequest,
-  FaceIdCheckInRequest,
-  FaceIdCheckOutRequest,
-  TodayStaffDescriptorDto,
   RecurringSeriesResponse,
   SyncRecurringScheduleRequest,
   SyncRecurringSchedulePayload,
@@ -377,69 +369,6 @@ export const scheduleApi = {
       return res.data.data;
     }
     throw new Error(res.data?.message || 'Không thể hủy kết quả chấm công.');
-  },
-
-  /**
-   * Lấy danh sách vector khuôn mặt nhân viên trong ngày theo chi nhánh (phục vụ FaceMatcher tại POS)
-   * GET /api/schedules/face-id/today-descriptors?branchId=...
-   */
-  async getTodayStaffDescriptors(branchId: string): Promise<TodayStaffDescriptorDto[]> {
-    const res = await httpClient.get<ApiResponse<TodayStaffDescriptorDto[]>>(
-      '/schedules/face-id/today-descriptors',
-      {
-        params: { branchId },
-      }
-    );
-    if (res.data?.success && res.data.data) {
-      return res.data.data;
-    }
-    return [];
-  },
-
-  /**
-   * Nhân viên tự chấm công vào ca trực của chính mình (khi chưa đăng ký FaceID)
-   * POST /api/schedules/{id}/self-check-in
-   */
-  async selfCheckIn(scheduleId: string, note?: string | null): Promise<ScheduleResponse> {
-    const body: SelfCheckInRequest = { note: note ?? null };
-    const res = await httpClient.post<ApiResponse<ScheduleResponse>>(
-      `/schedules/${scheduleId}/self-check-in`,
-      body
-    );
-    if (res.data?.success && res.data.data) {
-      return res.data.data;
-    }
-    throw new Error(res.data?.message || 'Chấm công vào ca thất bại.');
-  },
-
-  /**
-   * Điểm danh vào ca bằng FaceID
-   * POST /api/schedules/face-id/check-in
-   */
-  async checkInFaceId(payload: FaceIdCheckInRequest): Promise<ScheduleResponse> {
-    const res = await httpClient.post<ApiResponse<ScheduleResponse>>(
-      '/schedules/face-id/check-in',
-      payload
-    );
-    if (res.data?.success && res.data.data) {
-      return res.data.data;
-    }
-    throw new Error(res.data?.message || 'Điểm danh vào ca FaceID thất bại.');
-  },
-
-  /**
-   * Điểm danh ra ca bằng FaceID
-   * POST /api/schedules/face-id/check-out
-   */
-  async checkOutFaceId(payload: FaceIdCheckOutRequest): Promise<ScheduleResponse> {
-    const res = await httpClient.post<ApiResponse<ScheduleResponse>>(
-      '/schedules/face-id/check-out',
-      payload
-    );
-    if (res.data?.success && res.data.data) {
-      return res.data.data;
-    }
-    throw new Error(res.data?.message || 'Điểm danh ra ca FaceID thất bại.');
   },
 
   /**

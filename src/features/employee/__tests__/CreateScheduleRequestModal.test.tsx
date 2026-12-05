@@ -59,7 +59,7 @@ describe('CreateScheduleRequestModal — Complaint status rules (InProgress & Co
           employeeId: 'emp-1',
           status: 'InProgress',
           checkInTime: '2026-11-24T08:15:00',
-          checkInMethod: 'FACE_ID',
+          checkInMethod: 'INCIDENT_PENDING',
         }}
       />
     );
@@ -103,8 +103,8 @@ describe('CreateScheduleRequestModal — Complaint status rules (InProgress & Co
           status: 'Completed',
           checkInTime: '2026-11-24T13:00:00',
           checkOutTime: '2026-11-24T17:00:00',
-          checkInMethod: 'FACE_ID',
-          checkOutMethod: 'FACE_ID',
+          checkInMethod: 'MANUAL',
+          checkOutMethod: 'MANUAL',
         }}
       />
     );

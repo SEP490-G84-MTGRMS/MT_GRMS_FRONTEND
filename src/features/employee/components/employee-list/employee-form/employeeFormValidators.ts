@@ -28,7 +28,7 @@ export const PREDEFINED_BANKS = [
 
 /**
  * Đọc một tệp ảnh (`File`) thành chuỗi DataURL (base64) bằng `FileReader`
- * để hiển thị xem trước avatar / ảnh mẫu FaceID và trích xuất đặc trưng khuôn mặt.
+ * để hiển thị xem trước ảnh đại diện.
  */
 export const readFileAsDataUrl = (file: File): Promise<string> =>
   new Promise((resolve, reject) => {

@@ -219,7 +219,7 @@ export const EmployeeListPage: React.FC = () => {
 
   /**
    * Mở modal chỉnh sửa nhân viên: hiển thị ngay dữ liệu tóm tắt từ bảng,
-   * đồng thời gọi `GET /api/employees/{id}` để nạp đầy đủ chi tiết (lương, phụ cấp, ngân hàng, FaceID).
+   * đồng thời gọi `GET /api/employees/{id}` để nạp đầy đủ chi tiết (lương, phụ cấp, ngân hàng).
    */
   const handleEdit = async (emp: Employee) => {
     setEditingEmployee(emp);

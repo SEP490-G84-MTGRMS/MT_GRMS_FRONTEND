@@ -1,7 +1,7 @@
 /**
  * Trang Bảng chấm công (`AttendancePage`):
  * Đồng bộ API (ca làm việc, lịch chấm công, chính sách ngưỡng, phiếu chờ duyệt), lọc theo tuần/từ khóa,
- * hiển thị ma trận ca × 7 ngày và điều phối các modal chi tiết chấm công, duyệt yêu cầu, tạo yêu cầu, lịch sử và FaceID.
+ * hiển thị ma trận ca × 7 ngày và điều phối các modal chi tiết chấm công, duyệt yêu cầu, tạo yêu cầu và lịch sử.
  */
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -22,7 +22,6 @@ import {
 } from '../components/attendance/list/attendancePageUtils';
 import {
   AttendanceDetailModal,
-  FaceIdAttendanceModal,
   AttendanceToolbar,
   AttendanceTable,
 } from '../components/attendance';
@@ -65,6 +64,11 @@ export interface AttendanceRequestModalScheduleInfo {
   plannedStartTime: string;
   plannedEndTime: string;
   employeeId: string;
+  status?: string | null;
+  checkInTime?: string | null;
+  checkOutTime?: string | null;
+  checkInMethod?: string | null;
+  checkOutMethod?: string | null;
 }
 
 export const AttendancePage: React.FC = () => {
@@ -151,7 +155,6 @@ export const AttendancePage: React.FC = () => {
   const [historyModalTitle, setHistoryModalTitle] = useState<string>('');
   const [openMenuScheduleId, setOpenMenuScheduleId] = useState<string | null>(null);
   const [menuPosition, setMenuPosition] = useState<AttendanceMenuPosition | null>(null);
-  const [isFaceIdModalOpen, setIsFaceIdModalOpen] = useState(false);
 
   /** Đóng menu ngữ cảnh nổi trên ô chấm công */
   const closeContextMenu = useCallback(() => {
@@ -360,19 +363,58 @@ export const AttendancePage: React.FC = () => {
     [todayMySchedules]
   );
 
-  /** Kiểm tra đăng nhập và mở modal chấm công bằng nhận diện khuôn mặt AI FaceID */
-  const handleOpenFaceId = useCallback(() => {
-    if (!user) {
-      setNotification({
-        isOpen: true,
-        type: 'warning',
-        title: 'Chưa đăng nhập tài khoản',
-        message: 'Vui lòng đăng nhập tài khoản cá nhân để thực hiện chấm công FaceID.',
+  const pendingCheckInToday = useMemo(
+    () =>
+      todayMySchedules.find(
+        (s) => !s.checkInTime && !s.checkOutTime && s.status !== 'Cancelled'
+      ) || null,
+    [todayMySchedules]
+  );
+
+  /** Mở modal gửi phiếu yêu cầu chấm công vào/ra ca hôm nay để Quản lý phê duyệt */
+  const handleOpenTodayAttendanceRequest = useCallback(
+    (targetSchedule: ScheduleResponse, type: ScheduleRequestType) => {
+      if (!user) {
+        setNotification({
+          isOpen: true,
+          type: 'warning',
+          title: 'Chưa đăng nhập tài khoản',
+          message: 'Vui lòng đăng nhập tài khoản cá nhân để gửi yêu cầu chấm công.',
+        });
+        return;
+      }
+
+      setRequestModalSchedule({
+        id: targetSchedule.id,
+        workDate: targetSchedule.workDate ? targetSchedule.workDate.slice(0, 10) : '',
+        shiftName: targetSchedule.shiftName || targetSchedule.shiftCode || 'Ca làm',
+        branchId: targetSchedule.branchId || branches[0]?.id || '',
+        plannedStartTime: targetSchedule.plannedStartTime?.substring(0, 5) || '08:00',
+        plannedEndTime: targetSchedule.plannedEndTime?.substring(0, 5) || '17:00',
+        employeeId: targetSchedule.employeeId,
+        status: targetSchedule.status,
+        checkInTime: targetSchedule.checkInTime,
+        checkOutTime: targetSchedule.checkOutTime,
+        checkInMethod: targetSchedule.checkInMethod,
+        checkOutMethod: targetSchedule.checkOutMethod,
       });
-      return;
-    }
-    setIsFaceIdModalOpen(true);
-  }, [user]);
+      setRequestModalInitialType(type);
+      setShowCreateRequestModal(true);
+    },
+    [user, branches]
+  );
+
+  /** Mở modal gửi yêu cầu chấm công vào ca cho ca đang chờ hôm nay */
+  const handleRequestCheckIn = useCallback(() => {
+    if (!pendingCheckInToday) return;
+    handleOpenTodayAttendanceRequest(pendingCheckInToday, ScheduleRequestType.CheckInIncident);
+  }, [pendingCheckInToday, handleOpenTodayAttendanceRequest]);
+
+  /** Mở modal gửi yêu cầu chấm công ra ca cho ca đang làm việc hôm nay */
+  const handleRequestCheckOut = useCallback(() => {
+    if (!activeCheckedInToday) return;
+    handleOpenTodayAttendanceRequest(activeCheckedInToday, ScheduleRequestType.CheckOutIncident);
+  }, [activeCheckedInToday, handleOpenTodayAttendanceRequest]);
 
   /** Mở modal chi tiết chấm công theo chế độ xem (`view`) hoặc chấm công thủ công (`edit`) */
   const handleOpenDetail = useCallback(
@@ -394,11 +436,6 @@ export const AttendancePage: React.FC = () => {
     [closeContextMenu]
   );
 
-  const effectiveBranchId =
-    (activeBranch && activeBranch.id !== 'ALL' ? activeBranch.id : branches[0]?.id) || '';
-  const effectiveBranchName =
-    activeBranch && activeBranch.id !== 'ALL' ? activeBranch.name : branches[0]?.name;
-
   return (
     <div className="emp-page-container">
       <AttendanceToolbar
@@ -415,10 +452,12 @@ export const AttendancePage: React.FC = () => {
         onCurrentWeek={handleCurrentWeek}
         onResetFilters={handleResetFilters}
         onRefresh={fetchAttendanceData}
-        onOpenFaceId={handleOpenFaceId}
         onOpenApprovalModal={() => setShowApprovalModal(true)}
         pendingAttendanceCount={pendingAttendanceCount}
+        pendingCheckInToday={pendingCheckInToday}
         activeCheckedInToday={activeCheckedInToday}
+        onRequestCheckIn={handleRequestCheckIn}
+        onRequestCheckOut={handleRequestCheckOut}
         onGoToPos={() => navigate('/employee/pos')}
       />
 
@@ -482,7 +521,7 @@ export const AttendancePage: React.FC = () => {
         }}
       />
 
-      {/* Modal Tạo yêu cầu (Xin nghỉ, Đổi ca, Sự cố FaceID, Làm thêm giờ OT) */}
+      {/* Modal Tạo yêu cầu (Xin nghỉ, Đổi ca, Sự cố chấm công, Làm thêm giờ OT) */}
       {requestModalSchedule && (
         <CreateScheduleRequestModal
           isOpen={showCreateRequestModal}
@@ -492,7 +531,10 @@ export const AttendancePage: React.FC = () => {
           }}
           schedule={requestModalSchedule}
           initialType={requestModalInitialType}
-          onSuccess={fetchAttendanceData}
+          onSuccess={() => {
+            window.dispatchEvent(new CustomEvent('pos-attendance-updated'));
+            fetchAttendanceData();
+          }}
         />
       )}
 
@@ -506,18 +548,6 @@ export const AttendancePage: React.FC = () => {
           onChanged={fetchAttendanceData}
         />
       )}
-
-      {/* Modal Chấm công AI FaceID */}
-      <FaceIdAttendanceModal
-        isOpen={isFaceIdModalOpen}
-        onClose={() => setIsFaceIdModalOpen(false)}
-        branchId={effectiveBranchId}
-        branchName={effectiveBranchName}
-        onSuccess={() => {
-          window.dispatchEvent(new CustomEvent('pos-attendance-updated'));
-          fetchAttendanceData();
-        }}
-      />
 
       {notification && (
         <NotificationModal

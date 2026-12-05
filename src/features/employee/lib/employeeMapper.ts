@@ -31,8 +31,6 @@ export interface CreateEmployeePayload {
   bankName?: string;
   bankAccountHolder?: string;
   avatarUrl?: string;
-  faceDescriptor?: string | null;
-  faceImageUrls?: string | null;
   userId?: string;
   userName?: string;
   password?: string;
@@ -96,7 +94,6 @@ export const mapBackendSummaryToEmployee = (dto: EmployeeBackendSummaryDto): Emp
     userName: dto.userName || undefined,
     status: dto.status?.toLowerCase() === 'inactive' ? 'inactive' : 'active',
     debtAmount: dto.debtAmount || 0,
-    hasFaceId: dto.hasFaceId ?? false,
     createdAt: dto.createdAt,
     salaryConfig,
   };
@@ -164,10 +161,6 @@ export const mapBackendDetailToEmployee = (dto: EmployeeBackendDetailDto): Emplo
     bankAccountNumber: dto.bankAccountNumber || undefined,
     bankName: dto.bankName || undefined,
     bankAccountHolder: dto.bankAccountHolder || undefined,
-    faceDescriptor: dto.faceDescriptor,
-    faceImageUrls: dto.faceImageUrls,
-    faceRegisteredAt: dto.faceRegisteredAt ?? null,
-    hasFaceId: !!dto.faceDescriptor,
     createdAt: dto.createdAt,
     updatedAt: dto.updatedAt ?? null,
     salaryConfig,
@@ -234,8 +227,6 @@ export const mapFormToCreatePayload = (
     bankName: emp.bankName?.trim() || undefined,
     bankAccountHolder: emp.bankAccountHolder?.trim().toUpperCase() || undefined,
     avatarUrl: emp.avatarUrl?.trim() || undefined,
-    faceDescriptor: emp.faceDescriptor ?? undefined,
-    faceImageUrls: typeof emp.faceImageUrls === 'string' ? emp.faceImageUrls : Array.isArray(emp.faceImageUrls) ? JSON.stringify(emp.faceImageUrls) : undefined,
     userId: emp.userId?.trim() || undefined,
     userName: emp.userName?.trim() || undefined,
     password: emp.password?.trim() || undefined,

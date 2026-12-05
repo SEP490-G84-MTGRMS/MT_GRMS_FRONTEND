@@ -477,7 +477,7 @@ export const AppTopNav: FC = () => {
               )}
             </div>
 
-            {/* 4. Làm đơn (Xin nghỉ, Đổi ca, Sự cố FaceID, Làm thêm OT) */}
+            {/* 4. Làm đơn (Xin nghỉ, Đổi ca, Sự cố chấm công, Làm thêm OT) */}
             <button
               type="button"
               onClick={() => setShowCreateRequestModal(true)}
@@ -511,7 +511,7 @@ export const AppTopNav: FC = () => {
                 if (!showCreateRequestModal)
                   e.currentTarget.style.backgroundColor = 'transparent';
               }}
-              title="Gửi phiếu yêu cầu (Xin nghỉ phép, Đổi ca, Sự cố FaceID, Làm thêm giờ OT)"
+              title="Gửi phiếu yêu cầu (Xin nghỉ phép, Đổi ca, Sự cố chấm công, Làm thêm giờ OT)"
             >
               <FilePlus size={17} color="currentColor" />
               <span>Làm đơn</span>
@@ -813,7 +813,7 @@ export const AppTopNav: FC = () => {
         onSuccess={fetchPendingCount}
       />
 
-      {/* Modal Làm đơn cho nhân viên (Nghỉ phép, Đổi ca, Sự cố FaceID, Làm thêm OT) */}
+      {/* Modal Làm đơn cho nhân viên (Nghỉ phép, Đổi ca, Sự cố chấm công, Làm thêm OT) */}
       <CreateScheduleRequestModal
         isOpen={showCreateRequestModal}
         onClose={() => setShowCreateRequestModal(false)}

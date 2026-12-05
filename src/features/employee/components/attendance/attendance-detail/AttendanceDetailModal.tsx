@@ -1,7 +1,7 @@
 /**
  * Modal Chi tiết & Chấm công thủ công (`AttendanceDetailModal`).
  * - Vai trò Nhân viên (`isReadOnly = true`): hiển thị giao diện xem chi tiết ca làm việc,
- *   đối soát vào/ra thực tế, ảnh snapshot FaceID (kèm phóng to), tổng giờ tính lương và ghi chú quản lý.
+ *   đối soát vào/ra thực tế, tổng giờ tính lương và ghi chú quản lý.
  * - Vai trò Chủ cửa hàng / Quản lý: quản lý state, tải cấu hình ca chi nhánh & chi tiết lịch,
  *   cho phép đổi ca, chấm công thủ công 3 chế độ (`Đi làm`, `Nghỉ phép hưởng lương`, `Nghỉ không lương`)
  *   và hủy kết quả chấm công có xác nhận lý do (`ConfirmModal`).
@@ -14,13 +14,11 @@ import {
   Loader2,
   Clock,
   Info,
-  Camera,
   LogIn,
   LogOut,
   Calendar,
   FileText,
   UserCheck,
-  Maximize2,
 } from 'lucide-react';
 import type { AttendanceRecord } from '../../../types';
 import type { ScheduleRequestType } from '../../../types/scheduleApprovalTypes';
@@ -99,17 +97,25 @@ interface DetailNotificationState {
 }
 
 /**
- * Render nhãn phương thức chấm công (`FaceID`, `Chủ chấm`, hoặc `Thủ công`)
- * hiển thị cạnh giờ vào/ra thực tế trong giao diện xem chi tiết.
+ * Render nhãn phương thức chấm công (`Chờ duyệt yêu cầu chấm công`, `Đã duyệt yêu cầu chấm công`,
+ * hoặc `Chấm công thủ công`) hiển thị cạnh giờ vào/ra thực tế trong giao diện xem chi tiết.
  *
- * @param method Mã phương thức chấm công từ backend (`'FACE_ID'`, `'MANUAL'`, ...).
+ * @param method Mã phương thức chấm công từ backend (`'MANUAL'`, `'INCIDENT_PENDING'`, `'INCIDENT_EXPLAINED'`, ...).
  */
 const renderMethodBadge = (method?: string | null) => {
-  if (method === 'FACE_ID') {
+  if (method === 'INCIDENT_PENDING') {
     return (
-      <span className="adm-method-badge adm-method-badge--faceid">
-        <Camera size={12} />
-        FaceID
+      <span className="adm-method-badge adm-method-badge--incident-pending">
+        <Clock size={12} />
+        Chờ duyệt yêu cầu
+      </span>
+    );
+  }
+  if (method === 'INCIDENT_EXPLAINED') {
+    return (
+      <span className="adm-method-badge adm-method-badge--incident-explained">
+        <UserCheck size={12} />
+        Đã duyệt yêu cầu
       </span>
     );
   }
@@ -117,16 +123,16 @@ const renderMethodBadge = (method?: string | null) => {
     return (
       <span className="adm-method-badge adm-method-badge--manual">
         <UserCheck size={12} />
-        Chủ chấm
+        Chấm công thủ công
       </span>
     );
   }
-  return <span className="adm-method-text">Thủ công</span>;
+  return <span className="adm-method-text">Chấm công thủ công</span>;
 };
 
 /**
  * Giao diện xem chi tiết ca làm việc & kết quả chấm công ở chế độ chỉ đọc (`isReadOnly = true`).
- * Tự tải chi tiết lịch từ `GET /api/schedules/{id}` để hiển thị đầy đủ ảnh snapshot FaceID,
+ * Tự tải chi tiết lịch từ `GET /api/schedules/{id}` để hiển thị đầy đủ
  * số phút đi muộn/về sớm/OT, tổng giờ làm tính lương và ghi chú quản lý.
  */
 const StaffAttendanceDetailView: React.FC<StaffAttendanceDetailViewProps> = ({
@@ -137,8 +143,6 @@ const StaffAttendanceDetailView: React.FC<StaffAttendanceDetailViewProps> = ({
   const [scheduleDetail, setScheduleDetail] = useState<ScheduleResponse | null>(null);
   /** Trạng thái đang tải chi tiết ca từ máy chủ */
   const [isLoading, setIsLoading] = useState<boolean>(true);
-  /** URL ảnh snapshot FaceID đang được phóng to (hoặc `null` khi đóng lightbox) */
-  const [previewImage, setPreviewImage] = useState<string | null>(null);
 
   /** Tải chi tiết lịch làm việc từ `GET /api/schedules/{id}` mỗi khi đổi bản ghi */
   useEffect(() => {
@@ -284,7 +288,7 @@ const StaffAttendanceDetailView: React.FC<StaffAttendanceDetailViewProps> = ({
                 </div>
               </div>
 
-              {/* Khối đối soát Vào ca / Ra ca gồm giờ thực tế, phương thức và ảnh snapshot FaceID */}
+              {/* Khối đối soát Vào ca / Ra ca gồm giờ thực tế và phương thức chấm công */}
               <div className="adm-inout-grid">
                 {/* Cột VÀO CA */}
                 <div className="adm-inout-card">
@@ -317,26 +321,6 @@ const StaffAttendanceDetailView: React.FC<StaffAttendanceDetailViewProps> = ({
                       <div className="adm-inout-empty">Chưa ghi nhận điểm danh vào</div>
                     )}
                   </div>
-
-                  {scheduleDetail?.checkInFaceImageUrl && (
-                    <div className="adm-snapshot-block">
-                      <div className="adm-snapshot-label">Ảnh chụp lúc vào:</div>
-                      <div
-                        className="adm-snapshot-thumb"
-                        onClick={() => setPreviewImage(scheduleDetail.checkInFaceImageUrl!)}
-                        title="Bấm để xem ảnh lớn"
-                      >
-                        <img
-                          src={scheduleDetail.checkInFaceImageUrl}
-                          alt="Snapshot Check-in"
-                          className="adm-snapshot-img"
-                        />
-                        <div className="adm-snapshot-overlay">
-                          <Maximize2 size={16} />
-                        </div>
-                      </div>
-                    </div>
-                  )}
                 </div>
 
                 {/* Cột RA CA */}
@@ -378,26 +362,6 @@ const StaffAttendanceDetailView: React.FC<StaffAttendanceDetailViewProps> = ({
                       <div className="adm-inout-empty">Chưa ghi nhận điểm danh ra</div>
                     )}
                   </div>
-
-                  {scheduleDetail?.checkOutFaceImageUrl && (
-                    <div className="adm-snapshot-block">
-                      <div className="adm-snapshot-label">Ảnh chụp lúc ra:</div>
-                      <div
-                        className="adm-snapshot-thumb"
-                        onClick={() => setPreviewImage(scheduleDetail.checkOutFaceImageUrl!)}
-                        title="Bấm để xem ảnh lớn"
-                      >
-                        <img
-                          src={scheduleDetail.checkOutFaceImageUrl}
-                          alt="Snapshot Check-out"
-                          className="adm-snapshot-img"
-                        />
-                        <div className="adm-snapshot-overlay">
-                          <Maximize2 size={16} />
-                        </div>
-                      </div>
-                    </div>
-                  )}
                 </div>
               </div>
 
@@ -449,29 +413,6 @@ const StaffAttendanceDetailView: React.FC<StaffAttendanceDetailViewProps> = ({
             Đóng
           </button>
         </div>
-
-        {/* Modal phóng to ảnh Snapshot FaceID */}
-        {previewImage && (
-          <div
-            className="adm-lightbox-overlay"
-            onClick={() => setPreviewImage(null)}
-          >
-            <div className="adm-lightbox-inner" onClick={(e) => e.stopPropagation()}>
-              <img
-                src={previewImage}
-                alt="Phóng to ảnh điểm danh"
-                className="adm-lightbox-img"
-              />
-              <button
-                type="button"
-                onClick={() => setPreviewImage(null)}
-                className="adm-lightbox-close"
-              >
-                <X size={18} />
-              </button>
-            </div>
-          </div>
-        )}
       </div>
     </div>
   );
@@ -481,7 +422,7 @@ const StaffAttendanceDetailView: React.FC<StaffAttendanceDetailViewProps> = ({
  * Giao diện & toàn bộ logic nghiệp vụ chấm công thủ công dành cho Chủ cửa hàng / Quản lý:
  * - Tải danh sách ca mẫu của chi nhánh và chi tiết lịch làm việc từ máy chủ.
  * - Hỗ trợ đổi ca mẫu, nhập ghi chú, chọn 1 trong 3 chế độ chấm công (`Đi làm`, `Nghỉ phép hưởng lương`, `Nghỉ không lương`).
- * - Hỗ trợ hủy kết quả chấm công (Reset) có hộp thoại xác nhận và bắt buộc lý do nếu ca dùng FaceID.
+ * - Hỗ trợ hủy kết quả chấm công (Reset) có hộp thoại xác nhận lý do (`ConfirmModal`).
  */
 const OwnerAttendanceDetailContent: React.FC<OwnerAttendanceDetailContentProps> = ({
   record,
@@ -652,13 +593,6 @@ const OwnerAttendanceDetailContent: React.FC<OwnerAttendanceDetailContentProps> 
     );
   }, [scheduleDetail, record]);
 
-  /** Xác định ca làm việc có từng được chấm công bằng FaceID không (để bắt buộc nhập lý do khi hủy) */
-  const isFaceIdAttendance = useMemo(() => {
-    const inMethod = (scheduleDetail?.checkInMethod || record.checkInMethod || '').toUpperCase();
-    const outMethod = (scheduleDetail?.checkOutMethod || '').toUpperCase();
-    return inMethod === 'FACE_ID' || outMethod === 'FACE_ID';
-  }, [scheduleDetail, record.checkInMethod]);
-
   /** Đổi ca làm việc đang chọn và đồng bộ giờ check-in/check-out mặc định theo khung giờ ca mẫu */
   const handleSelectShift = (shiftId: string) => {
     setSelectedShiftId(shiftId);
@@ -817,9 +751,9 @@ const OwnerAttendanceDetailContent: React.FC<OwnerAttendanceDetailContentProps> 
     setConfirmResetOpen(true);
   };
 
-  /** Validate lý do hủy chấm công (bắt buộc nếu chấm công bằng FaceID) và gọi `POST /api/schedules/{id}/attendance/reset` */
+  /** Validate lý do hủy chấm công và gọi `POST /api/schedules/{id}/attendance/reset` */
   const handleConfirmResetAttendance = async () => {
-    const err = validateResetAttendanceReason(resetReason, isFaceIdAttendance);
+    const err = validateResetAttendanceReason(resetReason);
     if (err) {
       setResetReasonError(err);
       return;
@@ -1184,7 +1118,7 @@ const OwnerAttendanceDetailContent: React.FC<OwnerAttendanceDetailContentProps> 
               cho ca <b>{record.shiftName}</b> ({record.dateStr})?
             </p>
             <div className="adm-confirm-note">
-              Giờ vào/ra thực tế, dữ liệu FaceID, số phút đi muộn/về sớm/OT, và trạng thái nghỉ phép
+              Giờ vào/ra thực tế, số phút đi muộn/về sớm/OT và trạng thái nghỉ phép
               sẽ được đặt lại về trạng thái <b>Chờ vào ca</b> (vẫn giữ lịch phân ca).
             </div>
             <div>
@@ -1193,11 +1127,7 @@ const OwnerAttendanceDetailContent: React.FC<OwnerAttendanceDetailContentProps> 
                 className="adm-confirm-label"
               >
                 Lý do hủy chấm công{' '}
-                {isFaceIdAttendance ? (
-                  <span className="adm-confirm-required">* (Bắt buộc với ca FaceID)</span>
-                ) : (
-                  <span className="adm-confirm-optional">(Không bắt buộc)</span>
-                )}
+                <span className="adm-confirm-optional">(Không bắt buộc)</span>
               </label>
               <textarea
                 id="reset-attendance-reason"
@@ -1208,11 +1138,7 @@ const OwnerAttendanceDetailContent: React.FC<OwnerAttendanceDetailContentProps> 
                   setResetReason(e.target.value);
                   if (resetReasonError) setResetReasonError('');
                 }}
-                placeholder={
-                  isFaceIdAttendance
-                    ? 'Nhập lý do hủy chấm công FaceID (VD: Chấm nhầm người, lỗi thiết bị POS...)'
-                    : 'Nhập lý do hủy chấm công (nếu có)...'
-                }
+                placeholder="Nhập lý do hủy chấm công (nếu có)..."
                 disabled={isResetting}
                 className={`adm-confirm-textarea ${resetReasonError ? 'adm-confirm-textarea--error' : ''}`}
               />

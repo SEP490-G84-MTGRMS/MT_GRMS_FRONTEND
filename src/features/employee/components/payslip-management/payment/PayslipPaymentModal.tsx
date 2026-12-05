@@ -722,7 +722,7 @@ export const PayslipPaymentModal: React.FC<PayslipPaymentModalProps> = ({
               <strong>Lưu ý quan trọng:</strong> Sau khi thanh toán, hệ thống sẽ{' '}
               <strong>khóa toàn bộ</strong> các thao tác trong tháng lương đó của nhân viên:
               <ul className="ppm-confirm-list">
-                <li>Chấm công (FaceID, tự chấm công, chấm công thủ công)</li>
+                <li>Chấm công (tự chấm công, chấm công thủ công)</li>
                 <li>Gửi và duyệt phiếu yêu cầu (nghỉ phép, bổ sung công, đổi ca...)</li>
                 <li>Tạo mới và chỉnh sửa lịch làm việc trong tháng</li>
               </ul>

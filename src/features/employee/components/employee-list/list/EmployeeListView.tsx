@@ -263,7 +263,7 @@ const formatVND = (num?: number) => {
 };
 
 /**
- * Bảng hiển thị danh sách nhân viên kèm ảnh đại diện, huy hiệu FaceID/cảnh báo,
+ * Bảng hiển thị danh sách nhân viên kèm ảnh đại diện, huy hiệu cảnh báo,
  * công nợ tạm ứng, trạng thái làm việc, thao tác xóa và thanh phân trang chuẩn `TablePagination`.
  */
 export const EmployeeListTable: React.FC<EmployeeListTableProps> = ({
@@ -356,14 +356,6 @@ export const EmployeeListTable: React.FC<EmployeeListTableProps> = ({
                   <td>
                     <div className="emp-name-badge">
                       <span>{emp.fullName}</span>
-                      {emp.hasFaceId && (
-                        <span
-                          className="elv-faceid-badge"
-                          title="Đã kích hoạt chấm công AI FaceID"
-                        >
-                          FaceID
-                        </span>
-                      )}
                       {emp.hasWarning && (
                         <span className="emp-warning-icon" title="Có cảnh báo">
                           <AlertTriangle size={14} color="#F59E0B" />

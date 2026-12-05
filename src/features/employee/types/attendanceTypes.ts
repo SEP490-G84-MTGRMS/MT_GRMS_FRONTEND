@@ -1,4 +1,4 @@
-// ─── DTO giao tiếp API Chính sách Chấm công, Chấm công Thủ công & FaceID ───
+// ─── DTO giao tiếp API Chính sách Chấm công & Chấm công Thủ công ───
 
 /** Một bậc quy đổi khoảng giờ làm thực tế sang số ngày công */
 export interface WorkHourConversionRule {
@@ -86,56 +86,11 @@ export type ManualAttendancePayload = ManualAttendanceRequest;
 
 /** Dữ liệu gửi lên khi hủy kết quả chấm công và đưa ca về trạng thái chờ vào ca */
 export interface ResetAttendanceRequest {
-  reason?: string | null; // Tối đa 255 ký tự; bắt buộc nếu ca chấm công bằng FaceID
+  reason?: string | null; // Tối đa 255 ký tự
 }
 
 /** Alias tương thích ngược với scheduleApi.ts */
 export type ResetAttendancePayload = ResetAttendanceRequest;
-
-/** Dữ liệu gửi lên khi nhân viên tự chấm công vào ca trực của chính mình */
-export interface SelfCheckInRequest {
-  note?: string | null;
-}
-
-/** Dữ liệu gửi lên khi điểm danh vào ca bằng nhận diện khuôn mặt AI FaceID */
-export interface FaceIdCheckInRequest {
-  scheduleId: string;
-  employeeId: string;
-  faceMatchScore: number;
-  snapshotBase64?: string | null;
-}
-
-/** Dữ liệu gửi lên khi điểm danh ra ca bằng nhận diện khuôn mặt AI FaceID */
-export interface FaceIdCheckOutRequest {
-  scheduleId: string;
-  employeeId: string;
-  faceMatchScore: number;
-  snapshotBase64?: string | null;
-}
-
-/** Dữ liệu gửi lên khi đăng ký vector khuôn mặt AI FaceID cho nhân viên */
-export interface RegisterFaceDescriptorRequest {
-  faceDescriptor: string;
-  faceImageUrls?: string | null;
-}
-
-/** Thông tin nhận diện khuôn mặt (FaceID) và lịch làm việc hôm nay của nhân viên tại Kiosk chấm công */
-export interface TodayStaffDescriptorDto {
-  employeeId: string;
-  employeeCode: string;
-  fullName: string;
-  avatarUrl?: string | null;
-  faceDescriptor?: string | null;
-  scheduleId?: string | null;
-  shiftCode?: string | null;
-  shiftName?: string | null;
-  plannedStartTime?: string | null;
-  plannedEndTime?: string | null;
-  checkInTime?: string | null;
-  checkOutTime?: string | null;
-  status?: string | null;
-  faceImageUrls?: string | null;
-}
 
 // ─── Frontend ViewModels ───
 
@@ -170,10 +125,7 @@ export interface AttendanceRecord {
   gpsLocation?: string;
   deviceInfo?: string;
   checkInMethod?: string;
-  checkInFaceImageUrl?: string | null;
-  faceMatchScore?: number | null;
   checkOutMethod?: string | null;
-  checkOutFaceImageUrl?: string | null;
   approvalType?: string;
   approvalStatus?: string;
   approvalReason?: string | null;
