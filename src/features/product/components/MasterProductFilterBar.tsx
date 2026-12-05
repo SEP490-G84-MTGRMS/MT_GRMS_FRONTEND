@@ -514,7 +514,7 @@ export const MasterProductFilterBar: FC<MasterProductFilterBarProps> = ({
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(4, 1fr)',
+          gridTemplateColumns: 'repeat(3, 1fr)',
           gap: '10px 14px',
           alignItems: 'center',
           paddingTop: 2,
@@ -582,10 +582,8 @@ export const MasterProductFilterBar: FC<MasterProductFilterBarProps> = ({
         <div
           className="so-list-filter-actions"
           style={{
-            gridColumn: '3 / span 2',
             justifyContent: 'flex-end',
             alignItems: 'center',
-            width: '100%',
             flexWrap: 'nowrap',
             gap: 8,
             minWidth: 0,
