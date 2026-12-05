@@ -160,7 +160,7 @@ export const QuickAddProductModal: FC<Props> = ({
     <div className="pos-modal-overlay" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div className="pos-modal-dialog pos-kv-clean-modal" style={{ maxWidth: 640 }}>
         <div className="pos-kv-clean-modal-header">
-          <h3>Thêm nhanh hàng hóa &amp; Nhập tồn tại quầy</h3>
+          <h3>Thêm nhanh sản phẩm</h3>
           <button type="button" className="pos-kv-clean-modal-close" onClick={onClose} aria-label="Đóng">
             <X size={18} />
           </button>
@@ -203,7 +203,7 @@ export const QuickAddProductModal: FC<Props> = ({
                     type="text"
                     value={sku}
                     onChange={(e) => setSku(e.target.value)}
-                    placeholder="Tự động sinh nếu để trống"
+                    placeholder="Tự động tạo"
                     className="pos-kv-line-input"
                   />
                 </div>
@@ -219,8 +219,21 @@ export const QuickAddProductModal: FC<Props> = ({
                   />
                 </div>
                 <div className="pos-kv-field">
-                  <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span>Mã vạch</span>
+                  <label>Mã vạch</label>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                    <input
+                      type="text"
+                      value={barcode}
+                      onChange={(e) => setBarcode(e.target.value)}
+                      onBlur={() => {
+                        if (barcode.trim() && !name.trim()) {
+                          void lookupBarcodeSuggestion(barcode);
+                        }
+                      }}
+                      placeholder="Nhập / quét mã"
+                      className="pos-kv-line-input"
+                      style={{ flex: 1, minWidth: 0 }}
+                    />
                     {barcode.trim() && (
                       <button
                         type="button"
@@ -231,40 +244,31 @@ export const QuickAddProductModal: FC<Props> = ({
                           background: 'transparent',
                           color: '#0d7c66',
                           fontSize: 12,
+                          fontWeight: 600,
                           cursor: 'pointer',
-                          padding: 0,
+                          padding: '2px 4px',
+                          whiteSpace: 'nowrap',
+                          flexShrink: 0,
                         }}
                       >
-                        {isLookingUpSuggestion ? 'Đang gợi ý...' : 'Gợi ý từ mã'}
+                        {isLookingUpSuggestion ? 'Đang tìm...' : 'Gợi ý'}
                       </button>
                     )}
-                  </label>
-                  <input
-                    type="text"
-                    value={barcode}
-                    onChange={(e) => setBarcode(e.target.value)}
-                    onBlur={() => {
-                      if (barcode.trim() && !name.trim()) {
-                        void lookupBarcodeSuggestion(barcode);
-                      }
-                    }}
-                    placeholder="Quét hoặc nhập mã vạch"
-                    className="pos-kv-line-input"
-                  />
+                  </div>
                 </div>
-                <div className="pos-kv-field" style={{ paddingTop: 4 }}>
-                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+                <div style={{ paddingTop: 4 }}>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 13, fontWeight: 600, color: '#1e293b' }}>
                     <input
                       type="checkbox"
                       checked={sellRawByWeight}
                       onChange={(e) => setSellRawByWeight(e.target.checked)}
                       style={{ accentColor: '#0d7c66' }}
                     />
-                    <span>Cho phép bán số lẻ theo cân (VD: 0.5 kg)</span>
+                    <span>Bán lẻ theo cân</span>
                   </label>
                 </div>
-                <div className="pos-kv-field" style={{ paddingTop: 2 }}>
-                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+                <div style={{ paddingTop: 2 }}>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 13, fontWeight: 600, color: '#1e293b' }}>
                     <input
                       type="checkbox"
                       checked={hasBatches}
@@ -274,7 +278,7 @@ export const QuickAddProductModal: FC<Props> = ({
                       }}
                       style={{ accentColor: '#0d7c66' }}
                     />
-                    <span>Quản lý theo lô / Hạn sử dụng</span>
+                    <span>Quản lý hạn sử dụng</span>
                   </label>
                 </div>
                 {hasBatches && (
@@ -306,7 +310,7 @@ export const QuickAddProductModal: FC<Props> = ({
                   <input
                     type="number"
                     min={0}
-                    step={500}
+                    step={1}
                     value={sellingPrice}
                     onChange={(e) => setSellingPrice(e.target.value)}
                     placeholder="Bắt buộc"
@@ -318,7 +322,7 @@ export const QuickAddProductModal: FC<Props> = ({
                   <input
                     type="number"
                     min={0}
-                    step={500}
+                    step={1}
                     value={costPrice}
                     onChange={(e) => setCostPrice(e.target.value)}
                     placeholder="0"
@@ -326,7 +330,7 @@ export const QuickAddProductModal: FC<Props> = ({
                   />
                 </div>
                 <div className="pos-kv-field">
-                  <label>Số lượng nhập nhanh ban đầu *</label>
+                  <label>Tồn ban đầu *</label>
                   <input
                     type="number"
                     min={sellRawByWeight ? 0.01 : 1}
@@ -352,7 +356,7 @@ export const QuickAddProductModal: FC<Props> = ({
                   <span>Đang lưu...</span>
                 </>
               ) : (
-                <span>Lưu &amp; Thêm vào đơn</span>
+                <span>Lưu &amp; thêm</span>
               )}
             </button>
           </div>

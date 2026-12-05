@@ -309,6 +309,7 @@ export const PosCheckoutPage: FC = () => {
   const [quickStockInQty, setQuickStockInQty] = useState('10');
   const [quickStockInCost, setQuickStockInCost] = useState('');
   const [quickStockInExpiry, setQuickStockInExpiry] = useState('');
+  const [quickStockInError, setQuickStockInError] = useState<string | null>(null);
   const [isQuickStockInSaving, setIsQuickStockInSaving] = useState(false);
   const [dbBranches, setDbBranches] = useState<Array<{ id: string; name: string; address?: string; phone?: string }>>([]);
 
@@ -1073,6 +1074,7 @@ export const PosCheckoutPage: FC = () => {
         setQuickStockInQty(product.sellRawByWeight ? '1' : '10');
         setQuickStockInCost(product.costPrice > 0 ? String(product.costPrice) : '');
         setQuickStockInExpiry('');
+        setQuickStockInError(null);
       }
       showToast(`Sản phẩm "${product.name}" đã hết tồn (không cho bán âm). Hãy nhập nhanh tồn kho để bán ngay.`, 'warning');
       return false;
@@ -2926,15 +2928,23 @@ export const PosCheckoutPage: FC = () => {
       {quickStockInTarget && (
         <div
           className="pos-modal-overlay"
-          onClick={(e) => e.target === e.currentTarget && !isQuickStockInSaving && setQuickStockInTarget(null)}
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !isQuickStockInSaving) {
+              setQuickStockInTarget(null);
+              setQuickStockInError(null);
+            }
+          }}
         >
-          <div className="pos-modal-dialog pos-kv-clean-modal" style={{ maxWidth: 440 }}>
+          <div className="pos-modal-dialog pos-kv-clean-modal" style={{ maxWidth: 420 }}>
             <div className="pos-kv-clean-modal-header">
-              <h3>Nhập nhanh tồn kho tại quầy</h3>
+              <h3>Nhập nhanh tồn kho</h3>
               <button
                 type="button"
                 className="pos-kv-clean-modal-close"
-                onClick={() => setQuickStockInTarget(null)}
+                onClick={() => {
+                  setQuickStockInTarget(null);
+                  setQuickStockInError(null);
+                }}
                 disabled={isQuickStockInSaving}
                 aria-label="Đóng"
               >
@@ -2945,74 +2955,147 @@ export const PosCheckoutPage: FC = () => {
               onSubmit={async (e) => {
                 e.preventDefault();
                 if (isQuickStockInSaving) return;
+                setQuickStockInError(null);
                 const rawQty = Number(quickStockInQty);
                 const parsedQty = quickStockInTarget.sellRawByWeight
                   ? Math.round(rawQty * 1000) / 1000
                   : Math.floor(rawQty);
                 if (!Number.isFinite(parsedQty) || parsedQty <= 0) {
-                  showToast('Số lượng nhập nhanh phải lớn hơn 0.', 'error');
+                  const errMsg = 'Số lượng nhập phải lớn hơn 0.';
+                  setQuickStockInError(errMsg);
+                  showToast(errMsg, 'error');
                   return;
                 }
                 const parsedCost = quickStockInCost.trim() === '' ? undefined : Number(quickStockInCost);
                 if (parsedCost !== undefined && (!Number.isFinite(parsedCost) || parsedCost < 0)) {
-                  showToast('Giá vốn không hợp lệ.', 'error');
+                  const errMsg = 'Giá vốn không hợp lệ.';
+                  setQuickStockInError(errMsg);
+                  showToast(errMsg, 'error');
                   return;
                 }
+                const trimmedExpiry = quickStockInExpiry.trim();
                 try {
                   setIsQuickStockInSaving(true);
                   const updatedProd = await posOrderApi.quickStockInProduct(quickStockInTarget.id, {
                     branchId: activeBranch.id,
                     quantity: parsedQty,
                     costPrice: parsedCost,
-                    expiryDate: quickStockInTarget.hasBatches && quickStockInExpiry ? quickStockInExpiry : null,
+                    expiryDate: quickStockInTarget.hasBatches && trimmedExpiry ? trimmedExpiry : null,
                   });
                   setProducts((prev) => [updatedProd, ...prev.filter((p) => p.id !== updatedProd.id)]);
                   setQuickStockInTarget(null);
+                  setQuickStockInError(null);
                   handleAddToCart(updatedProd);
-                  showToast(`Đã tạo phiếu nhập nhanh ${parsedQty} ${updatedProd.baseUnit} "${updatedProd.name}" và thêm vào giỏ!`, 'success');
+                  showToast(`Đã nhập ${parsedQty} ${updatedProd.baseUnit} "${updatedProd.name}" và thêm vào đơn.`, 'success');
                 } catch (err: unknown) {
-                  showToast(extractPosApiError(err, 'Không thể nhập nhanh tồn kho.'), 'error');
+                  const errMsg = extractPosApiError(err, 'Không thể nhập tồn kho.');
+                  setQuickStockInError(errMsg);
+                  showToast(errMsg, 'error');
                 } finally {
                   setIsQuickStockInSaving(false);
                 }
               }}
             >
-              <div className="pos-kv-clean-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                <div style={{ fontSize: 13, color: '#334155' }}>
-                  Sản phẩm <b>{quickStockInTarget.name}</b> hiện hết tồn kho (hệ thống không cho bán âm). Tạo nhanh phiếu nhập để bán ngay:
+              <div className="pos-kv-clean-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                <div style={{ fontSize: 13, lineHeight: 1.5, color: '#475569' }}>
+                  <b>{quickStockInTarget.name}</b> hiện đã hết hàng.
                 </div>
-                <div className="pos-kv-field">
-                  <label>Số lượng nhập ({quickStockInTarget.baseUnit}) *</label>
+                {quickStockInError && (
+                  <div
+                    role="alert"
+                    style={{
+                      padding: '10px 12px',
+                      borderRadius: 6,
+                      border: '1px solid #fecaca',
+                      backgroundColor: '#fef2f2',
+                      color: '#b91c1c',
+                      fontSize: 13,
+                      lineHeight: 1.45,
+                    }}
+                  >
+                    {quickStockInError}
+                  </div>
+                )}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <label htmlFor="quick-stock-in-qty" style={{ fontSize: 13, fontWeight: 600, color: '#1e293b' }}>
+                    Số lượng ({quickStockInTarget.baseUnit}) *
+                  </label>
                   <input
+                    id="quick-stock-in-qty"
                     type="number"
                     min={quickStockInTarget.sellRawByWeight ? 0.01 : 1}
                     step={quickStockInTarget.sellRawByWeight ? 'any' : 1}
                     value={quickStockInQty}
-                    onChange={(e) => setQuickStockInQty(e.target.value)}
-                    className="pos-kv-line-input"
+                    onChange={(e) => {
+                      setQuickStockInQty(e.target.value);
+                      if (quickStockInError) setQuickStockInError(null);
+                    }}
+                    style={{
+                      width: '100%',
+                      height: 36,
+                      padding: '6px 10px',
+                      border: '1px solid #cbd5e1',
+                      borderRadius: 6,
+                      fontSize: 13,
+                      color: '#0f172a',
+                      backgroundColor: '#ffffff',
+                      boxSizing: 'border-box',
+                    }}
                     autoFocus
                   />
                 </div>
-                <div className="pos-kv-field">
-                  <label>Giá vốn nhập / {quickStockInTarget.baseUnit} (tự lấy theo Products.CostPrice)</label>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <label htmlFor="quick-stock-in-cost" style={{ fontSize: 13, fontWeight: 600, color: '#1e293b' }}>
+                    Giá vốn / {quickStockInTarget.baseUnit}
+                  </label>
                   <input
+                    id="quick-stock-in-cost"
                     type="number"
                     min={0}
-                    step={500}
+                    step={1}
                     value={quickStockInCost}
-                    onChange={(e) => setQuickStockInCost(e.target.value)}
+                    onChange={(e) => {
+                      setQuickStockInCost(e.target.value);
+                      if (quickStockInError) setQuickStockInError(null);
+                    }}
                     placeholder={quickStockInTarget.costPrice > 0 ? String(quickStockInTarget.costPrice) : '0'}
-                    className="pos-kv-line-input"
+                    style={{
+                      width: '100%',
+                      height: 36,
+                      padding: '6px 10px',
+                      border: '1px solid #cbd5e1',
+                      borderRadius: 6,
+                      fontSize: 13,
+                      color: '#0f172a',
+                      backgroundColor: '#ffffff',
+                      boxSizing: 'border-box',
+                    }}
                   />
                 </div>
                 {quickStockInTarget.hasBatches && (
-                  <div className="pos-kv-field">
-                    <label>Hạn sử dụng (nếu có)</label>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <label htmlFor="quick-stock-in-expiry" style={{ fontSize: 13, fontWeight: 600, color: '#1e293b' }}>
+                      Hạn sử dụng
+                    </label>
                     <input
+                      id="quick-stock-in-expiry"
                       type="date"
                       value={quickStockInExpiry}
-                      onChange={(e) => setQuickStockInExpiry(e.target.value)}
-                      className="pos-kv-line-input"
+                      onChange={(e) => {
+                        setQuickStockInExpiry(e.target.value);
+                        if (quickStockInError) setQuickStockInError(null);
+                      }}
+                      style={{
+                        width: '100%',
+                        height: 36,
+                        padding: '6px 10px',
+                        border: '1px solid #cbd5e1',
+                        borderRadius: 6,
+                        fontSize: 13,
+                        color: '#0f172a',
+                        backgroundColor: '#ffffff',
+                        boxSizing: 'border-box',
+                      }}
                     />
                   </div>
                 )}
@@ -3021,13 +3104,16 @@ export const PosCheckoutPage: FC = () => {
                 <button
                   type="button"
                   className="pos-kv-btn-cancel"
-                  onClick={() => setQuickStockInTarget(null)}
+                  onClick={() => {
+                    setQuickStockInTarget(null);
+                    setQuickStockInError(null);
+                  }}
                   disabled={isQuickStockInSaving}
                 >
                   Đóng
                 </button>
                 <button type="submit" className="pos-kv-btn-save" disabled={isQuickStockInSaving}>
-                  {isQuickStockInSaving ? 'Đang nhập...' : 'Tạo phiếu nhập & Thêm vào đơn'}
+                  {isQuickStockInSaving ? 'Đang nhập...' : 'Nhập & thêm'}
                 </button>
               </div>
             </form>
