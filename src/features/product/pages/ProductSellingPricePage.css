@@ -1,0 +1,174 @@
+/* Filter bar */
+.psp-filter-form {
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 10px;
+}
+
+.psp-filter-input {
+  border-radius: 6px;
+  max-width: 360px;
+  flex: 1 1 auto;
+}
+
+.psp-filter-submit {
+  border-radius: 6px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* Table layout & columns */
+.psp-table {
+  min-width: 920px;
+}
+
+.psp-th {
+  white-space: nowrap;
+}
+
+.psp-th--image {
+  width: 58px;
+  text-align: center;
+}
+
+.psp-th--sku {
+  width: 175px;
+}
+
+.psp-th--branch {
+  width: 150px;
+}
+
+.psp-th--unit {
+  width: 105px;
+  text-align: center;
+}
+
+.psp-th--cost {
+  width: 130px;
+  text-align: right;
+}
+
+.psp-th--last-import {
+  width: 175px;
+  text-align: right;
+}
+
+.psp-th--selling-price {
+  width: 175px;
+  text-align: right;
+}
+
+/* Merged product cells */
+.psp-td-group {
+  vertical-align: middle;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.psp-td-image {
+  text-align: center;
+  padding: 8px;
+}
+
+.psp-td-sku {
+  white-space: nowrap;
+}
+
+.psp-td-name {
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.psp-td-branch {
+  color: #475569;
+}
+
+/* Product thumbnail */
+.psp-product-img {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  object-fit: cover;
+  border: 1px solid #e2e8f0;
+  display: block;
+  margin: 0 auto;
+  background-color: #f8fafc;
+}
+
+.psp-product-img-placeholder {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  background-color: #f1f5f9;
+  color: #64748b;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto;
+}
+
+/* Unit rows */
+.psp-td-unit-row {
+  vertical-align: middle;
+  border-bottom: 1px dashed #edf2f9;
+}
+
+.psp-td-unit-row--last {
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.psp-td-unit {
+  text-align: center;
+  padding: 7px 8px;
+}
+
+.psp-unit-label {
+  display: inline-block;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.psp-td-money {
+  text-align: right;
+  padding: 7px 12px;
+  font-family: var(--font-sans, 'Be Vietnam Pro', -apple-system, sans-serif);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: #475569;
+  white-space: nowrap;
+}
+
+.psp-td-price-action {
+  text-align: right;
+  padding: 6px 12px;
+}
+
+/* Selling price edit button */
+.psp-price-btn {
+  min-width: 128px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 6px;
+  border: 1px solid #dbe9fe;
+  background-color: #f7faff;
+  color: #0052cc;
+  font-family: var(--font-sans, 'Be Vietnam Pro', -apple-system, sans-serif);
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+  white-space: nowrap;
+}
+
+.psp-price-btn:hover {
+  background-color: #e8f1ff;
+  border-color: #93c5fd;
+}

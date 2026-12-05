@@ -7,12 +7,15 @@ import { formatVND } from '../../../utils/formatCurrency';
 import { storeProductApi } from '../api/storeProductApi';
 import type { StoreProductItem } from '../types/storeProduct.types';
 import {
+  computeFormulaPrice,
   SellingPriceFormulaModal,
+  type PriceFormulaSpec,
   type SellingPriceEditTarget,
 } from '../components/SellingPriceFormulaModal';
 import { AdminToast, type ToastState } from '../../admin/components';
 import '../../../styles/so-list-page.css';
 import '../../purchase-order/purchase-order.css';
+import './ProductSellingPricePage.css';
 
 interface ProductUnitRowOption {
   key: string;
@@ -109,6 +112,7 @@ function SellingPriceList({ storeId }: { storeId: string }) {
   const [pageIndex, setPageIndex] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [editTarget, setEditTarget] = useState<SellingPriceEditTarget | null>(null);
+  const [editAnchorRect, setEditAnchorRect] = useState<DOMRect | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
 
   const showToast = (message: string, type: ToastState['type'] = 'success') => {
@@ -132,9 +136,13 @@ function SellingPriceList({ storeId }: { storeId: string }) {
     mutationFn: async ({
       target,
       nextPrice,
+      applyToAllUnits,
+      formula,
     }: {
       target: SellingPriceEditTarget;
       nextPrice: number;
+      applyToAllUnits: boolean;
+      formula: PriceFormulaSpec;
     }) => {
       const item = (products.data?.items ?? []).find(
         (sp) => sp.productId === target.productId && sp.storeId === target.storeId
@@ -144,6 +152,49 @@ function SellingPriceList({ storeId }: { storeId: string }) {
       }
 
       const existingUnits = item.unitPrices ?? [];
+
+      if (applyToAllUnits) {
+        const allRows = getStoreProductUnits(item);
+        const computedByUnit = allRows.map((row) => ({
+          row,
+          price: computeFormulaPrice(
+            {
+              costPrice: row.costPrice,
+              lastImportPrice: row.lastImportPrice,
+              currentSellingPrice: row.sellingPrice,
+            },
+            formula
+          ),
+        }));
+
+        const baseComputed = computedByUnit.find((entry) => entry.row.isBaseUnit);
+        const nextUnitPrices = computedByUnit.map(({ row, price }) => {
+          const existing = existingUnits.find(
+            (u) =>
+              (row.unitId && u.unitId === row.unitId) ||
+              cleanUnitDisplayName(u.unitName).toLowerCase() === row.displayUnitName.toLowerCase()
+          );
+          if (existing) {
+            return { ...existing, price };
+          }
+          return {
+            unitId: row.unitId,
+            unitName: row.rawUnitName,
+            conversionRate: row.conversionRate,
+            price,
+            isBaseUnit: row.isBaseUnit,
+          };
+        });
+
+        await storeProductApi.updateProduct(item.storeId, item.productId, {
+          retailPrice: baseComputed ? baseComputed.price : item.retailPrice,
+          unitPrices: nextUnitPrices,
+          status: item.status,
+          shelfLocation: item.shelfLocation,
+        });
+        return;
+      }
+
       const hasMatchingUnit = existingUnits.some(
         (u) =>
           (target.unitId && u.unitId === target.unitId) ||
@@ -180,10 +231,13 @@ function SellingPriceList({ storeId }: { storeId: string }) {
     onSuccess: (_data, variables) => {
       void queryClient.invalidateQueries({ queryKey: ['product-selling-prices'] });
       showToast(
-        `Đã cập nhật giá bán "${variables.target.productName} (${variables.target.unitName})" thành ${formatVND(variables.nextPrice)}.`,
+        variables.applyToAllUnits
+          ? `Đã cập nhật giá bán cho tất cả đơn vị của "${variables.target.productName}".`
+          : `Đã cập nhật giá bán "${variables.target.productName} (${variables.target.unitName})" thành ${formatVND(variables.nextPrice)}.`,
         'success'
       );
       setEditTarget(null);
+      setEditAnchorRect(null);
     },
     onError: (err: unknown) => {
       const msg = err instanceof Error ? err.message : 'Không thể cập nhật giá bán.';
@@ -202,23 +256,20 @@ function SellingPriceList({ storeId }: { storeId: string }) {
   return (
     <>
       <form
-        className="so-list-filter so-list-filter-row"
-        style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'nowrap', gap: 10 }}
+        className="so-list-filter so-list-filter-row psp-filter-form"
         onSubmit={handleSearch}
       >
         <input
           type="search"
           aria-label="Tìm sản phẩm"
           placeholder="Nhập mã hoặc tên sản phẩm"
-          className="so-list-filter-input focus-visible:outline-2 focus-visible:outline-teal-700"
-          style={{ borderRadius: 6, maxWidth: 360, flex: '1 1 auto' }}
+          className="so-list-filter-input psp-filter-input focus-visible:outline-2 focus-visible:outline-teal-700"
           value={keyword}
           onChange={(event) => setKeyword(event.target.value)}
         />
         <button
           type="submit"
-          className="po-btn po-btn-primary"
-          style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
+          className="po-btn po-btn-primary psp-filter-submit"
         >
           <Search size={14} aria-hidden="true" />
           Tìm kiếm
@@ -228,36 +279,35 @@ function SellingPriceList({ storeId }: { storeId: string }) {
       <div className="so-list-table-card">
         <div className="so-list-table-body">
           <table
-            className="so-list-table so-list-table--readable"
+            className="so-list-table so-list-table--readable psp-table"
             aria-label="Bảng giá bán sản phẩm"
-            style={{ minWidth: 920 }}
           >
             <thead className="sticky top-0">
               <tr>
-                <th scope="col" style={{ width: 58, textAlign: 'center', whiteSpace: 'nowrap' }}>
+                <th scope="col" className="psp-th psp-th--image">
                   Ảnh
                 </th>
-                <th scope="col" style={{ width: 175, whiteSpace: 'nowrap' }}>
+                <th scope="col" className="psp-th psp-th--sku">
                   Mã hàng
                 </th>
-                <th scope="col" style={{ whiteSpace: 'nowrap' }}>
+                <th scope="col" className="psp-th">
                   Tên sản phẩm
                 </th>
                 {storeId === 'ALL' && (
-                  <th scope="col" style={{ width: 150, whiteSpace: 'nowrap' }}>
+                  <th scope="col" className="psp-th psp-th--branch">
                     Chi nhánh
                   </th>
                 )}
-                <th scope="col" style={{ width: 105, textAlign: 'center', whiteSpace: 'nowrap' }}>
+                <th scope="col" className="psp-th psp-th--unit">
                   Đơn vị
                 </th>
-                <th scope="col" style={{ width: 130, textAlign: 'right', whiteSpace: 'nowrap' }}>
+                <th scope="col" className="psp-th psp-th--cost">
                   Giá vốn
                 </th>
-                <th scope="col" style={{ width: 175, textAlign: 'right', whiteSpace: 'nowrap' }}>
+                <th scope="col" className="psp-th psp-th--last-import">
                   Giá nhập gần nhất
                 </th>
-                <th scope="col" style={{ width: 175, textAlign: 'right', whiteSpace: 'nowrap' }}>
+                <th scope="col" className="psp-th psp-th--selling-price">
                   Giá bán hiện tại
                 </th>
               </tr>
@@ -272,54 +322,26 @@ function SellingPriceList({ storeId }: { storeId: string }) {
                     {units.map((u, uIdx) => {
                       const isFirst = uIdx === 0;
                       const isLast = uIdx === span - 1;
-                      const unitCellBorder = isLast
-                        ? '1px solid #E2E8F0'
-                        : '1px dashed #EDF2F9';
+                      const unitRowClass = isLast
+                        ? 'psp-td-unit-row psp-td-unit-row--last'
+                        : 'psp-td-unit-row';
 
                       return (
                         <tr key={`${item.id}::${u.key}`}>
                           {isFirst && (
                             <>
                               {/* 1. Hình sản phẩm (gộp theo mã hàng) */}
-                              <td
-                                rowSpan={span}
-                                style={{
-                                  verticalAlign: 'middle',
-                                  textAlign: 'center',
-                                  padding: '8px 8px',
-                                  borderBottom: '1px solid #E2E8F0',
-                                }}
-                              >
+                              <td rowSpan={span} className="psp-td-group psp-td-image">
                                 {item.imageUrl ? (
                                   <img
                                     src={item.imageUrl}
                                     alt={item.name}
-                                    style={{
-                                      width: 36,
-                                      height: 36,
-                                      borderRadius: 8,
-                                      objectFit: 'cover',
-                                      border: '1px solid #E2E8F0',
-                                      display: 'block',
-                                      margin: '0 auto',
-                                      backgroundColor: '#F8FAFC',
-                                    }}
+                                    className="psp-product-img"
                                   />
                                 ) : (
                                   <div
                                     aria-hidden="true"
-                                    style={{
-                                      width: 36,
-                                      height: 36,
-                                      borderRadius: 8,
-                                      border: '1px solid #E2E8F0',
-                                      backgroundColor: '#F1F5F9',
-                                      color: '#64748B',
-                                      display: 'flex',
-                                      alignItems: 'center',
-                                      justifyContent: 'center',
-                                      margin: '0 auto',
-                                    }}
+                                    className="psp-product-img-placeholder"
                                   >
                                     <Package size={16} strokeWidth={1.8} />
                                   </div>
@@ -329,39 +351,19 @@ function SellingPriceList({ storeId }: { storeId: string }) {
                               {/* 2. Mã hàng (gộp theo mã hàng) */}
                               <td
                                 rowSpan={span}
-                                className="so-list-code"
-                                style={{
-                                  verticalAlign: 'middle',
-                                  whiteSpace: 'nowrap',
-                                  borderBottom: '1px solid #E2E8F0',
-                                }}
+                                className="so-list-code psp-td-group psp-td-sku"
                               >
                                 {item.sku}
                               </td>
 
                               {/* 3. Tên sản phẩm (gộp theo mã hàng) */}
-                              <td
-                                rowSpan={span}
-                                style={{
-                                  verticalAlign: 'middle',
-                                  fontWeight: 600,
-                                  color: '#0F172A',
-                                  borderBottom: '1px solid #E2E8F0',
-                                }}
-                              >
+                              <td rowSpan={span} className="psp-td-group psp-td-name">
                                 {item.name}
                               </td>
 
                               {/* Optional Chi nhánh */}
                               {storeId === 'ALL' && (
-                                <td
-                                  rowSpan={span}
-                                  style={{
-                                    verticalAlign: 'middle',
-                                    color: '#475569',
-                                    borderBottom: '1px solid #E2E8F0',
-                                  }}
-                                >
+                                <td rowSpan={span} className="psp-td-group psp-td-branch">
                                   {item.storeName}
                                 </td>
                               )}
@@ -369,73 +371,29 @@ function SellingPriceList({ storeId }: { storeId: string }) {
                           )}
 
                           {/* 4. Đơn vị (mỗi đơn vị 1 dòng con trong cùng mã hàng) */}
-                          <td
-                            style={{
-                              verticalAlign: 'middle',
-                              textAlign: 'center',
-                              padding: '7px 8px',
-                              borderBottom: unitCellBorder,
-                            }}
-                          >
-                            <span
-                              style={{
-                                display: 'inline-block',
-                                color: '#334155',
-                                fontSize: 13,
-                                fontWeight: 600,
-                                whiteSpace: 'nowrap',
-                              }}
-                            >
+                          <td className={`${unitRowClass} psp-td-unit`}>
+                            <span className="psp-unit-label">
                               {u.displayUnitName}
                             </span>
                           </td>
 
                           {/* 5. Giá vốn */}
-                          <td
-                            style={{
-                              verticalAlign: 'middle',
-                              textAlign: 'right',
-                              padding: '7px 12px',
-                              fontFamily: "var(--font-sans, 'Be Vietnam Pro', -apple-system, sans-serif)",
-                              fontVariantNumeric: 'tabular-nums',
-                              fontWeight: 600,
-                              color: '#475569',
-                              whiteSpace: 'nowrap',
-                              borderBottom: unitCellBorder,
-                            }}
-                          >
+                          <td className={`${unitRowClass} psp-td-money`}>
                             {formatVND(u.costPrice)}
                           </td>
 
                           {/* 6. Giá nhập gần nhất */}
-                          <td
-                            style={{
-                              verticalAlign: 'middle',
-                              textAlign: 'right',
-                              padding: '7px 12px',
-                              fontFamily: "var(--font-sans, 'Be Vietnam Pro', -apple-system, sans-serif)",
-                              fontVariantNumeric: 'tabular-nums',
-                              fontWeight: 600,
-                              color: '#475569',
-                              whiteSpace: 'nowrap',
-                              borderBottom: unitCellBorder,
-                            }}
-                          >
+                          <td className={`${unitRowClass} psp-td-money`}>
                             {formatVND(u.lastImportPrice)}
                           </td>
 
                           {/* 7. Giá bán hiện tại */}
-                          <td
-                            style={{
-                              verticalAlign: 'middle',
-                              textAlign: 'right',
-                              padding: '6px 12px',
-                              borderBottom: unitCellBorder,
-                            }}
-                          >
+                          <td className={`${unitRowClass} psp-td-price-action`}>
                             <button
                               type="button"
-                              onClick={() =>
+                              className="psp-price-btn"
+                              onClick={(e) => {
+                                setEditAnchorRect(e.currentTarget.getBoundingClientRect());
                                 setEditTarget({
                                   storeId: item.storeId,
                                   productId: item.productId,
@@ -448,29 +406,11 @@ function SellingPriceList({ storeId }: { storeId: string }) {
                                   costPrice: u.costPrice,
                                   lastImportPrice: u.lastImportPrice,
                                   currentSellingPrice: u.sellingPrice,
-                                })
-                              }
+                                  otherUnitsCount: Math.max(0, units.length - 1),
+                                });
+                              }}
                               title="Bấm để sửa giá bán hoặc tính theo công thức"
                               aria-label={`Sửa giá bán ${item.name} (${u.displayUnitName})`}
-                              style={{
-                                minWidth: 128,
-                                height: 30,
-                                padding: '0 11px',
-                                borderRadius: 6,
-                                border: '1px solid #DBE9FE',
-                                backgroundColor: '#F7FAFF',
-                                color: '#0052CC',
-                                fontFamily: "var(--font-sans, 'Be Vietnam Pro', -apple-system, sans-serif)",
-                                fontVariantNumeric: 'tabular-nums',
-                                fontSize: 13,
-                                fontWeight: 700,
-                                cursor: 'pointer',
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                justifyContent: 'flex-end',
-                                gap: 7,
-                                whiteSpace: 'nowrap',
-                              }}
                             >
                               <span>{formatVND(u.sellingPrice)}</span>
                               <Pencil size={12.5} strokeWidth={2} color="#0066FF" />
@@ -524,9 +464,20 @@ function SellingPriceList({ storeId }: { storeId: string }) {
 
       <SellingPriceFormulaModal
         target={editTarget}
+        anchorRect={editAnchorRect}
         isSaving={updatePriceMutation.isPending}
-        onClose={() => setEditTarget(null)}
-        onSave={(target, nextPrice) => updatePriceMutation.mutate({ target, nextPrice })}
+        onClose={() => {
+          setEditTarget(null);
+          setEditAnchorRect(null);
+        }}
+        onSave={(target, nextPrice, options) =>
+          updatePriceMutation.mutate({
+            target,
+            nextPrice,
+            applyToAllUnits: options.applyToAllUnits,
+            formula: options.formula,
+          })
+        }
       />
 
       <AdminToast toast={toast} onClose={() => setToast(null)} />
