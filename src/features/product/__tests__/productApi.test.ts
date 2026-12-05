@@ -199,6 +199,7 @@ describe('productApi.createProduct & createProductUnit', () => {
       sellingPrice: 25000,
       baseUnit: 'Gói',
       costPrice: 18000,
+      status: 'Active',
     });
     expect(result.id).toBe('prod-new-1');
     expect(result.productCode).toBe('SP000001');

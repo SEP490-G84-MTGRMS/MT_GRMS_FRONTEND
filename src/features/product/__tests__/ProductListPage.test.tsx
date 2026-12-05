@@ -8,6 +8,7 @@ import { useAuthStore } from '../../../stores/useAuthStore';
 
 vi.mock('../api/productApi', () => ({
   productApi: {
+    getAllProducts: vi.fn().mockResolvedValue([]),
     getProductsPaged: vi.fn(),
     getProductUnits: vi.fn().mockResolvedValue([]),
     createProduct: vi.fn(),
@@ -71,7 +72,11 @@ describe('ProductListPage - Task T3 Server-side Table & Pagination Integration',
     ]);
 
     (productApi.getProductsPaged as any).mockResolvedValueOnce({
-      items: [mockSampleProduct],
+      items: [{
+        ...mockSampleProduct,
+        id: '6b784db7-3ccc-4928-ac75-6162df24f2ba',
+        unitPrices: [],
+      }],
       pageIndex: 1,
       pageSize: 20,
       totalCount: 45,
@@ -96,6 +101,8 @@ describe('ProductListPage - Task T3 Server-side Table & Pagination Integration',
     });
 
     // Kiểm tra TablePagination component được hiển thị
+    expect(await screen.findByText(mockSampleProduct.name)).toBeDefined();
+    expect(productApi.getProductUnits).not.toHaveBeenCalled();
     expect(screen.getByText(/Hiển thị/)).toBeDefined();
     expect(screen.getAllByText(/hàng hóa/).length).toBeGreaterThan(0);
   });

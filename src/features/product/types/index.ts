@@ -41,6 +41,8 @@ export interface ProductResponse {
   createdAt: string;
   rawCreatedAt?: string;
   updatedAt?: string | null;
+  branchId?: string;
+  uomConversions?: UomConversion[];
 }
 
 export interface ProductQueryFilter {
@@ -158,6 +160,8 @@ export interface ProductCreatePayload {
   sellRawByWeight?: boolean;
   productType?: string;
   comboComponents?: ComboComponent[];
+  branchId?: string;
+  units?: ProductUnitCreatePayload[];
 }
 
 export interface ProductUpdatePayload {
@@ -185,6 +189,8 @@ export interface ProductUpdatePayload {
   sellRawByWeight?: boolean;
   productType?: string;
   comboComponents?: ComboComponent[];
+  branchId?: string;
+  units?: ProductUnitCreatePayload[];
 }
 
 export interface ComboComponent {
@@ -256,6 +262,18 @@ export interface ProductItem {
   stockLedger?: StockLedgerEntry[];
   branchStocks?: BranchStock[];
 }
+
+export type ProductFormValues = Pick<
+  ProductItem,
+  'productName' | 'categoryId' | 'baseUnit' | 'sellingPrice'
+> & Partial<Pick<
+  ProductItem,
+  'productCode' | 'barcode' | 'categoryName' | 'costPrice' | 'vatRate' |
+  'status' | 'imageUrl' | 'imageUrls' | 'description' | 'internalNote' |
+  'isFavorite' | 'hasBatches' | 'nearExpiryThresholdDays' | 'isRawMaterial' |
+  'eligibleForVatReduction' | 'taxCategory' | 'sellRawByWeight' |
+  'isBaseUnitPurchaseUnit' | 'purchaseUnit' | 'uomConversions' | 'comboComponents'
+>>;
 
 export interface ProductFilterState {
   search: string;

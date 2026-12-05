@@ -1,13 +1,12 @@
-import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Link } from 'react-router-dom';
+import { isAxiosError } from 'axios';
 import { productApi } from '../api/productApi';
-import { storeProductApi } from '../api/storeProductApi';
 import {
   Plus,
   Folder,
   Layers,
   Loader2,
-  ArrowRightLeft,
   Edit3,
   ChevronDown,
   ChevronRight,
@@ -17,7 +16,8 @@ import {
   Package,
   Factory,
 } from 'lucide-react';
-import type { ProductItem, Category, UomConversion } from '../types';
+import type { ProductItem, ProductFormValues, Category } from '../types';
+import { toProductCreatePayload, toProductItem, toProductSummary } from '../productMappers';
 import { categoryApi } from '../api/categoryApi';
 import { CategoryModal } from '../components/CategoryModal';
 import { ProductFormModal } from '../components/ProductFormModal';
@@ -29,13 +29,8 @@ import { ProductImportModal } from '../components/ProductImportModal';
 import {
   MasterProductFilterBar,
   type MasterProductFilterValues,
-  type MasterProductSuggestionSource,
 } from '../components/MasterProductFilterBar';
 import { MasterProductTable } from '../components/MasterProductTable';
-import {
-  BranchProductMappingDialog,
-  type SelectedMappingProduct,
-} from '../components/BranchProductMappingDialog';
 import { NotificationModal } from '../../../components/common';
 import { useAuthStore } from '../../../stores/useAuthStore';
 import { useBranchScope } from '../../../hooks/useBranchScope';
@@ -43,6 +38,7 @@ import { AdminToast, type ToastState } from '../../admin/components';
 import '../../purchase-order/purchase-order.css';
 import '../../supplier/supplier.css';
 import '../product.css';
+import { storeProductApi } from '../api/storeProductApi';
 
 const DEFAULT_PRODUCT_FILTERS: MasterProductFilterValues = {
   skus: [],
@@ -50,18 +46,6 @@ const DEFAULT_PRODUCT_FILTERS: MasterProductFilterValues = {
   barcodes: [],
   categoryId: 'ALL',
   statusFilter: 'ALL',
-};
-
-// Hàm chuẩn hóa tiếng Việt loại bỏ dấu thanh & ký tự đặc biệt phục vụ tìm kiếm thông minh
-const removeVietnameseTones = (str?: string | null): string => {
-  if (!str) return '';
-  return str
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/đ/g, 'd')
-    .replace(/Đ/g, 'd')
-    .toLowerCase()
-    .trim();
 };
 
 export const ProductListPage: React.FC = () => {
@@ -73,11 +57,10 @@ export const ProductListPage: React.FC = () => {
   const [totalCount, setTotalCount] = useState<number>(0);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [excelBusy, setExcelBusy] = useState<boolean>(false);
-  const [isBranchMappingOpen, setIsBranchMappingOpen] = useState<boolean>(false);
 
   // RBAC switch (StoreOwner vs Staff) for BR-SEC-01 verification
   const currentUser = useAuthStore((state) => state.user);
-  const { scopedBranchId, topbarBranch } = useBranchScope();
+  const { scopedBranchId } = useBranchScope();
   const isOwnerRole = (role?: string | null) =>
     role === 'STORE_OWNER' || role === 'ADMIN';
   const initialRole: 'StoreOwner' | 'Cashier' =
@@ -92,11 +75,10 @@ export const ProductListPage: React.FC = () => {
   // Filter state (chip-token — layout giống Sản phẩm theo NCC)
   const [appliedFilters, setAppliedFilters] =
     useState<MasterProductFilterValues>(DEFAULT_PRODUCT_FILTERS);
-  /** Nguồn gợi ý filter — toàn bộ SP, không phụ thuộc trang bảng */
-  const [suggestionProducts, setSuggestionProducts] = useState<MasterProductSuggestionSource[]>([]);
+  // Chỉ tải danh mục nguyên liệu khi mở modal Tạo/Sửa hàng sản xuất (BOM)
   const [componentProducts, setComponentProducts] = useState<ComponentProductOption[]>([]);
 
-  // 1. Tải danh mục thực tế từ backend
+  // 1. Tải danh mục nhóm hàng từ backend
   const fetchCategories = useCallback(async () => {
     try {
       const catList = await categoryApi.getCategories();
@@ -114,47 +96,36 @@ export const ProductListPage: React.FC = () => {
     }
   }, []);
 
-  const fetchSuggestionProducts = useCallback(async () => {
+  const fetchComponentProducts = useCallback(async () => {
     try {
       const all = await productApi.getAllProducts(
         scopedBranchId ? { branchId: scopedBranchId } : undefined
       );
-      setSuggestionProducts(
-        all.map((p) => ({
-          id: p.id,
-          productCode: p.productCode || (p as { sku?: string }).sku || p.barcode || '',
-          productName: p.name || (p as { productName?: string }).productName || '',
-          barcode: p.barcode || '',
-        }))
-      );
       setComponentProducts(
-        all.map((p) => ({
-          id: p.id,
-          productCode: p.productCode || (p as { sku?: string }).sku || p.barcode || '',
-          productName: p.name || (p as { productName?: string }).productName || '',
-          barcode: p.barcode || '',
-          baseUnit: p.baseUnit || (p as { unitName?: string }).unitName || 'Cái',
-          costPrice: p.costPrice != null ? Number(p.costPrice) : 0,
-          sellingPrice: p.sellingPrice ?? (p as { basePrice?: number }).basePrice ?? 0,
-          isRawMaterial: Boolean(p.isRawMaterial),
-          sellRawByWeight: Boolean(p.sellRawByWeight),
+        all.map((product) => ({
+          ...toProductSummary(product),
+          baseUnit: product.baseUnit || 'Cái',
+          costPrice: product.costPrice == null ? 0 : Number(product.costPrice),
+          sellingPrice: product.sellingPrice ?? 0,
+          isRawMaterial: Boolean(product.isRawMaterial),
+          sellRawByWeight: Boolean(product.sellRawByWeight),
         }))
       );
     } catch (err) {
-      console.error('Lỗi khi tải danh sách gợi ý filter sản phẩm:', err);
+      console.error('Lỗi khi tải danh sách nguyên liệu BOM:', err);
     }
   }, [scopedBranchId]);
 
   useEffect(() => {
-    fetchCategories();
-    void fetchSuggestionProducts();
-  }, [fetchCategories, fetchSuggestionProducts]);
+    void fetchCategories();
+  }, [fetchCategories]);
 
-  // 2. Tải danh sách sản phẩm thực tế từ backend
+  // 2. Tải danh sách sản phẩm phân trang + lọc hoàn toàn trên Backend
+  // Chủ cửa hàng / Quản lý gọi GET /api/products/manage (có Giá vốn); Nhân viên gọi GET /api/products (không có Giá vốn)
   const fetchProducts = useCallback(async () => {
     setIsLoading(true);
     try {
-      const res = await productApi.getProductsPaged({
+      const filterPayload = {
         ...(scopedBranchId ? { branchId: scopedBranchId } : {}),
         pageIndex,
         pageSize,
@@ -167,115 +138,15 @@ export const ProductListPage: React.FC = () => {
           appliedFilters.categoryId !== 'ALL' ? [appliedFilters.categoryId] : undefined,
         status:
           appliedFilters.statusFilter !== 'ALL' ? appliedFilters.statusFilter : undefined,
-      });
-      if (res && res.items) {
-        const mapped: ProductItem[] = await Promise.all(
-          res.items.map(async (p) => {
-            const rawUnitPrices = (p as any).unitPrices as Array<{
-              id?: string;
-              unitName: string;
-              conversionRate: number;
-              price: number;
-              barcode?: string | null;
-              isBaseUnit?: boolean;
-              isPurchaseUnit?: boolean;
-            }> | undefined;
-            let uomConversions: UomConversion[] = (p as any).uomConversions || [];
-            let isBaseUnitPurchaseUnit: boolean | undefined = p.isBaseUnitPurchaseUnit;
-            let purchaseUnit: string | undefined = p.purchaseUnit ?? undefined;
-            if (uomConversions.length === 0 && Array.isArray(rawUnitPrices)) {
-              const baseRow = rawUnitPrices.find((u) => u.isBaseUnit);
-              const purchaseRow = rawUnitPrices.find((u) => Boolean(u.isPurchaseUnit));
-              if (purchaseRow) {
-                isBaseUnitPurchaseUnit = Boolean(purchaseRow.isBaseUnit);
-                purchaseUnit = purchaseRow.unitName;
-              } else if (baseRow) {
-                isBaseUnitPurchaseUnit = baseRow.isPurchaseUnit ?? true;
-              }
-              uomConversions = rawUnitPrices
-                .filter((u) => !u.isBaseUnit)
-                .sort((a, b) => (a.conversionRate || 1) - (b.conversionRate || 1))
-                .map((u, idx) => ({
-                  id: u.id || `${p.id}-u-${idx}`,
-                  unitName: u.unitName,
-                  conversionRate: u.conversionRate,
-                  price: u.price,
-                  barcode: u.barcode ?? undefined,
-                  isPurchaseUnit: Boolean(u.isPurchaseUnit),
-                }));
-            } else if (uomConversions.length === 0 && !Array.isArray(rawUnitPrices) && p.id) {
-              const isGuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(p.id);
-              if (isGuid) {
-                try {
-                  const units = await productApi.getProductUnits(p.id);
-                  if (units && units.length > 0) {
-                    const baseRow = units.find((u) => u.isBaseUnit);
-                    const purchaseRow = units.find((u) => Boolean(u.isPurchaseUnit));
-                    if (purchaseRow) {
-                      isBaseUnitPurchaseUnit = Boolean(purchaseRow.isBaseUnit);
-                      purchaseUnit = purchaseRow.unitName;
-                    } else if (baseRow) {
-                      isBaseUnitPurchaseUnit = baseRow.isPurchaseUnit ?? true;
-                    }
-                    uomConversions = units
-                      .filter((u) => !u.isBaseUnit)
-                      .map((u) => ({
-                        id: u.id,
-                        unitName: u.unitName,
-                        conversionRate: u.conversionRate,
-                        price: u.price,
-                        barcode: u.barcode ?? undefined,
-                        isPurchaseUnit: Boolean(u.isPurchaseUnit),
-                      }));
-                  }
-                } catch {
-                  // ignore network or not found
-                }
-              }
-            }
-            return {
-              id: p.id,
-              productCode: p.productCode || (p as any).sku || p.barcode || 'SP000000',
-              barcode: p.barcode || '',
-              productName: p.name || (p as any).productName || '',
-              categoryId: p.categoryId,
-              categoryName: p.categoryName || 'Chung',
-              baseUnit: p.baseUnit || (p as any).unitName || 'Cái',
-              sellingPrice: p.sellingPrice ?? (p as any).basePrice ?? 0,
-              costPrice: p.costPrice != null ? Number(p.costPrice) : null,
-              minStock: p.minStock ?? 0,
-              maxStock: p.maxStock ?? 1000,
-              vatRate: p.vatRate ?? 0,
-              onHand: 0,
-              committed: 0,
-              status: (p.status === 'Active' ? 'Active' : 'Discontinued') as 'Active' | 'Discontinued',
-              createdAt: p.createdAt ? new Date(p.createdAt).toLocaleDateString('vi-VN') : '',
-              rawCreatedAt: p.createdAt || '',
-              updatedAt: p.updatedAt ? new Date(p.updatedAt).toLocaleDateString('vi-VN') : '',
-              imageUrl: p.imageUrl ?? undefined,
-              imageUrls: p.imageUrls || (p.imageUrl ? [p.imageUrl] : []),
-              description: p.description ?? undefined,
-              internalNote: p.internalNote ?? undefined,
-              taxCategory: (p as any).taxCategory || 'STANDARD_1PCT',
-              isFavorite: Boolean(p.isFavorite),
-              hasBatches: Boolean(p.hasBatches),
-              nearExpiryThresholdDays: p.nearExpiryThresholdDays ?? null,
-              isRawMaterial: Boolean((p as { isRawMaterial?: boolean }).isRawMaterial),
-              sellRawByWeight: p.sellRawByWeight ?? true,
-              eligibleForVatReduction: Boolean((p as any).eligibleForVatReduction),
-              isBaseUnitPurchaseUnit,
-              purchaseUnit,
-              uomConversions,
-              comboComponents: Array.isArray((p as any).comboComponents) ? (p as any).comboComponents : [],
-            };
-          })
-        );
-        setProducts(mapped);
-        setTotalCount(res.totalCount);
-      } else {
-        setProducts([]);
-        setTotalCount(0);
-      }
+      };
+      const res = isOwnerRole(currentUser?.role)
+        ? await productApi.getManageProductsPaged(filterPayload)
+        : await productApi.getProductsPaged(filterPayload);
+      const items = (res?.items ?? []).map((product) =>
+        toProductItem(product, product.unitPrices)
+      );
+      setProducts(items);
+      setTotalCount(res?.totalCount ?? 0);
     } catch (err) {
       console.error('Lỗi khi tải danh sách sản phẩm qua axios:', err);
       setProducts([]);
@@ -283,7 +154,7 @@ export const ProductListPage: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
-  }, [scopedBranchId, pageIndex, pageSize, appliedFilters]);
+  }, [scopedBranchId, pageIndex, pageSize, appliedFilters, currentUser?.role]);
 
   useEffect(() => {
     setPageIndex(1);
@@ -303,6 +174,12 @@ export const ProductListPage: React.FC = () => {
   const [productToEdit, setProductToEdit] = useState<ProductItem | null>(null);
   const [isManufacturedModalOpen, setIsManufacturedModalOpen] = useState(false);
   const [manufacturedProductToEdit, setManufacturedProductToEdit] = useState<ProductItem | null>(null);
+
+  useEffect(() => {
+    if (isManufacturedModalOpen) {
+      void fetchComponentProducts();
+    }
+  }, [isManufacturedModalOpen, fetchComponentProducts]);
 
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<ProductItem | null>(null);
@@ -448,7 +325,7 @@ export const ProductListPage: React.FC = () => {
 
   // Product CRUD (kết nối trực tiếp Backend ProductsController & ProductUnitsController)
   const handleSaveProduct = async (
-    data: Partial<ProductItem>,
+    data: ProductFormValues,
     saveAndAddNew?: boolean,
     deletedUnitIds?: string[],
     overrideProductToEdit?: ProductItem | null
@@ -555,63 +432,16 @@ export const ProductListPage: React.FC = () => {
             ...selectedProduct,
             ...data,
             hasBatches: data.hasBatches !== undefined ? data.hasBatches : Boolean(selectedProduct.hasBatches),
-          } as ProductItem);
+          });
         }
       } else {
-        // Tạo mới sản phẩm trên Backend qua POST /api/products
-        const created = await productApi.createProduct({
-          name: data.productName!,
-          categoryId: data.categoryId!,
-          sellingPrice: data.sellingPrice || 0,
-          productCode: data.productCode?.trim() || undefined,
-          barcode: data.barcode?.trim() || undefined,
-          baseUnit: data.baseUnit?.trim() || 'Cái',
-          costPrice: data.costPrice,
-          vatRate: data.vatRate ?? 0,
-          imageUrl: data.imageUrl,
-          imageUrls: data.imageUrls || (data.imageUrl ? [data.imageUrl] : []),
-          description: data.description,
-          internalNote: data.internalNote,
-          isFavorite: data.isFavorite ?? false,
-          status: data.status || 'Active',
-          hasBatches: data.hasBatches ?? false,
-          nearExpiryThresholdDays: data.nearExpiryThresholdDays ?? null,
-          isRawMaterial: data.isRawMaterial ?? false,
-          eligibleForVatReduction: data.eligibleForVatReduction ?? false,
-          taxCategory: data.taxCategory ?? 'STANDARD_1PCT',
-          sellRawByWeight: data.sellRawByWeight ?? true,
-          isBaseUnitPurchaseUnit: data.isBaseUnitPurchaseUnit ?? true,
-          comboComponents: data.comboComponents,
-          productType: data.comboComponents?.length ? 'MANUFACTURED' : undefined,
-        });
-
-        // Thêm các đơn vị quy đổi cho sản phẩm vừa tạo qua POST /api/products/{id}/units
-        if (data.uomConversions && data.uomConversions.length > 0) {
-          const validUnits = data.uomConversions.filter((u) => u.unitName && u.unitName.trim() !== '');
-          for (const uom of validUnits) {
-            try {
-              await productApi.createProductUnit(created.id, {
-                unitName: uom.unitName.trim(),
-                conversionRate: uom.conversionRate || 1,
-                price: uom.price || 0,
-                barcode: uom.barcode?.trim() || null,
-                isBaseUnit: false,
-                isPurchaseUnit: Boolean(uom.isPurchaseUnit),
-              });
-            } catch (unitErr: any) {
-              console.warn('Lỗi khi thêm đơn vị quy đổi:', unitErr);
-              showToast(`Lỗi khi tạo đơn vị tính "${uom.unitName}": ${unitErr?.message || 'Không thành công'}`, 'warning');
-            }
-          }
-        }
-
+        const created = await productApi.createProduct(
+          toProductCreatePayload(data, scopedBranchId)
+        );
         showToast(`Tạo mới hàng hóa "${created.name || data.productName}" thành công.`);
       }
 
-      // Làm mới danh mục và danh sách sản phẩm từ backend
-      await fetchCategories();
-      await fetchProducts();
-      await fetchSuggestionProducts();
+      await Promise.all([fetchCategories(), fetchProducts()]);
 
       if (saveAndAddNew) {
         setProductToEdit(null);
@@ -619,10 +449,11 @@ export const ProductListPage: React.FC = () => {
         setIsProductFormOpen(false);
         setProductToEdit(null);
       }
-    } catch (err: any) {
-      const msg = err?.response?.data?.message || err?.message || 'Có lỗi xảy ra khi lưu hàng hóa.';
-      showToast(msg, 'error');
-      throw new Error(msg);
+    } catch (error) {
+      const apiMessage = isAxiosError<{ message?: string }>(error) ? error.response?.data?.message : undefined;
+      const message = apiMessage || (error instanceof Error && error.message) || 'Có lỗi xảy ra khi lưu hàng hóa.';
+      showToast(message, 'error');
+      throw new Error(message);
     }
   };
 
@@ -655,7 +486,6 @@ export const ProductListPage: React.FC = () => {
       setProductToDelete(null);
       await fetchCategories();
       await fetchProducts();
-      await fetchSuggestionProducts();
     } catch (err: any) {
       const msg = err?.response?.data?.message || err?.message || 'Có lỗi xảy ra khi xóa hàng hóa.';
       showToast(msg, 'error');
@@ -692,7 +522,6 @@ export const ProductListPage: React.FC = () => {
       }
       await fetchCategories();
       await fetchProducts();
-      await fetchSuggestionProducts();
     } catch (err: any) {
       const msg = err?.response?.data?.message || err?.message || 'Có lỗi xảy ra khi xóa hàng hóa đã chọn.';
       showToast(msg, 'error');
@@ -825,53 +654,12 @@ export const ProductListPage: React.FC = () => {
         });
       }
       await fetchProducts();
-      await fetchSuggestionProducts();
       showToast(`Đã sao chép thành công sản phẩm: ${created.name}`);
-    setIsDetailModalOpen(false);
+      setIsDetailModalOpen(false);
     } catch (err: any) {
       showToast(err?.response?.data?.message || err?.message || 'Không thể sao chép sản phẩm.', 'error');
     }
   };
-
-  // Lọc client theo multi-token / status (API đã lọc 1 keyword + category)
-  const filteredProducts = useMemo(() => {
-    const skuTokens = appliedFilters.skus.map((s) => s.toLowerCase());
-    const nameTokens = appliedFilters.names.map((s) => removeVietnameseTones(s));
-    const barcodeTokens = appliedFilters.barcodes.map((s) => s.toLowerCase());
-
-    return products
-      .filter((item) => {
-        if (appliedFilters.statusFilter !== 'ALL' && item.status !== appliedFilters.statusFilter) {
-          return false;
-        }
-        if (skuTokens.length > 0) {
-        const code = (item.productCode || '').toLowerCase();
-          if (!skuTokens.some((t) => code.includes(t))) return false;
-        }
-        if (nameTokens.length > 0) {
-          const name = removeVietnameseTones(item.productName || '');
-          if (!nameTokens.some((t) => name.includes(t))) return false;
-        }
-        if (barcodeTokens.length > 0) {
-        const barcode = (item.barcode || '').toLowerCase();
-          const unitHit = item.uomConversions?.some((u) =>
-            barcodeTokens.some((t) => (u.barcode || '').toLowerCase().includes(t))
-          );
-          if (!barcodeTokens.some((t) => barcode.includes(t)) && !unitHit) return false;
-        }
-        return true;
-      })
-      .sort((a, b) => {
-        const codeCmp = (a.productCode || '').localeCompare(b.productCode || '', undefined, {
-          numeric: true,
-          sensitivity: 'base',
-        });
-        if (codeCmp !== 0) return codeCmp;
-        return (a.productName || '').localeCompare(b.productName || '', 'vi', { sensitivity: 'base' });
-      });
-  }, [products, appliedFilters]);
-
-
 
   const buildExcelApiFilter = () => {
     return {
@@ -904,34 +692,27 @@ export const ProductListPage: React.FC = () => {
     try {
       await Promise.all(
         targets.map((product) =>
-          scopedBranchId
-            ? storeProductApi.toggleStatus(
-                scopedBranchId,
-                product.id,
-                nextStatus === 'Active' ? 'Active' : 'Inactive'
-              )
-            : productApi.updateProduct(product.id, {
-                name: product.productName,
-                categoryId: product.categoryId,
-                sellingPrice: product.sellingPrice,
-                barcode: product.barcode?.trim() || undefined,
-                baseUnit: product.baseUnit || 'Cái',
-                costPrice: product.costPrice,
-                vatRate: product.vatRate ?? 0,
-                status: nextStatus,
-                imageUrl: product.imageUrl,
-                imageUrls: product.imageUrls,
-                description: product.description,
-                internalNote: product.internalNote,
-                isFavorite: product.isFavorite ?? false,
-                hasBatches: product.hasBatches ?? false,
-                nearExpiryThresholdDays: product.nearExpiryThresholdDays ?? null,
-                isRawMaterial: product.isRawMaterial ?? false,
-                eligibleForVatReduction: product.eligibleForVatReduction ?? false,
-                taxCategory: product.taxCategory ?? 'STANDARD_1PCT',
-                sellRawByWeight: product.sellRawByWeight ?? true,
-                isBaseUnitPurchaseUnit: product.isBaseUnitPurchaseUnit,
-              })
+          productApi.updateProduct(product.id, {
+            name: product.productName,
+            categoryId: product.categoryId,
+            sellingPrice: product.sellingPrice,
+            barcode: product.barcode?.trim() || undefined,
+            baseUnit: product.baseUnit || 'Cái',
+            costPrice: product.costPrice,
+            vatRate: product.vatRate ?? 0,
+            status: nextStatus,
+            imageUrls: product.imageUrls,
+            description: product.description,
+            internalNote: product.internalNote,
+            isFavorite: product.isFavorite ?? false,
+            hasBatches: product.hasBatches ?? false,
+            nearExpiryThresholdDays: product.nearExpiryThresholdDays ?? null,
+            isRawMaterial: product.isRawMaterial ?? false,
+            eligibleForVatReduction: product.eligibleForVatReduction ?? false,
+            taxCategory: product.taxCategory ?? 'STANDARD_1PCT',
+            sellRawByWeight: product.sellRawByWeight ?? true,
+            isBaseUnitPurchaseUnit: product.isBaseUnitPurchaseUnit,
+          })
         )
       );
       setProducts((current) =>
@@ -948,27 +729,9 @@ export const ProductListPage: React.FC = () => {
     }
   };
 
-  const selectedProductsForMapping = useMemo<SelectedMappingProduct[]>(
-    () =>
-      products
-        .filter((p) => selectedProductIds.includes(p.id))
-        .map((p) => ({
-          id: p.id,
-          productCode: p.productCode,
-          productName: p.productName,
-          barcode: p.barcode,
-          baseUnit: p.baseUnit,
-          sellingPrice: p.sellingPrice,
-          costPrice: p.costPrice,
-          status: p.status,
-        })),
-    [products, selectedProductIds]
-  );
-
   const handleExcelImported = async (result: { summary: { createCount: number; updateCount: number; errorCount: number } }) => {
     await fetchCategories();
     await fetchProducts();
-    await fetchSuggestionProducts();
     const { createCount, updateCount, errorCount } = result.summary;
     showToast(
       `Import hoàn tất: +${createCount} mới, ${updateCount} cập nhật${errorCount > 0 ? `, ${errorCount} lỗi bỏ qua` : ''}.`,
@@ -1043,35 +806,6 @@ export const ProductListPage: React.FC = () => {
                     gap: 2,
                   }}
                 >
-                  {isOwnerRole(currentUser?.role) && (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setIsBulkEditMenuOpen(false);
-                        setIsBranchMappingOpen(true);
-                      }}
-                      style={{
-                        width: '100%',
-                        padding: '8px 10px',
-                        borderRadius: 8,
-                        border: 'none',
-                        backgroundColor: 'transparent',
-                        color: '#0f172a',
-                        fontSize: 12.5,
-                        fontWeight: 600,
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 8,
-                        textAlign: 'left',
-                      }}
-                    >
-                      <ArrowRightLeft size={14} color="#0f766e" />
-                      <span>Gán sang chi nhánh</span>
-                    </button>
-                  )}
-
                   <button
                     type="button"
                     role="menuitem"
@@ -1231,24 +965,10 @@ export const ProductListPage: React.FC = () => {
         </div>
       </div>
 
-      {isBranchMappingOpen && isOwnerRole(currentUser?.role) && selectedProductsForMapping.length > 0 && (
-        <BranchProductMappingDialog
-          initialSourceId={topbarBranch.id}
-          activeBranchName={topbarBranch.name}
-          selectedProducts={selectedProductsForMapping}
-          onClose={() => setIsBranchMappingOpen(false)}
-          onAssigned={() => {
-            showToast('Đã gán sản phẩm sang chi nhánh đích (mặc định Ngừng bán, tồn 0, giá vốn 0 đ).');
-            void fetchProducts();
-          }}
-        />
-      )}
-
       <div style={{ flexShrink: 0, marginBottom: 8, minWidth: 0, maxWidth: '100%' }}>
         <MasterProductFilterBar
           initialValues={appliedFilters}
           products={products}
-          suggestionProducts={suggestionProducts}
           categories={categories}
           onSearch={(values) => {
             setAppliedFilters(values);
@@ -1264,11 +984,11 @@ export const ProductListPage: React.FC = () => {
           onOpenImportModal={() => setIsImportModalOpen(true)}
           excelBusy={excelBusy}
         />
-                          </div>
+      </div>
 
-      {/* 2. Table — cùng cấu trúc header/body/footer với SP theo NCC */}
+      {/* 2. Table — dữ liệu lọc & phân trang 100% từ Backend */}
       <MasterProductTable
-        products={filteredProducts}
+        products={products}
         totalCount={totalCount}
         pageIndex={pageIndex}
         pageSize={pageSize}
