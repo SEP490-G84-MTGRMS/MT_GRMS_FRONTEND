@@ -317,6 +317,9 @@ export const scheduleApi = {
    */
   async deleteSchedule(id: string): Promise<boolean> {
     const res = await httpClient.delete<ApiResponse<object>>(`/schedules/${id}`);
+    if (res.status !== 204 && res.data && res.data.success === false) {
+      throw new Error(res.data.message || 'Không thể xóa ca làm việc.');
+    }
     return res.status === 204 || !!res.data?.success;
   },
 

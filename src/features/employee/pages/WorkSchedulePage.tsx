@@ -570,6 +570,9 @@ export const WorkSchedulePage: React.FC = () => {
     scope?: ScheduleScopeType,
     dateRange?: ScheduleScopeDateRange
   ) => {
+    const extractErrorMessage = (err: any, fallback: string): string =>
+      err?.response?.data?.message || err?.message || fallback;
+
     try {
       setIsLoading(true);
 
@@ -580,20 +583,60 @@ export const WorkSchedulePage: React.FC = () => {
             pageSize: 1000,
           });
           const deletable = rawList.filter((s) => isScheduleDeletable(s));
-          if (deletable.length > 0) {
-            await Promise.allSettled(
-              deletable.map((s) =>
-                scheduleApi.deleteSchedule(s.id).catch((err) => console.warn(`Lỗi xóa ca ${s.id}:`, err))
-              )
-            );
+          if (deletable.length === 0) {
+            setNotificationModal({
+              isOpen: true,
+              type: 'warning',
+              title: 'Không có ca để xóa',
+              message:
+                'Không có ca làm việc nào chưa chấm công của nhân viên có thể xóa.',
+            });
+            return false;
           }
 
+          const results = await Promise.allSettled(
+            deletable.map((s) => scheduleApi.deleteSchedule(s.id))
+          );
+
+          let deletedCount = 0;
+          const failedMessages: string[] = [];
+          results.forEach((result) => {
+            if (result.status === 'fulfilled') {
+              deletedCount += 1;
+            } else {
+              failedMessages.push(
+                extractErrorMessage(result.reason, 'Không thể xóa ca làm việc.')
+              );
+            }
+          });
+
           await fetchSchedules();
+
+          if (deletedCount === 0) {
+            setNotificationModal({
+              isOpen: true,
+              type: 'error',
+              title: 'Xóa ca thất bại',
+              message: failedMessages[0] || 'Không thể xóa toàn bộ ca làm việc.',
+            });
+            return false;
+          }
+
+          if (failedMessages.length > 0) {
+            setNotificationModal({
+              isOpen: true,
+              type: 'warning',
+              title: 'Đã xóa một phần ca làm việc',
+              message: `Đã xóa ${deletedCount}/${deletable.length} ca làm việc. ${failedMessages.length} ca không thể xóa: ${failedMessages[0]}`,
+            });
+            return true;
+          }
+
           setNotificationModal({
             isOpen: true,
             type: 'success',
             title: 'Thành công',
-            message: `Đã xóa toàn bộ ${deletable.length} ca làm việc chưa chấm công của nhân viên. Các ca đã có dữ liệu chấm công hoặc nghỉ phép được giữ nguyên.`,
+            message: `Đã xóa toàn bộ ${deletedCount} ca làm việc chưa chấm công của nhân viên. Các ca đã có dữ liệu chấm công hoặc nghỉ phép được giữ nguyên.`,
           });
           return true;
         } catch (entireErr: any) {
@@ -602,10 +645,7 @@ export const WorkSchedulePage: React.FC = () => {
             isOpen: true,
             type: 'error',
             title: 'Lỗi xóa ca',
-            message:
-              entireErr?.response?.data?.message ||
-              entireErr?.message ||
-              'Không thể xóa toàn bộ ca làm việc.',
+            message: extractErrorMessage(entireErr, 'Không thể xóa toàn bộ ca làm việc.'),
           });
           return false;
         }
@@ -622,57 +662,116 @@ export const WorkSchedulePage: React.FC = () => {
           });
           return false;
         }
-      } else if (isScheduleDeletable(target)) {
-        await scheduleApi.deleteSchedule(target.id);
+      } else if (!isScheduleDeletable(target)) {
+        if (!scope || scope === 'single') {
+          setNotificationModal({
+            isOpen: true,
+            type: 'warning',
+            title: 'Không thể xóa ca làm việc',
+            message: 'Không thể xóa ca làm việc đã có dữ liệu chấm công hoặc đã hoàn thành.',
+          });
+          return false;
+        }
+      }
+
+      let deletedCount = 0;
+      const failedMessages: string[] = [];
+
+      if (!isLeaveSchedule(target) && isScheduleDeletable(target)) {
+        if (!scope || scope === 'single') {
+          await scheduleApi.deleteSchedule(target.id);
+          deletedCount += 1;
+        } else {
+          try {
+            await scheduleApi.deleteSchedule(target.id);
+            deletedCount += 1;
+          } catch (targetErr: any) {
+            failedMessages.push(extractErrorMessage(targetErr, 'Không thể xóa ca làm việc.'));
+          }
+        }
       }
 
       if ((scope === 'following' || scope === 'all') && dateRange?.fromDate && dateRange?.toDate) {
-        try {
-          const schedulesInRange = await scheduleApi.getSchedules({
-            employeeId: target.employeeId,
-            fromDate: dateRange.fromDate,
-            toDate: dateRange.toDate,
-            pageSize: 1000,
+        const schedulesInRange = await scheduleApi.getSchedules({
+          employeeId: target.employeeId,
+          fromDate: dateRange.fromDate,
+          toDate: dateRange.toDate,
+          pageSize: 1000,
+        });
+
+        const targetDow = target.dayOfWeek;
+        const targetShiftId = target.shiftId;
+        const targetShiftName = target.shiftName?.toLowerCase().trim();
+        const DAY_MAP: Record<number, string> = {
+          0: 'CN',
+          1: 'T2',
+          2: 'T3',
+          3: 'T4',
+          4: 'T5',
+          5: 'T6',
+          6: 'T7',
+        };
+
+        const otherMatching = schedulesInRange.filter((s) => {
+          if (s.id === target.id) return false;
+          if (!isScheduleDeletable(s)) return false;
+          const dow = s.dayOfWeek || (s.workDate ? DAY_MAP[new Date(s.workDate).getDay()] : undefined);
+          const matchesDow = !targetDow || dow === targetDow;
+          const matchesShift =
+            !targetShiftId ||
+            s.shiftId === targetShiftId ||
+            (s.shiftName && s.shiftName.toLowerCase().trim() === targetShiftName);
+          return matchesDow && matchesShift;
+        });
+
+        if (otherMatching.length > 0) {
+          const batchResults = await Promise.allSettled(
+            otherMatching.map((s) => scheduleApi.deleteSchedule(s.id))
+          );
+          batchResults.forEach((result) => {
+            if (result.status === 'fulfilled') {
+              deletedCount += 1;
+            } else {
+              failedMessages.push(
+                extractErrorMessage(result.reason, 'Không thể xóa ca làm việc.')
+              );
+            }
           });
-
-          const targetDow = target.dayOfWeek;
-          const targetShiftId = target.shiftId;
-          const targetShiftName = target.shiftName?.toLowerCase().trim();
-          const DAY_MAP: Record<number, string> = {
-            0: 'CN',
-            1: 'T2',
-            2: 'T3',
-            3: 'T4',
-            4: 'T5',
-            5: 'T6',
-            6: 'T7',
-          };
-
-          const otherMatching = schedulesInRange.filter((s) => {
-            if (s.id === target.id) return false;
-            if (!isScheduleDeletable(s)) return false;
-            const dow = s.dayOfWeek || (s.workDate ? DAY_MAP[new Date(s.workDate).getDay()] : undefined);
-            const matchesDow = !targetDow || dow === targetDow;
-            const matchesShift =
-              !targetShiftId ||
-              s.shiftId === targetShiftId ||
-              (s.shiftName && s.shiftName.toLowerCase().trim() === targetShiftName);
-            return matchesDow && matchesShift;
-          });
-
-          if (otherMatching.length > 0) {
-            await Promise.allSettled(
-              otherMatching.map((s) =>
-                scheduleApi.deleteSchedule(s.id).catch((err) => console.warn(`Lỗi xóa ca ${s.id}:`, err))
-              )
-            );
-          }
-        } catch (fetchErr) {
-          console.warn('Lỗi khi fetch và xóa các ca theo phạm vi:', fetchErr);
         }
       }
 
       await fetchSchedules();
+
+      if (deletedCount === 0 && failedMessages.length > 0) {
+        setNotificationModal({
+          isOpen: true,
+          type: 'error',
+          title: 'Lỗi xóa ca',
+          message: failedMessages[0],
+        });
+        return false;
+      }
+
+      if (deletedCount === 0) {
+        setNotificationModal({
+          isOpen: true,
+          type: 'warning',
+          title: 'Không có ca để xóa',
+          message: 'Không có ca làm việc nào đủ điều kiện để xóa.',
+        });
+        return false;
+      }
+
+      if (failedMessages.length > 0) {
+        setNotificationModal({
+          isOpen: true,
+          type: 'warning',
+          title: 'Đã xóa một phần ca làm việc',
+          message: `Đã xóa ${deletedCount} ca làm việc. ${failedMessages.length} ca không thể xóa: ${failedMessages[0]}`,
+        });
+        return true;
+      }
+
       setNotificationModal({
         isOpen: true,
         type: 'success',
@@ -685,7 +784,7 @@ export const WorkSchedulePage: React.FC = () => {
         isOpen: true,
         type: 'error',
         title: 'Lỗi xóa ca',
-        message: err?.response?.data?.message || err?.message || 'Không thể xóa ca làm việc.',
+        message: extractErrorMessage(err, 'Không thể xóa ca làm việc.'),
       });
       return false;
     } finally {

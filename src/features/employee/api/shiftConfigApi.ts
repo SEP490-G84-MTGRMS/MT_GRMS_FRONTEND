@@ -151,6 +151,9 @@ export const shiftConfigApi = {
    * DELETE /api/shift-configs/{id}
    */
   async deleteShiftConfig(id: string): Promise<void> {
-    await httpClient.delete(`/shift-configs/${id}`);
+    const res = await httpClient.delete<ApiResponse<object>>(`/shift-configs/${id}`);
+    if (res.status !== 204 && res.data && res.data.success === false) {
+      throw new Error(res.data.message || 'Không thể xóa ca làm việc.');
+    }
   },
 };
