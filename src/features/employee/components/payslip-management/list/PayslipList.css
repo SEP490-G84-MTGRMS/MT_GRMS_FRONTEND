@@ -123,10 +123,15 @@
 }
 
 .psl-reset-btn--active {
-  color: #EF4444;
-  background: #FEE2E2;
-  border-color: #FECACA;
+  color: #0F766E;
+  background: #F0FDFA;
+  border-color: #99F6E4;
   cursor: pointer;
+}
+
+.psl-reset-btn--active:hover {
+  background: #CCFBF1;
+  border-color: #5EEAD4;
 }
 
 /* ─── Nút chi trả hàng loạt & dropdown thao tác mở rộng ─── */

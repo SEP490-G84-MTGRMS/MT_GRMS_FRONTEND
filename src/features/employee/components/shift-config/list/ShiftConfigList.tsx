@@ -10,7 +10,6 @@ import {
   Search,
   Plus,
   RotateCw,
-  Building2,
   Sliders,
   Clock,
   Edit2,
@@ -59,7 +58,6 @@ export interface ShiftConfigToolbarProps {
  */
 export const ShiftConfigToolbar: React.FC<ShiftConfigToolbarProps> = ({
   searchTerm,
-  activeBranch,
   filterStatus,
   onSearchChange,
   onStatusFilterChange,
@@ -97,21 +95,7 @@ export const ShiftConfigToolbar: React.FC<ShiftConfigToolbarProps> = ({
           )}
         </div>
 
-        {/* 2. Badge hiển thị chi nhánh đang áp dụng đồng bộ từ StoreOwnerLayout */}
-        <div
-          className="scl-branch-badge"
-          title="Chi nhánh được đồng bộ trực tiếp từ bộ chọn chi nhánh của hệ thống ở thanh điều hướng trên cùng"
-        >
-          <Building2 size={16} color="#0F766E" />
-          <span>
-            Chi nhánh:{' '}
-            <strong className="scl-branch-name">
-              {activeBranch?.name || 'Tất cả chi nhánh'}
-            </strong>
-          </span>
-        </div>
-
-        {/* 3. Dropdown lọc trạng thái hoạt động */}
+        {/* 2. Dropdown lọc trạng thái hoạt động */}
         <div className="scl-status-wrap">
           <select
             className="emp-form-select scl-status-select"

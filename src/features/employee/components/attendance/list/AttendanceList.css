@@ -182,10 +182,15 @@
 }
 
 .attl-reset-btn--active {
-  color: #EF4444;
-  background: #FEE2E2;
-  border-color: #FECACA;
+  color: #0F766E;
+  background: #F0FDFA;
+  border-color: #99F6E4;
   cursor: pointer;
+}
+
+.attl-reset-btn--active:hover {
+  background: #CCFBF1;
+  border-color: #5EEAD4;
 }
 
 .emp-header-actions.attl-header-actions {

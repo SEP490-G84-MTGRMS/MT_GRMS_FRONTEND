@@ -469,10 +469,49 @@
   color: #64748B;
 }
 
+.asm-end-date-input-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
 .emp-form-input.asm-end-date-input {
-  height: 32px;
-  width: 150px;
+  height: 34px;
+  width: 168px;
   font-size: 13px;
+  padding-right: 34px;
+  cursor: pointer;
+}
+
+.emp-form-input.asm-end-date-input::-webkit-calendar-picker-indicator {
+  opacity: 0;
+  width: 28px;
+  height: 100%;
+  cursor: pointer;
+  position: absolute;
+  right: 0;
+}
+
+.asm-end-date-picker-btn {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 24px;
+  height: 24px;
+  border: none;
+  background: transparent;
+  color: #0F766E;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  cursor: pointer;
+  padding: 0;
+}
+
+.asm-end-date-picker-btn:hover {
+  background: #F0FDFA;
 }
 
 .asm-end-date-note {

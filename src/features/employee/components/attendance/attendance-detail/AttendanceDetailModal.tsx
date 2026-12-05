@@ -20,7 +20,12 @@ import {
   FileText,
   UserCheck,
   Plus,
+  ArrowLeftRight,
 } from 'lucide-react';
+import {
+  SwapScheduleModal,
+  isScheduleEligibleForSwap,
+} from '../../work-schedule/SwapScheduleModal';
 import type { AttendanceRecord, ScheduleAdjustmentItem } from '../../../types';
 import type { ScheduleRequestType } from '../../../types/scheduleApprovalTypes';
 import { shiftConfigApi, type ShiftConfigDto } from '../../../api/shiftConfigApi';
@@ -756,6 +761,7 @@ const OwnerAttendanceDetailContent: React.FC<OwnerAttendanceDetailContentProps> 
 
   /** Tab đang mở trong modal chấm công (Chấm công | Phạt vi phạm | Thưởng) */
   const [activeTab, setActiveTab] = useState<AttendanceModalTab>('attendance');
+  const [swapModalOpen, setSwapModalOpen] = useState(false);
   /** Danh sách dòng phạt vi phạm & thưởng gắn với ca làm việc */
   const [penalties, setPenalties] = useState<EditableAdjustmentRow[]>(() =>
     toEditableRows(parseScheduleAdjustments(record.adjustmentsJson), 'Penalty')
@@ -1465,7 +1471,7 @@ const OwnerAttendanceDetailContent: React.FC<OwnerAttendanceDetailContentProps> 
                     <input
                       type="time"
                       className="emp-form-input adm-time-input"
-                      value={checkInTime}
+                      value={hasCheckIn ? checkInTime : ''}
                       onChange={(e) => setCheckInTime(e.target.value)}
                       disabled={!hasCheckIn}
                     />
@@ -1487,7 +1493,7 @@ const OwnerAttendanceDetailContent: React.FC<OwnerAttendanceDetailContentProps> 
                     <input
                       type="time"
                       className="emp-form-input adm-time-input"
-                      value={checkOutTime}
+                      value={hasCheckOut ? checkOutTime : ''}
                       onChange={(e) => setCheckOutTime(e.target.value)}
                       disabled={!hasCheckOut}
                     />
@@ -1501,9 +1507,9 @@ const OwnerAttendanceDetailContent: React.FC<OwnerAttendanceDetailContentProps> 
           )}
         </div>
 
-        {/* Footer gồm nút Hủy chấm công (trái) và Bỏ qua / Lưu (phải) */}
+        {/* Footer gồm nút Hủy chấm công + Đổi ca làm việc (trái) và Bỏ qua / Lưu (phải) */}
         <div className="emp-modal-footer adm-footer adm-footer--owner">
-          <div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <button
               type="button"
               className={`emp-btn emp-btn-secondary adm-reset-btn ${!hasAttendanceData ? 'adm-reset-btn--disabled' : ''}`}
@@ -1518,6 +1524,34 @@ const OwnerAttendanceDetailContent: React.FC<OwnerAttendanceDetailContentProps> 
               <Trash2 size={14} />
               <span>Hủy chấm công</span>
             </button>
+
+            {(() => {
+              const canSwapShift =
+                !hasAttendanceData &&
+                isScheduleEligibleForSwap({
+                  checkInTime: scheduleDetail?.checkInTime ?? record.checkInTime,
+                  checkOutTime: scheduleDetail?.checkOutTime ?? record.checkOutTime,
+                  status: scheduleDetail?.status ?? record.status,
+                  approvalType: scheduleDetail?.approvalType ?? record.approvalType,
+                  checkInMethod: scheduleDetail?.checkInMethod ?? record.checkInMethod,
+                });
+              return (
+                <button
+                  type="button"
+                  className={`emp-btn emp-btn-secondary adm-swap-btn ${!canSwapShift ? 'adm-swap-btn--disabled' : ''}`}
+                  onClick={() => setSwapModalOpen(true)}
+                  disabled={!canSwapShift || isSaving || isResetting}
+                  title={
+                    canSwapShift
+                      ? 'Đổi ca làm việc sang nhân viên khác cùng chi nhánh'
+                      : 'Ca đã chấm công hoặc đã nghỉ, không thể đổi ca'
+                  }
+                >
+                  <ArrowLeftRight size={14} />
+                  <span>Đổi ca</span>
+                </button>
+              );
+            })()}
           </div>
 
           <div className="adm-footer-actions">
@@ -1593,6 +1627,34 @@ const OwnerAttendanceDetailContent: React.FC<OwnerAttendanceDetailContentProps> 
         loadingText="Đang hủy..."
         variant="danger"
         isLoading={isResetting}
+      />
+
+      {/* Modal Đổi ca làm việc 2 cột (chỉ mở khi ca chưa chấm công) */}
+      <SwapScheduleModal
+        isOpen={swapModalOpen}
+        onClose={() => setSwapModalOpen(false)}
+        initialSchedule={
+          scheduleDetail?.branchId || record.branchId
+            ? {
+                scheduleId: record.id,
+                employeeId: scheduleDetail?.employeeId || record.employeeId,
+                branchId: scheduleDetail?.branchId || record.branchId || '',
+                workDate: scheduleDetail?.workDate
+                  ? scheduleDetail.workDate.slice(0, 10)
+                  : record.dateStr || '',
+              }
+            : null
+        }
+        onSuccess={(result) => {
+          onSaved?.();
+          setNotification({
+            isOpen: true,
+            type: 'success',
+            title: 'Đổi ca làm việc thành công',
+            message: result.message || 'Đã đổi ca làm việc thành công.',
+            closeParentOnDismiss: true,
+          });
+        }}
       />
 
       {/* Hộp thoại thông báo kết quả lưu, cảnh báo validate hoặc giải thích chế độ nghỉ */}

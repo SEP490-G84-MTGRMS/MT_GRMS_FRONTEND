@@ -311,7 +311,7 @@ const NAV_PATH_EXCLUSIONS: Record<
   "/store-owner/suppliers/products": { excludedParams: ["view"] },
   "/store-owner/expenses": { excludedParams: ["view", "tab"] },
   "/store-owner/employees": {
-    excludedSegments: ["/schedule", "/shifts", "/attendance", "/payroll"],
+    excludedSegments: ["/schedule", "/shifts", "/attendance", "/payroll", "/approval-requests"],
     excludedParams: ["view"],
   },
   "/store-owner/employees/schedule": { excludedParams: ["view"] },

@@ -12,7 +12,6 @@ import {
   Plus,
   RefreshCw,
   RotateCw,
-  Building2,
   Clock,
   User,
   X,
@@ -29,6 +28,7 @@ import { isLeaveSchedule } from '../../../api/scheduleApi';
 import { TablePagination } from '../../../../../components/common';
 import type { WeekDayHeader } from './weekDateUtils';
 import type { DayOfWeekKey } from '../add-schedule/scheduleConflictUtils';
+import { isScheduleEligibleForSwap } from '../SwapScheduleModal';
 import './WorkScheduleList.css';
 
 // ============================================================================
@@ -81,7 +81,6 @@ export const WorkScheduleToolbar: React.FC<WorkScheduleToolbarProps> = ({
   isLoading,
   viewMode,
   searchEmployee,
-  activeBranch,
   weekLabel,
   weekOffset,
   onRefresh,
@@ -174,21 +173,6 @@ export const WorkScheduleToolbar: React.FC<WorkScheduleToolbarProps> = ({
                   ×
                 </button>
               )}
-            </div>
-          )}
-
-          {!isEmployeeRole && (
-            <div
-              className="wsl-branch-badge"
-              title="Chi nhánh được đồng bộ trực tiếp từ bộ chọn chi nhánh của hệ thống ở thanh điều hướng trên cùng"
-            >
-              <Building2 size={16} color="#0F766E" />
-              <span>
-                Chi nhánh:{' '}
-                <strong className="wsl-branch-name">
-                  {activeBranch?.name || 'Tất cả chi nhánh'}
-                </strong>
-              </span>
             </div>
           )}
 
@@ -293,6 +277,8 @@ export interface ScheduleItemContextMenuProps {
   onOpenHistory: (item: ScheduleAssignment) => void;
   /** Callback mở modal chỉnh sửa ca làm việc (dành cho vai trò quản lý). */
   onEditAssignment: (item: ScheduleAssignment) => void;
+  /** Callback mở modal đổi ca làm việc 2 cột (dành cho vai trò quản lý, chỉ khi ca chưa chấm công). */
+  onSwapAssignment?: (item: ScheduleAssignment) => void;
 }
 
 /**
@@ -310,6 +296,7 @@ export const ScheduleItemContextMenu: React.FC<ScheduleItemContextMenuProps> = (
   onCreateRequest,
   onOpenHistory,
   onEditAssignment,
+  onSwapAssignment,
 }) => {
   /** Đóng menu và mở form tạo yêu cầu theo đúng loại `ScheduleRequestType` đã chọn. */
   const triggerRequest = (type: ScheduleRequestType) => {
@@ -410,6 +397,30 @@ export const ScheduleItemContextMenu: React.FC<ScheduleItemContextMenuProps> = (
         {!isEmployeeRole && (
           <>
             <div className="wsl-context-menu-divider" />
+            {onSwapAssignment && (() => {
+              const canSwap = isScheduleEligibleForSwap(item);
+              return (
+                <button
+                  type="button"
+                  className="wsl-context-menu-btn"
+                  disabled={!canSwap}
+                  style={!canSwap ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}
+                  title={
+                    canSwap
+                      ? 'Đổi ca làm việc cho nhân viên khác cùng chi nhánh'
+                      : 'Ca đã chấm công hoặc đã nghỉ, không thể đổi ca'
+                  }
+                  onClick={() => {
+                    if (!canSwap) return;
+                    onClose();
+                    onSwapAssignment(item);
+                  }}
+                >
+                  <ArrowLeftRight size={14} color={canSwap ? '#0070F4' : '#94A3B8'} />
+                  <span>Đổi ca làm việc</span>
+                </button>
+              );
+            })()}
             <button
               type="button"
               className="wsl-context-menu-btn"
@@ -476,6 +487,8 @@ export interface WorkScheduleGridProps {
   onOpenCell: (empId: string, day: DayOfWeekKey) => void;
   /** Callback mở modal chỉnh sửa một phân ca. */
   onEditAssignment: (assignment: ScheduleAssignment) => void;
+  /** Callback mở modal đổi ca làm việc 2 cột cho Chủ cửa hàng. */
+  onSwapAssignment?: (assignment: ScheduleAssignment) => void;
   /** Callback kích hoạt xóa một phân ca từ nút `×` trên thẻ ca. */
   onDeleteAssignment: (assignId: string, e?: React.MouseEvent) => void;
   /** Callback mở modal tạo yêu cầu (nghỉ, đổi ca, sự cố, OT) cho ca đã chọn. */
@@ -519,6 +532,7 @@ export const WorkScheduleGrid: React.FC<WorkScheduleGridProps> = ({
   onSelectDetailEmployee,
   onOpenCell,
   onEditAssignment,
+  onSwapAssignment,
   onDeleteAssignment,
   onOpenCreateRequest,
   onOpenHistory,
@@ -674,6 +688,7 @@ export const WorkScheduleGrid: React.FC<WorkScheduleGridProps> = ({
                                     onCreateRequest={onOpenCreateRequest}
                                     onOpenHistory={onOpenHistory}
                                     onEditAssignment={onEditAssignment}
+                                    onSwapAssignment={onSwapAssignment}
                                   />
                                 )}
                               </div>
@@ -836,6 +851,7 @@ export const WorkScheduleGrid: React.FC<WorkScheduleGridProps> = ({
                                   onCreateRequest={onOpenCreateRequest}
                                   onOpenHistory={onOpenHistory}
                                   onEditAssignment={onEditAssignment}
+                                  onSwapAssignment={onSwapAssignment}
                                 />
                               )}
                             </div>

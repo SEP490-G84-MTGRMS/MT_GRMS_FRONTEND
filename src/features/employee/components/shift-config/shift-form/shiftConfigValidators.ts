@@ -159,8 +159,8 @@ export function validateShiftTime(
   if (hours < 0.5) {
     return 'Thời lượng ca làm việc tối thiểu phải từ 0.5 giờ (30 phút).';
   }
-  if (hours > 24) {
-    return 'Thời lượng ca làm việc phải lớn hơn 0 và không được vượt quá 24 giờ.';
+  if (hours > 12) {
+    return 'Thời lượng ca làm việc không được vượt quá 12 giờ/ngày.';
   }
 
   const duplicateTimeShift = existingShifts.find((s) => {

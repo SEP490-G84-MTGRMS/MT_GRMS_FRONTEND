@@ -86,7 +86,6 @@ export const PayslipToolbar: React.FC<PayslipToolbarProps> = ({
   isOwnerOrAdmin,
   isLoading,
   isRecalculating,
-  activeBranch,
   keyword,
   onKeywordChange,
   periodMonth,
@@ -170,21 +169,6 @@ export const PayslipToolbar: React.FC<PayslipToolbarProps> = ({
                   ×
                 </button>
               )}
-            </div>
-          )}
-
-          {isOwnerOrAdmin && (
-            <div
-              className="psl-branch-badge"
-              title="Chi nhánh được đồng bộ trực tiếp từ bộ chọn chi nhánh của hệ thống ở thanh điều hướng trên cùng"
-            >
-              <Building2 size={16} color="#0F766E" />
-              <span>
-                Chi nhánh:{' '}
-                <strong className="psl-branch-name">
-                  {activeBranch?.name || 'Tất cả chi nhánh'}
-                </strong>
-              </span>
             </div>
           )}
 

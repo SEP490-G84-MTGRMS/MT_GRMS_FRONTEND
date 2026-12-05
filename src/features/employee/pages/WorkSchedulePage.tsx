@@ -23,6 +23,8 @@ import { NotificationModal } from '../../../components/common';
 import {
   AddScheduleModal,
   ScheduleScopeConfirmModal,
+  SwapScheduleModal,
+  type SwapScheduleInitialData,
   WorkScheduleToolbar,
   WorkScheduleGrid,
 } from '../components/work-schedule';
@@ -132,6 +134,7 @@ export const WorkSchedulePage: React.FC = () => {
 
   // Modal & menu state
   const [showAddModal, setShowAddModal] = useState(false);
+  const [swappingSchedule, setSwappingSchedule] = useState<SwapScheduleInitialData | null>(null);
   const [requestModalSchedule, setRequestModalSchedule] = useState<RequestModalScheduleInfo | null>(null);
   const [requestModalInitialType, setRequestModalInitialType] = useState<ScheduleRequestType>(
     ScheduleRequestType.LeaveRequest
@@ -433,10 +436,15 @@ export const WorkSchedulePage: React.FC = () => {
     navigate(branchParam ? `/store-owner/shifts?branchId=${branchParam}` : '/store-owner/shifts');
   };
 
-  /** Mở modal phân ca mới mà chưa chọn trước nhân viên hay ngày cụ thể */
+  /** Mở modal phân ca mới và tự động chọn ngày hôm nay */
   const handleOpenAddModal = () => {
+    const todayDayMap: DayOfWeekKey[] = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+    const todayKey: DayOfWeekKey = todayDayMap[new Date().getDay()];
+    if (weekOffset !== 0) {
+      setWeekOffset(0);
+    }
     setSelectedEmpId(undefined);
-    setSelectedDay(undefined);
+    setSelectedDay(todayKey);
     setEditingAssignment(null);
     setShowAddModal(true);
   };
@@ -457,6 +465,30 @@ export const WorkSchedulePage: React.FC = () => {
     setSelectedDay(assignment.dayOfWeek);
     setEditingAssignment(assignment);
     setShowAddModal(true);
+  };
+
+  /** Mở modal đổi ca làm việc 2 cột (chỉ cho Chủ cửa hàng khi ca chưa chấm công) */
+  const handleSwapAssignment = (assignment: ScheduleAssignment) => {
+    if (isEmployeeRole) return;
+    const resolvedBranchId = assignment.branchId || branches[0]?.id || '';
+    const dayObj = weekData.days.find((d) => d.key === assignment.dayOfWeek);
+    let resolvedWorkDate = '';
+    if (assignment.workDate) {
+      resolvedWorkDate = assignment.workDate.slice(0, 10);
+    } else if (dayObj?.fullDate instanceof Date) {
+      const y = dayObj.fullDate.getFullYear();
+      const m = String(dayObj.fullDate.getMonth() + 1).padStart(2, '0');
+      const d = String(dayObj.fullDate.getDate()).padStart(2, '0');
+      resolvedWorkDate = `${y}-${m}-${d}`;
+    } else if (assignment.dateStr) {
+      resolvedWorkDate = assignment.dateStr;
+    }
+    setSwappingSchedule({
+      scheduleId: assignment.id,
+      employeeId: assignment.employeeId,
+      branchId: resolvedBranchId,
+      workDate: resolvedWorkDate,
+    });
   };
 
   /** Mở modal gửi phiếu yêu cầu (nghỉ phép, đổi ca, OT, sự cố công) gắn với ca được chọn */
@@ -896,6 +928,7 @@ export const WorkSchedulePage: React.FC = () => {
         onSelectDetailEmployee={setSelectedDetailEmployee}
         onOpenCell={handleOpenCell}
         onEditAssignment={handleEditAssignment}
+        onSwapAssignment={handleSwapAssignment}
         onDeleteAssignment={handleDeleteAssignment}
         onOpenCreateRequest={handleOpenCreateRequest}
         onOpenHistory={handleOpenHistory}
@@ -930,6 +963,22 @@ export const WorkSchedulePage: React.FC = () => {
         onSuccess={handleScheduleModalSuccess}
         onUpdate={handleUpdateAssignment}
         onDelete={handleDeleteFromModal}
+      />
+
+      {/* Modal Đổi Ca Làm Việc (2 cột: Nhân viên | Đổi cho nhân viên) */}
+      <SwapScheduleModal
+        isOpen={!!swappingSchedule}
+        onClose={() => setSwappingSchedule(null)}
+        initialSchedule={swappingSchedule}
+        onSuccess={(result) => {
+          fetchSchedules();
+          setNotificationModal({
+            isOpen: true,
+            type: 'success',
+            title: 'Đổi ca làm việc thành công',
+            message: result.message || 'Đã cập nhật lịch đổi ca thành công.',
+          });
+        }}
       />
 
       {/* Modal Chi Tiết Lịch Làm Việc Của Nhân Viên (360 độ - tab Lịch làm việc) */}

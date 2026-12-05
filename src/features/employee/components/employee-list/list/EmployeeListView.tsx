@@ -11,7 +11,6 @@ import {
   MoreHorizontal,
   Download,
   RotateCw,
-  Building2,
   Clock,
   User,
   AlertTriangle,
@@ -73,7 +72,6 @@ export const EmployeeListToolbar: React.FC<EmployeeListToolbarProps> = ({
   onSearchTermChange,
   onSearchEnter,
   onClearSearch,
-  activeBranch,
   statusFilter,
   onStatusFilterChange,
   onResetFilters,
@@ -121,21 +119,7 @@ export const EmployeeListToolbar: React.FC<EmployeeListToolbarProps> = ({
           )}
         </div>
 
-        {/* 2. Hiển thị Chi nhánh đang áp dụng từ StoreOwnerLayout */}
-        <div
-          className="elv-branch-badge"
-          title="Chi nhánh được đồng bộ trực tiếp từ bộ chọn chi nhánh của hệ thống ở thanh điều hướng trên cùng"
-        >
-          <Building2 size={16} color="#0F766E" />
-          <span>
-            Chi nhánh:{' '}
-            <strong className="elv-branch-name">
-              {activeBranch?.name || 'Tất cả chi nhánh'}
-            </strong>
-          </span>
-        </div>
-
-        {/* 3. Lọc Trạng thái (Dropdown) */}
+        {/* 2. Lọc Trạng thái (Dropdown) */}
         <div className="elv-status-filter">
           <select
             className="emp-form-select elv-status-select"

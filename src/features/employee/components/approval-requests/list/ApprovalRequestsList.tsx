@@ -12,7 +12,6 @@ import {
   Loader2,
   Search,
   RotateCw,
-  Building2,
   FileCheck2,
   AlertTriangle,
   Paperclip,
@@ -226,7 +225,6 @@ export interface ApprovalRequestsToolbarProps {
 export const ApprovalRequestsToolbar: React.FC<ApprovalRequestsToolbarProps> = ({
   isLoading,
   searchTerm,
-  activeBranch,
   selectedType,
   selectedStatus,
   hasActiveFilters,
@@ -280,20 +278,6 @@ export const ApprovalRequestsToolbar: React.FC<ApprovalRequestsToolbarProps> = (
                 &times;
               </button>
             )}
-          </div>
-
-          {/* Chi nhánh đồng bộ từ StoreOwnerLayout */}
-          <div
-            className="arl-branch-chip"
-            title="Chi nhánh được đồng bộ trực tiếp từ bộ chọn chi nhánh của hệ thống ở thanh điều hướng trên cùng"
-          >
-            <Building2 size={16} color="#0F766E" />
-            <span>
-              Chi nhánh:{' '}
-              <strong className="arl-branch-chip-name">
-                {activeBranch?.name || 'Tất cả chi nhánh'}
-              </strong>
-            </span>
           </div>
 
           {/* Lọc Loại đơn */}

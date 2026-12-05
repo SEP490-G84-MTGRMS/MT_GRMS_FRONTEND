@@ -11,7 +11,6 @@ import {
   ClipboardCheck,
   RefreshCw,
   RotateCw,
-  Building2,
   Store,
   Check,
   Clock,
@@ -87,7 +86,6 @@ export const AttendanceToolbar: React.FC<AttendanceToolbarProps> = ({
   isStoreOwnerOrAdmin,
   isEmployeeRole,
   isLoading,
-  activeBranch,
   searchEmployee,
   onSearchChange,
   weekLabel,
@@ -199,21 +197,6 @@ export const AttendanceToolbar: React.FC<AttendanceToolbarProps> = ({
                   ×
                 </button>
               )}
-            </div>
-          )}
-
-          {!isEmployeeRole && (
-            <div
-              className="attl-branch-pill"
-              title="Chi nhánh được đồng bộ trực tiếp từ bộ chọn chi nhánh của hệ thống ở thanh điều hướng trên cùng"
-            >
-              <Building2 size={16} color="#0F766E" />
-              <span>
-                Chi nhánh:{' '}
-                <strong className="attl-branch-name">
-                  {activeBranch?.name || 'Tất cả chi nhánh'}
-                </strong>
-              </span>
             </div>
           )}
 

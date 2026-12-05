@@ -5,7 +5,7 @@
  * Áp dụng cho nhân viên khác) và popup xác nhận phạm vi khi hủy ca (`ScheduleScopeConfirmModal`).
  */
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { Search, X, Check, Clock, ChevronDown } from 'lucide-react';
+import { Search, X, Check, Clock, ChevronDown, Calendar } from 'lucide-react';
 import type { Employee, WorkShiftDefinition, Branch, ScheduleAssignment } from '../../../types';
 import { shiftConfigApi } from '../../../api/shiftConfigApi';
 import {
@@ -229,6 +229,7 @@ export const AddScheduleModal: React.FC<AddScheduleModalProps> = ({
     editingAssignment ? [editingAssignment.dayOfWeek] : defaultDayOfWeek ? [defaultDayOfWeek] : ['T3']
   );
   const [endDate, setEndDate] = useState('');
+  const endDateInputRef = useRef<HTMLInputElement>(null);
 
   /** Trạng thái áp dụng ca tương tự cho nhiều nhân viên cùng chi nhánh (Section 3). */
   const [applyToOthers, setApplyToOthers] = useState(false);
@@ -1154,39 +1155,36 @@ export const AddScheduleModal: React.FC<AddScheduleModalProps> = ({
 
               {isRepeating && (
                 <div className="asm-repeat-body">
-                  {(isLoadingRecurringSeries || recurringSeriesInfo) && (
+                  {(isLoadingRecurringSeries ||
+                    (recurringSeriesInfo && recurringSeriesInfo.schedules.length > 0)) && (
                     <div
                       data-testid="recurring-series-summary"
                       className="asm-series-summary"
                     >
                       {isLoadingRecurringSeries ? (
                         <span>Đang tải danh sách ca lặp lại hàng tuần...</span>
-                      ) : recurringSeriesInfo && recurringSeriesInfo.schedules.length > 0 ? (
+                      ) : (
                         <div>
                           <span className="asm-series-count">
-                            Đang lặp {recurringSeriesInfo.schedules.length} ca
+                            Đang lặp {recurringSeriesInfo!.schedules.length} ca
                           </span>
-                          {recurringSeriesInfo.repeatDays.length > 0 && (
-                            <span> ({recurringSeriesInfo.repeatDays.join(', ')})</span>
+                          {recurringSeriesInfo!.repeatDays.length > 0 && (
+                            <span> ({recurringSeriesInfo!.repeatDays.join(', ')})</span>
                           )}
-                          {recurringSeriesInfo.plannedStartTime && recurringSeriesInfo.plannedEndTime && (
+                          {recurringSeriesInfo!.plannedStartTime && recurringSeriesInfo!.plannedEndTime && (
                             <span>
-                              {' '}• {String(recurringSeriesInfo.plannedStartTime).slice(0, 5)} -{' '}
-                              {String(recurringSeriesInfo.plannedEndTime).slice(0, 5)}
+                              {' '}• {String(recurringSeriesInfo!.plannedStartTime).slice(0, 5)} -{' '}
+                              {String(recurringSeriesInfo!.plannedEndTime).slice(0, 5)}
                             </span>
                           )}
-                          {recurringSeriesInfo.startDate && recurringSeriesInfo.endDate && (
+                          {recurringSeriesInfo!.startDate && recurringSeriesInfo!.endDate && (
                             <span>
                               {' '}• Từ{' '}
-                              {String(recurringSeriesInfo.startDate).slice(0, 10).split('-').reverse().join('/')} đến{' '}
-                              {String(recurringSeriesInfo.endDate).slice(0, 10).split('-').reverse().join('/')}
+                              {String(recurringSeriesInfo!.startDate).slice(0, 10).split('-').reverse().join('/')} đến{' '}
+                              {String(recurringSeriesInfo!.endDate).slice(0, 10).split('-').reverse().join('/')}
                             </span>
                           )}
                         </div>
-                      ) : (
-                        <span>
-                          Chưa có chuỗi ca lặp lại nào cho ca này — các thứ được chọn bên dưới sẽ được áp dụng khi lưu.
-                        </span>
                       )}
                     </div>
                   )}
@@ -1234,18 +1232,43 @@ export const AddScheduleModal: React.FC<AddScheduleModalProps> = ({
 
                       <div className="asm-end-date-controls">
                         <span className="asm-end-date-prefix">Đến ngày:</span>
-                        <input
-                          id="recurring-end-date-input"
-                          type="date"
-                          value={endDate}
-                          min={calculatedStartDate}
-                          onChange={(e) => {
-                            setEndDate(e.target.value);
-                            setSubmitError(null);
-                          }}
-                          className="emp-form-input asm-end-date-input"
-                          required
-                        />
+                        <div className="asm-end-date-input-wrap">
+                          <input
+                            ref={endDateInputRef}
+                            id="recurring-end-date-input"
+                            type="date"
+                            value={endDate}
+                            min={calculatedStartDate}
+                            onClick={() => {
+                              try {
+                                endDateInputRef.current?.showPicker?.();
+                              } catch {
+                                // Trình duyệt không hỗ trợ showPicker
+                              }
+                            }}
+                            onChange={(e) => {
+                              setEndDate(e.target.value);
+                              setSubmitError(null);
+                            }}
+                            className="emp-form-input asm-end-date-input"
+                            required
+                          />
+                          <button
+                            type="button"
+                            className="asm-end-date-picker-btn"
+                            aria-label="Mở lịch chọn ngày"
+                            onClick={() => {
+                              endDateInputRef.current?.focus();
+                              try {
+                                endDateInputRef.current?.showPicker?.();
+                              } catch {
+                                // Trình duyệt không hỗ trợ showPicker
+                              }
+                            }}
+                          >
+                            <Calendar size={15} />
+                          </button>
+                        </div>
                       </div>
                     </div>
 

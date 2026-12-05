@@ -1017,3 +1017,28 @@
 .adm-adj-summary-value--bonus {
   color: #059669;
 }
+
+/* ─── Nút Đổi ca (xanh dương nhã, tách biệt với nút đỏ Hủy chấm công) ─── */
+.adm-swap-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #EFF6FF !important;
+  border: 1px solid #BFDBFE !important;
+  color: #1D4ED8 !important;
+  font-weight: 600;
+}
+
+.adm-swap-btn:hover:not(:disabled) {
+  background: #DBEAFE !important;
+  border-color: #93C5FD !important;
+}
+
+.adm-swap-btn--disabled,
+.adm-swap-btn:disabled {
+  background: #F8FAFC !important;
+  border-color: #E2E8F0 !important;
+  color: #94A3B8 !important;
+  cursor: not-allowed;
+  opacity: 0.7;
+}

@@ -330,3 +330,18 @@ export interface ScheduleAssignment {
   isLeave?: boolean;
   isPaidLeave?: boolean;
 }
+
+/** Payload yêu cầu đổi ca làm việc giữa 2 nhân viên cùng chi nhánh */
+export interface SwapScheduleRequest {
+  sourceScheduleId: string;
+  targetEmployeeId: string;
+  targetScheduleId?: string | null;
+}
+
+/** Kết quả trả về sau khi đổi ca làm việc thành công */
+export interface SwapScheduleResponse {
+  swapType: number | string;
+  sourceSchedule: ScheduleResponse;
+  targetSchedule?: ScheduleResponse | null;
+  message: string;
+}

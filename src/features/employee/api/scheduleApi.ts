@@ -33,6 +33,8 @@ import {
   type SyncRecurringScheduleRequest,
   type SyncRecurringSchedulePayload,
   type SyncRecurringScheduleResponse,
+  type SwapScheduleRequest,
+  type SwapScheduleResponse,
 } from '../types';
 
 export { MANUAL_ATTENDANCE_TYPE, ScheduleStatus };
@@ -420,5 +422,20 @@ export const scheduleApi = {
       return res.data.data;
     }
     throw new Error(res.data?.message || 'Không thể đồng bộ lịch lặp lại.');
+  },
+
+  /**
+   * Đổi ca làm việc giữa 2 nhân viên cùng chi nhánh (đổi chéo hoặc chuyển ca làm thay)
+   * POST /api/schedules/swap
+   */
+  async swapSchedule(payload: SwapScheduleRequest): Promise<SwapScheduleResponse> {
+    const res = await httpClient.post<ApiResponse<SwapScheduleResponse>>(
+      '/schedules/swap',
+      payload
+    );
+    if (res.data?.success && res.data.data) {
+      return res.data.data;
+    }
+    throw new Error(res.data?.message || 'Không thể đổi ca làm việc.');
   },
 };
