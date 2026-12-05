@@ -1,18 +1,16 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import type { FC } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Wallet, Loader2 } from 'lucide-react';
 import type {
   AccountingModeFilter,
-  CashAccount,
-  CashbookFilterParams,
-  CashbookSummaryKPI,
   CreatePaymentDTO,
   CreateReceiptDTO,
   DrawerTransferResult,
   LedgerTransaction,
 } from '../types/cashbook.types';
 import { cashbookService } from '../services/cashbookService';
+import { useCashbookData, type CashbookAppliedFilter } from '../hooks/useCashbookData';
 import { CashbookFundCards, type CashbookFundTab } from '../components/CashbookFundCards';
 import { CashbookHeaderActions } from '../components/CashbookHeaderActions';
 import { CashbookFilterBar } from '../components/CashbookFilterBar';
@@ -23,24 +21,14 @@ import { CashbookDetailModal } from '../components/CashbookDetailModal';
 import { PrintReceiptModal } from '../components/PrintReceiptModal';
 import { AdminToast, type ToastState } from '../../admin/components/common/AdminToast';
 import {
+  extractCashbookErrorMessage,
   formatVnd,
   getStoredBranch,
   getThisMonthRange,
   type CashbookDraftFilter,
 } from '../utils/cashbookFormatters';
-import '../../purchase-order/purchase-order.css';
-import '../../../styles/so-list-page.css';
+import { downloadCashbookCsv } from '../utils/cashbookCsv';
 import './cashbook-funds.css';
-
-const EMPTY_SUMMARY: CashbookSummaryKPI = {
-  totalOpeningBalance: 0,
-  totalReceipts: 0,
-  totalPayments: 0,
-  totalClosingBalance: 0,
-  totalCashInDrawers: 0,
-  totalBankDeposits: 0,
-  totalSafeDepositBalance: 0,
-};
 
 interface VoucherDialogState {
   mode: 'RECEIPT' | 'PAYMENT';
@@ -50,28 +38,28 @@ interface VoucherDialogState {
 }
 
 /**
- * Trang Sổ quỹ thu chi chuẩn theo thiết kế hai két (Két quầy POS & Két sắt chủ) + Ngân hàng:
- * - Hàng 1: Tiêu đề + cụm nút thao tác (CashbookHeaderActions).
- * - Hàng 2: 4 thẻ KPI tổng hợp trong kỳ (CashbookFundCards).
- * - Hàng 3: Thanh lọc một dòng (CashbookFilterBar).
- * - Hàng 4: Bảng sổ cái 7 cột + phân trang (CashbookLedgerTable).
+ * Trang Sổ quỹ thu chi (CashbookPage) — đóng vai trò Container điều phối:
+ * - Giữ state bộ lọc (draftFilter / appliedFilter), phân trang và trạng thái đóng/mở modal.
+ * - Ủy quyền toàn bộ việc tải 3 luồng API độc lập (Accounts / KPI / Ledger Table) cho `useCashbookData`.
+ * - Giao diện chia 4 tầng rõ ràng:
+ *   1. Tiêu đề + cụm nút thao tác nghiệp vụ (CashbookHeaderActions)
+ *   2. 4 thẻ KPI tổng hợp trong kỳ (CashbookFundCards)
+ *   3. Thanh lọc 1 dòng (CashbookFilterBar)
+ *   4. Bảng sổ cái 7 cột + phân trang (CashbookLedgerTable)
  */
 export const CashbookPage: FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const urlSearch = searchParams.get('search') || searchParams.get('keyword') || '';
   const urlBranchId = searchParams.get('branchId') || undefined;
 
+  // --- State chi nhánh, bộ lọc và phân trang ---
   const [operationBranch, setOperationBranch] = useState(getStoredBranch);
   const [activeFund, setActiveFund] = useState<CashbookFundTab>('ALL');
-  const [accounts, setAccounts] = useState<CashAccount[]>([]);
-  const [summary, setSummary] = useState<CashbookSummaryKPI>(EMPTY_SUMMARY);
-  const [transactions, setTransactions] = useState<LedgerTransaction[]>([]);
-  const [totalItems, setTotalItems] = useState(0);
   const [pageIndex, setPageIndex] = useState(1);
   const [pageSize, setPageSize] = useState(10);
-  const [isLoading, setIsLoading] = useState(false);
-  const [loadError, setLoadError] = useState('');
+  const [isExporting, setIsExporting] = useState(false);
 
+  // Tách draftFilter (đang nhập) và appliedFilter (đã áp dụng) để tránh gõ từng chữ đã bắn API
   const [draftFilter, setDraftFilter] = useState<CashbookDraftFilter>(() => {
     const monthRange = getThisMonthRange();
     return {
@@ -82,17 +70,31 @@ export const CashbookPage: FC = () => {
       endDate: urlSearch ? '' : monthRange.endDate,
     };
   });
-  const [appliedFilter, setAppliedFilter] = useState(() => ({
+  const [appliedFilter, setAppliedFilter] = useState<CashbookAppliedFilter>(() => ({
     branchId: urlBranchId || getStoredBranch().id || 'ALL',
     ...draftFilter,
   }));
 
+  // --- State đóng/mở các hộp thoại nghiệp vụ & thông báo Toast ---
   const [voucherDialog, setVoucherDialog] = useState<VoucherDialogState | null>(null);
   const [transferOpen, setTransferOpen] = useState(false);
   const [detailTx, setDetailTx] = useState<LedgerTransaction | null>(null);
   const [printTx, setPrintTx] = useState<LedgerTransaction | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
-  const loadVersion = useRef(0);
+
+  // Tách 3 luồng tải dữ liệu độc lập: đổi trang không gọi lại /accounts hay /summary
+  const {
+    accounts,
+    summary,
+    transactions,
+    totalItems,
+    filterParams,
+    isSummaryLoading,
+    isTableLoading,
+    isLoading,
+    loadError,
+    refreshAll,
+  } = useCashbookData({ appliedFilter, activeFund, pageIndex, pageSize });
 
   const showToast = useCallback(
     (message: string, type: 'success' | 'error' | 'warning' = 'success') => {
@@ -101,7 +103,7 @@ export const CashbookPage: FC = () => {
     []
   );
 
-  // Đồng bộ chi nhánh đang xem theo thanh chọn chi nhánh toàn cục trên topbar
+  // Đồng bộ chi nhánh đang xem khi người dùng chuyển chi nhánh trên thanh topbar toàn cục
   useEffect(() => {
     const onBranchChanged = (event: Event) => {
       const branch = (event as CustomEvent<{ id?: string; name?: string }>).detail;
@@ -114,56 +116,7 @@ export const CashbookPage: FC = () => {
     return () => window.removeEventListener('mtgrms:branch-changed', onBranchChanged);
   }, []);
 
-  const loadData = useCallback(async () => {
-    const version = ++loadVersion.current;
-    setIsLoading(true);
-    setLoadError('');
-
-    try {
-      const branchParam =
-        appliedFilter.branchId && appliedFilter.branchId !== 'ALL'
-          ? appliedFilter.branchId
-          : undefined;
-      const startParam = appliedFilter.startDate || undefined;
-      const endParam = appliedFilter.endDate || undefined;
-
-      const [accs, summaryData] = await Promise.all([
-        cashbookService.getCashAccounts(branchParam),
-        cashbookService.getSummaryKPI(branchParam, activeFund, startParam, endParam),
-      ]);
-      if (version !== loadVersion.current) return;
-
-      const filterParams: CashbookFilterParams = {
-        branchId: branchParam,
-        fundType: activeFund,
-        accountingMode: appliedFilter.accountingMode,
-        transactionType: appliedFilter.transactionType,
-        startDate: startParam,
-        endDate: endParam,
-        searchQuery: appliedFilter.searchQuery.trim() || undefined,
-      };
-      const txResult = await cashbookService.getTransactions(filterParams, pageIndex, pageSize, accs);
-      if (version !== loadVersion.current) return;
-
-      setAccounts(accs);
-      setSummary(summaryData);
-      setTransactions(txResult.items);
-      setTotalItems(txResult.totalItems);
-    } catch {
-      if (version !== loadVersion.current) return;
-      setLoadError('Không tải được dữ liệu sổ quỹ. Vui lòng thử lại.');
-    } finally {
-      if (version === loadVersion.current) setIsLoading(false);
-    }
-  }, [appliedFilter, activeFund, pageIndex, pageSize]);
-
-  useEffect(() => {
-    void loadData();
-    return () => {
-      loadVersion.current++;
-    };
-  }, [loadData]);
-
+  /** Áp dụng từ khóa tìm kiếm & khoảng ngày, đồng bộ query `?search=` lên URL. */
   const handleApplySearch = () => {
     setSearchParams(
       (prev) => {
@@ -181,6 +134,7 @@ export const CashbookPage: FC = () => {
     setPageIndex(1);
   };
 
+  /** Đặt lại toàn bộ bộ lọc về tháng hiện tại và tab Tất cả. */
   const handleReset = () => {
     const defaults = getThisMonthRange();
     const resetDraft: CashbookDraftFilter = {
@@ -197,56 +151,67 @@ export const CashbookPage: FC = () => {
     setPageIndex(1);
   };
 
-  const handleExportExcel = () => {
-    const csv = cashbookService.exportCashbookToCSV(transactions);
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `so-quy-${new Date().toISOString().slice(0, 10)}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
+  /**
+   * Xuất toàn bộ phiếu khớp bộ lọc hiện tại ra file CSV (không bị cắt chỉ còn 10 dòng trang hiện tại).
+   */
+  const handleExportExcel = async () => {
+    if (isExporting) return;
+    setIsExporting(true);
+    try {
+      const allFilteredItems = await cashbookService.getAllTransactionsForExport(filterParams);
+      if (allFilteredItems.length === 0) {
+        showToast('Không có phiếu thu chi nào trong kỳ lọc để xuất.', 'warning');
+        return;
+      }
+      downloadCashbookCsv(allFilteredItems);
+      showToast(`Đã xuất ${allFilteredItems.length} phiếu thu chi ra file CSV.`, 'success');
+    } catch (err: unknown) {
+      showToast(
+        extractCashbookErrorMessage(err, 'Không thể xuất danh sách sổ quỹ. Vui lòng thử lại.'),
+        'error'
+      );
+    } finally {
+      setIsExporting(false);
+    }
   };
 
   const handleCreateReceipt = async (dto: CreateReceiptDTO, key: string) => {
     const tx = await cashbookService.createReceipt(dto, key);
     showToast(`Đã lưu Phiếu thu ${tx.transactionCode}`, 'success');
-    void loadData();
+    refreshAll();
     return tx;
   };
 
   const handleCreatePayment = async (dto: CreatePaymentDTO, key: string) => {
     const tx = await cashbookService.createPayment(dto, key);
     showToast(`Đã lưu Phiếu chi ${tx.transactionCode}`, 'success');
-    void loadData();
+    refreshAll();
     return tx;
   };
 
   const handleDrawerTransferSuccess = (result: DrawerTransferResult) => {
     const label = result.purpose === 'TILL_TOP_UP' ? 'bù két giữa ca' : 'chuyển tiền thiết lập két';
     showToast(`Đã ${label} ${formatVnd(result.payment.amount)} (${result.payment.transactionCode})`);
-    void loadData();
+    refreshAll();
   };
 
   const handleVoidTransaction = async (tx: LedgerTransaction, reason: string) => {
     const comp = await cashbookService.voidTransaction(tx.id, reason);
     showToast(`Đã hủy phiếu ${tx.transactionCode} qua bút toán ${comp.transactionCode}`);
-    void loadData();
+    refreshAll();
   };
 
   const transferBranches = operationBranch.id !== 'ALL' ? [operationBranch] : [];
 
   return (
-    <div className="po-matrix-container cb-page">
+    <div className="cb-page">
       <AdminToast toast={toast} onClose={() => setToast(null)} />
 
-      {/* 1. Tiêu đề & nút nghiệp vụ */}
+      {/* 1. Tiêu đề & cụm nút thao tác nghiệp vụ */}
       <div className="cb-header-row">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <div className="cb-header-title-wrap">
           <Wallet size={21} color="#0f766e" />
-          <h1 style={{ margin: 0, fontSize: 20, fontWeight: 800, color: '#0f172a' }}>
-            Sổ quỹ thu chi
-          </h1>
+          <h1 className="cb-page-title">Sổ quỹ thu chi</h1>
           <span className="cb-count-badge">{totalItems} phiếu</span>
           {isLoading && <Loader2 size={15} className="animate-spin" color="#0f766e" />}
         </div>
@@ -254,17 +219,18 @@ export const CashbookPage: FC = () => {
         <CashbookHeaderActions
           activeFund={activeFund}
           disableTransfer={isLoading || Boolean(loadError)}
-          onExportExcel={handleExportExcel}
+          isExporting={isExporting}
+          onExportExcel={() => void handleExportExcel()}
           onOpenTransfer={() => setTransferOpen(true)}
           onOpenVoucherDialog={(mode, fundFilter) => setVoucherDialog({ mode, fundFilter })}
         />
       </div>
 
-      {/* 2. Khối 4 thẻ KPI tổng hợp trong kỳ */}
+      {/* 2. Khối 4 thẻ KPI tổng hợp trong kỳ (chỉ loading khi đổi chi nhánh/quỹ/ngày) */}
       <CashbookFundCards
         summary={summary}
         activeFund={activeFund}
-        isLoading={isLoading}
+        isLoading={isSummaryLoading}
         loadError={loadError}
       />
 
@@ -294,21 +260,21 @@ export const CashbookPage: FC = () => {
       />
 
       {loadError && (
-        <div className="kv-alert kv-alert--error" role="alert">
-          <span style={{ flex: 1 }}>{loadError}</span>
-          <button type="button" className="po-btn po-btn-secondary" onClick={() => void loadData()}>
+        <div className="cb-error-banner" role="alert">
+          <span className="cb-error-banner-text">{loadError}</span>
+          <button type="button" className="cb-btn cb-btn--secondary" onClick={refreshAll}>
             Thử lại
           </button>
         </div>
       )}
 
-      {/* 4. Bảng chứng từ Sổ quỹ */}
+      {/* 4. Bảng chứng từ Sổ quỹ 7 cột + phân trang */}
       <CashbookLedgerTable
         transactions={transactions}
         totalItems={totalItems}
         pageIndex={pageIndex}
         pageSize={pageSize}
-        isLoading={isLoading}
+        isLoading={isTableLoading}
         onChangePageIndex={setPageIndex}
         onChangePageSize={(size) => {
           setPageSize(size);
@@ -317,7 +283,7 @@ export const CashbookPage: FC = () => {
         onViewDetail={setDetailTx}
       />
 
-      {/* 5. Các hộp thoại nghiệp vụ */}
+      {/* 5. Các hộp thoại nghiệp vụ (chỉ mount nội dung khi mở) */}
       <CashVoucherDialog
         isOpen={Boolean(voucherDialog)}
         mode={voucherDialog?.mode ?? 'PAYMENT'}

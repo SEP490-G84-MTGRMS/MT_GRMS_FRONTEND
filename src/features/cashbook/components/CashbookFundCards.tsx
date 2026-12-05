@@ -59,7 +59,7 @@ export const CashbookFundCards: FC<CashbookFundCardsProps> = ({
           <div className="cb-kpi-label">
             <span>{item.label}</span>
             {item.note && (
-              <span title={item.note} style={{ display: 'inline-flex', color: '#94a3b8' }}>
+              <span title={item.note} className="cb-kpi-info-icon">
                 <Info size={12} />
               </span>
             )}

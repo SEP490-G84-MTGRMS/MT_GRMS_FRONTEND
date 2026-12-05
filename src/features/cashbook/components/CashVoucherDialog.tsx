@@ -17,6 +17,7 @@ import {
 } from './voucherKinds';
 import { VoucherKindPicker } from './VoucherKindPicker';
 import { useCashbookSubmissionKey } from '../hooks/useCashbookSubmissionKey';
+import { extractCashbookErrorMessage } from '../utils/cashbookFormatters';
 import './receipt-voucher.css';
 
 interface CashVoucherDialogProps {
@@ -215,9 +216,7 @@ export const CashVoucherDialog: FC<CashVoucherDialogProps> = ({
         onSavedAndPrint(savedTx);
       }
     } catch (err: unknown) {
-      setErrorMsg(
-        err instanceof Error ? err.message : 'Không thể lưu chứng từ sổ quỹ.'
-      );
+      setErrorMsg(extractCashbookErrorMessage(err, 'Không thể lưu chứng từ sổ quỹ.'));
     } finally {
       setSubmitting(false);
     }

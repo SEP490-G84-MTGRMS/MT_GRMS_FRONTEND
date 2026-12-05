@@ -4,6 +4,7 @@ import { X, ArrowLeftRight, ArrowRight, AlertTriangle, PlusCircle } from 'lucide
 import type { CashAccount, DrawerTransferContext, DrawerTransferResult } from '../types/cashbook.types';
 import { cashbookService } from '../services/cashbookService';
 import { useCashbookSubmissionKey } from '../hooks/useCashbookSubmissionKey';
+import { extractCashbookErrorMessage } from '../utils/cashbookFormatters';
 import './receipt-voucher.css';
 
 interface InternalTransferModalProps {
@@ -78,9 +79,7 @@ export const InternalTransferModal: FC<InternalTransferModalProps> = ({
         if (!active) return;
         setContext(null);
         setErrorMsg(
-          err instanceof Error
-            ? err.message
-            : 'Không tải được trạng thái hai két của chi nhánh.'
+          extractCashbookErrorMessage(err, 'Không tải được trạng thái hai két của chi nhánh.')
         );
       })
       .finally(() => {
@@ -138,9 +137,7 @@ export const InternalTransferModal: FC<InternalTransferModalProps> = ({
       onSuccess(result);
       onClose();
     } catch (err: unknown) {
-      setErrorMsg(
-        err instanceof Error ? err.message : 'Không thể chuyển tiền giữa hai két.'
-      );
+      setErrorMsg(extractCashbookErrorMessage(err, 'Không thể chuyển tiền giữa hai két.'));
     } finally {
       setSubmitting(false);
     }

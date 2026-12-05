@@ -27,7 +27,14 @@ const PAGE_SIZE_OPTIONS = [
 ];
 
 /**
- * Bảng danh sách chứng từ Sổ quỹ 7 cột kèm chân trang phân trang neo đáy.
+ * Bảng danh sách chứng từ Sổ quỹ 7 cột + chân trang phân trang neo đáy:
+ * 1. Mã phiếu (kèm nguồn Tự động / Thủ công / Đã hủy)
+ * 2. Thời gian phát sinh
+ * 3. Quỹ / tài khoản (lấy trực tiếp accountName do Backend trả về)
+ * 4. Loại thu chi & diễn giải
+ * 5. Phân loại thuế HKD
+ * 6. Giá trị thu/chi & tồn quỹ sau giao dịch
+ * 7. Thao tác (xem chi tiết / in / hủy phiếu)
  */
 export const CashbookLedgerTable: FC<CashbookLedgerTableProps> = ({
   transactions,
@@ -44,9 +51,9 @@ export const CashbookLedgerTable: FC<CashbookLedgerTableProps> = ({
   const endItem = Math.min(pageIndex * pageSize, totalItems);
 
   return (
-    <div className="po-branch-container cb-table-card">
-      <div className="po-branch-table-wrapper cb-table-scroll">
-        <table className="po-branch-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
+    <div className="cb-table-card">
+      <div className="cb-table-scroll">
+        <table className="cb-table">
           <colgroup>
             <col style={{ width: '14%' }} />
             <col style={{ width: '12%' }} />
@@ -58,19 +65,19 @@ export const CashbookLedgerTable: FC<CashbookLedgerTableProps> = ({
           </colgroup>
           <thead>
             <tr>
-              <th style={{ textAlign: 'left' }}>Mã phiếu</th>
-              <th style={{ textAlign: 'center' }}>Thời gian</th>
-              <th style={{ textAlign: 'left' }}>Quỹ / tài khoản</th>
-              <th style={{ textAlign: 'left' }}>Loại thu chi &amp; diễn giải</th>
-              <th style={{ textAlign: 'center' }}>Phân loại thuế</th>
-              <th style={{ textAlign: 'right' }}>Giá trị</th>
-              <th style={{ textAlign: 'right' }}>Thao tác</th>
+              <th className="cb-align-left">Mã phiếu</th>
+              <th className="cb-align-center">Thời gian</th>
+              <th className="cb-align-left">Quỹ / tài khoản</th>
+              <th className="cb-align-left">Loại thu chi &amp; diễn giải</th>
+              <th className="cb-align-center">Phân loại thuế</th>
+              <th className="cb-align-right">Giá trị</th>
+              <th className="cb-align-right">Thao tác</th>
             </tr>
           </thead>
           <tbody>
             {transactions.length === 0 ? (
               <tr>
-                <td colSpan={7} style={{ textAlign: 'center', padding: 36, color: '#64748b', fontSize: 13 }}>
+                <td colSpan={7} className="cb-empty-cell">
                   {isLoading
                     ? 'Đang tải danh sách phiếu thu chi...'
                     : 'Không có phiếu thu chi nào trong kỳ lọc.'}
@@ -85,15 +92,15 @@ export const CashbookLedgerTable: FC<CashbookLedgerTableProps> = ({
         </table>
       </div>
 
-      {/* Chân trang phân trang đồng bộ */}
+      {/* Chân trang phân trang: đổi trang chỉ gọi lại Luồng 3 (/cashbook/entries) */}
       <div className="cb-table-footer">
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 14, color: '#475569' }}>
+        <div className="cb-pager-info">
           <span>
             Hiển thị <strong>{startItem}</strong> - <strong>{endItem}</strong> trên{' '}
             <strong>{totalItems}</strong> phiếu
           </span>
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            <span style={{ color: '#64748b' }}>Bản ghi/trang:</span>
+          <div className="cb-pager-size">
+            <span className="cb-pager-size-label">Bản ghi/trang:</span>
             <CashbookFilterSelect
               ariaLabel="Bản ghi mỗi trang"
               direction="up"
@@ -106,46 +113,24 @@ export const CashbookLedgerTable: FC<CashbookLedgerTableProps> = ({
           </div>
         </div>
 
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+        <div className="cb-pager-nav">
           <button
             type="button"
+            className="cb-pager-btn"
             disabled={pageIndex <= 1}
             onClick={() => onChangePageIndex(Math.max(1, pageIndex - 1))}
-            style={{
-              height: 28,
-              padding: '0 8px',
-              borderRadius: 6,
-              border: '1px solid #cbd5e1',
-              background: '#ffffff',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 4,
-              cursor: pageIndex <= 1 ? 'not-allowed' : 'pointer',
-              opacity: pageIndex <= 1 ? 0.5 : 1,
-            }}
           >
             <ChevronLeft size={14} />
             <span>Trước</span>
           </button>
-          <span style={{ fontWeight: 600, color: '#0f172a' }}>
+          <span className="cb-pager-status">
             Trang {pageIndex} / {totalPages}
           </span>
           <button
             type="button"
+            className="cb-pager-btn"
             disabled={pageIndex >= totalPages}
             onClick={() => onChangePageIndex(Math.min(totalPages, pageIndex + 1))}
-            style={{
-              height: 28,
-              padding: '0 8px',
-              borderRadius: 6,
-              border: '1px solid #cbd5e1',
-              background: '#ffffff',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 4,
-              cursor: pageIndex >= totalPages ? 'not-allowed' : 'pointer',
-              opacity: pageIndex >= totalPages ? 0.5 : 1,
-            }}
           >
             <span>Sau</span>
             <ChevronRight size={14} />
@@ -161,98 +146,63 @@ interface CashbookLedgerRowProps {
   onViewDetail: (tx: LedgerTransaction) => void;
 }
 
+/** Một hàng dữ liệu chứng từ trong bảng Sổ quỹ. */
 const CashbookLedgerRow: FC<CashbookLedgerRowProps> = ({ transaction: tx, onViewDetail }) => {
-  const isReceipt = tx.transactionType === 'RECEIPT';
+  const isReceipt =
+    tx.transactionType === 'RECEIPT' ||
+    (tx.transactionType === 'ADJUSTMENT' && tx.amount >= 0);
   const taxMeta = resolveTaxTreatmentMeta(tx);
+  const taxPillVariant = tx.isVoided
+    ? 'cb-tax-pill--voided'
+    : taxMeta.isCountedInTax
+    ? 'cb-tax-pill--taxed'
+    : 'cb-tax-pill--neutral';
 
   return (
-    <tr style={tx.isVoided ? { opacity: 0.55 } : undefined}>
+    <tr className={tx.isVoided ? 'cb-row--voided' : undefined}>
       <td>
-        <span
-          style={{
-            display: 'inline-block',
-            fontFamily: 'monospace',
-            fontSize: 12,
-            fontWeight: 700,
-            background: '#e0f2fe',
-            color: '#0369a1',
-            padding: '2px 7px',
-            borderRadius: 4,
-          }}
-        >
-          {tx.transactionCode}
-        </span>
-        <div style={{ fontSize: 11, color: '#64748b', marginTop: 3 }}>
+        <span className="cb-code-badge">{tx.transactionCode}</span>
+        <div className="cb-subtext">
           {tx.isVoided ? 'Đã hủy' : tx.isAutomated ? 'Sinh tự động' : 'Lập thủ công'}
         </div>
       </td>
 
-      <td style={{ textAlign: 'center', fontSize: 12, color: '#475569', whiteSpace: 'nowrap' }}>
-        {formatDateTimeShort(tx.createdAt)}
-      </td>
+      <td className="cb-cell-time">{formatDateTimeShort(tx.createdAt)}</td>
 
       <td>
-        <div style={{ fontSize: 12.5, fontWeight: 600, color: '#0f172a' }}>{tx.accountName}</div>
+        <div className="cb-cell-primary">{tx.accountName}</div>
         {tx.referenceDocId && (
-          <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>
-            Chứng từ: {tx.referenceDocId}
-          </div>
+          <div className="cb-subtext">Chứng từ: {tx.referenceDocId}</div>
         )}
       </td>
 
       <td>
-        <div style={{ fontSize: 13, fontWeight: 600, color: '#0f172a' }}>{tx.category}</div>
-        <div
-          title={tx.description}
-          style={{
-            fontSize: 11.5,
-            color: '#64748b',
-            marginTop: 2,
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            whiteSpace: 'nowrap',
-            maxWidth: 320,
-          }}
-        >
+        <div className="cb-cell-category">{tx.category}</div>
+        <div title={tx.description} className="cb-cell-desc">
           {tx.description}
         </div>
       </td>
 
-      <td style={{ textAlign: 'center' }}>
-        <span
-          className="cb-tax-pill"
-          style={{
-            background: tx.isVoided ? '#fef2f2' : taxMeta.isCountedInTax ? '#ecfdf5' : '#f1f5f9',
-            color: tx.isVoided ? '#b91c1c' : taxMeta.isCountedInTax ? '#047857' : '#64748b',
-            border: `1px solid ${
-              tx.isVoided ? '#fecaca' : taxMeta.isCountedInTax ? '#a7f3d0' : '#e2e8f0'
-            }`,
-          }}
-        >
-          {taxMeta.badgeLabel}
-        </span>
+      <td className="cb-align-center">
+        <span className={`cb-tax-pill ${taxPillVariant}`}>{taxMeta.badgeLabel}</span>
       </td>
 
-      <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+      <td className="cb-amount-cell">
         <div
-          style={{
-            fontSize: 13.5,
-            fontWeight: 700,
-            color: isReceipt ? '#047857' : '#dc2626',
-          }}
+          className={`cb-amount-value ${
+            isReceipt ? 'cb-amount-value--receipt' : 'cb-amount-value--payment'
+          }`}
         >
           {isReceipt ? '+' : '−'}
           {formatVnd(Math.abs(tx.amount))}
         </div>
-        <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>
-          Tồn: {formatVnd(tx.balanceAfter)}
-        </div>
+        <div className="cb-subtext">Tồn: {formatVnd(tx.balanceAfter)}</div>
       </td>
 
-      <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+      <td className="cb-cell-action">
         <button
           type="button"
-          className="po-branch-btn-view"
+          className="cb-btn--view"
           aria-label="Xem chi tiết giao dịch"
           onClick={() => onViewDetail(tx)}
         >

@@ -15,6 +15,7 @@ import type { CashbookFundTab } from './CashbookFundCards';
 interface CashbookHeaderActionsProps {
   activeFund: CashbookFundTab;
   disableTransfer: boolean;
+  isExporting?: boolean;
   onExportExcel: () => void;
   onOpenTransfer: () => void;
   onOpenVoucherDialog: (mode: 'RECEIPT' | 'PAYMENT', fundFilter: 'CASH' | 'BANK') => void;
@@ -22,11 +23,12 @@ interface CashbookHeaderActionsProps {
 
 /**
  * Cụm nút thao tác nghiệp vụ trên đầu trang Sổ quỹ:
- * Xuất Excel, Chuyển giữa hai két (Két sắt <-> Két quầy), Lập phiếu chi / thu (Két sắt hoặc Ngân hàng).
+ * Xuất Excel (toàn bộ kỳ lọc), Chuyển giữa hai két (SAFE <-> TILL), và Lập phiếu chi / phiếu thu.
  */
 export const CashbookHeaderActions: FC<CashbookHeaderActionsProps> = ({
   activeFund,
   disableTransfer,
+  isExporting = false,
   onExportExcel,
   onOpenTransfer,
   onOpenVoucherDialog,
@@ -34,6 +36,7 @@ export const CashbookHeaderActions: FC<CashbookHeaderActionsProps> = ({
   const [openFundMenu, setOpenFundMenu] = useState<'PAYMENT' | 'RECEIPT' | null>(null);
   const actionsWrapRef = useRef<HTMLDivElement>(null);
 
+  // Tự đóng dropdown chọn Két sắt / Ngân hàng khi bấm ra ngoài
   useEffect(() => {
     const handleOutside = (event: MouseEvent) => {
       if (actionsWrapRef.current && !actionsWrapRef.current.contains(event.target as Node)) {
@@ -48,7 +51,7 @@ export const CashbookHeaderActions: FC<CashbookHeaderActionsProps> = ({
     setOpenFundMenu(null);
   }, [activeFund]);
 
-  // Nếu đang lọc trực tiếp Két sắt hoặc Ngân hàng thì mở thẳng hộp thoại tương ứng
+  // Nếu đang lọc trực tiếp Két sắt hoặc Ngân hàng thì mở thẳng hộp thoại tương ứng, khỏi phải chọn lại
   const handleVoucherTrigger = (mode: 'PAYMENT' | 'RECEIPT') => {
     if (activeFund === 'SAFE') {
       onOpenVoucherDialog(mode, 'CASH');
@@ -63,14 +66,19 @@ export const CashbookHeaderActions: FC<CashbookHeaderActionsProps> = ({
 
   return (
     <div ref={actionsWrapRef} className="cb-owner-actions">
-      <button type="button" className="po-btn po-btn-secondary" onClick={onExportExcel}>
+      <button
+        type="button"
+        className="cb-btn cb-btn--secondary"
+        disabled={isExporting}
+        onClick={onExportExcel}
+      >
         <Download size={14} />
-        <span>Xuất Excel</span>
+        <span>{isExporting ? 'Đang xuất...' : 'Xuất Excel'}</span>
       </button>
 
       <button
         type="button"
-        className="po-btn po-btn-secondary"
+        className="cb-btn cb-btn--secondary"
         disabled={disableTransfer}
         onClick={onOpenTransfer}
       >
@@ -78,8 +86,9 @@ export const CashbookHeaderActions: FC<CashbookHeaderActionsProps> = ({
         <span>Chuyển giữa hai két</span>
       </button>
 
+      {/* Quy tắc 2 két: trên tab Két quầy (TILL) không cho lập phiếu thủ công, điều hướng sang Quản lý ca */}
       {activeFund === 'TILL' ? (
-        <Link className="po-btn po-btn-primary" to="/store-owner/pos-cash-control">
+        <Link className="cb-btn cb-btn--primary" to="/store-owner/pos-cash-control">
           Quản lý thu chi theo ca
         </Link>
       ) : (
@@ -132,8 +141,7 @@ const VoucherActionMenu: FC<VoucherActionMenuProps> = ({
     <div className="cb-fund-menu-wrap">
       <button
         type="button"
-        className={`po-btn ${isPayment ? 'po-btn-secondary' : 'po-btn-primary'}`}
-        style={isPayment ? { color: '#dc2626', borderColor: '#fecaca' } : undefined}
+        className={`cb-btn ${isPayment ? 'cb-btn--danger-outline' : 'cb-btn--primary'}`}
         aria-haspopup={isAllMode ? 'menu' : undefined}
         aria-expanded={isAllMode ? isOpen : undefined}
         onClick={onTrigger}

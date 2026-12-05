@@ -76,4 +76,75 @@ describe('Sổ quỹ dùng dữ liệu từ API', () => {
     expect(result.items[1].transactionType).toBe('ADJUSTMENT');
     expect(result.items[1].amount).toBe(50000);
   });
+
+  it('dùng thẳng accountName và createdByName từ Backend, không gọi thêm /accounts và không đoán nghiệp vụ qua description', async () => {
+    const get = vi.spyOn(financeHttpClient, 'get').mockResolvedValueOnce({
+      data: {
+        data: [
+          {
+            id: 'entry-1',
+            entryCode: 'PT-2026-99',
+            accountId: 'safe-1',
+            accountType: 'Safe',
+            accountName: 'Két sắt Chi nhánh Quận 1',
+            entryType: 'Receipt',
+            amount: 500_000,
+            balanceAfter: 5_500_000,
+            sourceType: 'MANUAL',
+            referenceCode: 'PT-99',
+            category: 'Thu nhập khác',
+            categoryCode: 'OTHER_INCOME',
+            description: 'Ghi chú: không phải Thu nợ khách hàng',
+            occurredAtUtc: '2026-12-04T08:00:00Z',
+            createdByName: 'Nguyễn Văn Quản Lý',
+          },
+        ],
+        totalItems: 1,
+      },
+    });
+
+    const result = await cashbookService.getTransactions({}, 1, 10);
+
+    // Chỉ gọi đúng 1 API /cashbook/entries, không gọi phụ /cashbook/accounts để tự nối Map
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(result.items[0].accountName).toBe('Két sắt Chi nhánh Quận 1');
+    expect(result.items[0].createdBy).toBe('Nguyễn Văn Quản Lý');
+    // Không còn suy đoán sai thành CRM_DEBT chỉ vì description chứa chữ "Thu nợ"
+    expect(result.items[0].sourceModuleName).toBe('MANUAL');
+    expect(result.items[0].category).toBe('Thu nhập khác');
+  });
+
+  it('getAllTransactionsForExport tải đủ tất cả các trang 500 bản ghi khớp bộ lọc hiện tại', async () => {
+    const makeBatch = (startIdx: number, count: number) =>
+      Array.from({ length: count }, (_, idx) => ({
+        id: `tx-${startIdx + idx}`,
+        entryCode: `PT-${startIdx + idx}`,
+        accountId: 'safe-1',
+        accountType: 'Safe',
+        accountName: 'Két sắt CN1',
+        entryType: 'Receipt',
+        amount: 100_000,
+        balanceAfter: 1_000_000,
+        sourceType: 'MANUAL',
+        referenceCode: `REF-${startIdx + idx}`,
+        description: 'Thu bán hàng',
+        occurredAtUtc: '2026-12-04T08:00:00Z',
+      }));
+
+    const get = vi
+      .spyOn(financeHttpClient, 'get')
+      .mockResolvedValueOnce({ data: { data: makeBatch(1, 500), totalItems: 620 } })
+      .mockResolvedValueOnce({ data: { data: makeBatch(501, 120), totalItems: 620 } });
+
+    const allItems = await cashbookService.getAllTransactionsForExport({ fundType: 'SAFE' });
+
+    expect(get).toHaveBeenCalledTimes(2);
+    expect(get).toHaveBeenNthCalledWith(1, '/cashbook/entries', {
+      params: { page: 1, pageSize: 500, fundType: 'SAFE' },
+    });
+    expect(get).toHaveBeenNthCalledWith(2, '/cashbook/entries', {
+      params: { page: 2, pageSize: 500, fundType: 'SAFE' },
+    });
+    expect(allItems).toHaveLength(620);
+  });
 });

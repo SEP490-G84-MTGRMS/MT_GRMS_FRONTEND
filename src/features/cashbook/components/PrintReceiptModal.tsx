@@ -2,8 +2,13 @@ import type { FC } from 'react';
 import { X, Printer } from 'lucide-react';
 import type { LedgerTransaction } from '../types/cashbook.types';
 import { formatMoney } from '../../finance/utils/formatters';
+import {
+  COUNTERPARTY_TYPE_LABELS,
+  REFERENCE_DOC_LABELS,
+} from '../utils/cashbookFormatters';
 import { useAuthStore } from '../../../stores/useAuthStore';
 import { printElementById } from '../../../utils/printHtmlDocument';
+import './receipt-voucher.css';
 
 interface PrintReceiptModalProps {
   isOpen: boolean;
@@ -28,28 +33,11 @@ export const PrintReceiptModal: FC<PrintReceiptModalProps> = ({
     ? 'PHIẾU THU TIỀN'
     : 'PHIẾU CHI TIỀN';
   const formCode = isPayment ? '02-TT' : '01-TT';
-  const counterpartyLabels: Record<string, string> = {
-    CUSTOMER: 'Khách hàng',
-    SUPPLIER: 'Nhà cung cấp',
-    EMPLOYEE: 'Nhân viên',
-    TAX_AUTHORITY: 'Cơ quan thuế',
-    INTERNAL: 'Nội bộ',
-    OTHER: 'Khác',
-  };
-  const referenceDocLabels: Record<string, string> = {
-    POS_ORDER: 'Hóa đơn bán hàng',
-    SERVICE_EXPENSE: 'Phiếu chi vận hành',
-    DEBT_PAYMENT: 'Thu nợ khách hàng',
-    TAX_PAYMENT: 'Nộp thuế',
-    INTERNAL_TRANSFER: 'Chuyển quỹ nội bộ',
-    AUDIT: 'Kiểm kê quỹ',
-    MANUAL: 'Chứng từ thủ công',
-  };
   const counterpartyTypeLabel = transaction.counterpartyType
-    ? (counterpartyLabels[transaction.counterpartyType] || transaction.counterpartyType)
+    ? COUNTERPARTY_TYPE_LABELS[transaction.counterpartyType] || transaction.counterpartyType
     : '';
   const referenceDocTypeLabel = transaction.referenceDocType
-    ? (referenceDocLabels[transaction.referenceDocType] || transaction.referenceDocType)
+    ? REFERENCE_DOC_LABELS[transaction.referenceDocType] || transaction.referenceDocType
     : 'Hóa đơn';
 
   const handlePrint = () => {
@@ -235,16 +223,14 @@ export const PrintReceiptModal: FC<PrintReceiptModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="po-btn po-btn-secondary"
-            style={{ height: 34, padding: '0 16px', fontSize: 13 }}
+            className="kv-btn kv-btn--secondary"
           >
             Đóng
           </button>
           <button
             type="button"
             onClick={handlePrint}
-            className="po-btn po-btn-primary"
-            style={{ height: 34, padding: '0 18px', fontSize: 13 }}
+            className="kv-btn kv-btn--primary"
           >
             <Printer size={15} />
             <span>In chứng từ</span>

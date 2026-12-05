@@ -41,6 +41,7 @@ const TAX_MODE_OPTIONS = [
 /**
  * Thanh lọc 1 dòng cho Sổ quỹ thu chi:
  * tìm kiếm mã/diễn giải, chọn Quỹ, Loại phiếu, Phân loại thuế HKD và khoảng ngày.
+ * Sử dụng hoàn toàn bộ class `.cb-*` độc lập, không mượn style từ module khác.
  */
 export const CashbookFilterBar: FC<CashbookFilterBarProps> = ({
   activeFund,
@@ -59,12 +60,12 @@ export const CashbookFilterBar: FC<CashbookFilterBarProps> = ({
   };
 
   return (
-    <div className="po-unified-bar">
-      <div className="po-ctrl-search" style={{ width: 195, flex: '0 0 195px' }}>
-        <Search size={14} className="po-ctrl-search-icon" />
+    <div className="cb-filter-bar">
+      <div className="cb-search-box">
+        <Search size={14} className="cb-search-icon" />
         <input
           type="text"
-          className="po-ctrl-search-input"
+          className="cb-search-input"
           placeholder="Mã phiếu, diễn giải..."
           value={draftFilter.searchQuery}
           onChange={(e) => onChangeSearch(e.target.value)}
@@ -72,10 +73,10 @@ export const CashbookFilterBar: FC<CashbookFilterBarProps> = ({
         />
       </div>
 
-      <div className="po-bar-divider" />
+      <div className="cb-filter-divider" />
 
-      <div className="po-bar-group">
-        <span style={{ fontSize: 12, color: '#64748b', fontWeight: 600 }}>Quỹ:</span>
+      <div className="cb-filter-group">
+        <span className="cb-filter-label">Quỹ:</span>
         <CashbookFilterSelect
           ariaLabel="Quỹ"
           minWidth={128}
@@ -85,10 +86,10 @@ export const CashbookFilterBar: FC<CashbookFilterBarProps> = ({
         />
       </div>
 
-      <div className="po-bar-divider" />
+      <div className="cb-filter-divider" />
 
-      <div className="po-bar-group">
-        <span style={{ fontSize: 12, color: '#64748b', fontWeight: 600 }}>Loại:</span>
+      <div className="cb-filter-group">
+        <span className="cb-filter-label">Loại:</span>
         <CashbookFilterSelect
           ariaLabel="Loại phiếu"
           minWidth={102}
@@ -98,10 +99,10 @@ export const CashbookFilterBar: FC<CashbookFilterBarProps> = ({
         />
       </div>
 
-      <div className="po-bar-divider" />
+      <div className="cb-filter-divider" />
 
-      <div className="po-bar-group">
-        <span style={{ fontSize: 12, color: '#64748b', fontWeight: 600 }}>Thuế:</span>
+      <div className="cb-filter-group">
+        <span className="cb-filter-label">Thuế:</span>
         <CashbookFilterSelect
           ariaLabel="Phân loại thuế"
           minWidth={124}
@@ -111,33 +112,31 @@ export const CashbookFilterBar: FC<CashbookFilterBarProps> = ({
         />
       </div>
 
-      <div className="po-bar-divider" />
+      <div className="cb-filter-divider" />
 
-      <div className="po-bar-group">
+      <div className="cb-filter-group">
         <Calendar size={14} color="#64748b" />
         <input
           type="date"
           aria-label="Từ ngày"
-          className="po-ctrl-date"
-          style={{ width: 120 }}
+          className="cb-date-input"
           value={draftFilter.startDate}
           onChange={(e) => onChangeStartDate(e.target.value)}
         />
-        <span style={{ color: '#94a3b8' }}>—</span>
+        <span className="cb-date-sep">—</span>
         <input
           type="date"
           aria-label="Đến ngày"
-          className="po-ctrl-date"
-          style={{ width: 120 }}
+          className="cb-date-input"
           value={draftFilter.endDate}
           onChange={(e) => onChangeEndDate(e.target.value)}
         />
       </div>
 
-      <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6 }}>
+      <div className="cb-filter-actions">
         <button
           type="button"
-          className="po-btn po-btn-primary cb-filter-icon-btn"
+          className="cb-btn cb-btn--primary cb-btn--icon"
           aria-label="Tìm kiếm"
           title="Tìm kiếm"
           onClick={onApply}
@@ -146,7 +145,7 @@ export const CashbookFilterBar: FC<CashbookFilterBarProps> = ({
         </button>
         <button
           type="button"
-          className="po-btn po-btn-secondary cb-filter-icon-btn"
+          className="cb-btn cb-btn--secondary cb-btn--icon"
           aria-label="Đặt lại"
           title="Đặt lại"
           onClick={onReset}

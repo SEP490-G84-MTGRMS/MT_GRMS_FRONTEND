@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import type { FC, FormEvent } from 'react';
 import { X, Printer, Ban } from 'lucide-react';
 import type { LedgerTransaction } from '../types/cashbook.types';
-import { formatVnd, resolveTaxTreatmentMeta } from '../utils/cashbookFormatters';
+import { formatVnd, resolveTaxTreatmentMeta, extractCashbookErrorMessage } from '../utils/cashbookFormatters';
 import './receipt-voucher.css';
 
 interface CashbookDetailModalProps {
@@ -52,9 +52,7 @@ export const CashbookDetailModal: FC<CashbookDetailModalProps> = ({
       await onVoidTransaction(transaction, voidReason.trim());
       onClose();
     } catch (err: unknown) {
-      setErrorMsg(
-        err instanceof Error ? err.message : 'Không thể tạo bút toán hủy phiếu.'
-      );
+      setErrorMsg(extractCashbookErrorMessage(err, 'Không thể tạo bút toán hủy phiếu.'));
     } finally {
       setSubmitting(false);
     }
@@ -116,7 +114,11 @@ export const CashbookDetailModal: FC<CashbookDetailModalProps> = ({
                 {formatVnd(transaction.balanceAfter)}
               </div>
             </div>
-            <div className="kv-field--full">
+            <div>
+              <div style={{ fontSize: 12, color: '#64748b' }}>Người lập phiếu</div>
+              <div style={{ fontWeight: 600 }}>{transaction.createdBy || 'Hệ thống'}</div>
+            </div>
+            <div>
               <div style={{ fontSize: 12, color: '#64748b' }}>Xử lý thuế HKD</div>
               <div style={{ fontWeight: 600 }}>{resolveTaxTreatmentMeta(transaction).detailLabel}</div>
             </div>
