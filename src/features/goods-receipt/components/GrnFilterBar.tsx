@@ -84,7 +84,6 @@ export const GrnFilterBar: FC<GrnFilterBarProps> = ({
             <option value="ALL">Tất cả trạng thái</option>
             <option value="DRAFT">Bản nháp</option>
             <option value="CONFIRMED">Đã nhập kho</option>
-            <option value="CANCELED">Đã hủy</option>
           </select>
         </div>
       </div>

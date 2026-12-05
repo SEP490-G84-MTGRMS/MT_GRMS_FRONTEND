@@ -16,21 +16,27 @@ import {
   type GrnProductUnitChoice,
   type GrnSelectableProduct,
 } from './GrnAddProductModal';
-import { GrnProductBatchPanel, type GrnBatchOption } from './GrnProductBatchPanel';
+import {
+  GrnProductBatchPanel,
+  getBatchSelectionKey,
+  type GrnBatchOption,
+} from './GrnProductBatchPanel';
 
 interface GrnProductEntryTableProps {
   items: GrnItemDetail[];
   catalogProducts?: GrnSelectableProduct[];
   productBatches?: GrnBatchOption[];
+  isLoadingBatches?: boolean;
   readOnly?: boolean;
   onItemChange: (itemId: string, field: keyof GrnItemDetail, value: any) => void;
   onChangeItemUnit?: (itemId: string, nextUnit: GrnProductUnitChoice) => void;
   onToggleBatch?: (
     itemId: string,
-    batch: { batchCode: string; manufactureDate: string; expiryDate: string }
+    batch: { batchCode: string; expiryDate: string }
   ) => void;
-  onUpdateBatchQty?: (itemId: string, batchCode: string, qty: number) => void;
-  onRemoveBatch?: (itemId: string, batchCode: string) => void;
+  onUpdateBatchQty?: (itemId: string, batchCode: string, qty: number, expiryDate?: string) => void;
+  onRemoveBatch?: (itemId: string, batchCode: string, expiryDate?: string) => void;
+  onOpenBatchPanel?: (productId?: string) => void;
   onOpenCreateBatchModal?: (target: {
     itemId: string;
     productId: string;
@@ -61,12 +67,14 @@ export const GrnProductEntryTable: FC<GrnProductEntryTableProps> = ({
   items,
   catalogProducts = [],
   productBatches = [],
+  isLoadingBatches = false,
   readOnly = false,
   onItemChange,
   onChangeItemUnit,
   onToggleBatch,
   onUpdateBatchQty,
   onRemoveBatch,
+  onOpenBatchPanel,
   onOpenCreateBatchModal,
   onRemoveRow,
   onBarcodeScan,
@@ -173,21 +181,20 @@ export const GrnProductEntryTable: FC<GrnProductEntryTableProps> = ({
   const totalReceivedQty = items.reduce((acc, it) => acc + (it.receivedQty || 0), 0);
   const totalGoodsAmount = items.reduce((acc, it) => acc + (it.lineTotal || 0), 0);
 
-  const canRemove = (_row: GrnItemDetail) => true;
-
   return (
     <div
       style={{
-        marginTop: 8,
-        padding: '12px 14px',
+        marginTop: 0,
+        padding: '14px 16px',
         display: 'flex',
         flexDirection: 'column',
         minHeight: 0,
         flex: 1,
         overflow: 'visible',
         border: '1px solid #e2e8f0',
-        borderRadius: 8,
+        borderRadius: 10,
         backgroundColor: '#ffffff',
+        boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)',
         boxSizing: 'border-box',
       }}
     >
@@ -390,17 +397,6 @@ export const GrnProductEntryTable: FC<GrnProductEntryTableProps> = ({
                               : ''}
                           </div>
                         </div>
-                        <span
-                          style={{
-                            fontSize: 11.5,
-                            fontWeight: 700,
-                            color: '#0066FF',
-                            fontFamily: "'JetBrains Mono', Consolas, monospace",
-                            whiteSpace: 'nowrap',
-                          }}
-                        >
-                          {formatCurrency(unit.costPrice)} đ
-                        </span>
                       </button>
                     );
                   })}
@@ -496,17 +492,18 @@ export const GrnProductEntryTable: FC<GrnProductEntryTableProps> = ({
                 whiteSpace: 'nowrap',
               }}
             >
-              <th style={{ padding: '9px 4px', textAlign: 'center', width: '5%', position: 'sticky', top: 0, zIndex: 2, backgroundColor: '#f8fafc' }}>STT</th>
-              <th style={{ padding: '9px 6px', width: '13%', position: 'sticky', top: 0, zIndex: 2, backgroundColor: '#f8fafc' }}>MÃ HÀNG</th>
-              <th style={{ padding: '9px 6px', width: '31%', position: 'sticky', top: 0, zIndex: 2, backgroundColor: '#f8fafc' }}>
+              <th style={{ padding: '9px 4px', textAlign: 'center', width: '4%', position: 'sticky', top: 0, zIndex: 2, backgroundColor: '#f8fafc' }}>STT</th>
+              <th style={{ padding: '9px 6px', width: '12%', position: 'sticky', top: 0, zIndex: 2, backgroundColor: '#f8fafc' }}>MÃ HÀNG</th>
+              <th style={{ padding: '9px 6px', width: readOnly ? '30%' : '22%', position: 'sticky', top: 0, zIndex: 2, backgroundColor: '#f8fafc' }}>
                 TÊN SẢN PHẨM
               </th>
-              <th style={{ padding: '9px 4px', textAlign: 'center', width: '10%', position: 'sticky', top: 0, zIndex: 2, backgroundColor: '#f8fafc' }} title="Đơn vị nhập">ĐVT nhập</th>
-              <th style={{ padding: '9px 6px', textAlign: 'right', width: '12%', position: 'sticky', top: 0, zIndex: 2, backgroundColor: '#f8fafc' }}>SỐ LƯỢNG</th>
+              <th style={{ padding: '9px 4px', textAlign: 'center', width: '9%', position: 'sticky', top: 0, zIndex: 2, backgroundColor: '#f8fafc' }} title="Đơn vị nhập">ĐVT nhập</th>
+              <th style={{ padding: '9px 6px', textAlign: 'right', width: '10%', position: 'sticky', top: 0, zIndex: 2, backgroundColor: '#f8fafc' }}>SỐ LƯỢNG</th>
               <th style={{ padding: '9px 6px', textAlign: 'right', width: '12%', position: 'sticky', top: 0, zIndex: 2, backgroundColor: '#f8fafc' }}>ĐƠN GIÁ</th>
+              <th style={{ padding: '9px 6px', textAlign: 'right', width: '11%', position: 'sticky', top: 0, zIndex: 2, backgroundColor: '#f8fafc' }}>GIẢM GIÁ</th>
               <th style={{ padding: '9px 6px', textAlign: 'right', width: '12%', position: 'sticky', top: 0, zIndex: 2, backgroundColor: '#f8fafc' }}>THÀNH TIỀN</th>
               {!readOnly && (
-                <th style={{ padding: '9px 4px', textAlign: 'center', width: '5%', position: 'sticky', top: 0, zIndex: 2, backgroundColor: '#f8fafc' }}>THAO TÁC</th>
+                <th style={{ padding: '9px 6px', textAlign: 'center', width: '8%', position: 'sticky', top: 0, zIndex: 2, backgroundColor: '#f8fafc' }}>THAO TÁC</th>
               )}
             </tr>
           </thead>
@@ -516,7 +513,7 @@ export const GrnProductEntryTable: FC<GrnProductEntryTableProps> = ({
             {items.length === 0 ? (
               <tr>
                 <td
-                  colSpan={readOnly ? 7 : 8}
+                  colSpan={readOnly ? 8 : 9}
                   style={{
                     padding: '36px 16px',
                     textAlign: 'center',
@@ -538,7 +535,6 @@ export const GrnProductEntryTable: FC<GrnProductEntryTableProps> = ({
                           {
                             id: `${row.id}-legacy`,
                             batchCode: row.batchCode,
-                            manufactureDate: row.manufactureDate,
                             expiryDate: row.expiryDate || '',
                             acceptedQty: row.receivedQty || 1,
                           },
@@ -656,7 +652,8 @@ export const GrnProductEntryTable: FC<GrnProductEntryTableProps> = ({
                             onItemChange(row.id, 'receivedQty', val);
                           }}
                           style={{
-                            width: 76,
+                            width: '100%',
+                            maxWidth: 68,
                             height: 28,
                             padding: '0 8px',
                             textAlign: 'right',
@@ -671,6 +668,7 @@ export const GrnProductEntryTable: FC<GrnProductEntryTableProps> = ({
                             backgroundColor: readOnly || hasBatchesSelected ? '#f1f5f9' : '#f7faff',
                             outline: 'none',
                             cursor: readOnly || hasBatchesSelected ? 'not-allowed' : 'text',
+                            boxSizing: 'border-box',
                           }}
                         />
                       </td>
@@ -691,7 +689,8 @@ export const GrnProductEntryTable: FC<GrnProductEntryTableProps> = ({
                             onItemChange(row.id, 'unitPrice', val);
                           }}
                           style={{
-                            width: 100,
+                            width: '100%',
+                            maxWidth: 96,
                             height: 28,
                             padding: '0 8px',
                             textAlign: 'right',
@@ -704,11 +703,47 @@ export const GrnProductEntryTable: FC<GrnProductEntryTableProps> = ({
                             backgroundColor: readOnly ? '#f1f5f9' : '#ffffff',
                             outline: 'none',
                             cursor: readOnly ? 'not-allowed' : 'text',
+                            boxSizing: 'border-box',
                           }}
                         />
                       </td>
 
-                      {/* 7. Thành tiền */}
+                      {/* 7. Giảm giá dòng */}
+                      <td style={{ padding: '6px 6px', textAlign: 'right' }}>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          disabled={readOnly}
+                          value={String(row.discountAmount ?? 0)}
+                          aria-label={`Giảm giá ${row.productName}`}
+                          onChange={(e) => {
+                            const cleaned = e.target.value
+                              .replace(/\D/g, '')
+                              .replace(/^0+(?=\d)/, '');
+                            const val = cleaned === '' ? 0 : Number(cleaned);
+                            onItemChange(row.id, 'discountAmount', val);
+                          }}
+                          style={{
+                            width: '100%',
+                            maxWidth: 96,
+                            height: 28,
+                            padding: '0 8px',
+                            textAlign: 'right',
+                            borderRadius: 6,
+                            border: '1px solid ' + (readOnly ? '#cbd5e1' : '#94a3b8'),
+                            fontWeight: 600,
+                            fontSize: 12,
+                            fontFamily: "'JetBrains Mono', Consolas, monospace",
+                            color: readOnly ? '#475569' : '#dc2626',
+                            backgroundColor: readOnly ? '#f1f5f9' : '#ffffff',
+                            outline: 'none',
+                            cursor: readOnly ? 'not-allowed' : 'text',
+                            boxSizing: 'border-box',
+                          }}
+                        />
+                      </td>
+
+                      {/* 8. Thành tiền */}
                       <td
                         style={{
                           padding: '8px 10px',
@@ -725,7 +760,7 @@ export const GrnProductEntryTable: FC<GrnProductEntryTableProps> = ({
                       {/* 8. Thao tác (chỉ giữ nút xóa, bỏ nhân bản/tách lô) */}
                       {!readOnly && (
                         <td style={{ padding: '6px 4px', textAlign: 'center' }}>
-                          {onRemoveRow && canRemove(row) && (
+                          {onRemoveRow && (
                             <button
                               type="button"
                               onClick={() => onRemoveRow(row.id)}
@@ -754,7 +789,7 @@ export const GrnProductEntryTable: FC<GrnProductEntryTableProps> = ({
                       }}
                     >
                       <td
-                        colSpan={readOnly ? 7 : 8}
+                        colSpan={readOnly ? 8 : 9}
                         style={{ padding: '6px 12px 8px 36px', maxWidth: 0 }}
                       >
                         <div
@@ -782,6 +817,26 @@ export const GrnProductEntryTable: FC<GrnProductEntryTableProps> = ({
                             <Layers size={12} color="#0066FF" />
                             <span>Lô hàng:</span>
                           </span>
+
+                          {Boolean(row.hasBatches) && !hasBatchesSelected && !readOnly && (
+                            <span
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                padding: '2px 8px',
+                                borderRadius: 6,
+                                backgroundColor: '#FEF3C7',
+                                border: '1px solid #FDE68A',
+                                color: '#B45309',
+                                fontSize: 11,
+                                fontWeight: 600,
+                                whiteSpace: 'nowrap',
+                                flexShrink: 0,
+                              }}
+                            >
+                              Bắt buộc nhập lô
+                            </span>
+                          )}
 
                           {selectedBatches.map((b) => (
                             <span
@@ -826,7 +881,7 @@ export const GrnProductEntryTable: FC<GrnProductEntryTableProps> = ({
                                       .replace(/\D/g, '')
                                       .replace(/^0+(?=\d)/, '');
                                     const nextQty = Math.max(1, Number(cleaned) || 1);
-                                    onUpdateBatchQty?.(row.id, b.batchCode, nextQty);
+                                    onUpdateBatchQty?.(row.id, b.batchCode, nextQty, b.expiryDate);
                                   }}
                                   aria-label={`Số lượng lô ${b.batchCode}`}
                                   style={{
@@ -848,7 +903,7 @@ export const GrnProductEntryTable: FC<GrnProductEntryTableProps> = ({
                               {!readOnly && onRemoveBatch && (
                                 <button
                                   type="button"
-                                  onClick={() => onRemoveBatch(row.id, b.batchCode)}
+                                  onClick={() => onRemoveBatch(row.id, b.batchCode, b.expiryDate)}
                                   title="Xóa lô này khỏi sản phẩm"
                                   style={{
                                     border: 'none',
@@ -869,7 +924,10 @@ export const GrnProductEntryTable: FC<GrnProductEntryTableProps> = ({
                           {!readOnly && (
                             <button
                               type="button"
-                              onClick={() => setExpandedBatchRowId(row.id)}
+                              onClick={() => {
+                                setExpandedBatchRowId(row.id);
+                                onOpenBatchPanel?.(row.productId);
+                              }}
                               style={{
                                 height: 26,
                                 padding: '0 11px',
@@ -968,21 +1026,22 @@ export const GrnProductEntryTable: FC<GrnProductEntryTableProps> = ({
         const activeRowBatches = activeRow.productId
           ? productBatches.filter((b) => b.productId === activeRow.productId)
           : [];
-        const activeSelectedCodes = (
+        const activeSelectedKeys = (
           activeRow.batches && activeRow.batches.length > 0
-            ? activeRow.batches.map((b) => b.batchCode)
+            ? activeRow.batches.map((b) => getBatchSelectionKey(b.batchCode, b.expiryDate))
             : activeRow.manageBatch && activeRow.batchCode?.trim()
-              ? [activeRow.batchCode]
+              ? [getBatchSelectionKey(activeRow.batchCode, activeRow.expiryDate)]
               : []
         );
         return (
           <GrnProductBatchPanel
             isOpen={true}
+            isLoading={isLoadingBatches}
             productCode={activeRow.productCode}
             productName={activeRow.productName}
             unit={activeRow.unit}
             existingBatches={activeRowBatches}
-            selectedBatchCodes={activeSelectedCodes}
+            selectedBatchKeys={activeSelectedKeys}
             readOnly={readOnly}
             onSelectBatch={(batch) => onToggleBatch?.(activeRow.id, batch)}
             onOpenCreateModal={() =>
