@@ -36,7 +36,6 @@ export interface GrnProductUnitChoice {
 
 export const getSelectableProductUnits = (prod: GrnSelectableProduct): GrnProductUnitChoice[] => {
   const baseName = (prod.baseUnit || 'Cái').trim() || 'Cái';
-  const baseCost = Math.round(Number(prod.costPrice ?? prod.sellingPrice ?? 0));
   const baseUnitRecord = (prod.unitPrices || []).find((u) => u.isBaseUnit);
   const seen = new Set<string>([baseName.toLowerCase()]);
   const result: GrnProductUnitChoice[] = [
@@ -44,7 +43,7 @@ export const getSelectableProductUnits = (prod: GrnSelectableProduct): GrnProduc
       unitId: baseUnitRecord?.id,
       unitName: baseName,
       conversionRate: 1,
-      costPrice: baseCost,
+      costPrice: 0,
       barcode: prod.barcode,
       isBaseUnit: true,
     },
@@ -63,7 +62,7 @@ export const getSelectableProductUnits = (prod: GrnSelectableProduct): GrnProduc
       unitId: u.id,
       unitName: name,
       conversionRate: rate,
-      costPrice: Math.round(baseCost * rate),
+      costPrice: 0,
       barcode: u.barcode,
       isBaseUnit: false,
     });
@@ -77,9 +76,6 @@ interface GrnAddProductModalProps {
   onClose: () => void;
   onSelectProduct: (product: GrnSelectableProduct) => void;
 }
-
-const formatMoney = (val: number) =>
-  new Intl.NumberFormat('vi-VN').format(Math.round(val || 0)) + ' đ';
 
 export const GrnAddProductModal: FC<GrnAddProductModalProps> = ({
   isOpen,
@@ -242,7 +238,6 @@ export const GrnAddProductModal: FC<GrnAddProductModalProps> = ({
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {filtered.map((prod) => {
                 const added = existingSet.has(prod.id);
-                const cost = Number(prod.costPrice ?? prod.sellingPrice ?? 0);
                 return (
                   <div
                     key={prod.id}
@@ -278,8 +273,7 @@ export const GrnAddProductModal: FC<GrnAddProductModalProps> = ({
                           fontFamily: "'JetBrains Mono', Consolas, monospace",
                         }}
                       >
-                        {prod.productCode} · ĐVT: {prod.baseUnit || 'Cái'} · Giá vốn:{' '}
-                        {formatMoney(cost)}
+                        {prod.productCode} · ĐVT: {prod.baseUnit || 'Cái'}
                       </div>
                     </div>
 

@@ -53,7 +53,7 @@ const mapDtoToReceipt = (dto: BackendGoodsReceiptDto): GoodsReceiptListItem => {
     lineCount: lines.length,
     totalAmount: dto.grandTotal,
     status: mapStatus(dto.status === 'CANCELLED' ? 'COMPLETED' : dto.status),
-    receiverName: '—',
+    receiverName: dto.createdByName?.trim() || '—',
     notes: dto.note,
     items: lines.map((l) => ({
       id: l.id,

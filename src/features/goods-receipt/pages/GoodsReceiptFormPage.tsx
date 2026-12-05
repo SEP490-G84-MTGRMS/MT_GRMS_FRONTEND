@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import type { FC } from 'react';
 import { useNavigate, useParams, useSearchParams, useLocation } from 'react-router-dom';
 import {
@@ -19,7 +19,10 @@ import {
 } from '../components/form/GrnFormHeaderCard';
 import type { GrnSupplierOption } from '../components/form/GrnSupplierCombobox';
 import { GrnProductEntryTable } from '../components/form/GrnProductEntryTable';
-import type { GrnBatchOption } from '../components/form/GrnProductBatchPanel';
+import {
+  getBatchSelectionKey,
+  type GrnBatchOption,
+} from '../components/form/GrnProductBatchPanel';
 import { GrnCreateBatchModal } from '../components/form/GrnCreateBatchModal';
 import { GrnFormFooter } from '../components/form/GrnFormFooter';
 import {
@@ -30,6 +33,7 @@ import { ProductFormModal } from '../../product/components/ProductFormModal';
 import { CategoryModal } from '../../product/components/CategoryModal';
 import { productApi } from '../../product/api/productApi';
 import { categoryApi } from '../../product/api/categoryApi';
+import { batchApi } from '../../batch/api/batchApi';
 import type { BatchStatus } from '../../batch/types/batch.types';
 import type { Category, ProductItem } from '../../product/types';
 import { supplierApi } from '../../supplier/api/supplierApi';
@@ -48,6 +52,15 @@ const toDateInput = (value?: string | null): string => {
   if (!value) return '';
   const s = String(value);
   return s.length >= 10 ? s.slice(0, 10) : s;
+};
+
+const viDateToIso = (vi?: string | null): string => {
+  if (!vi || vi === '—') return '';
+  const parts = String(vi).trim().split('/');
+  if (parts.length !== 3) return '';
+  const [d, m, y] = parts;
+  if (!y || !m || !d) return '';
+  return `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
 };
 
 const isoToViDate = (iso?: string | null): string => {
@@ -142,6 +155,8 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
   const [categories, setCategories] = useState<Category[]>([]);
   const [catalogProducts, setCatalogProducts] = useState<GrnSelectableProduct[]>([]);
   const [productBatches, setProductBatches] = useState<GrnBatchOption[]>([]);
+  const [isLoadingBatches, setIsLoadingBatches] = useState(false);
+  const loadedBatchesBranchRef = useRef<string | null>(null);
   const [isCreateSupplierOpen, setIsCreateSupplierOpen] = useState(false);
   const [isCreateProductOpen, setIsCreateProductOpen] = useState(false);
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
@@ -307,6 +322,66 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
     void loadExisting();
   }, [loadExisting]);
 
+  const loadExistingBatchesLazy = useCallback(async () => {
+    const targetBranch = branchId || 'ALL';
+    if (loadedBatchesBranchRef.current === targetBranch) return;
+    setIsLoadingBatches(true);
+    try {
+      const res = await batchApi.getBatches({
+        keyword: '',
+        productName: '',
+        sku: '',
+        batchCode: '',
+        supplierName: '',
+        branchId: targetBranch,
+        status: 'ALL',
+        pageIndex: 1,
+        pageSize: 200,
+      });
+      const grouped = new Map<string, GrnBatchOption>();
+      for (const b of res.items ?? []) {
+        const expIso = b.rawExpiryDate || viDateToIso(b.expiryDate);
+        const mfgIso = viDateToIso(b.mfgDate);
+        const key = `${b.productId}::${getBatchSelectionKey(b.batchCode, expIso)}`;
+        const existing = grouped.get(key);
+        if (existing) {
+          existing.qtyCurrent += Number(b.qtyCurrent) || 0;
+        } else {
+          grouped.set(key, {
+            id: b.id,
+            productId: b.productId,
+            batchCode: b.batchCode,
+            mfgDateDisplay: b.mfgDate || '—',
+            expiryDateDisplay: b.expiryDate || isoToViDate(expIso),
+            manufactureDate: mfgIso,
+            expiryDate: expIso,
+            qtyCurrent: Number(b.qtyCurrent) || 0,
+            unit: b.stockUnit || b.unit || 'Cái',
+            status: b.status,
+          });
+        }
+      }
+      const fetchedOptions = Array.from(grouped.values());
+      setProductBatches((prev) => {
+        const localNew = prev.filter((x) => x.id.startsWith('new-batch-'));
+        const fetchedKeys = new Set(
+          fetchedOptions.map((x) => `${x.productId}::${getBatchSelectionKey(x.batchCode, x.expiryDate)}`)
+        );
+        return [
+          ...localNew.filter(
+            (x) => !fetchedKeys.has(`${x.productId}::${getBatchSelectionKey(x.batchCode, x.expiryDate)}`)
+          ),
+          ...fetchedOptions,
+        ];
+      });
+      loadedBatchesBranchRef.current = targetBranch;
+    } catch {
+      // non-blocking
+    } finally {
+      setIsLoadingBatches(false);
+    }
+  }, [branchId]);
+
   const handleItemChange = (itemId: string, field: keyof GrnItemDetail, value: any) => {
     setItems((prev) =>
       prev.map((it) => {
@@ -385,9 +460,7 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
     const unitName = (selectedUnit?.unitName || prod.baseUnit || 'Cái').trim() || 'Cái';
     const unitId = selectedUnit?.unitId;
     const conversionRate = selectedUnit?.conversionRate ?? 1;
-    const unitPrice = selectedUnit
-      ? selectedUnit.costPrice
-      : Math.round(Number(prod.costPrice ?? prod.sellingPrice ?? 0));
+    const unitPrice = 0;
 
     let blockedByBatches = false;
 
@@ -455,16 +528,15 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
       prev.map((it) => {
         if (it.id !== itemId) return it;
         const qty = it.receivedQty || 0;
-        const nextGross = qty * nextUnit.costPrice;
+        const nextGross = qty * it.unitPrice;
         const safeDiscount = Math.min(nextGross, Math.max(0, Number(it.discountAmount) || 0));
         return {
           ...it,
           unitId: nextUnit.unitId,
           conversionRate: nextUnit.conversionRate,
           unit: nextUnit.unitName,
-          unitPrice: nextUnit.costPrice,
           discountAmount: safeDiscount,
-          lineTotal: computeLineTotal(qty, nextUnit.costPrice, safeDiscount),
+          lineTotal: computeLineTotal(qty, it.unitPrice, safeDiscount),
         };
       })
     );
@@ -492,12 +564,13 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
                 },
               ]
               : [];
+        const targetKey = getBatchSelectionKey(batch.batchCode, batch.expiryDate);
         const exists = current.some(
-          (b) => b.batchCode.trim().toLowerCase() === batch.batchCode.trim().toLowerCase()
+          (b) => getBatchSelectionKey(b.batchCode, b.expiryDate) === targetKey
         );
         const nextBatches = exists
           ? current.filter(
-            (b) => b.batchCode.trim().toLowerCase() !== batch.batchCode.trim().toLowerCase()
+            (b) => getBatchSelectionKey(b.batchCode, b.expiryDate) !== targetKey
           )
           : [
             ...current,
@@ -518,8 +591,8 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
         return {
           ...it,
           batches: nextBatches,
-          hasBatches: nextBatches.length > 0,
-          manageBatch: nextBatches.length > 0,
+          hasBatches: Boolean(it.hasBatches),
+          manageBatch: Boolean(it.hasBatches) || nextBatches.length > 0,
           batchCode: first?.batchCode || '',
           manufactureDate: first?.manufactureDate || '',
           expiryDate: first?.expiryDate || '',
@@ -538,8 +611,14 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
     );
   };
 
-  const handleUpdateBatchQty = (itemId: string, batchCode: string, qty: number) => {
+  const handleUpdateBatchQty = (
+    itemId: string,
+    batchCode: string,
+    qty: number,
+    expiryDate?: string
+  ) => {
     const safeQty = Math.max(1, Math.floor(qty) || 1);
+    const targetKey = getBatchSelectionKey(batchCode, expiryDate);
     setItems((prev) =>
       prev.map((it) => {
         if (it.id !== itemId) return it;
@@ -558,7 +637,7 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
               ]
               : [];
         const nextBatches = current.map((b) =>
-          b.batchCode.trim().toLowerCase() === batchCode.trim().toLowerCase()
+          getBatchSelectionKey(b.batchCode, b.expiryDate) === targetKey
             ? { ...b, acceptedQty: safeQty }
             : b
         );
@@ -578,7 +657,8 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
     );
   };
 
-  const handleRemoveBatch = (itemId: string, batchCode: string) => {
+  const handleRemoveBatch = (itemId: string, batchCode: string, expiryDate?: string) => {
+    const targetKey = getBatchSelectionKey(batchCode, expiryDate);
     setItems((prev) =>
       prev.map((it) => {
         if (it.id !== itemId) return it;
@@ -597,7 +677,7 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
               ]
               : [];
         const nextBatches = current.filter(
-          (b) => b.batchCode.trim().toLowerCase() !== batchCode.trim().toLowerCase()
+          (b) => getBatchSelectionKey(b.batchCode, b.expiryDate) !== targetKey
         );
         const first = nextBatches[0];
         const nextTotalQty =
@@ -607,8 +687,8 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
         return {
           ...it,
           batches: nextBatches,
-          hasBatches: nextBatches.length > 0,
-          manageBatch: nextBatches.length > 0,
+          hasBatches: Boolean(it.hasBatches),
+          manageBatch: Boolean(it.hasBatches) || nextBatches.length > 0,
           batchCode: first?.batchCode || '',
           manufactureDate: first?.manufactureDate || '',
           expiryDate: first?.expiryDate || '',
@@ -1045,12 +1125,16 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
               items={items}
               catalogProducts={catalogProducts}
               productBatches={productBatches}
+              isLoadingBatches={isLoadingBatches}
               readOnly={isReadOnly}
               onItemChange={handleItemChange}
               onChangeItemUnit={handleChangeItemUnit}
               onToggleBatch={handleToggleBatch}
               onUpdateBatchQty={handleUpdateBatchQty}
               onRemoveBatch={handleRemoveBatch}
+              onOpenBatchPanel={() => {
+                void loadExistingBatchesLazy();
+              }}
               onOpenCreateBatchModal={setCreateBatchTarget}
               onRemoveRow={handleRemoveRow}
               onSelectCatalogProduct={handleAddProduct}
@@ -1089,6 +1173,8 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
               readOnly={isReadOnly || !isCreateMode}
               onBranchChange={(nextBranchId) => {
                 setBranchId(nextBranchId);
+                loadedBatchesBranchRef.current = null;
+                setProductBatches([]);
                 const selectedSupplier = suppliers.find(supplier => supplier.id === supplierId);
                 if (selectedSupplier?.branchId && selectedSupplier.branchId !== nextBranchId) {
                   setSupplierId('');

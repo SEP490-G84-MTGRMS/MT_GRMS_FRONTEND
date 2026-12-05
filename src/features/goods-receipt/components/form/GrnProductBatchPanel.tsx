@@ -15,13 +15,17 @@ export interface GrnBatchOption {
   status: BatchStatus;
 }
 
+export const getBatchSelectionKey = (batchCode?: string | null, expiryDate?: string | null): string =>
+  `${(batchCode || '').trim().toLowerCase()}::${(expiryDate || '').slice(0, 10)}`;
+
 interface GrnProductBatchPanelProps {
   isOpen: boolean;
+  isLoading?: boolean;
   productCode?: string;
   productName: string;
   unit: string;
   existingBatches: GrnBatchOption[];
-  selectedBatchCodes?: string[];
+  selectedBatchKeys?: string[];
   readOnly?: boolean;
   onSelectBatch: (batch: {
     batchCode: string;
@@ -34,11 +38,12 @@ interface GrnProductBatchPanelProps {
 
 export const GrnProductBatchPanel: FC<GrnProductBatchPanelProps> = ({
   isOpen,
+  isLoading = false,
   productCode,
   productName,
   unit,
   existingBatches,
-  selectedBatchCodes = [],
+  selectedBatchKeys = [],
   readOnly = false,
   onSelectBatch,
   onOpenCreateModal,
@@ -47,7 +52,7 @@ export const GrnProductBatchPanel: FC<GrnProductBatchPanelProps> = ({
   if (!isOpen) return null;
 
   const normalizedSelected = new Set(
-    selectedBatchCodes.map((c) => c.trim().toLowerCase()).filter(Boolean)
+    selectedBatchKeys.map((k) => k.trim().toLowerCase()).filter(Boolean)
   );
 
   return (
@@ -199,7 +204,21 @@ export const GrnProductBatchPanel: FC<GrnProductBatchPanelProps> = ({
 
         {/* Modal Body — Table 1 lô / dòng, hiển thị khoảng 4 dòng rồi cuộn dọc */}
         <div style={{ padding: '14px 20px' }}>
-          {existingBatches.length === 0 ? (
+          {isLoading && existingBatches.length === 0 ? (
+            <div
+              style={{
+                backgroundColor: '#F7FAFF',
+                border: '1px dashed #CBD5E1',
+                borderRadius: 8,
+                padding: '24px 20px',
+                textAlign: 'center',
+                fontSize: 13,
+                color: '#64748b',
+              }}
+            >
+              Đang tải danh sách lô hàng hiện có...
+            </div>
+          ) : existingBatches.length === 0 ? (
             <div
               style={{
                 backgroundColor: '#F7FAFF',
@@ -285,7 +304,9 @@ export const GrnProductBatchPanel: FC<GrnProductBatchPanelProps> = ({
                 </thead>
                 <tbody>
                   {existingBatches.map((batch) => {
-                    const isSelected = normalizedSelected.has(batch.batchCode.trim().toLowerCase());
+                    const isSelected = normalizedSelected.has(
+                      getBatchSelectionKey(batch.batchCode, batch.expiryDate)
+                    );
                     return (
                       <tr
                         key={batch.id}

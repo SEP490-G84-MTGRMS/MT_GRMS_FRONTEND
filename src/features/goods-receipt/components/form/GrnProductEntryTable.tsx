@@ -16,12 +16,17 @@ import {
   type GrnProductUnitChoice,
   type GrnSelectableProduct,
 } from './GrnAddProductModal';
-import { GrnProductBatchPanel, type GrnBatchOption } from './GrnProductBatchPanel';
+import {
+  GrnProductBatchPanel,
+  getBatchSelectionKey,
+  type GrnBatchOption,
+} from './GrnProductBatchPanel';
 
 interface GrnProductEntryTableProps {
   items: GrnItemDetail[];
   catalogProducts?: GrnSelectableProduct[];
   productBatches?: GrnBatchOption[];
+  isLoadingBatches?: boolean;
   readOnly?: boolean;
   onItemChange: (itemId: string, field: keyof GrnItemDetail, value: any) => void;
   onChangeItemUnit?: (itemId: string, nextUnit: GrnProductUnitChoice) => void;
@@ -29,8 +34,9 @@ interface GrnProductEntryTableProps {
     itemId: string,
     batch: { batchCode: string; manufactureDate: string; expiryDate: string }
   ) => void;
-  onUpdateBatchQty?: (itemId: string, batchCode: string, qty: number) => void;
-  onRemoveBatch?: (itemId: string, batchCode: string) => void;
+  onUpdateBatchQty?: (itemId: string, batchCode: string, qty: number, expiryDate?: string) => void;
+  onRemoveBatch?: (itemId: string, batchCode: string, expiryDate?: string) => void;
+  onOpenBatchPanel?: (productId?: string) => void;
   onOpenCreateBatchModal?: (target: {
     itemId: string;
     productId: string;
@@ -61,12 +67,14 @@ export const GrnProductEntryTable: FC<GrnProductEntryTableProps> = ({
   items,
   catalogProducts = [],
   productBatches = [],
+  isLoadingBatches = false,
   readOnly = false,
   onItemChange,
   onChangeItemUnit,
   onToggleBatch,
   onUpdateBatchQty,
   onRemoveBatch,
+  onOpenBatchPanel,
   onOpenCreateBatchModal,
   onRemoveRow,
   onBarcodeScan,
@@ -389,17 +397,6 @@ export const GrnProductEntryTable: FC<GrnProductEntryTableProps> = ({
                               : ''}
                           </div>
                         </div>
-                        <span
-                          style={{
-                            fontSize: 11.5,
-                            fontWeight: 700,
-                            color: '#0066FF',
-                            fontFamily: "'JetBrains Mono', Consolas, monospace",
-                            whiteSpace: 'nowrap',
-                          }}
-                        >
-                          {formatCurrency(unit.costPrice)} đ
-                        </span>
                       </button>
                     );
                   })}
@@ -885,7 +882,7 @@ export const GrnProductEntryTable: FC<GrnProductEntryTableProps> = ({
                                       .replace(/\D/g, '')
                                       .replace(/^0+(?=\d)/, '');
                                     const nextQty = Math.max(1, Number(cleaned) || 1);
-                                    onUpdateBatchQty?.(row.id, b.batchCode, nextQty);
+                                    onUpdateBatchQty?.(row.id, b.batchCode, nextQty, b.expiryDate);
                                   }}
                                   aria-label={`Số lượng lô ${b.batchCode}`}
                                   style={{
@@ -907,7 +904,7 @@ export const GrnProductEntryTable: FC<GrnProductEntryTableProps> = ({
                               {!readOnly && onRemoveBatch && (
                                 <button
                                   type="button"
-                                  onClick={() => onRemoveBatch(row.id, b.batchCode)}
+                                  onClick={() => onRemoveBatch(row.id, b.batchCode, b.expiryDate)}
                                   title="Xóa lô này khỏi sản phẩm"
                                   style={{
                                     border: 'none',
@@ -928,7 +925,10 @@ export const GrnProductEntryTable: FC<GrnProductEntryTableProps> = ({
                           {!readOnly && (
                             <button
                               type="button"
-                              onClick={() => setExpandedBatchRowId(row.id)}
+                              onClick={() => {
+                                setExpandedBatchRowId(row.id);
+                                onOpenBatchPanel?.(row.productId);
+                              }}
                               style={{
                                 height: 26,
                                 padding: '0 11px',
@@ -1027,21 +1027,22 @@ export const GrnProductEntryTable: FC<GrnProductEntryTableProps> = ({
         const activeRowBatches = activeRow.productId
           ? productBatches.filter((b) => b.productId === activeRow.productId)
           : [];
-        const activeSelectedCodes = (
+        const activeSelectedKeys = (
           activeRow.batches && activeRow.batches.length > 0
-            ? activeRow.batches.map((b) => b.batchCode)
+            ? activeRow.batches.map((b) => getBatchSelectionKey(b.batchCode, b.expiryDate))
             : activeRow.manageBatch && activeRow.batchCode?.trim()
-              ? [activeRow.batchCode]
+              ? [getBatchSelectionKey(activeRow.batchCode, activeRow.expiryDate)]
               : []
         );
         return (
           <GrnProductBatchPanel
             isOpen={true}
+            isLoading={isLoadingBatches}
             productCode={activeRow.productCode}
             productName={activeRow.productName}
             unit={activeRow.unit}
             existingBatches={activeRowBatches}
-            selectedBatchCodes={activeSelectedCodes}
+            selectedBatchKeys={activeSelectedKeys}
             readOnly={readOnly}
             onSelectBatch={(batch) => onToggleBatch?.(activeRow.id, batch)}
             onOpenCreateModal={() =>

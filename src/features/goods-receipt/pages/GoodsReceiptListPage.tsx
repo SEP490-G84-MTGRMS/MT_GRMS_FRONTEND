@@ -108,7 +108,10 @@ export const GoodsReceiptListPage: FC<{ defaultRole?: UserRole }> = ({
     const loadLookups = async () => {
       try {
         const [branchRes, supplierRes] = await Promise.all([
-          branchApi.getBranches({ status: 'active', pageIndex: 1, pageSize: 100 }),
+          branchApi.getBranches(
+            { status: 'active', pageIndex: 1, pageSize: 100 },
+            { includeSummaries: false }
+          ),
           supplierApi.getSuppliers({ status: 'Active', pageIndex: 1, pageSize: 100 }),
         ]);
         setBranches(
@@ -131,6 +134,8 @@ export const GoodsReceiptListPage: FC<{ defaultRole?: UserRole }> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const activeEmployeeBranchId = role === 'employee' ? employeeBranchId : '';
+
   const buildQuery = useCallback(
     (overrides: Partial<GrnFilterState> = {}): Partial<GrnFilterState> => {
       const base: GrnFilterState = {
@@ -138,12 +143,12 @@ export const GoodsReceiptListPage: FC<{ defaultRole?: UserRole }> = ({
         tab: 'ALL',
         ...overrides,
       };
-      if (role === 'employee' && employeeBranchId) {
-        base.branchId = employeeBranchId;
+      if (activeEmployeeBranchId) {
+        base.branchId = activeEmployeeBranchId;
       }
       return base;
     },
-    [appliedFilters, role, employeeBranchId]
+    [appliedFilters, activeEmployeeBranchId]
   );
 
   const fetchReceipts = useCallback(async () => {

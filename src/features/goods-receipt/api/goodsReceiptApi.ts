@@ -43,6 +43,7 @@ export interface BackendGoodsReceiptDto {
   note?: string;
   rowVersion: number;
   createdBy?: string;
+  createdByName?: string | null;
   createdAt: string;
   updatedAt?: string;
   cancelledByUserId?: string;
@@ -86,7 +87,7 @@ const mapDtoToListItem = (dto: BackendGoodsReceiptDto): GoodsReceiptListItem => 
     lineCount: lines.length,
     totalAmount: dto.grandTotal,
     status: mapBackendStatusToUi(dto.status),
-    receiverName: '—',
+    receiverName: dto.createdByName?.trim() || '—',
     notes: dto.note,
     items: lines.map((l) => ({
       id: l.id,
