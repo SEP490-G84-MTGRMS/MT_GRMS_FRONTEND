@@ -137,8 +137,6 @@ export interface PayslipResponse {
   cashbookTransactionId?: string | null;
   cashbookVoucherCode?: string | null;
   note?: string | null;
-  approvedBy?: string | null;
-  approvedAt?: string | null;
   createdAt: string;
   userId?: string | null;
   otWeekday?: string | null;
