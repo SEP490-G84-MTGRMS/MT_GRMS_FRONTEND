@@ -175,6 +175,9 @@ export function getOptionDisabledReason(params: {
   const approvedRequests = existingRequests.filter(
     (r) => r.status === ScheduleApprovalStatus.Approved
   );
+  const rejectedRequests = existingRequests.filter(
+    (r) => r.status === ScheduleApprovalStatus.Rejected
+  );
 
   if (pendingRequests.some((r) => r.requestType === optType)) {
     return 'Đã có đơn cùng loại đang chờ duyệt';
@@ -227,13 +230,19 @@ export function getOptionDisabledReason(params: {
 
   if (optType === ScheduleRequestType.CheckInIncident) {
     if (approvedRequests.some((r) => r.requestType === ScheduleRequestType.CheckInIncident)) {
-      return 'Sự cố Check-in đã được duyệt';
+      return 'Yêu cầu Vào ca đã được duyệt';
+    }
+    if (rejectedRequests.some((r) => r.requestType === ScheduleRequestType.CheckInIncident)) {
+      return 'Yêu cầu Vào ca đã bị từ chối — liên hệ Chủ cửa hàng nếu cần điều chỉnh';
     }
   }
 
   if (optType === ScheduleRequestType.CheckOutIncident) {
     if (approvedRequests.some((r) => r.requestType === ScheduleRequestType.CheckOutIncident)) {
-      return 'Sự cố Check-out đã được duyệt';
+      return 'Yêu cầu Ra ca đã được duyệt';
+    }
+    if (rejectedRequests.some((r) => r.requestType === ScheduleRequestType.CheckOutIncident)) {
+      return 'Yêu cầu Ra ca đã bị từ chối — liên hệ Chủ cửa hàng nếu cần điều chỉnh';
     }
   }
 

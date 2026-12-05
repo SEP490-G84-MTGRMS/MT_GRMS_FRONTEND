@@ -65,6 +65,14 @@ const ALL_REQUEST_TYPES: ScheduleRequestType[] = [
   ScheduleRequestType.Overtime,
 ];
 
+/** Lấy giờ hiện tại định dạng HH:mm */
+function getCurrentHHmm(): string {
+  const now = new Date();
+  const hh = String(now.getHours()).padStart(2, '0');
+  const mm = String(now.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
 /**
  * Modal tạo mới hoặc chỉnh sửa phiếu yêu cầu ca làm việc dành cho nhân viên.
  * Hỗ trợ:
@@ -96,9 +104,9 @@ export const CreateScheduleRequestModal: React.FC<CreateScheduleRequestModalProp
   /** Cờ đề xuất nghỉ hưởng lương (nếu còn phép năm) cho loại đơn `LeaveRequest` */
   const [isPaidLeaveRequested, setIsPaidLeaveRequested] = useState<boolean>(false);
   /** Giờ vào ca thực tế đề xuất (HH:mm) cho loại đơn `CheckInIncident` */
-  const [checkInTime, setCheckInTime] = useState<string>('08:00');
+  const [checkInTime, setCheckInTime] = useState<string>(() => getCurrentHHmm());
   /** Giờ ra ca thực tế đề xuất (HH:mm) cho loại đơn `CheckOutIncident` */
-  const [checkOutTime, setCheckOutTime] = useState<string>('17:00');
+  const [checkOutTime, setCheckOutTime] = useState<string>(() => getCurrentHHmm());
   /** Số phút làm thêm giờ đề xuất cho loại đơn `Overtime` */
   const [overtimeMinutes, setOvertimeMinutes] = useState<number>(60);
   /** Nội dung lý do giải trình bắt buộc của phiếu yêu cầu */
@@ -196,8 +204,9 @@ export const CreateScheduleRequestModal: React.FC<CreateScheduleRequestModalProp
 
     if (schedule) {
       setSelectedSchedule(schedule);
-      setCheckInTime(safeFormatTime(schedule.plannedStartTime, '08:00'));
-      setCheckOutTime(safeFormatTime(schedule.plannedEndTime, '17:00'));
+      const currentHHmm = getCurrentHHmm();
+      setCheckInTime(currentHHmm);
+      setCheckOutTime(currentHHmm);
     } else {
       setLoadingSchedules(true);
       const vnToday = getVietnamToday();
@@ -228,8 +237,9 @@ export const CreateScheduleRequestModal: React.FC<CreateScheduleRequestModalProp
           setMySchedules(list);
           if (list.length > 0) {
             setSelectedSchedule(list[0]);
-            setCheckInTime(safeFormatTime(list[0].plannedStartTime, '08:00'));
-            setCheckOutTime(safeFormatTime(list[0].plannedEndTime, '17:00'));
+            const currentHHmm = getCurrentHHmm();
+            setCheckInTime(currentHHmm);
+            setCheckOutTime(currentHHmm);
           } else {
             setSelectedSchedule(null);
           }
@@ -312,8 +322,9 @@ export const CreateScheduleRequestModal: React.FC<CreateScheduleRequestModalProp
     const found = mySchedules.find((s) => s.id === scheduleId);
     if (found) {
       setSelectedSchedule(found);
-      setCheckInTime(safeFormatTime(found.plannedStartTime, '08:00'));
-      setCheckOutTime(safeFormatTime(found.plannedEndTime, '17:00'));
+      const currentHHmm = getCurrentHHmm();
+      setCheckInTime(currentHHmm);
+      setCheckOutTime(currentHHmm);
     }
   };
 
@@ -624,7 +635,7 @@ export const CreateScheduleRequestModal: React.FC<CreateScheduleRequestModalProp
                     onChange={(e) => setIsPaidLeaveRequested(e.target.checked)}
                     className="csr-checkbox-input"
                   />
-                  <span>Đề xuất tính hưởng lương (nếu còn ngày phép năm)</span>
+                  <span>Đề xuất tính hưởng lương</span>
                 </label>
               </div>
             )}
@@ -665,15 +676,6 @@ export const CreateScheduleRequestModal: React.FC<CreateScheduleRequestModalProp
                     required
                   />
                 </div>
-
-                <div className="csr-info-note csr-info-note--emerald">
-                  <span>💡</span>
-                  <span>
-                    <strong>Mở ca ngay:</strong> Gửi đơn báo sự cố Check-in thành công sẽ tự động
-                    kích hoạt giờ vào ca để bạn có thể mở ca bán hàng POS ngay lập tức. Chủ cửa hàng
-                    sẽ đối soát ảnh minh chứng sau.
-                  </span>
-                </div>
               </div>
             )}
 
@@ -703,15 +705,6 @@ export const CreateScheduleRequestModal: React.FC<CreateScheduleRequestModalProp
                     onChange={(e) => setCheckOutTime(e.target.value)}
                     required
                   />
-                </div>
-
-                <div className="csr-info-note csr-info-note--blue">
-                  <span>ℹ️</span>
-                  <span>
-                    <strong>Báo sự cố Check-out:</strong> Áp dụng khi bạn đã đóng ca POS nhưng không
-                    thể chấm công ra ca hoặc quên chấm công ra. Đơn sẽ được gửi cho Chủ duyệt để
-                    chốt giờ làm thực tế.
-                  </span>
                 </div>
               </div>
             )}

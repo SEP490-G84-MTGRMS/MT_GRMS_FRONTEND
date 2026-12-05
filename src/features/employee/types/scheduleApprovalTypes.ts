@@ -27,8 +27,8 @@ export type ScheduleApprovalStatus = (typeof ScheduleApprovalStatus)[keyof typeo
 
 export const ScheduleRequestTypeLabels: Record<ScheduleRequestType, string> = {
   [ScheduleRequestType.Overtime]: 'Làm thêm giờ (OT)',
-  [ScheduleRequestType.CheckInIncident]: 'Sự cố Check-in (Vào ca)',
-  [ScheduleRequestType.CheckOutIncident]: 'Sự cố Check-out (Ra ca)',
+  [ScheduleRequestType.CheckInIncident]: 'Yêu cầu Check-in (Vào ca)',
+  [ScheduleRequestType.CheckOutIncident]: 'Yêu cầu Check-out (Ra ca)',
   [ScheduleRequestType.ShiftSwap]: 'Đổi ca làm việc',
   [ScheduleRequestType.LeaveRequest]: 'Xin nghỉ ca làm việc',
 };
