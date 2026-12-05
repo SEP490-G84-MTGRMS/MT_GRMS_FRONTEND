@@ -199,7 +199,7 @@ export const WorkSchedulePage: React.FC = () => {
       const [empResult, shiftResult] = await Promise.allSettled([
         isEmployeeRole
           ? Promise.resolve({ items: [] })
-          : employeeApi.getEmployeesPaged({ branchId: branchParam, pageSize: 200 }),
+          : employeeApi.getEmployeesPaged({ branchId: branchParam, status: 'active', pageSize: 200 }),
         shiftConfigApi.getShiftConfigsPaged({
           branchId: branchParam,
           pageSize: 100,
@@ -233,7 +233,10 @@ export const WorkSchedulePage: React.FC = () => {
           ]);
         }
       } else if (empResult.status === 'fulfilled' && (empResult.value as any)?.items) {
-        setEmployees((empResult.value as any).items);
+        const activeItems = ((empResult.value as any).items as Employee[]).filter(
+          (e) => e.status === 'active'
+        );
+        setEmployees(activeItems);
       } else {
         setEmployees([]);
       }
@@ -356,6 +359,7 @@ export const WorkSchedulePage: React.FC = () => {
   // Lọc & phân trang
   const filteredEmployees = useMemo(() => {
     return employees.filter((e) => {
+      if (!isEmployeeRole && e.status !== 'active') return false;
       if (!matchesAnyVietnameseSearch([e.fullName, e.employeeCode], searchEmployee)) return false;
       if (!isEmployeeRole && activeBranch && activeBranch.id !== 'ALL') {
         const matchesSalaryBranch = e.salaryBranchId && e.salaryBranchId === activeBranch.id;
