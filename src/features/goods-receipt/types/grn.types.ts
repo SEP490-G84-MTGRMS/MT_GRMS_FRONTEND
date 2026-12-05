@@ -31,6 +31,7 @@ export interface GrnItemDetail {
   isSplitLine?: boolean;
   batches?: GrnBatchDetail[];
   unitPrice: number;
+  discountAmount?: number;
   lineTotal: number;
   batchCode?: string;
   manufactureDate?: string;
