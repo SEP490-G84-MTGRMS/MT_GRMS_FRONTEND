@@ -22,6 +22,11 @@ import type { ShiftCashMovementDto } from '../types/posShift.types';
 import { TablePagination } from '../../../components/common';
 import { AdminToast, type ToastState } from '../../admin/components';
 import { useAuthStore } from '../../../stores/useAuthStore';
+import {
+  BRANCH_CHANGED_EVENT,
+  readSessionActiveBranch,
+  useActiveBranchStore,
+} from '../../../stores/useActiveBranchStore';
 
 export const StorePosCashControlPage: FC = () => {
   const { user } = useAuthStore();
@@ -65,6 +70,16 @@ export const StorePosCashControlPage: FC = () => {
   const [rejectionReason, setRejectionReason] = useState<string>('');
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
 
+  const storeActiveBranch = useActiveBranchStore((s) => s.activeBranch);
+
+  useEffect(() => {
+    const branch = storeActiveBranch ?? readSessionActiveBranch();
+    if (branch) {
+      setSelectedBranchId(branch.id || 'ALL');
+      setSelectedBranchName(branch.name || 'Toàn hệ thống');
+    }
+  }, [storeActiveBranch]);
+
   useEffect(() => {
     // Đồng bộ chi nhánh đang chọn từ TopNav
     const handleGlobalBranchChange = (e: Event) => {
@@ -76,22 +91,9 @@ export const StorePosCashControlPage: FC = () => {
       }
     };
 
-    try {
-      const stored = localStorage.getItem('mtgrms_active_branch');
-      if (stored) {
-        const branch = JSON.parse(stored);
-        if (branch) {
-          setSelectedBranchId(branch.id || 'ALL');
-          setSelectedBranchName(branch.name || 'Toàn hệ thống');
-        }
-      }
-    } catch {
-      // fallback
-    }
-
-    window.addEventListener('mtgrms:branch-changed', handleGlobalBranchChange);
+    window.addEventListener(BRANCH_CHANGED_EVENT, handleGlobalBranchChange);
     return () => {
-      window.removeEventListener('mtgrms:branch-changed', handleGlobalBranchChange);
+      window.removeEventListener(BRANCH_CHANGED_EVENT, handleGlobalBranchChange);
     };
   }, []);
 

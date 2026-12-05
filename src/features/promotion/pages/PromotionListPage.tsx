@@ -8,6 +8,11 @@ import { PromotionModal } from '../components/promotions/PromotionModal';
 import { promotionApi, type PromotionDto } from '../api/promotionApi';
 import { employeeApi } from '../../employee/api/employeeApi';
 import type { PromotionItem, PromotionFilterState, PromotionType, PromotionStatus } from '../types/promotion.types';
+import {
+  BRANCH_CHANGED_EVENT,
+  readSessionActiveBranch,
+  useActiveBranchStore,
+} from '../../../stores/useActiveBranchStore';
 import '../promotion.css';
 
 export const PromotionListPage: FC = () => {
@@ -25,6 +30,18 @@ export const PromotionListPage: FC = () => {
   const [editingPromo, setEditingPromo] = useState<PromotionItem | null>(null);
   const [deleteTargetPromo, setDeleteTargetPromo] = useState<PromotionItem | null>(null);
 
+  const storeActiveBranch = useActiveBranchStore((s) => s.activeBranch);
+
+  useEffect(() => {
+    const branch = storeActiveBranch ?? readSessionActiveBranch();
+    if (branch) {
+      setFilter((prev) => ({
+        ...prev,
+        branch: branch.id === 'ALL' ? 'ALL' : (branch.name || branch.id),
+      }));
+    }
+  }, [storeActiveBranch]);
+
   useEffect(() => {
     employeeApi.getBranches().then((list) => {
       if (Array.isArray(list)) {
@@ -32,7 +49,7 @@ export const PromotionListPage: FC = () => {
       }
     }).catch(() => { });
 
-    // Đồng bộ chi nhánh đang chọn từ TopNav (mtgrms_active_branch & event mtgrms:branch-changed)
+    // Đồng bộ chi nhánh đang chọn từ TopNav
     const handleGlobalBranchChange = (e: Event) => {
       const customEvent = e as CustomEvent;
       const branch = customEvent.detail;
@@ -44,24 +61,9 @@ export const PromotionListPage: FC = () => {
       }
     };
 
-    try {
-      const stored = localStorage.getItem('mtgrms_active_branch');
-      if (stored) {
-        const branch = JSON.parse(stored);
-        if (branch) {
-          setFilter((prev) => ({
-            ...prev,
-            branch: branch.id === 'ALL' ? 'ALL' : (branch.name || branch.id),
-          }));
-        }
-      }
-    } catch {
-      // fallback
-    }
-
-    window.addEventListener('mtgrms:branch-changed', handleGlobalBranchChange);
+    window.addEventListener(BRANCH_CHANGED_EVENT, handleGlobalBranchChange);
     return () => {
-      window.removeEventListener('mtgrms:branch-changed', handleGlobalBranchChange);
+      window.removeEventListener(BRANCH_CHANGED_EVENT, handleGlobalBranchChange);
     };
   }, []);
 

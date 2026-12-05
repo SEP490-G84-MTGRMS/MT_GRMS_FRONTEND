@@ -1,11 +1,19 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { FC, FormEvent } from 'react';
-import { Calculator, Check, X } from 'lucide-react';
+import { Check, ChevronDown } from 'lucide-react';
 import { formatVND } from '../../../utils/formatCurrency';
 
-export type PriceFormulaBase = 'cost' | 'lastImport' | 'currentSelling';
+export type PriceFormulaBase = 'currentSelling' | 'cost' | 'lastImport';
 export type PriceFormulaOperator = 'add' | 'sub';
 export type PriceFormulaUnit = 'percent' | 'vnd';
+
+export interface PriceFormulaSpec {
+  base: PriceFormulaBase;
+  operator: PriceFormulaOperator;
+  deltaNum: number;
+  deltaUnit: PriceFormulaUnit;
+  hasDelta: boolean;
+}
 
 export interface SellingPriceEditTarget {
   storeId: string;
@@ -19,554 +27,447 @@ export interface SellingPriceEditTarget {
   costPrice: number;
   lastImportPrice: number;
   currentSellingPrice: number;
+  otherUnitsCount?: number;
 }
 
 interface SellingPriceFormulaModalProps {
   target: SellingPriceEditTarget | null;
+  anchorRect?: DOMRect | null;
   isSaving?: boolean;
   onClose: () => void;
-  onSave: (target: SellingPriceEditTarget, nextPrice: number) => void;
+  onSave: (
+    target: SellingPriceEditTarget,
+    nextPrice: number,
+    options: { applyToAllUnits: boolean; formula: PriceFormulaSpec }
+  ) => void;
 }
 
-const BASE_LABELS: Record<PriceFormulaBase, string> = {
-  cost: 'Giá vốn',
-  lastImport: 'Giá nhập gần nhất',
-  currentSelling: 'Giá bán hiện tại',
-};
+const BASE_OPTIONS: { value: PriceFormulaBase; label: string }[] = [
+  { value: 'currentSelling', label: 'Giá hiện tại' },
+  { value: 'cost', label: 'Giá vốn' },
+  { value: 'lastImport', label: 'Giá nhập gần nhất' },
+];
 
-const QUICK_MARKUPS = [10, 15, 20, 25, 30];
+const POPOVER_WIDTH = 468;
+const VIEWPORT_PADDING = 12;
 
-const formatInputNumber = (val: number): string => {
-  if (!Number.isFinite(val) || val <= 0) return '0';
-  return new Intl.NumberFormat('vi-VN').format(Math.round(val));
-};
+export const computeFormulaPrice = (
+  prices: { costPrice: number; lastImportPrice: number; currentSellingPrice: number },
+  formula: PriceFormulaSpec
+): number => {
+  const baseAmt =
+    formula.base === 'cost'
+      ? prices.costPrice
+      : formula.base === 'lastImport'
+        ? prices.lastImportPrice
+        : prices.currentSellingPrice;
 
-const parseDigits = (raw: string): number => {
-  const cleaned = raw.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
-  return cleaned === '' ? 0 : Number(cleaned);
+  if (!formula.hasDelta) {
+    return Math.max(0, Math.round(baseAmt));
+  }
+
+  const deltaAmt =
+    formula.deltaUnit === 'percent' ? (baseAmt * formula.deltaNum) / 100 : formula.deltaNum;
+  return Math.max(
+    0,
+    Math.round(formula.operator === 'add' ? baseAmt + deltaAmt : baseAmt - deltaAmt)
+  );
 };
 
 export const SellingPriceFormulaModal: FC<SellingPriceFormulaModalProps> = ({
   target,
+  anchorRect = null,
   isSaving = false,
   onClose,
   onSave,
 }) => {
-  const [priceValue, setPriceValue] = useState<number>(0);
-  const [formulaBase, setFormulaBase] = useState<PriceFormulaBase>('cost');
+  const [formulaBase, setFormulaBase] = useState<PriceFormulaBase>('currentSelling');
+  const [baseMenuOpen, setBaseMenuOpen] = useState<boolean>(false);
   const [operator, setOperator] = useState<PriceFormulaOperator>('add');
   const [deltaRaw, setDeltaRaw] = useState<string>('');
   const [deltaUnit, setDeltaUnit] = useState<PriceFormulaUnit>('percent');
-  const [activeFormulaNote, setActiveFormulaNote] = useState<string>('');
-  const inputRef = useRef<HTMLInputElement | null>(null);
+  const [applyToAllUnits, setApplyToAllUnits] = useState<boolean>(false);
+  const [position, setPosition] = useState<{ top: number; left: number } | null>(null);
+  const popoverRef = useRef<HTMLFormElement | null>(null);
+  const deltaInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!target) return;
-    setPriceValue(Math.max(0, Math.round(target.currentSellingPrice || 0)));
-    setFormulaBase('cost');
+    setFormulaBase('currentSelling');
+    setBaseMenuOpen(false);
     setOperator('add');
     setDeltaRaw('');
     setDeltaUnit('percent');
-    setActiveFormulaNote('');
+    setApplyToAllUnits(false);
     const t = setTimeout(() => {
-      inputRef.current?.focus();
-      inputRef.current?.select();
-    }, 30);
+      deltaInputRef.current?.focus();
+    }, 20);
     return () => clearTimeout(t);
   }, [target]);
+
+  useLayoutEffect(() => {
+    if (!target || !anchorRect) {
+      setPosition(null);
+      return;
+    }
+
+    const popoverHeight = popoverRef.current?.offsetHeight ?? 170;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+
+    let left = anchorRect.right - POPOVER_WIDTH;
+    if (left < VIEWPORT_PADDING) left = VIEWPORT_PADDING;
+    if (left + POPOVER_WIDTH > vw - VIEWPORT_PADDING) {
+      left = Math.max(VIEWPORT_PADDING, vw - POPOVER_WIDTH - VIEWPORT_PADDING);
+    }
+
+    let top = anchorRect.bottom + 6;
+    if (top + popoverHeight > vh - VIEWPORT_PADDING) {
+      const aboveTop = anchorRect.top - popoverHeight - 6;
+      top =
+        aboveTop >= VIEWPORT_PADDING
+          ? aboveTop
+          : Math.max(VIEWPORT_PADDING, vh - popoverHeight - VIEWPORT_PADDING);
+    }
+
+    setPosition({ top, left });
+  }, [target, anchorRect]);
 
   useEffect(() => {
     if (!target) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !isSaving) onClose();
     };
+    const onPointerDown = (e: MouseEvent) => {
+      if (isSaving) return;
+      if (popoverRef.current && !popoverRef.current.contains(e.target as Node)) {
+        onClose();
+      }
+    };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    document.addEventListener('mousedown', onPointerDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('mousedown', onPointerDown);
+    };
   }, [target, isSaving, onClose]);
 
   if (!target) return null;
 
-  const getBaseAmount = (base: PriceFormulaBase): number => {
-    if (base === 'cost') return target.costPrice;
-    if (base === 'lastImport') return target.lastImportPrice;
-    return target.currentSellingPrice;
+  const formula: PriceFormulaSpec = {
+    base: formulaBase,
+    operator,
+    deltaNum: Number(deltaRaw.replace(',', '.')) || 0,
+    deltaUnit,
+    hasDelta: deltaRaw.trim() !== '',
   };
 
-  const applyFormula = (
-    nextBase: PriceFormulaBase,
-    nextOp: PriceFormulaOperator,
-    nextDeltaStr: string,
-    nextUnit: PriceFormulaUnit
-  ) => {
-    const baseAmt = getBaseAmount(nextBase);
-    const num = Number(nextDeltaStr.replace(',', '.')) || 0;
-    if (nextDeltaStr.trim() === '') {
-      setActiveFormulaNote('');
-      return;
-    }
-    const deltaAmt = nextUnit === 'percent' ? (baseAmt * num) / 100 : num;
-    const computed = Math.max(0, Math.round(nextOp === 'add' ? baseAmt + deltaAmt : baseAmt - deltaAmt));
-    setPriceValue(computed);
-    const sign = nextOp === 'add' ? '+' : '-';
-    const suffix = nextUnit === 'percent' ? `${num}%` : formatVND(num);
-    setActiveFormulaNote(`${BASE_LABELS[nextBase]} (${formatVND(baseAmt)}) ${sign} ${suffix}`);
-  };
-
-  const handleRound = (step: number) => {
-    const rounded = Math.round(priceValue / step) * step;
-    setPriceValue(Math.max(0, rounded));
-  };
+  const computedPrice = computeFormulaPrice(
+    {
+      costPrice: target.costPrice,
+      lastImportPrice: target.lastImportPrice,
+      currentSellingPrice: target.currentSellingPrice,
+    },
+    formula
+  );
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (isSaving) return;
-    onSave(target, Math.max(0, Math.round(priceValue)));
+    onSave(target, computedPrice, { applyToAllUnits, formula });
   };
 
-  const profitAmount = priceValue - target.costPrice;
-  const profitMarginPct =
-    priceValue > 0 ? ((profitAmount / priceValue) * 100).toFixed(1) : '0.0';
+  const popoverStyle: React.CSSProperties = position
+    ? {
+        position: 'fixed',
+        top: position.top,
+        left: position.left,
+        width: POPOVER_WIDTH,
+        zIndex: 1150,
+      }
+    : {
+        position: 'fixed',
+        top: '50%',
+        left: '50%',
+        transform: 'translate(-50%, -50%)',
+        width: POPOVER_WIDTH,
+        zIndex: 1150,
+      };
+
+  const otherUnitsCount = target.otherUnitsCount ?? 0;
 
   return (
-    <div
+    <form
+      ref={popoverRef}
       role="dialog"
-      aria-modal="true"
       aria-label={`Thiết lập giá bán ${target.productName}`}
-      onClick={(e) => {
-        if (e.target === e.currentTarget && !isSaving) onClose();
-      }}
+      onSubmit={handleSubmit}
       style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 1150,
-        backgroundColor: 'rgba(15, 23, 42, 0.42)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: 16,
+        ...popoverStyle,
+        backgroundColor: '#FFFFFF',
+        borderRadius: 12,
+        border: '1px solid #CCFBF1',
+        boxShadow: '0 14px 34px rgba(15, 23, 42, 0.14)',
+        overflow: 'visible',
+        fontFamily: "'Be Vietnam Pro', -apple-system, sans-serif",
       }}
     >
-      <form
-        onSubmit={handleSubmit}
-        style={{
-          width: '100%',
-          maxWidth: 480,
-          backgroundColor: '#FFFFFF',
-          borderRadius: 10,
-          border: '1px solid #DBE9FE',
-          boxShadow: '0 20px 48px rgba(0, 30, 90, 0.18)',
-          overflow: 'hidden',
-          fontFamily: "'Be Vietnam Pro', -apple-system, sans-serif",
-        }}
-      >
-        {/* Header */}
-        <div
-          style={{
-            padding: '16px 20px',
-            borderBottom: '1px solid #EDF2F9',
-            backgroundColor: '#F7FAFF',
-            display: 'flex',
-            alignItems: 'flex-start',
-            justifyContent: 'space-between',
-            gap: 12,
-          }}
-        >
-          <div style={{ minWidth: 0 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Calculator size={17} color="#0066FF" />
-              <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: '#0F172A' }}>
-                Thiết lập giá bán
-              </h3>
-            </div>
-            <p
+      {/* Body */}
+      <div style={{ padding: '12px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+        {/* Single-row Formula Controls */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div style={{ position: 'relative', flex: '1 1 170px', minWidth: 0 }}>
+            <button
+              type="button"
+              aria-label="Chọn giá cơ sở"
+              aria-haspopup="listbox"
+              aria-expanded={baseMenuOpen}
+              onClick={() => setBaseMenuOpen((open) => !open)}
               style={{
-                margin: '4px 0 0',
+                width: '100%',
+                height: 32,
+                padding: '0 10px',
+                borderRadius: 6,
+                border: baseMenuOpen ? '1px solid #0F766E' : '1px solid #CBD5E1',
+                backgroundColor: '#FFFFFF',
+                color: '#0F172A',
                 fontSize: 12.5,
-                color: '#475569',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap',
+                fontWeight: 600,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 6,
+                cursor: 'pointer',
+                boxSizing: 'border-box',
               }}
             >
-              <strong style={{ color: '#0F172A' }}>{target.productName}</strong>
-              {' · '}
-              <span style={{ fontFamily: "'JetBrains Mono', Consolas, monospace" }}>
-                {target.sku}
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {BASE_OPTIONS.find((opt) => opt.value === formulaBase)?.label}
               </span>
-              {' · ĐVT: '}
-              <strong style={{ color: '#0066FF' }}>{target.unitName}</strong>
-            </p>
+              <ChevronDown size={14} color="#64748B" style={{ flexShrink: 0 }} />
+            </button>
+
+            {baseMenuOpen && (
+              <div
+                role="listbox"
+                aria-label="Danh sách giá cơ sở"
+                style={{
+                  position: 'absolute',
+                  top: 'calc(100% + 4px)',
+                  left: 0,
+                  right: 0,
+                  backgroundColor: '#FFFFFF',
+                  border: '1px solid #E2E8F0',
+                  borderRadius: 8,
+                  boxShadow: '0 10px 24px rgba(15, 23, 42, 0.12)',
+                  padding: 4,
+                  zIndex: 10,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 2,
+                }}
+              >
+                {BASE_OPTIONS.map((opt) => {
+                  const selected = opt.value === formulaBase;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      role="option"
+                      aria-selected={selected}
+                      onClick={() => {
+                        setFormulaBase(opt.value);
+                        setBaseMenuOpen(false);
+                      }}
+                      style={{
+                        width: '100%',
+                        padding: '7px 9px',
+                        borderRadius: 6,
+                        border: 'none',
+                        backgroundColor: selected ? '#F0FDFA' : 'transparent',
+                        color: selected ? '#0F766E' : '#1E293B',
+                        fontSize: 12.5,
+                        fontWeight: selected ? 700 : 500,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        textAlign: 'left',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <span>{opt.label}</span>
+                      {selected && <Check size={13} color="#0F766E" />}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={isSaving}
-            aria-label="Đóng"
+
+          <div
             style={{
-              width: 30,
-              height: 30,
-              borderRadius: 6,
-              border: '1px solid #E2E8F0',
-              backgroundColor: '#FFFFFF',
-              color: '#64748B',
               display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              cursor: 'pointer',
+              borderRadius: 6,
+              border: '1px solid #CBD5E1',
+              overflow: 'hidden',
+              backgroundColor: '#FFFFFF',
               flexShrink: 0,
             }}
           >
-            <X size={15} />
-          </button>
-        </div>
-
-        {/* Body */}
-        <div style={{ padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: 16 }}>
-          {/* Reference prices strip */}
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(3, 1fr)',
-              gap: 8,
-            }}
-          >
-            {[
-              { label: 'Giá vốn', val: target.costPrice },
-              { label: 'Giá nhập gần nhất', val: target.lastImportPrice },
-              { label: 'Giá bán hiện tại', val: target.currentSellingPrice },
-            ].map((item) => (
-              <div
-                key={item.label}
-                style={{
-                  padding: '8px 10px',
-                  borderRadius: 12,
-                  backgroundColor: '#F8FAFC',
-                  border: '1px solid #E5EDF8',
-                }}
-              >
-                <div style={{ fontSize: 11, color: '#64748B', fontWeight: 500 }}>
-                  {item.label}
-                </div>
-                <div
+            {(['add', 'sub'] as PriceFormulaOperator[]).map((op) => {
+              const active = operator === op;
+              return (
+                <button
+                  key={op}
+                  type="button"
+                  onClick={() => setOperator(op)}
                   style={{
-                    marginTop: 2,
-                    fontSize: 12.5,
+                    width: 28,
+                    height: 30,
+                    border: 'none',
+                    backgroundColor: active ? '#CCFBF1' : '#FFFFFF',
+                    color: active ? '#0F766E' : '#475569',
+                    fontSize: 13.5,
                     fontWeight: 700,
-                    color: '#0F172A',
-                    fontFamily: "var(--font-sans, 'Be Vietnam Pro', -apple-system, sans-serif)",
-                    fontVariantNumeric: 'tabular-nums',
-                  }}
-                >
-                  {formatVND(item.val)}
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {/* Direct editable selling price */}
-          <div>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                marginBottom: 6,
-              }}
-            >
-              <label
-                htmlFor="selling-price-direct-input"
-                style={{ fontSize: 12.5, fontWeight: 700, color: '#0F172A' }}
-              >
-                Giá bán mới (VNĐ)
-              </label>
-              <div style={{ display: 'inline-flex', gap: 6 }}>
-                <button
-                  type="button"
-                  onClick={() => handleRound(500)}
-                  style={{
-                    height: 22,
-                    padding: '0 8px',
-                    borderRadius: 6,
-                    border: '1px solid #DBE9FE',
-                    backgroundColor: '#F0F6FF',
-                    color: '#0052CC',
-                    fontSize: 11,
-                    fontWeight: 600,
                     cursor: 'pointer',
                   }}
                 >
-                  Làm tròn 500đ
+                  {op === 'add' ? '+' : '−'}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => handleRound(1000)}
-                  style={{
-                    height: 22,
-                    padding: '0 8px',
-                    borderRadius: 6,
-                    border: '1px solid #DBE9FE',
-                    backgroundColor: '#F0F6FF',
-                    color: '#0052CC',
-                    fontSize: 11,
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                  }}
-                >
-                  Làm tròn 1.000đ
-                </button>
-              </div>
-            </div>
-            <input
-              ref={inputRef}
-              id="selling-price-direct-input"
-              type="text"
-              inputMode="numeric"
-              value={formatInputNumber(priceValue)}
-              onChange={(e) => {
-                setPriceValue(parseDigits(e.target.value));
-                setActiveFormulaNote('');
-              }}
-              style={{
-                width: '100%',
-                height: 40,
-                padding: '0 14px',
-                borderRadius: 12,
-                border: '1.5px solid #0066FF',
-                backgroundColor: '#F7FAFF',
-                color: '#0F172A',
-                fontSize: 16,
-                fontWeight: 700,
-                textAlign: 'right',
-                fontFamily: "var(--font-sans, 'Be Vietnam Pro', -apple-system, sans-serif)",
-                fontVariantNumeric: 'tabular-nums',
-                outline: 'none',
-                boxSizing: 'border-box',
-              }}
-            />
-            <div
-              style={{
-                marginTop: 5,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                fontSize: 11.5,
-                color: profitAmount < 0 ? '#FF3B30' : '#00A846',
-                fontWeight: 600,
-              }}
-            >
-              <span>
-                {activeFormulaNote ? `Công thức: ${activeFormulaNote}` : 'Nhập trực tiếp hoặc chọn công thức bên dưới'}
-              </span>
-              <span style={{ fontFamily: "var(--font-sans, 'Be Vietnam Pro', -apple-system, sans-serif)", whiteSpace: 'nowrap' }}>
-                {profitAmount >= 0 ? `+${formatVND(profitAmount)}` : formatVND(profitAmount)} ({profitMarginPct}%)
-              </span>
-            </div>
+              );
+            })}
           </div>
 
-          {/* Formula Builder Box */}
+          <input
+            ref={deltaInputRef}
+            type="text"
+            inputMode="decimal"
+            placeholder="0"
+            aria-label="Giá trị công thức"
+            value={deltaRaw}
+            onChange={(e) => setDeltaRaw(e.target.value.replace(/[^0-9.,]/g, ''))}
+            style={{
+              width: 82,
+              height: 32,
+              padding: '0 8px',
+              borderRadius: 6,
+              border: '1px solid #CBD5E1',
+              backgroundColor: '#FFFFFF',
+              color: '#0F172A',
+              fontSize: 12.5,
+              fontWeight: 600,
+              textAlign: 'right',
+              fontVariantNumeric: 'tabular-nums',
+              outline: 'none',
+              boxSizing: 'border-box',
+              flexShrink: 0,
+            }}
+          />
+
           <div
             style={{
-              padding: 14,
-              borderRadius: 8,
-              backgroundColor: '#F8FAFC',
-              border: '1px solid #E5EDF8',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 10,
+              display: 'inline-flex',
+              borderRadius: 6,
+              border: '1px solid #CBD5E1',
+              overflow: 'hidden',
+              backgroundColor: '#FFFFFF',
+              flexShrink: 0,
             }}
           >
-            <div style={{ fontSize: 12, fontWeight: 700, color: '#334155' }}>
-              Tính nhanh theo công thức
-            </div>
-
-            {/* Base selector */}
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-              {(['cost', 'lastImport', 'currentSelling'] as PriceFormulaBase[]).map((b) => {
-                const active = formulaBase === b;
-                return (
-                  <button
-                    key={b}
-                    type="button"
-                    onClick={() => {
-                      setFormulaBase(b);
-                      applyFormula(b, operator, deltaRaw, deltaUnit);
-                    }}
-                    style={{
-                      height: 28,
-                      padding: '0 11px',
-                      borderRadius: 6,
-                      border: active ? '1px solid #0066FF' : '1px solid #CBD5E1',
-                      backgroundColor: active ? '#0066FF' : '#FFFFFF',
-                      color: active ? '#FFFFFF' : '#334155',
-                      fontSize: 11.5,
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    {BASE_LABELS[b]}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Operator + Value + Unit */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <div
-                style={{
-                  display: 'inline-flex',
-                  borderRadius: 6,
-                  border: '1px solid #CBD5E1',
-                  overflow: 'hidden',
-                  backgroundColor: '#FFFFFF',
-                }}
-              >
-                {(['add', 'sub'] as PriceFormulaOperator[]).map((op) => {
-                  const active = operator === op;
-                  return (
-                    <button
-                      key={op}
-                      type="button"
-                      onClick={() => {
-                        setOperator(op);
-                        applyFormula(formulaBase, op, deltaRaw, deltaUnit);
-                      }}
-                      style={{
-                        width: 34,
-                        height: 32,
-                        border: 'none',
-                        backgroundColor: active ? '#E8F1FF' : '#FFFFFF',
-                        color: active ? '#0066FF' : '#475569',
-                        fontSize: 14,
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      {op === 'add' ? '+' : '−'}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <input
-                type="text"
-                inputMode="decimal"
-                placeholder={deltaUnit === 'percent' ? 'VD: 20' : 'VD: 5000'}
-                aria-label="Giá trị công thức"
-                value={deltaRaw}
-                onChange={(e) => {
-                  const raw = e.target.value.replace(/[^0-9.,]/g, '');
-                  setDeltaRaw(raw);
-                  applyFormula(formulaBase, operator, raw, deltaUnit);
-                }}
-                style={{
-                  flex: 1,
-                  height: 32,
-                  padding: '0 10px',
-                  borderRadius: 10,
-                  border: '1px solid #CBD5E1',
-                  backgroundColor: '#FFFFFF',
-                  color: '#0F172A',
-                  fontSize: 13,
-                  fontWeight: 600,
-                  textAlign: 'right',
-                  fontFamily: "var(--font-sans, 'Be Vietnam Pro', -apple-system, sans-serif)",
-                  outline: 'none',
-                }}
-              />
-
-              <div
-                style={{
-                  display: 'inline-flex',
-                  borderRadius: 6,
-                  border: '1px solid #CBD5E1',
-                  overflow: 'hidden',
-                  backgroundColor: '#FFFFFF',
-                }}
-              >
-                {(['percent', 'vnd'] as PriceFormulaUnit[]).map((u) => {
-                  const active = deltaUnit === u;
-                  return (
-                    <button
-                      key={u}
-                      type="button"
-                      onClick={() => {
-                        setDeltaUnit(u);
-                        applyFormula(formulaBase, operator, deltaRaw, u);
-                      }}
-                      style={{
-                        height: 32,
-                        padding: '0 10px',
-                        border: 'none',
-                        backgroundColor: active ? '#E8F1FF' : '#FFFFFF',
-                        color: active ? '#0066FF' : '#475569',
-                        fontSize: 11.5,
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      {u === 'percent' ? '%' : 'VNĐ'}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Quick markup pills */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-              <span style={{ fontSize: 11, color: '#64748B', fontWeight: 500 }}>Nhanh:</span>
-              {QUICK_MARKUPS.map((pct) => (
+            {(['percent', 'vnd'] as PriceFormulaUnit[]).map((u) => {
+              const active = deltaUnit === u;
+              return (
                 <button
-                  key={pct}
+                  key={u}
                   type="button"
-                  onClick={() => {
-                    setOperator('add');
-                    setDeltaUnit('percent');
-                    setDeltaRaw(String(pct));
-                    applyFormula(formulaBase, 'add', String(pct), 'percent');
-                  }}
+                  onClick={() => setDeltaUnit(u)}
                   style={{
-                    height: 24,
-                    padding: '0 9px',
-                    borderRadius: 6,
-                    border: '1px solid #DBE9FE',
-                    backgroundColor: '#FFFFFF',
-                    color: '#0066FF',
+                    height: 30,
+                    padding: '0 8px',
+                    border: 'none',
+                    backgroundColor: active ? '#CCFBF1' : '#FFFFFF',
+                    color: active ? '#0F766E' : '#475569',
                     fontSize: 11,
-                    fontWeight: 600,
+                    fontWeight: 700,
                     cursor: 'pointer',
                   }}
                 >
-                  +{pct}%
+                  {u === 'percent' ? '%' : 'VNĐ'}
                 </button>
-              ))}
-            </div>
+              );
+            })}
           </div>
         </div>
 
-        {/* Footer */}
-        <div
+        {/* Apply to other units checkbox */}
+        <label
           style={{
-            padding: '12px 20px',
-            borderTop: '1px solid #EDF2F9',
-            backgroundColor: '#F8FAFC',
-            display: 'flex',
+            display: 'inline-flex',
             alignItems: 'center',
-            justifyContent: 'flex-end',
-            gap: 8,
+            gap: 7,
+            fontSize: 12,
+            color: otherUnitsCount > 0 ? '#334155' : '#94A3B8',
+            fontWeight: 500,
+            cursor: otherUnitsCount > 0 ? 'pointer' : 'not-allowed',
+            userSelect: 'none',
           }}
         >
+          <input
+            type="checkbox"
+            checked={applyToAllUnits}
+            disabled={otherUnitsCount === 0}
+            onChange={(e) => setApplyToAllUnits(e.target.checked)}
+            style={{
+              width: 14,
+              height: 14,
+              accentColor: '#0F766E',
+              cursor: otherUnitsCount > 0 ? 'pointer' : 'not-allowed',
+              margin: 0,
+            }}
+          />
+          <span>Áp dụng cho các đơn vị khác của sản phẩm này</span>
+        </label>
+      </div>
+
+      {/* Footer */}
+      <div
+        style={{
+          padding: '8px 12px',
+          borderTop: '1px solid #EDF2F9',
+          backgroundColor: '#FFFFFF',
+          borderBottomLeftRadius: 12,
+          borderBottomRightRadius: 12,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 8,
+        }}
+      >
+        <div
+          style={{
+            fontSize: 12,
+            color: '#475569',
+            fontWeight: 600,
+            whiteSpace: 'nowrap',
+            fontVariantNumeric: 'tabular-nums',
+          }}
+        >
+          Giá mới:{' '}
+          <strong style={{ color: '#0F766E', fontSize: 13 }}>{formatVND(computedPrice)}</strong>
+        </div>
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
           <button
             type="button"
             onClick={onClose}
             disabled={isSaving}
             style={{
-              height: 36,
-              padding: '0 16px',
+              height: 30,
+              padding: '0 12px',
               borderRadius: 6,
               border: '1px solid #CBD5E1',
               backgroundColor: '#FFFFFF',
               color: '#334155',
-              fontSize: 13,
+              fontSize: 12,
               fontWeight: 600,
               cursor: 'pointer',
             }}
@@ -577,25 +478,25 @@ export const SellingPriceFormulaModal: FC<SellingPriceFormulaModalProps> = ({
             type="submit"
             disabled={isSaving}
             style={{
-              height: 36,
-              padding: '0 18px',
+              height: 30,
+              padding: '0 14px',
               borderRadius: 6,
-              border: '1px solid #0066FF',
-              backgroundColor: '#0066FF',
+              border: '1px solid #0F766E',
+              backgroundColor: '#0F766E',
               color: '#FFFFFF',
-              fontSize: 13,
+              fontSize: 12,
               fontWeight: 600,
               cursor: isSaving ? 'wait' : 'pointer',
               display: 'inline-flex',
               alignItems: 'center',
-              gap: 6,
+              gap: 5,
             }}
           >
-            <Check size={15} />
-            <span>{isSaving ? 'Đang lưu...' : 'Lưu giá bán'}</span>
+            <Check size={13} />
+            <span>{isSaving ? 'Đang lưu...' : 'Lưu'}</span>
           </button>
         </div>
-      </form>
-    </div>
+      </div>
+    </form>
   );
 };

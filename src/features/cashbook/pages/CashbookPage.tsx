@@ -34,29 +34,36 @@ import '../../purchase-order/purchase-order.css';
 import '../../../styles/so-list-page.css';
 import '../cashbook.css';
 import { useAuthStore } from '../../../stores/useAuthStore';
+import {
+  BRANCH_CHANGED_EVENT,
+  readSessionActiveBranch,
+  useActiveBranchStore,
+} from '../../../stores/useActiveBranchStore';
 import { PosShiftPage } from '../../pos/pages/PosShiftPage';
 
 export const CashbookPage: FC = () => {
   const { user } = useAuthStore();
   const isEmployee = user?.role !== 'STORE_OWNER';
+  const storeActiveBranch = useActiveBranchStore((s) => s.activeBranch);
   const [closingBranch, setClosingBranch] = useState<{ id: string; name: string } | null>(null);
   const [operationBranch, setOperationBranch] = useState<{ id: string; code?: string; name: string }>(() => {
-    try {
-      const stored = localStorage.getItem('mtgrms_active_branch');
-      if (stored) return JSON.parse(stored);
-    } catch {
-      // Fallback về toàn hệ thống nếu dữ liệu lưu không hợp lệ.
-    }
-    return { id: 'ALL', code: 'ALL', name: 'Toàn hệ thống' };
+    const initial = useActiveBranchStore.getState().activeBranch ?? readSessionActiveBranch();
+    return initial ?? { id: 'ALL', code: 'ALL', name: 'Toàn hệ thống' };
   });
+
+  useEffect(() => {
+    if (storeActiveBranch?.id) {
+      setOperationBranch(storeActiveBranch);
+    }
+  }, [storeActiveBranch]);
 
   useEffect(() => {
     const handleBranchChange = (event: Event) => {
       const branch = (event as CustomEvent).detail;
       if (branch?.id) setOperationBranch(branch);
     };
-    window.addEventListener('mtgrms:branch-changed', handleBranchChange);
-    return () => window.removeEventListener('mtgrms:branch-changed', handleBranchChange);
+    window.addEventListener(BRANCH_CHANGED_EVENT, handleBranchChange);
+    return () => window.removeEventListener(BRANCH_CHANGED_EVENT, handleBranchChange);
   }, []);
 
   const [searchParams, setSearchParams] = useSearchParams();
@@ -120,19 +127,17 @@ export const CashbookPage: FC = () => {
   });
 
   useEffect(() => {
-    // A direct account link keeps its branch; otherwise follow the active branch.
+    // A direct account link keeps its branch; otherwise follow the active session branch.
     if (urlBranchId) return;
-    try {
-      const stored = localStorage.getItem('mtgrms_active_branch');
-      if (stored) {
-        const b = JSON.parse(stored);
-        if (b?.id) {
-          setFilters((prev) => ({ ...prev, branchId: b.id }));
-          setCurrentPage(1);
-        }
-      }
-    } catch {}
+    const initial = storeActiveBranch ?? readSessionActiveBranch();
+    if (initial?.id) {
+      setFilters((prev) => ({ ...prev, branchId: initial.id }));
+      setCurrentPage(1);
+    }
+  }, [urlBranchId, storeActiveBranch]);
 
+  useEffect(() => {
+    if (urlBranchId) return;
     const handleGlobalBranchChange = (e: Event) => {
       const customEvent = e as CustomEvent<{ id?: string }>;
       const branch = customEvent.detail;
@@ -145,9 +150,9 @@ export const CashbookPage: FC = () => {
       }
     };
 
-    window.addEventListener('mtgrms:branch-changed', handleGlobalBranchChange);
+    window.addEventListener(BRANCH_CHANGED_EVENT, handleGlobalBranchChange);
     return () => {
-      window.removeEventListener('mtgrms:branch-changed', handleGlobalBranchChange);
+      window.removeEventListener(BRANCH_CHANGED_EVENT, handleGlobalBranchChange);
     };
   }, [urlBranchId]);
 

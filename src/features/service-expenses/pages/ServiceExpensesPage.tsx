@@ -33,24 +33,22 @@ import {
 } from '../types/expense.types';
 import { calculatePeriodRange } from '../utils/datePeriodUtils';
 import { getVietnamTodayIso } from '../../employee/lib/vietnamTime';
+import {
+  BRANCH_CHANGED_EVENT,
+  readSessionActiveBranch,
+  useActiveBranchStore,
+} from '../../../stores/useActiveBranchStore';
 import '../../purchase-order/purchase-order.css';
 import '../../../styles/so-list-page.css';
 import '../service-expenses.css';
 
 /**
- * Trích xuất branchId ban đầu từ authStore hoặc localStorage mtgrms_active_branch
+ * Trích xuất branchId ban đầu từ useActiveBranchStore / sessionStorage hoặc authStore
  */
 const getInitialActiveBranchId = (userBranchId?: string): string => {
-  try {
-    const raw = localStorage.getItem('mtgrms_active_branch');
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (parsed && parsed.id && parsed.id !== 'ALL') {
-        return parsed.id;
-      }
-    }
-  } catch {
-    // fallback
+  const stored = useActiveBranchStore.getState().activeBranch ?? readSessionActiveBranch();
+  if (stored?.id && stored.id !== 'ALL') {
+    return stored.id;
   }
   return userBranchId || '';
 };
@@ -91,7 +89,18 @@ export const ServiceExpensesPage: FC = () => {
     };
   }, []);
 
-  // Đồng bộ chi nhánh đang chọn từ TopNav (mtgrms_active_branch & event mtgrms:branch-changed)
+  // Đồng bộ chi nhánh đang chọn từ useActiveBranchStore (sessionStorage theo tab)
+  const storeActiveBranchId = useActiveBranchStore((s) => s.activeBranch?.id);
+
+  useEffect(() => {
+    if (urlBranchId !== null || !storeActiveBranchId) return;
+    setFilters((prev) => ({
+      ...prev,
+      branchId: storeActiveBranchId === 'ALL' ? '' : storeActiveBranchId,
+      page: 1,
+    }));
+  }, [urlBranchId, storeActiveBranchId]);
+
   useEffect(() => {
     if (urlBranchId !== null) return;
     const handleGlobalBranchChange = (e: Event) => {
@@ -107,9 +116,9 @@ export const ServiceExpensesPage: FC = () => {
       }
     };
 
-    window.addEventListener('mtgrms:branch-changed', handleGlobalBranchChange);
+    window.addEventListener(BRANCH_CHANGED_EVENT, handleGlobalBranchChange);
     return () => {
-      window.removeEventListener('mtgrms:branch-changed', handleGlobalBranchChange);
+      window.removeEventListener(BRANCH_CHANGED_EVENT, handleGlobalBranchChange);
     };
   }, [urlBranchId]);
 
