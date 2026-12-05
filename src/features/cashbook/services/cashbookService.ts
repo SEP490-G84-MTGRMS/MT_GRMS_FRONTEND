@@ -11,14 +11,9 @@ import type {
   DrawerTransferResult,
   FundTransferDTO,
   LedgerTransaction,
-  ReferenceDocType,
-  ResolveTriageDTO,
-  SourceModuleName,
-  TriageItem,
 } from '../types/cashbook.types';
 import { financeHttpClient } from '../../../api/financeHttpClient';
 import { generateUuidV7 } from '../../../utils/uuid';
-import { CATEGORY_LABELS } from '../utils/cashbookFormatters';
 import { buildCashbookCsv } from '../utils/cashbookCsv';
 
 // =============================================================================
@@ -41,7 +36,7 @@ export interface BackendCashbookEntryResponse {
   description: string;
   occurredAtUtc: string;
   categoryCode?: string;
-  taxTreatment?: LedgerTransaction['taxTreatment'];
+  isTaxApplicable?: boolean;
   isVoided?: boolean;
   operationId?: string | null;
   shiftId?: string | null;
@@ -49,6 +44,7 @@ export interface BackendCashbookEntryResponse {
   counterpartyType?: string | null;
   counterpartyName?: string | null;
   createdByName?: string | null;
+  reversedEntryId?: string | null;
 }
 
 export interface BackendCashAccountResponse {
@@ -63,9 +59,7 @@ export interface BackendCashAccountResponse {
   isDefaultForVietQr?: boolean;
   accountNumber?: string;
   currentBalance: number;
-  initialBalance: number;
   isActive: boolean;
-  currency: string;
   isSafeDeposit: boolean;
 }
 
@@ -92,45 +86,6 @@ interface BackendDrawerTransferContextResponse {
   isEmployeeShift: boolean;
 }
 
-// =============================================================================
-// 2. BẢNG ÁNH XẠ GỌN TỪ SOURCE_TYPE -> METADATA HIỂN THỊ (thay chuỗi if/else dài)
-// =============================================================================
-
-interface SourceTypeMetadata {
-  module: SourceModuleName;
-  refDoc: ReferenceDocType;
-  defaultCounterparty: CounterpartyType;
-  fallbackCategory: string;
-}
-
-/**
- * Bảng tra cứu nguồn phát sinh giao dịch theo SourceType chuẩn Backend.
- * Chỉ dùng làm metadata hiển thị phụ (tên phân hệ khi xuất CSV / nhãn in phiếu),
- * KHÔNG đoán nghiệp vụ bằng chuỗi mô tả tự do.
- */
-const SOURCE_TYPE_META: Record<string, SourceTypeMetadata> = {
-  POS: { module: 'POS_RETAIL', refDoc: 'POS_ORDER', defaultCounterparty: 'CUSTOMER', fallbackCategory: 'Doanh thu bán hàng POS' },
-  POS_SALE: { module: 'POS_RETAIL', refDoc: 'POS_ORDER', defaultCounterparty: 'CUSTOMER', fallbackCategory: 'Doanh thu bán hàng POS' },
-  DEBT: { module: 'CRM_DEBT', refDoc: 'DEBT_PAYMENT', defaultCounterparty: 'CUSTOMER', fallbackCategory: 'Thu nợ khách hàng' },
-  DEBT_REPAYMENT: { module: 'CRM_DEBT', refDoc: 'DEBT_PAYMENT', defaultCounterparty: 'CUSTOMER', fallbackCategory: 'Thu nợ khách hàng' },
-  SUPPLIER_PAYMENT: { module: 'SUPPLIER_PO', refDoc: 'PURCHASE_ORDER', defaultCounterparty: 'SUPPLIER', fallbackCategory: 'Thanh toán công nợ NCC' },
-  AP_PAYMENT: { module: 'SUPPLIER_PO', refDoc: 'PURCHASE_ORDER', defaultCounterparty: 'SUPPLIER', fallbackCategory: 'Thanh toán công nợ NCC' },
-  EXPENSE: { module: 'SERVICE_OPEX', refDoc: 'SERVICE_EXPENSE', defaultCounterparty: 'SUPPLIER', fallbackCategory: 'Chi phí vận hành' },
-  EXPENSE_REVERSAL: { module: 'SERVICE_OPEX', refDoc: 'SERVICE_EXPENSE', defaultCounterparty: 'SUPPLIER', fallbackCategory: 'Bút toán đảo hủy chi phí' },
-  SHIFT_EXPENSE: { module: 'SERVICE_OPEX', refDoc: 'SERVICE_EXPENSE', defaultCounterparty: 'SUPPLIER', fallbackCategory: 'Chi lặt vặt trong ca POS' },
-  SALARY: { module: 'PAYROLL', refDoc: 'MANUAL', defaultCounterparty: 'EMPLOYEE', fallbackCategory: 'Chi lương nhân viên' },
-  SALARY_ADVANCE: { module: 'PAYROLL', refDoc: 'MANUAL', defaultCounterparty: 'EMPLOYEE', fallbackCategory: 'Tạm ứng lương nhân viên' },
-  PAYSLIP: { module: 'PAYROLL', refDoc: 'MANUAL', defaultCounterparty: 'EMPLOYEE', fallbackCategory: 'Chi lương nhân viên' },
-  TAX_PAYMENT: { module: 'TAX_SNAPSHOT', refDoc: 'TAX_PAYMENT', defaultCounterparty: 'TAX_AUTHORITY', fallbackCategory: 'Nộp thuế nhà nước' },
-  INTERNAL_TRANSFER: { module: 'INTERNAL_TRANSFER', refDoc: 'INTERNAL_TRANSFER', defaultCounterparty: 'INTERNAL', fallbackCategory: 'Chuyển tiền nội bộ' },
-  CASH_DROP: { module: 'INTERNAL_TRANSFER', refDoc: 'INTERNAL_TRANSFER', defaultCounterparty: 'INTERNAL', fallbackCategory: 'Bàn giao tiền sang két sắt' },
-  BANK_DEPOSIT: { module: 'INTERNAL_TRANSFER', refDoc: 'INTERNAL_TRANSFER', defaultCounterparty: 'INTERNAL', fallbackCategory: 'Nộp tiền vào ngân hàng' },
-  SHIFT_OPENING_FLOAT: { module: 'INTERNAL_TRANSFER', refDoc: 'INTERNAL_TRANSFER', defaultCounterparty: 'INTERNAL', fallbackCategory: 'Tiền đầu ca tại két quầy' },
-  SHIFT_CASH_IN: { module: 'INTERNAL_TRANSFER', refDoc: 'INTERNAL_TRANSFER', defaultCounterparty: 'INTERNAL', fallbackCategory: 'Nạp tiền vào két quầy trong ca' },
-  ADJUSTMENT: { module: 'MANUAL', refDoc: 'AUDIT', defaultCounterparty: 'INTERNAL', fallbackCategory: 'Kiểm kê chênh lệch két' },
-  COMPENSATING: { module: 'MANUAL', refDoc: 'MANUAL', defaultCounterparty: 'INTERNAL', fallbackCategory: 'Bút toán đảo hủy giao dịch' },
-};
-
 const VALID_COUNTERPARTY_TYPES = new Set<CounterpartyType>([
   'CUSTOMER',
   'SUPPLIER',
@@ -145,7 +100,7 @@ const EXPORT_BATCH_SIZE = 500;
 const EXPORT_MAX_PAGES = 20;
 
 // =============================================================================
-// 3. HÀM CHUẨN HÓA DỮ LIỆU GỌN (mỗi hàm 1 trách nhiệm, < 45 dòng)
+// 2. HÀM CHUẨN HÓA DỮ LIỆU 1-1 TỪ BACKEND DTO (không bịa hay suy diễn thêm field)
 // =============================================================================
 
 /** Chuẩn hóa DTO tài khoản quỹ từ Backend sang model CashAccount dùng chung trên FE. */
@@ -161,102 +116,59 @@ function mapBackendAccount(raw: BackendCashAccountResponse): CashAccount {
     accountHolderName: raw.accountHolderName,
     accountNumber: raw.accountNumber,
     currentBalance: Number(raw.currentBalance),
-    initialBalance: Number(raw.initialBalance),
     isActive: raw.isActive,
-    currency: raw.currency || 'VND',
     isSafeDeposit: raw.isSafeDeposit,
     isDefault: raw.isDefaultForVietQr === true,
   };
 }
 
-/** Xác định vai trò két (TILL / SAFE / BANK) từ chuỗi accountType của Backend. */
-function resolveAccountRole(accountType?: string): 'TILL' | 'SAFE' | 'BANK' {
-  const upper = (accountType || '').toUpperCase();
-  if (upper === 'TILL') return 'TILL';
-  if (upper === 'BANK') return 'BANK';
-  return 'SAFE';
-}
-
-/** Fallback tên tài khoản quỹ theo vai trò khi dữ liệu cũ/mock không có accountName. */
-function resolveFallbackAccountName(accountType?: string): string {
-  const role = resolveAccountRole(accountType);
-  if (role === 'TILL') return 'Két quầy';
-  if (role === 'BANK') return 'Tài khoản ngân hàng';
-  return 'Két sắt';
-}
-
-/** Xác định nhóm đối tượng hợp lệ từ Backend; chỉ fallback theo SourceType nếu BE trả trống. */
-function resolveCounterpartyType(
-  rawType?: string | null,
-  fallback: CounterpartyType = 'INTERNAL'
-): CounterpartyType {
-  const upper = (rawType || '').toUpperCase() as CounterpartyType;
-  return VALID_COUNTERPARTY_TYPES.has(upper) ? upper : fallback;
+/** Chỉ giữ đúng CounterpartyType hợp lệ mà Backend trả về; nếu BE trả null thì giữ nguyên null. */
+function parseCounterpartyType(rawType?: string | null): CounterpartyType | null {
+  if (!rawType) return null;
+  const upper = rawType.toUpperCase() as CounterpartyType;
+  return VALID_COUNTERPARTY_TYPES.has(upper) ? upper : null;
 }
 
 /**
- * Chuyển DTO bút toán từ Backend sang LedgerTransaction.
- * Backend đã trả sẵn accountName, category và createdByName nên FE chỉ ánh xạ trực tiếp,
- * không còn gọi API phụ nối tên hay suy đoán nghiệp vụ qua text mô tả.
+ * Chuyển DTO bút toán từ Backend sang LedgerTransaction (khớp 1-1 với CashbookEntryResponse,
+ * không bịa thêm field ngoài dữ liệu Backend trả về).
  */
 function mapBackendEntryToLedgerTransaction(
-  entry: BackendCashbookEntryResponse,
-  fallbackAccountName?: string
+  entry: BackendCashbookEntryResponse
 ): LedgerTransaction {
   const isReceipt = entry.entryType.toUpperCase() === 'RECEIPT';
   const isAdjustment = entry.sourceType === 'ADJUSTMENT';
   const isCompensating =
     entry.sourceType === 'COMPENSATING' || entry.sourceType === 'EXPENSE_REVERSAL';
-  const isInternalTransfer =
-    entry.taxTreatment === 'InternalTransfer' ||
-    SOURCE_TYPE_META[entry.sourceType]?.module === 'INTERNAL_TRANSFER';
-
-  const meta = SOURCE_TYPE_META[entry.sourceType];
-  const category =
-    entry.category?.trim() ||
-    (entry.categoryCode && CATEGORY_LABELS[entry.categoryCode]) ||
-    meta?.fallbackCategory ||
-    'Giao dịch thu chi';
 
   return {
     id: entry.id,
     transactionCode: entry.entryCode,
     accountId: entry.accountId,
-    accountName:
-      entry.accountName?.trim() ||
-      fallbackAccountName ||
-      resolveFallbackAccountName(entry.accountType),
-    accountRole: resolveAccountRole(entry.accountType),
+    accountName: entry.accountName?.trim() || '',
     branchId: entry.branchId || 'ALL',
     transactionType: isAdjustment ? 'ADJUSTMENT' : isReceipt ? 'RECEIPT' : 'PAYMENT',
-    category,
+    category: entry.category?.trim() || '',
     // Riêng bút toán điều chỉnh kiểm kê (ADJUSTMENT) chiều chi được biểu diễn bằng số âm để phân biệt thiếu/thừa quỹ
     amount:
       isAdjustment && !isReceipt
         ? -Math.abs(Number(entry.amount))
         : Math.abs(Number(entry.amount)),
     balanceAfter: Number(entry.balanceAfter),
-    counterpartyType: resolveCounterpartyType(entry.counterpartyType, meta?.defaultCounterparty),
-    counterpartyName: entry.counterpartyName?.trim() || entry.referenceCode || entry.sourceType,
+    counterpartyType: parseCounterpartyType(entry.counterpartyType),
+    counterpartyName: entry.counterpartyName?.trim() || '',
     description: entry.description || '',
-    referenceDocType: isInternalTransfer ? 'INTERNAL_TRANSFER' : (meta?.refDoc ?? 'MANUAL'),
-    referenceDocId: entry.referenceCode || entry.sourceId || undefined,
+    referenceDocId: entry.referenceCode || undefined,
     sourceId: entry.sourceId,
-    sourceModuleName: isInternalTransfer ? 'INTERNAL_TRANSFER' : (meta?.module ?? 'MANUAL'),
     sourceType: entry.sourceType,
     categoryCode: entry.categoryCode,
-    taxTreatment: entry.taxTreatment,
+    isTaxApplicable: Boolean(entry.isTaxApplicable),
     operationId: entry.operationId ?? null,
     shiftId: entry.shiftId ?? null,
-    isAutomated: entry.sourceType !== 'MANUAL',
     isVoided: entry.isVoided,
     isCompensating,
-    originalEntryId: isCompensating ? entry.sourceId || undefined : undefined,
-    linkedTransactionId:
-      isCompensating || isInternalTransfer
-        ? entry.operationId || entry.sourceId || undefined
-        : undefined,
-    createdBy: entry.createdByName?.trim() || 'Hệ thống',
+    reversedEntryId: entry.reversedEntryId ?? null,
+    createdBy: entry.createdByName?.trim() || '',
     createdAt: entry.occurredAtUtc,
   };
 }
@@ -304,13 +216,13 @@ function buildVoucherPayload(dto: CreateVoucherDTO): Record<string, unknown> {
     amount: dto.amount,
     category: dto.category,
     categoryCode: dto.categoryCode,
-    taxTreatment: dto.taxTreatment,
+    isTaxApplicable: dto.isTaxApplicable,
     entryCode: dto.entryCode?.trim() || undefined,
     occurredAtUtc: dto.occurredAtUtc || undefined,
     counterpartyType: dto.counterpartyType,
     counterpartyName: dto.counterpartyName?.trim() || undefined,
     description: dto.description,
-    referenceCode: dto.referenceDocId,
+    referenceCode: dto.referenceCode?.trim() || undefined,
   };
 }
 
@@ -331,14 +243,12 @@ export const cashbookService = {
 
   /**
    * Lấy 1 trang danh sách bút toán Sổ quỹ theo bộ lọc hiện tại.
-   * Không tự gọi thêm /cashbook/accounts vì Backend đã trả sẵn accountName trong từng bút toán;
-   * tham số preloadedAccounts chỉ giữ lại làm fallback tùy chọn cho caller/test cũ.
+   * Backend đã trả sẵn accountName, category, createdByName và reversedEntryId trong từng bút toán.
    */
   async getTransactions(
     params: CashbookFilterParams = {},
     page = 1,
-    pageSize = 15,
-    preloadedAccounts?: CashAccount[]
+    pageSize = 15
   ): Promise<{ items: LedgerTransaction[]; totalItems: number }> {
     const queryParams = buildEntriesQueryParams(params, page, pageSize);
     const res = await financeHttpClient.get<{
@@ -347,14 +257,9 @@ export const cashbookService = {
     }>('/cashbook/entries', { params: queryParams });
 
     const entries = res.data.data;
-    const fallbackNameMap = preloadedAccounts?.length
-      ? new Map(preloadedAccounts.map((acc) => [acc.id, acc.accountName]))
-      : undefined;
 
     return {
-      items: entries.map((entry) =>
-        mapBackendEntryToLedgerTransaction(entry, fallbackNameMap?.get(entry.accountId))
-      ),
+      items: entries.map(mapBackendEntryToLedgerTransaction),
       totalItems: res.data.totalItems ?? entries.length,
     };
   },
@@ -545,30 +450,4 @@ export const cashbookService = {
 
   /** Ủy quyền xuất CSV sang tiện ích chuyên biệt utils/cashbookCsv.ts (giữ tương thích caller cũ). */
   exportCashbookToCSV: buildCashbookCsv,
-
-  // --- Phân hệ Hộp phân loại giao dịch cần rà soát (Triage Inbox) ---
-
-  /** Lấy danh sách giao dịch chuyển khoản chưa được phân loại từ SePay. */
-  async getPendingTriage(branchId?: string): Promise<TriageItem[]> {
-    const params = branchId && branchId !== 'ALL' ? { branchId } : {};
-    const res = await financeHttpClient.get<{ data: TriageItem[] }>(
-      '/cashbook/triage/pending',
-      { params }
-    );
-    return res.data.data;
-  },
-
-  /**
-   * Xác nhận phân loại một mục Triage.
-   * Ghi chú: Backend enum FinancialNature không chấp nhận 0 (Unknown) khi resolve nên chuẩn hóa 0 -> 1 (OperatingExpense).
-   */
-  async resolveTriage(voucherId: string, data: ResolveTriageDTO): Promise<void> {
-    const normalizedPayload = {
-      ...data,
-      nature: data.nature === 0 ? 1 : data.nature,
-    };
-    await financeHttpClient.post(`/cashbook/triage/${voucherId}/resolve`, normalizedPayload, {
-      headers: { 'Idempotency-Key': generateUuidV7() },
-    });
-  },
 };

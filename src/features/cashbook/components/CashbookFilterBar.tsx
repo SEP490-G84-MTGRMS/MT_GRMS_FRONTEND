@@ -1,7 +1,6 @@
 import type { FC, KeyboardEvent } from 'react';
 import { Search, Calendar, RotateCcw } from 'lucide-react';
-import type { AccountingModeFilter } from '../types/cashbook.types';
-import type { CashbookFundTab } from './CashbookFundCards';
+import type { AccountingModeFilter, CashbookFundTab } from '../types/cashbook.types';
 import type { CashbookDraftFilter } from '../utils/cashbookFormatters';
 import { CashbookFilterSelect } from './CashbookFilterSelect';
 
@@ -33,9 +32,8 @@ const VOUCHER_TYPE_OPTIONS = [
 
 const TAX_MODE_OPTIONS = [
   { value: 'ALL', label: 'Tất cả' },
-  { value: 'INCLUDED', label: 'Tính vào thuế HKD' },
-  { value: 'EXCLUDED', label: 'Không tính thuế / Nội bộ' },
-  { value: 'REVIEW', label: 'Cần rà soát' },
+  { value: 'INCLUDED', label: 'Tính thuế' },
+  { value: 'EXCLUDED', label: 'Không tính thuế' },
 ];
 
 /**

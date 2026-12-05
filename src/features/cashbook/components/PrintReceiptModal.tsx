@@ -2,10 +2,7 @@ import type { FC } from 'react';
 import { X, Printer } from 'lucide-react';
 import type { LedgerTransaction } from '../types/cashbook.types';
 import { formatMoney } from '../../finance/utils/formatters';
-import {
-  COUNTERPARTY_TYPE_LABELS,
-  REFERENCE_DOC_LABELS,
-} from '../utils/cashbookFormatters';
+import { COUNTERPARTY_TYPE_LABELS } from '../utils/cashbookFormatters';
 import { useAuthStore } from '../../../stores/useAuthStore';
 import { printElementById } from '../../../utils/printHtmlDocument';
 import './receipt-voucher.css';
@@ -36,9 +33,6 @@ export const PrintReceiptModal: FC<PrintReceiptModalProps> = ({
   const counterpartyTypeLabel = transaction.counterpartyType
     ? COUNTERPARTY_TYPE_LABELS[transaction.counterpartyType] || transaction.counterpartyType
     : '';
-  const referenceDocTypeLabel = transaction.referenceDocType
-    ? REFERENCE_DOC_LABELS[transaction.referenceDocType] || transaction.referenceDocType
-    : 'Hóa đơn';
 
   const handlePrint = () => {
     printElementById('cashbook-printable-voucher', {
@@ -149,7 +143,7 @@ export const PrintReceiptModal: FC<PrintReceiptModalProps> = ({
           <div style={{ display: 'grid', gridTemplateColumns: '140px 1fr', gap: '6px 12px', fontSize: '12.5px' }}>
             <span style={{ color: '#64748B', fontWeight: 600 }}>{isReceipt ? 'Người nộp tiền:' : 'Người nhận tiền:'}</span>
             <span style={{ fontWeight: 700, color: '#0F172A' }}>
-              {transaction.counterpartyName || 'Khách vãng lai'} {counterpartyTypeLabel && `(${counterpartyTypeLabel})`}
+              {transaction.counterpartyName || '—'} {counterpartyTypeLabel && `(${counterpartyTypeLabel})`}
             </span>
 
             <span style={{ color: '#64748B', fontWeight: 600 }}>Tài khoản quỹ:</span>
@@ -166,7 +160,7 @@ export const PrintReceiptModal: FC<PrintReceiptModalProps> = ({
               <>
                 <span style={{ color: '#64748B', fontWeight: 600 }}>Chứng từ gốc kèm theo:</span>
                 <span style={{ fontWeight: 700, color: '#0284C7' }}>
-                  {transaction.referenceDocId} ({referenceDocTypeLabel})
+                  {transaction.referenceDocId}
                 </span>
               </>
             )}

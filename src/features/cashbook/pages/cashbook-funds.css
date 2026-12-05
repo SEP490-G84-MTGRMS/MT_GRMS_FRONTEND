@@ -194,50 +194,7 @@
 }
 
 /* ----------------------------------------------------------------------------
-   3. Khối 4 thẻ KPI tổng hợp trong kỳ
-   ---------------------------------------------------------------------------- */
-.cb-period-balances {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-  flex-shrink: 0;
-}
-
-.cb-kpi-card {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 10px;
-  padding: 9px 12px;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  min-width: 0;
-}
-
-.cb-kpi-label {
-  font-size: 11.5px;
-  color: #64748b;
-  font-weight: 600;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.cb-kpi-info-icon {
-  display: inline-flex;
-  color: #94a3b8;
-}
-
-.cb-kpi-value {
-  font-size: 15.5px;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  margin-top: 2px;
-}
-
-/* ----------------------------------------------------------------------------
-   4. Thanh lọc 1 hàng & Dropdown chọn lọc (.cb-filter-bar, .cb-select)
+   3. Thanh lọc 1 hàng & Dropdown chọn lọc (.cb-filter-bar, .cb-select)
    ---------------------------------------------------------------------------- */
 .cb-filter-bar {
   display: flex;
@@ -520,8 +477,17 @@
   transition: background-color 0.12s ease;
 }
 
+.cb-row--clickable {
+  cursor: pointer;
+}
+
 .cb-table tbody tr:hover td {
-  background-color: #f8fafc;
+  background-color: #f1f5f9;
+}
+
+.cb-row--clickable:focus-visible {
+  outline: 2px solid #0f766e;
+  outline-offset: -2px;
 }
 
 .cb-table tbody tr:last-child td {
@@ -530,6 +496,30 @@
 
 .cb-row--voided {
   opacity: 0.55;
+}
+
+.cb-row--voided .cb-code-badge,
+.cb-row--voided .cb-amount-value {
+  text-decoration: line-through;
+}
+
+.cb-row--compensating td {
+  background-color: #fffbeb;
+}
+
+.cb-row--compensating:hover td {
+  background-color: #fef3c7;
+}
+
+.cb-row--compensating td:first-child {
+  box-shadow: inset 3px 0 0 #f59e0b;
+}
+
+.cb-reversal-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #b45309;
 }
 
 .cb-empty-cell {
@@ -622,12 +612,6 @@
   background: #f1f5f9;
   color: #64748b;
   border: 1px solid #e2e8f0;
-}
-
-.cb-tax-pill--voided {
-  background: #fef2f2;
-  color: #b91c1c;
-  border: 1px solid #fecaca;
 }
 
 .cb-amount-cell {
@@ -735,12 +719,6 @@
 
 .cb-error-banner-text {
   flex: 1;
-}
-
-@media (max-width: 1000px) {
-  .cb-period-balances {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 
 @media (max-width: 768px) {

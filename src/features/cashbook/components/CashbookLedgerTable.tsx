@@ -1,5 +1,5 @@
 import type { FC } from 'react';
-import { ChevronLeft, ChevronRight, Eye } from 'lucide-react';
+import { ChevronLeft, ChevronRight, CornerUpLeft } from 'lucide-react';
 import type { LedgerTransaction } from '../types/cashbook.types';
 import {
   formatDateTimeShort,
@@ -27,14 +27,13 @@ const PAGE_SIZE_OPTIONS = [
 ];
 
 /**
- * Bảng danh sách chứng từ Sổ quỹ 7 cột + chân trang phân trang neo đáy:
- * 1. Mã phiếu (kèm nguồn Tự động / Thủ công / Đã hủy)
+ * Bảng danh sách chứng từ Sổ quỹ 6 cột + chân trang phân trang neo đáy (bấm trực tiếp vào dòng để xem chi tiết):
+ * 1. Mã phiếu (gạch ngang khi phiếu gốc đã bị đảo sổ)
  * 2. Thời gian phát sinh
  * 3. Quỹ / tài khoản (lấy trực tiếp accountName do Backend trả về)
- * 4. Loại thu chi & diễn giải
- * 5. Phân loại thuế HKD
- * 6. Giá trị thu/chi & tồn quỹ sau giao dịch
- * 7. Thao tác (xem chi tiết / in / hủy phiếu)
+ * 4. Loại thu chi & diễn giải (tiền tố "↩ Đảo:" + viền cam bên trái cho bút toán đảo)
+ * 5. Phân loại thuế HKD (Tính thuế / Không tính thuế)
+ * 6. Giá trị thu/chi & tồn quỹ sau giao dịch (gạch ngang khi phiếu gốc đã bị đảo sổ)
  */
 export const CashbookLedgerTable: FC<CashbookLedgerTableProps> = ({
   transactions,
@@ -55,13 +54,12 @@ export const CashbookLedgerTable: FC<CashbookLedgerTableProps> = ({
       <div className="cb-table-scroll">
         <table className="cb-table">
           <colgroup>
-            <col style={{ width: '14%' }} />
-            <col style={{ width: '12%' }} />
             <col style={{ width: '17%' }} />
-            <col style={{ width: '24%' }} />
             <col style={{ width: '13%' }} />
+            <col style={{ width: '19%' }} />
+            <col style={{ width: '26%' }} />
             <col style={{ width: '12%' }} />
-            <col style={{ width: 110 }} />
+            <col style={{ width: '13%' }} />
           </colgroup>
           <thead>
             <tr>
@@ -71,13 +69,12 @@ export const CashbookLedgerTable: FC<CashbookLedgerTableProps> = ({
               <th className="cb-align-left">Loại thu chi &amp; diễn giải</th>
               <th className="cb-align-center">Phân loại thuế</th>
               <th className="cb-align-right">Giá trị</th>
-              <th className="cb-align-right">Thao tác</th>
             </tr>
           </thead>
           <tbody>
             {transactions.length === 0 ? (
               <tr>
-                <td colSpan={7} className="cb-empty-cell">
+                <td colSpan={6} className="cb-empty-cell">
                   {isLoading
                     ? 'Đang tải danh sách phiếu thu chi...'
                     : 'Không có phiếu thu chi nào trong kỳ lọc.'}
@@ -152,19 +149,41 @@ const CashbookLedgerRow: FC<CashbookLedgerRowProps> = ({ transaction: tx, onView
     tx.transactionType === 'RECEIPT' ||
     (tx.transactionType === 'ADJUSTMENT' && tx.amount >= 0);
   const taxMeta = resolveTaxTreatmentMeta(tx);
-  const taxPillVariant = tx.isVoided
-    ? 'cb-tax-pill--voided'
-    : taxMeta.isCountedInTax
+  const taxPillVariant = taxMeta.isCountedInTax
     ? 'cb-tax-pill--taxed'
     : 'cb-tax-pill--neutral';
 
+  const rowClassName = [
+    'cb-row--clickable',
+    tx.isVoided ? 'cb-row--voided' : '',
+    !tx.isVoided && tx.isCompensating ? 'cb-row--compensating' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
   return (
-    <tr className={tx.isVoided ? 'cb-row--voided' : undefined}>
+    <tr
+      className={rowClassName}
+      tabIndex={0}
+      role="button"
+      aria-label={`Xem chi tiết giao dịch ${tx.transactionCode}`}
+      title={
+        tx.isVoided
+          ? 'Phiếu gốc đã được đảo sổ — bấm để xem chi tiết'
+          : tx.isCompensating
+          ? 'Bút toán đảo ngược chiều bù trừ cho phiếu gốc — bấm để xem chi tiết'
+          : 'Bấm để xem chi tiết giao dịch'
+      }
+      onClick={() => onViewDetail(tx)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onViewDetail(tx);
+        }
+      }}
+    >
       <td>
         <span className="cb-code-badge">{tx.transactionCode}</span>
-        <div className="cb-subtext">
-          {tx.isVoided ? 'Đã hủy' : tx.isAutomated ? 'Sinh tự động' : 'Lập thủ công'}
-        </div>
       </td>
 
       <td className="cb-cell-time">{formatDateTimeShort(tx.createdAt)}</td>
@@ -177,7 +196,16 @@ const CashbookLedgerRow: FC<CashbookLedgerRowProps> = ({ transaction: tx, onView
       </td>
 
       <td>
-        <div className="cb-cell-category">{tx.category}</div>
+        <div className="cb-cell-category">
+          {tx.isCompensating ? (
+            <span className="cb-reversal-title">
+              <CornerUpLeft size={13} aria-hidden="true" />
+              <span>Đảo: {tx.category}</span>
+            </span>
+          ) : (
+            tx.category
+          )}
+        </div>
         <div title={tx.description} className="cb-cell-desc">
           {tx.description}
         </div>
@@ -197,18 +225,6 @@ const CashbookLedgerRow: FC<CashbookLedgerRowProps> = ({ transaction: tx, onView
           {formatVnd(Math.abs(tx.amount))}
         </div>
         <div className="cb-subtext">Tồn: {formatVnd(tx.balanceAfter)}</div>
-      </td>
-
-      <td className="cb-cell-action">
-        <button
-          type="button"
-          className="cb-btn--view"
-          aria-label="Xem chi tiết giao dịch"
-          onClick={() => onViewDetail(tx)}
-        >
-          <Eye size={13} />
-          <span>Chi tiết</span>
-        </button>
       </td>
     </tr>
   );

@@ -3,7 +3,6 @@ import type {
   AccountingModeFilter,
   CounterpartyType,
   LedgerTransaction,
-  ReferenceDocType,
 } from '../types/cashbook.types';
 
 /** Trạng thái nháp của thanh lọc trên CashbookPage (chỉ áp dụng search/ngày khi bấm Tìm kiếm). */
@@ -22,33 +21,6 @@ export interface TaxBadgeMeta {
   isCountedInTax: boolean;
 }
 
-/** Bảng dịch mã danh mục nghiệp vụ sang tên tiếng Việt (chỉ dùng fallback khi BE chưa có Category). */
-export const CATEGORY_LABELS: Record<string, string> = {
-  OWNER_DEPOSIT: 'Chủ nạp thêm vốn',
-  OFF_POS_SALE: 'Thu bán hàng ngoài POS',
-  INTERNAL_REIMBURSEMENT: 'Hoàn ứng nội bộ',
-  BANK_INTEREST: 'Thu lãi tiền gửi ngân hàng',
-  OTHER_INCOME: 'Thu nhập khác',
-  OWNER_DRAW: 'Rút vốn chủ',
-  TAX_PAYMENT: 'Nộp thuế nhà nước',
-  ASSET_PURCHASE: 'Mua sắm trang thiết bị / Tài sản',
-  UTILITY_ELECTRIC: 'Chi phí điện',
-  UTILITY_WATER: 'Chi phí nước',
-  RENT_EXPENSE: 'Chi phí thuê kho bãi, mặt bằng kinh doanh',
-  TELECOM_INTERNET: 'Chi phí viễn thông / Internet',
-  OUTSOURCED_SERVICE: 'Chi phí dịch vụ mua ngoài',
-  OTHER_PAYMENT: 'Chi phí khác',
-  SUPPLIER_PAYMENT: 'Thanh toán công nợ NCC',
-  SHIFT_EXPENSE: 'Chi lặt vặt trong ca POS',
-  SHIFT_OPENING_FLOAT: 'Tiền đầu ca tại két quầy',
-  SHIFT_CASH_IN: 'Nạp tiền vào két quầy trong ca',
-  RETURN_REFUND: 'Hoàn tiền đổi/trả hàng',
-  DRAWER_SETUP: 'Chuyển tiền thiết lập két',
-  TILL_TOP_UP: 'Bù tiền lẻ két quầy',
-  SHIFT_HANDOVER: 'Bàn giao tiền cuối ca',
-  INTERNAL_TRANSFER: 'Chuyển tiền nội bộ',
-};
-
 /** Nhãn tiếng Việt cho nhóm đối tượng nộp / nhận tiền (dùng ở mẫu in phiếu). */
 export const COUNTERPARTY_TYPE_LABELS: Record<CounterpartyType, string> = {
   CUSTOMER: 'Khách hàng',
@@ -57,18 +29,6 @@ export const COUNTERPARTY_TYPE_LABELS: Record<CounterpartyType, string> = {
   TAX_AUTHORITY: 'Cơ quan thuế',
   INTERNAL: 'Nội bộ',
   OTHER: 'Khác',
-};
-
-/** Nhãn tiếng Việt cho loại chứng từ gốc kèm theo (dùng ở mẫu in phiếu). */
-export const REFERENCE_DOC_LABELS: Record<ReferenceDocType, string> = {
-  POS_ORDER: 'Hóa đơn bán hàng',
-  PURCHASE_ORDER: 'Đơn nhập hàng NCC',
-  SERVICE_EXPENSE: 'Phiếu chi vận hành',
-  DEBT_PAYMENT: 'Thu nợ khách hàng',
-  TAX_PAYMENT: 'Nộp thuế',
-  INTERNAL_TRANSFER: 'Chuyển quỹ nội bộ',
-  AUDIT: 'Kiểm kê quỹ',
-  MANUAL: 'Chứng từ thủ công',
 };
 
 /**
@@ -128,60 +88,22 @@ export function getStoredBranch(): { id: string; name: string } {
   return { id: 'ALL', name: 'Toàn hệ thống' };
 }
 
-/** Quy đổi phân loại thuế HKD sang nhãn hiển thị ở bảng và hộp thoại chi tiết. */
+/** Quy đổi cờ tính thuế HKD sang đúng 2 nhãn gọn trên bảng và chi tiết phiếu. */
 export function resolveTaxTreatmentMeta(tx: LedgerTransaction): TaxBadgeMeta {
-  const isCountedInTax =
-    !tx.isVoided &&
-    (tx.taxTreatment === 'TaxableRevenue' || tx.taxTreatment === 'DeductibleExpense');
-
-  if (tx.isVoided) {
-    return { badgeLabel: 'Đã hủy', detailLabel: 'Phiếu đã hủy (đã đảo sổ)', isCountedInTax: false };
+  const isCountedInTax = Boolean(tx.isTaxApplicable);
+  if (isCountedInTax) {
+    return {
+      badgeLabel: 'Tính thuế',
+      detailLabel:
+        tx.transactionType === 'PAYMENT'
+          ? 'Tính vào chi phí được trừ khi tính thuế'
+          : 'Tính vào doanh thu chịu thuế',
+      isCountedInTax: true,
+    };
   }
-
-  switch (tx.taxTreatment) {
-    case 'TaxableRevenue':
-      return {
-        badgeLabel: 'Doanh thu tính thuế',
-        detailLabel: 'Tính vào doanh thu chịu thuế',
-        isCountedInTax,
-      };
-    case 'DeductibleExpense':
-      return {
-        badgeLabel: 'Chi phí được trừ',
-        detailLabel: 'Tính vào chi phí được trừ khi tính thuế',
-        isCountedInTax,
-      };
-    case 'NonTaxableReceipt':
-      return {
-        badgeLabel: 'Không tính thuế',
-        detailLabel: 'Khoản thu không tính thuế',
-        isCountedInTax: false,
-      };
-    case 'NonDeductibleExpense':
-      return {
-        badgeLabel: 'Chi không trừ thuế',
-        detailLabel: 'Không tính vào chi phí được trừ',
-        isCountedInTax: false,
-      };
-    case 'InternalTransfer':
-      return {
-        badgeLabel: 'Chuyển nội bộ',
-        detailLabel: 'Chuyển quỹ nội bộ (không tính thu/chi thuế)',
-        isCountedInTax: false,
-      };
-    case 'TaxPayment':
-      return {
-        badgeLabel: 'Nộp thuế HKD',
-        detailLabel: 'Nộp thuế HKD vào NSNN',
-        isCountedInTax: false,
-      };
-    case 'ReviewRequired':
-      return {
-        badgeLabel: 'Cần rà soát',
-        detailLabel: 'Cần rà soát phân loại thuế',
-        isCountedInTax: false,
-      };
-    default:
-      return { badgeLabel: 'Khác', detailLabel: 'Chưa phân loại', isCountedInTax: false };
-  }
+  return {
+    badgeLabel: 'Không tính thuế',
+    detailLabel: 'Không tính thuế',
+    isCountedInTax: false,
+  };
 }

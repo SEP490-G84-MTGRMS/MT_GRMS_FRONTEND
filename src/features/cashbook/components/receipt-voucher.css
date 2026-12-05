@@ -31,7 +31,16 @@
   max-width: 560px;
 }
 
+.kv-modal-dialog > form {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
 .kv-modal-header {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -66,6 +75,8 @@
 }
 
 .kv-modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
   padding: 20px 22px;
   overflow-y: auto;
   display: flex;
@@ -259,6 +270,7 @@
 }
 
 .kv-modal-footer {
+  flex-shrink: 0;
   padding: 14px 22px;
   border-top: 1px solid #e2e8f0;
   background: #f8fafc;

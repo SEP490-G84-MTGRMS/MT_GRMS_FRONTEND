@@ -34,7 +34,7 @@ function formatTransactionCsvRow(tx: LedgerTransaction): string {
   // Bút toán ADJUSTMENT có thể mang dấu dương (thừa quỹ -> Thu) hoặc âm (thiếu quỹ -> Chi)
   const receiptAmount = isReceipt || (isAdjustment && tx.amount > 0) ? Math.abs(tx.amount) : 0;
   const paymentAmount = isPayment || (isAdjustment && tx.amount < 0) ? Math.abs(tx.amount) : 0;
-  const statusLabel = tx.isVoided ? 'Đã hủy' : tx.isCompensating ? 'Bút toán đảo' : 'Hợp lệ';
+  const statusLabel = tx.isVoided ? 'Đã đảo sổ' : tx.isCompensating ? 'Bút toán đảo' : 'Hợp lệ';
 
   return [
     escapeCsvCell(tx.transactionCode),
@@ -49,7 +49,7 @@ function formatTransactionCsvRow(tx: LedgerTransaction): string {
     escapeCsvCell(tx.description),
     escapeCsvCell(tx.createdBy || 'Hệ thống'),
     escapeCsvCell(statusLabel),
-    escapeCsvCell(tx.sourceModuleName || 'MANUAL'),
+    escapeCsvCell(tx.sourceType),
   ].join(',');
 }
 

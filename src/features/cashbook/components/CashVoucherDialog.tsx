@@ -3,7 +3,6 @@ import type { FC, FormEvent } from 'react';
 import { X, AlertTriangle, Printer, Save } from 'lucide-react';
 import type {
   CashAccount,
-  CashbookTaxTreatment,
   CounterpartyType,
   CreatePaymentDTO,
   CreateReceiptDTO,
@@ -138,24 +137,23 @@ export const CashVoucherDialog: FC<CashVoucherDialogProps> = ({
     taxIncluded &&
     parsedAmount >= CASH_TAX_DEDUCTIBLE_THRESHOLD;
 
+  const isTaxPayment = isPayment && categoryCode === 'TAX_PAYMENT';
+
   const isTaxToggleLocked =
     categoryCode === 'OWNER_DRAW' ||
     categoryCode === 'OWNER_DEPOSIT' ||
     categoryCode === 'INTERNAL_REIMBURSEMENT' ||
     categoryCode === 'OFF_POS_SALE' ||
-    categoryCode === 'BANK_INTEREST';
+    categoryCode === 'BANK_INTEREST' ||
+    categoryCode === 'TAX_PAYMENT';
 
   const handleKindChange = (option: VoucherKindOption) => {
     setCategoryCode(option.code);
     setCategoryLabel(option.label);
     setTaxIncluded(option.defaultTaxIncluded);
-  };
-
-  const resolveTaxTreatment = (): CashbookTaxTreatment => {
-    if (isPayment) {
-      return taxIncluded ? 'DeductibleExpense' : 'NonDeductibleExpense';
+    if (option.code === 'TAX_PAYMENT') {
+      setCounterpartyType('TAX_AUTHORITY');
     }
-    return taxIncluded ? 'TaxableRevenue' : 'NonTaxableReceipt';
   };
 
   const submitVoucher = async (printAfterSave: boolean) => {
@@ -168,47 +166,38 @@ export const CashVoucherDialog: FC<CashVoucherDialogProps> = ({
       setErrorMsg('Số tiền phải lớn hơn 0.');
       return;
     }
+    if (isTaxPayment && !referenceCode.trim()) {
+      setErrorMsg('Phiếu chi nộp thuế bắt buộc nhập số chứng từ tham chiếu.');
+      return;
+    }
 
     const occurredIso = occurredAtLocal
       ? new Date(occurredAtLocal).toISOString()
       : new Date().toISOString();
-    const taxTreatment = resolveTaxTreatment();
-    const trimmedPartyName = counterpartyName.trim() || 'Khách lẻ / Dịch vụ';
+    const isTaxApplicable = isTaxPayment ? false : taxIncluded;
+    const trimmedPartyName = counterpartyName.trim() || undefined;
     const trimmedDesc = description.trim() || categoryLabel;
 
     setSubmitting(true);
     try {
       let savedTx: LedgerTransaction;
+      const dto = {
+        accountId,
+        amount: parsedAmount,
+        category: categoryLabel,
+        categoryCode,
+        isTaxApplicable,
+        entryCode: entryCode.trim() || undefined,
+        occurredAtUtc: occurredIso,
+        counterpartyType,
+        counterpartyName: trimmedPartyName,
+        description: trimmedDesc,
+        referenceCode: referenceCode.trim() || undefined,
+      };
       if (isPayment) {
-        const dto: CreatePaymentDTO = {
-          accountId,
-          amount: parsedAmount,
-          category: categoryLabel,
-          categoryCode,
-          taxTreatment,
-          entryCode: entryCode.trim() || undefined,
-          occurredAtUtc: occurredIso,
-          counterpartyType,
-          counterpartyName: trimmedPartyName,
-          description: trimmedDesc,
-          referenceDocId: referenceCode.trim() || undefined,
-        };
-        savedTx = await onCreatePayment(dto, getSubmissionKey(dto));
+        savedTx = await onCreatePayment(dto as CreatePaymentDTO, getSubmissionKey(dto));
       } else {
-        const dto: CreateReceiptDTO = {
-          accountId,
-          amount: parsedAmount,
-          category: categoryLabel,
-          categoryCode,
-          taxTreatment,
-          entryCode: entryCode.trim() || undefined,
-          occurredAtUtc: occurredIso,
-          counterpartyType,
-          counterpartyName: trimmedPartyName,
-          description: trimmedDesc,
-          referenceDocId: referenceCode.trim() || undefined,
-        };
-        savedTx = await onCreateReceipt(dto, getSubmissionKey(dto));
+        savedTx = await onCreateReceipt(dto as CreateReceiptDTO, getSubmissionKey(dto));
       }
 
       onClose();
@@ -371,13 +360,20 @@ export const CashVoucherDialog: FC<CashVoucherDialogProps> = ({
 
               <div className="kv-field">
                 <label className="kv-label" htmlFor="kv-reference-code">
-                  Số hóa đơn / Chứng từ tham chiếu
+                  <span>
+                    Số hóa đơn / Chứng từ tham chiếu
+                    {isTaxPayment && <span className="kv-required"> *</span>}
+                  </span>
                 </label>
                 <input
                   id="kv-reference-code"
                   type="text"
                   className="kv-input"
-                  placeholder="Không bắt buộc (trừ chi khác được trừ thuế)"
+                  placeholder={
+                    isTaxPayment
+                      ? 'Bắt buộc nhập mã giấy nộp tiền / chứng từ thuế'
+                      : 'Không bắt buộc (trừ chi khác được trừ thuế)'
+                  }
                   value={referenceCode}
                   onChange={(e) => setReferenceCode(e.target.value)}
                 />

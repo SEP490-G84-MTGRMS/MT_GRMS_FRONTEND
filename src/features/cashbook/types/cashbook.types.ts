@@ -20,43 +20,14 @@ export type CounterpartyType =
   | 'INTERNAL'
   | 'OTHER';
 
-/** Phân loại xử lý thuế Hộ kinh doanh (khớp 1-1 với enum CashbookTaxTreatment ở Backend). */
-export type CashbookTaxTreatment =
-  | 'ReviewRequired'
-  | 'TaxableRevenue'
-  | 'NonTaxableReceipt'
-  | 'DeductibleExpense'
-  | 'NonDeductibleExpense'
-  | 'TaxPayment'
-  | 'InternalTransfer';
-
-/** Loại chứng từ gốc liên kết với dòng bút toán (dùng để hiển thị nhãn khi in phiếu). */
-export type ReferenceDocType =
-  | 'POS_ORDER'
-  | 'SERVICE_EXPENSE'
-  | 'PURCHASE_ORDER'
-  | 'DEBT_PAYMENT'
-  | 'TAX_PAYMENT'
-  | 'INTERNAL_TRANSFER'
-  | 'MANUAL'
-  | 'AUDIT';
-
-/** Phân hệ nguồn phát sinh giao dịch (dùng cho cột "Nguồn giao dịch" khi xuất CSV). */
-export type SourceModuleName =
-  | 'POS_RETAIL'
-  | 'CRM_DEBT'
-  | 'SERVICE_OPEX'
-  | 'TAX_SNAPSHOT'
-  | 'INTERNAL_TRANSFER'
-  | 'SUPPLIER_PO'
-  | 'PAYROLL'
-  | 'MANUAL';
-
 /** Bộ lọc tab quỹ trên giao diện Sổ quỹ. */
 export type FundFilter = 'ALL' | 'CASH' | 'TILL' | 'SAFE' | 'BANK';
 
-/** Bộ lọc trạng thái hạch toán / thuế HKD. */
-export type AccountingModeFilter = 'ALL' | 'INCLUDED' | 'EXCLUDED' | 'REVIEW';
+/** Giá trị chọn quỹ trên thanh lọc Sổ quỹ. */
+export type CashbookFundTab = 'ALL' | 'TILL' | 'SAFE' | 'BANK';
+
+/** Bộ lọc trạng thái tính thuế HKD. */
+export type AccountingModeFilter = 'ALL' | 'INCLUDED' | 'EXCLUDED';
 
 /** Mục đích chuyển tiền giữa 2 két (SAFE <-> TILL) trong cùng một chi nhánh. */
 export type DrawerTransferPurpose = 'SETUP' | 'TILL_TOP_UP';
@@ -75,9 +46,7 @@ export interface CashAccount {
   accountHolderName?: string;
   accountNumber?: string;
   currentBalance: number;
-  initialBalance: number;
   isActive: boolean;
-  currency: string;
   /** true = Két sắt chủ (Safe), false = Két quầy thu ngân (Till) */
   isSafeDeposit?: boolean;
   /** true = Tài khoản ngân hàng mặc định sinh mã VietQR */
@@ -93,26 +62,22 @@ export interface LedgerTransaction {
   transactionCode: string;
   accountId: string;
   accountName: string;
-  accountRole?: 'TILL' | 'SAFE' | 'BANK';
   branchId: string;
   transactionType: TransactionType;
   category: string;
   amount: number;
   balanceAfter: number;
-  counterpartyType: CounterpartyType;
+  counterpartyType: CounterpartyType | null;
   counterpartyName: string;
   description: string;
-  referenceDocType: ReferenceDocType;
   referenceDocId?: string;
   sourceId?: string | null;
-  sourceModuleName?: SourceModuleName;
-  sourceType?: string;
+  sourceType: string;
   categoryCode?: string;
-  taxTreatment?: CashbookTaxTreatment;
+  /** Cờ xác định bút toán có tính vào thuế HKD hay không (khớp 1-1 với CashbookEntryResponse.isTaxApplicable). */
+  isTaxApplicable: boolean;
   operationId?: string | null;
   shiftId?: string | null;
-  linkedTransactionId?: string;
-  isAutomated: boolean;
   /** Tên người lập phiếu do Backend tra từ bảng Users (hoặc "Hệ thống"). */
   createdBy: string;
   createdAt: string;
@@ -120,7 +85,7 @@ export interface LedgerTransaction {
   // Thuộc tính sổ bất biến (append-only): không xóa phiếu gốc, chỉ ghi thêm bút toán đảo
   isVoided?: boolean;
   isCompensating?: boolean;
-  originalEntryId?: string;
+  reversedEntryId?: string | null;
 }
 
 /** Bộ tham số lọc gửi lên API GET /api/cashbook/entries. */
@@ -148,12 +113,13 @@ export interface CreateVoucherDTO {
   category: string;
   categoryCode: string;
   counterpartyType: CounterpartyType;
-  counterpartyName: string;
+  counterpartyName?: string;
   description: string;
-  taxTreatment?: CashbookTaxTreatment;
+  /** true = Tính vào thuế HKD (Thu -> doanh thu chịu thuế, Chi -> chi phí được trừ). */
+  isTaxApplicable: boolean;
   entryCode?: string;
   occurredAtUtc?: string;
-  referenceDocId?: string;
+  referenceCode?: string;
 }
 
 /** Payload lập Phiếu thu (dùng chung cấu trúc chuẩn CreateVoucherDTO). */
@@ -214,38 +180,4 @@ export interface CashbookSummaryKPI {
   totalCashInDrawers: number;
   totalBankDeposits: number;
   totalSafeDepositBalance?: number;
-}
-
-/** Khoản tiền chưa phân loại trong Hộp rà soát (Triage Inbox từ SePay). */
-export interface TriageItem {
-  id: string;
-  voucherCode: string;
-  referenceCode?: string;
-  category: string;
-  beneficiaryName?: string;
-  description?: string;
-  amount: number;
-  status: string;
-  paymentSourceType?: string;
-  branchName?: string;
-  nature: string | number;
-  suspiciousReason?: string;
-  isTaxDeductible?: boolean;
-  createdBy?: string;
-  note?: string;
-  expenseDate: string;
-}
-
-/** Payload xác nhận phân loại một mục trong Triage Inbox. */
-export interface ResolveTriageDTO {
-  nature: number;
-  isTaxDeductible: boolean;
-  category?: string;
-  resolutionNote: string;
-  resolutionAction?: 'CLASSIFY' | 'DISMISS_PERSONAL';
-  receiptCategoryCode?:
-    | 'OFF_POS_SALE'
-    | 'OWNER_DEPOSIT'
-    | 'BANK_INTEREST'
-    | 'INTERNAL_REIMBURSEMENT';
 }

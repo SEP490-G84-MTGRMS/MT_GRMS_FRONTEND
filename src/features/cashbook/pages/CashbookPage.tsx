@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 import { Wallet, Loader2 } from 'lucide-react';
 import type {
   AccountingModeFilter,
+  CashbookFundTab,
   CreatePaymentDTO,
   CreateReceiptDTO,
   DrawerTransferResult,
@@ -11,7 +12,6 @@ import type {
 } from '../types/cashbook.types';
 import { cashbookService } from '../services/cashbookService';
 import { useCashbookData, type CashbookAppliedFilter } from '../hooks/useCashbookData';
-import { CashbookFundCards, type CashbookFundTab } from '../components/CashbookFundCards';
 import { CashbookHeaderActions } from '../components/CashbookHeaderActions';
 import { CashbookFilterBar } from '../components/CashbookFilterBar';
 import { CashbookLedgerTable } from '../components/CashbookLedgerTable';
@@ -40,12 +40,11 @@ interface VoucherDialogState {
 /**
  * Trang Sổ quỹ thu chi (CashbookPage) — đóng vai trò Container điều phối:
  * - Giữ state bộ lọc (draftFilter / appliedFilter), phân trang và trạng thái đóng/mở modal.
- * - Ủy quyền toàn bộ việc tải 3 luồng API độc lập (Accounts / KPI / Ledger Table) cho `useCashbookData`.
- * - Giao diện chia 4 tầng rõ ràng:
+ * - Ủy quyền toàn bộ việc tải 2 luồng API độc lập (Accounts / Ledger Table) cho `useCashbookData`.
+ * - Giao diện chia 3 tầng gọn gàng (số dư các quỹ xem tập trung tại trang Tổng quan Tài chính):
  *   1. Tiêu đề + cụm nút thao tác nghiệp vụ (CashbookHeaderActions)
- *   2. 4 thẻ KPI tổng hợp trong kỳ (CashbookFundCards)
- *   3. Thanh lọc 1 dòng (CashbookFilterBar)
- *   4. Bảng sổ cái 7 cột + phân trang (CashbookLedgerTable)
+ *   2. Thanh lọc 1 dòng (CashbookFilterBar)
+ *   3. Bảng sổ cái 7 cột + phân trang (CashbookLedgerTable)
  */
 export const CashbookPage: FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -82,14 +81,12 @@ export const CashbookPage: FC = () => {
   const [printTx, setPrintTx] = useState<LedgerTransaction | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
 
-  // Tách 3 luồng tải dữ liệu độc lập: đổi trang không gọi lại /accounts hay /summary
+  // Tách 2 luồng tải dữ liệu độc lập: đổi trang chỉ gọi /entries, không gọi lại /accounts
   const {
     accounts,
-    summary,
     transactions,
     totalItems,
     filterParams,
-    isSummaryLoading,
     isTableLoading,
     isLoading,
     loadError,
@@ -195,6 +192,16 @@ export const CashbookPage: FC = () => {
     refreshAll();
   };
 
+  const handleFundTransferSuccess = (result: {
+    payment: LedgerTransaction;
+    receipt: LedgerTransaction;
+  }) => {
+    showToast(
+      `Đã chuyển quỹ nội bộ ${formatVnd(result.payment.amount)} (${result.payment.transactionCode})`
+    );
+    refreshAll();
+  };
+
   const handleVoidTransaction = async (tx: LedgerTransaction, reason: string) => {
     const comp = await cashbookService.voidTransaction(tx.id, reason);
     showToast(`Đã hủy phiếu ${tx.transactionCode} qua bút toán ${comp.transactionCode}`);
@@ -226,15 +233,7 @@ export const CashbookPage: FC = () => {
         />
       </div>
 
-      {/* 2. Khối 4 thẻ KPI tổng hợp trong kỳ (chỉ loading khi đổi chi nhánh/quỹ/ngày) */}
-      <CashbookFundCards
-        summary={summary}
-        activeFund={activeFund}
-        isLoading={isSummaryLoading}
-        loadError={loadError}
-      />
-
-      {/* 3. Thanh lọc gọn 1 hàng */}
+      {/* 2. Thanh lọc gọn 1 hàng */}
       <CashbookFilterBar
         activeFund={activeFund}
         draftFilter={draftFilter}
@@ -304,6 +303,7 @@ export const CashbookPage: FC = () => {
         branches={transferBranches}
         defaultBranchId={appliedFilter.branchId}
         onSuccess={handleDrawerTransferSuccess}
+        onFundTransferSuccess={handleFundTransferSuccess}
         onQuickDepositSafe={(safeAccount) =>
           setVoucherDialog({
             mode: 'RECEIPT',

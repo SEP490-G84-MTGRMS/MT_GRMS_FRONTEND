@@ -26,9 +26,7 @@ const mockAccounts: CashAccount[] = [
     accountName: 'Két tiền quầy thu ngân',
     accountType: 'CASH',
     currentBalance: 5000000,
-    initialBalance: 0,
     isActive: true,
-    currency: 'VND',
   },
   {
     id: 'acc-cash-2',
@@ -37,9 +35,7 @@ const mockAccounts: CashAccount[] = [
     accountName: 'Két sắt chủ tiệm',
     accountType: 'CASH',
     currentBalance: 20000000,
-    initialBalance: 0,
     isActive: true,
-    currency: 'VND',
   },
   {
     id: 'acc-bank-1',
@@ -52,9 +48,7 @@ const mockAccounts: CashAccount[] = [
     accountHolderName: 'NGUYEN VAN TEST',
     accountType: 'BANK',
     currentBalance: 80000000,
-    initialBalance: 0,
     isActive: true,
-    currency: 'VND',
     isDefault: true,
   },
   {
@@ -68,9 +62,7 @@ const mockAccounts: CashAccount[] = [
     accountHolderName: 'CONG TY TEST',
     accountType: 'BANK',
     currentBalance: 30000000,
-    initialBalance: 0,
     isActive: true,
-    currency: 'VND',
   },
 ];
 

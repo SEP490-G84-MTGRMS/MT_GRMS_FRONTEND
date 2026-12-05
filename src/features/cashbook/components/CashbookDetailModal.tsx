@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import type { FC, FormEvent } from 'react';
-import { X, Printer, Ban } from 'lucide-react';
+import { X, Printer, RotateCcw } from 'lucide-react';
 import type { LedgerTransaction } from '../types/cashbook.types';
 import { formatVnd, resolveTaxTreatmentMeta, extractCashbookErrorMessage } from '../utils/cashbookFormatters';
 import './receipt-voucher.css';
@@ -43,7 +43,7 @@ export const CashbookDetailModal: FC<CashbookDetailModalProps> = ({
   const handleConfirmVoid = async (e: FormEvent) => {
     e.preventDefault();
     if (!voidReason.trim()) {
-      setErrorMsg('Vui lòng nhập lý do hủy phiếu.');
+      setErrorMsg('Vui lòng nhập lý do đảo bút toán.');
       return;
     }
     setSubmitting(true);
@@ -52,7 +52,7 @@ export const CashbookDetailModal: FC<CashbookDetailModalProps> = ({
       await onVoidTransaction(transaction, voidReason.trim());
       onClose();
     } catch (err: unknown) {
-      setErrorMsg(extractCashbookErrorMessage(err, 'Không thể tạo bút toán hủy phiếu.'));
+      setErrorMsg(extractCashbookErrorMessage(err, 'Không thể tạo bút toán đảo.'));
     } finally {
       setSubmitting(false);
     }
@@ -76,6 +76,24 @@ export const CashbookDetailModal: FC<CashbookDetailModalProps> = ({
         </div>
 
         <div className="kv-modal-body">
+          {transaction.isVoided && (
+            <div className="kv-alert kv-alert--error" role="status">
+              Phiếu gốc này đã được đảo sổ bằng một bút toán bù trừ ngược chiều (số dư quỹ đã hoàn lại).
+            </div>
+          )}
+
+          {!transaction.isVoided && transaction.isCompensating && (
+            <div className="kv-alert kv-alert--warning" role="status">
+              Đây là bút toán đảo ngược chiều dùng để bù trừ cho phiếu gốc theo nguyên tắc sổ quỹ bất biến.
+            </div>
+          )}
+
+          {!canVoid && !transaction.isVoided && !transaction.isCompensating && (
+            <div className="kv-alert kv-alert--info" role="note">
+              Bút toán tự động / chuyển quỹ nội bộ ({transaction.sourceType}) không đảo trực tiếp tại Sổ quỹ. Chỉ phiếu thu/chi lập thủ công mới hỗ trợ Đảo bút toán.
+            </div>
+          )}
+
           {errorMsg && (
             <div className="kv-alert kv-alert--error" role="alert">
               {errorMsg}
@@ -106,7 +124,7 @@ export const CashbookDetailModal: FC<CashbookDetailModalProps> = ({
             </div>
             <div>
               <div style={{ fontSize: 12, color: '#64748b' }}>Người nộp / nhận</div>
-              <div style={{ fontWeight: 600 }}>{transaction.counterpartyName}</div>
+              <div style={{ fontWeight: 600 }}>{transaction.counterpartyName || '—'}</div>
             </div>
             <div>
               <div style={{ fontSize: 12, color: '#64748b' }}>Số dư sau giao dịch</div>
@@ -148,7 +166,7 @@ export const CashbookDetailModal: FC<CashbookDetailModalProps> = ({
               }}
             >
               <label className="kv-label" htmlFor="kv-void-reason">
-                Lý do hủy (hệ thống sẽ tạo bút toán đảo, giữ nguyên chứng từ gốc)
+                Lý do đảo bút toán (giữ nguyên phiếu gốc và tạo 1 bút toán đảo ngược chiều để hoàn số dư)
               </label>
               <input
                 id="kv-void-reason"
@@ -168,7 +186,7 @@ export const CashbookDetailModal: FC<CashbookDetailModalProps> = ({
                   Quay lại
                 </button>
                 <button type="submit" className="kv-btn kv-btn--danger" disabled={submitting}>
-                  {submitting ? 'Đang xử lý...' : 'Xác nhận hủy phiếu'}
+                  {submitting ? 'Đang xử lý...' : 'Xác nhận đảo bút toán'}
                 </button>
               </div>
             </form>
@@ -187,14 +205,24 @@ export const CashbookDetailModal: FC<CashbookDetailModalProps> = ({
             <Printer size={15} />
             <span>In phiếu</span>
           </button>
-          {canVoid && !showVoidForm && (
+          {!showVoidForm && (
             <button
               type="button"
               className="kv-btn kv-btn--danger"
+              disabled={!canVoid}
+              title={
+                canVoid
+                  ? 'Tạo bút toán đảo ngược chiều để hoàn lại số dư quỹ'
+                  : transaction.isVoided
+                  ? 'Phiếu gốc này đã được đảo sổ trước đó'
+                  : transaction.isCompensating
+                  ? 'Không thể đảo bút toán bù trừ'
+                  : 'Chỉ phiếu thu/chi lập thủ công mới đảo trực tiếp tại Sổ quỹ'
+              }
               onClick={() => setShowVoidForm(true)}
             >
-              <Ban size={15} />
-              <span>Hủy phiếu</span>
+              <RotateCcw size={15} />
+              <span>Đảo bút toán</span>
             </button>
           )}
           <button type="button" className="kv-btn kv-btn--primary" onClick={onClose}>

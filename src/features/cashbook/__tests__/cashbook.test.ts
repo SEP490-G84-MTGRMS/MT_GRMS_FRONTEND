@@ -68,9 +68,7 @@ describe('Sổ quỹ dùng dữ liệu từ API', () => {
       },
     });
 
-    const result = await cashbookService.getTransactions({}, 1, 10, [
-      { id: 'acc-1', branchId: 'b-1', branchName: 'CN1', accountName: 'Két 1', accountType: 'CASH', currentBalance: 900000, initialBalance: 0, isActive: true, currency: 'VND' },
-    ]);
+    const result = await cashbookService.getTransactions({}, 1, 10);
     expect(result.items[0].transactionType).toBe('ADJUSTMENT');
     expect(result.items[0].amount).toBe(-150000);
     expect(result.items[1].transactionType).toBe('ADJUSTMENT');
@@ -109,9 +107,10 @@ describe('Sổ quỹ dùng dữ liệu từ API', () => {
     expect(get).toHaveBeenCalledTimes(1);
     expect(result.items[0].accountName).toBe('Két sắt Chi nhánh Quận 1');
     expect(result.items[0].createdBy).toBe('Nguyễn Văn Quản Lý');
-    // Không còn suy đoán sai thành CRM_DEBT chỉ vì description chứa chữ "Thu nợ"
-    expect(result.items[0].sourceModuleName).toBe('MANUAL');
+    // Giữ nguyên đúng sourceType và category Backend trả về, không bịa thêm enum hay đoán từ description
+    expect(result.items[0].sourceType).toBe('MANUAL');
     expect(result.items[0].category).toBe('Thu nhập khác');
+    expect(result.items[0].counterpartyType).toBeNull();
   });
 
   it('getAllTransactionsForExport tải đủ tất cả các trang 500 bản ghi khớp bộ lọc hiện tại', async () => {

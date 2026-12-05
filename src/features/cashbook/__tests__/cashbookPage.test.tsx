@@ -25,7 +25,7 @@ afterEach(() => {
 });
 
 describe('CashbookPage (Giao diện Sổ quỹ thu chi chuẩn thiết kế)', () => {
-  it('hiển thị 4 thẻ KPI, không còn bộ thẻ quỹ và Hộp phân loại, lọc Quỹ qua select và mở Chi tiết / Lập phiếu chi', async () => {
+  it('không còn bộ thẻ số dư/KPI lặp với Tổng quan, lọc Quỹ qua select và mở Chi tiết / Lập phiếu chi', async () => {
     vi.spyOn(cashbookService, 'getCashAccounts').mockResolvedValue([
       {
         id: 'safe-1',
@@ -35,9 +35,7 @@ describe('CashbookPage (Giao diện Sổ quỹ thu chi chuẩn thiết kế)', (
         accountType: 'CASH',
         isSafeDeposit: true,
         currentBalance: 8_000_000,
-        initialBalance: 0,
         isActive: true,
-        currency: 'VND',
       },
       {
         id: 'till-1',
@@ -47,9 +45,7 @@ describe('CashbookPage (Giao diện Sổ quỹ thu chi chuẩn thiết kế)', (
         accountType: 'CASH',
         isSafeDeposit: false,
         currentBalance: 2_000_000,
-        initialBalance: 0,
         isActive: true,
-        currency: 'VND',
       },
       {
         id: 'bank-1',
@@ -59,20 +55,10 @@ describe('CashbookPage (Giao diện Sổ quỹ thu chi chuẩn thiết kế)', (
         accountType: 'BANK',
         isSafeDeposit: false,
         currentBalance: 15_000_000,
-        initialBalance: 0,
         isActive: true,
-        currency: 'VND',
       },
     ]);
-    vi.spyOn(cashbookService, 'getSummaryKPI').mockResolvedValue({
-      totalOpeningBalance: 20_000_000,
-      totalReceipts: 6_000_000,
-      totalPayments: 1_000_000,
-      totalClosingBalance: 25_000_000,
-      totalCashInDrawers: 2_000_000,
-      totalBankDeposits: 15_000_000,
-      totalSafeDepositBalance: 8_000_000,
-    });
+    const summarySpy = vi.spyOn(cashbookService, 'getSummaryKPI');
     const txSpy = vi.spyOn(cashbookService, 'getTransactions').mockResolvedValue({
       items: [
         {
@@ -88,16 +74,14 @@ describe('CashbookPage (Giao diện Sổ quỹ thu chi chuẩn thiết kế)', (
           counterpartyType: 'SUPPLIER',
           counterpartyName: 'EVN',
           description: 'Tiền điện tháng 12',
-          referenceDocType: 'MANUAL',
-          taxTreatment: 'DeductibleExpense',
-          isAutomated: false,
+          sourceType: 'MANUAL',
+          isTaxApplicable: true,
           createdBy: 'Chủ cửa hàng',
           createdAt: new Date().toISOString(),
         },
       ],
       totalItems: 1,
     });
-    const triageSpy = vi.spyOn(cashbookService, 'getPendingTriage').mockResolvedValue([{ id: 'tr-1' } as never]);
 
     render(
       <MemoryRouter>
@@ -107,16 +91,14 @@ describe('CashbookPage (Giao diện Sổ quỹ thu chi chuẩn thiết kế)', (
 
     await waitFor(() => expect(screen.getByText('PC-2026-01')).toBeTruthy());
 
-    // Đã bỏ bộ 4 thẻ quỹ và nút Hộp phân loại; không gọi API getPendingTriage
+    // Đã bỏ toàn bộ khối 4 thẻ KPI số dư quỹ (xem tập trung tại trang Tổng quan Tài chính) và Hộp phân loại
     expect(screen.queryByRole('group', { name: 'Chọn quỹ xem sổ' })).toBeNull();
     expect(screen.queryByText(/Hộp phân loại/i)).toBeNull();
-    expect(triageSpy).not.toHaveBeenCalled();
-
-    // Giữ đúng 4 thẻ KPI tổng hợp trong kỳ
-    expect(screen.getByText('Quỹ đầu kỳ')).toBeTruthy();
-    expect(screen.getByText('Tổng thu trong kỳ')).toBeTruthy();
-    expect(screen.getByText('Tổng chi trong kỳ')).toBeTruthy();
-    expect(screen.getByText('Tồn quỹ cuối kỳ')).toBeTruthy();
+    expect(screen.queryByText('Quỹ đầu kỳ')).toBeNull();
+    expect(screen.queryByText('Tổng thu trong kỳ')).toBeNull();
+    expect(screen.queryByText('Tổng chi trong kỳ')).toBeNull();
+    expect(screen.queryByText('Tồn quỹ cuối kỳ')).toBeNull();
+    expect(summarySpy).not.toHaveBeenCalled();
 
     // Nút Tìm kiếm và Đặt lại trên thanh lọc chỉ hiển thị icon
     const searchBtn = screen.getByRole('button', { name: 'Tìm kiếm' });
@@ -135,11 +117,12 @@ describe('CashbookPage (Giao diện Sổ quỹ thu chi chuẩn thiết kế)', (
       )
     );
 
-    // Mở Chi tiết phiếu thu chi từ nút "Chi tiết" (kiểm tra hiển thị Người lập phiếu)
-    fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết giao dịch' }));
+    // Bấm trực tiếp vào dòng phiếu thu chi để mở Chi tiết (không còn cột nút "Chi tiết" thừa)
+    fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết giao dịch PC-2026-01' }));
     expect(screen.getByRole('dialog')).toBeTruthy();
     expect(screen.getByText(/Chi tiết giao dịch PC-2026-01/i)).toBeTruthy();
     expect(screen.getByText('Người lập phiếu')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Đảo bút toán/i })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Đóng chi tiết' }));
 
     // Khi đang lọc Ngân hàng, bấm Lập phiếu chi mở thẳng dialog cho Ngân hàng
@@ -147,17 +130,9 @@ describe('CashbookPage (Giao diện Sổ quỹ thu chi chuẩn thiết kế)', (
     expect(screen.getByRole('heading', { name: 'Lập phiếu chi' })).toBeTruthy();
   });
 
-  it('chuyển trang chỉ gọi lại getTransactions, không gọi thừa getCashAccounts và getSummaryKPI', async () => {
+  it('chuyển trang chỉ gọi lại getTransactions, không gọi thừa getCashAccounts và không gọi getSummaryKPI', async () => {
     const accountsSpy = vi.spyOn(cashbookService, 'getCashAccounts').mockResolvedValue([]);
-    const summarySpy = vi.spyOn(cashbookService, 'getSummaryKPI').mockResolvedValue({
-      totalOpeningBalance: 10_000_000,
-      totalReceipts: 2_000_000,
-      totalPayments: 500_000,
-      totalClosingBalance: 11_500_000,
-      totalCashInDrawers: 0,
-      totalBankDeposits: 0,
-      totalSafeDepositBalance: 11_500_000,
-    });
+    const summarySpy = vi.spyOn(cashbookService, 'getSummaryKPI');
     const txSpy = vi.spyOn(cashbookService, 'getTransactions').mockResolvedValue({
       items: [
         {
@@ -173,9 +148,8 @@ describe('CashbookPage (Giao diện Sổ quỹ thu chi chuẩn thiết kế)', (
           counterpartyType: 'CUSTOMER',
           counterpartyName: 'Khách lẻ',
           description: 'Trang 1',
-          referenceDocType: 'MANUAL',
-          taxTreatment: 'TaxableRevenue',
-          isAutomated: false,
+          sourceType: 'MANUAL',
+          isTaxApplicable: true,
           createdBy: 'Nguyễn Văn A',
           createdAt: new Date().toISOString(),
         },
@@ -191,7 +165,7 @@ describe('CashbookPage (Giao diện Sổ quỹ thu chi chuẩn thiết kế)', (
 
     await waitFor(() => expect(screen.getByText('PT-PAGE-01')).toBeTruthy());
     expect(accountsSpy).toHaveBeenCalledTimes(1);
-    expect(summarySpy).toHaveBeenCalledTimes(1);
+    expect(summarySpy).not.toHaveBeenCalled();
     expect(txSpy).toHaveBeenCalledTimes(1);
 
     // Bấm sang trang 2: chỉ gọi lại getTransactions(filter, 2, 10)
@@ -201,7 +175,7 @@ describe('CashbookPage (Giao diện Sổ quỹ thu chi chuẩn thiết kế)', (
       expect(txSpy).toHaveBeenCalledWith(expect.any(Object), 2, 10)
     );
     expect(accountsSpy).toHaveBeenCalledTimes(1);
-    expect(summarySpy).toHaveBeenCalledTimes(1);
+    expect(summarySpy).not.toHaveBeenCalled();
   });
 
   it('hiển thị đúng thông báo lỗi vietnameseMessage từ Backend thay vì nuốt lỗi chung chung', async () => {
@@ -262,8 +236,8 @@ describe('CashbookPage (Giao diện Sổ quỹ thu chi chuẩn thiết kế)', (
         counterpartyType: 'INTERNAL',
         counterpartyName: 'Chủ tiệm',
         description: 'Nạp vốn',
-        referenceDocType: 'MANUAL',
-        isAutomated: false,
+        sourceType: 'MANUAL',
+        isTaxApplicable: false,
         createdBy: 'Nguyễn Văn Chủ',
         createdAt: new Date().toISOString(),
       },

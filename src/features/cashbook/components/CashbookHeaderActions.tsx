@@ -10,7 +10,7 @@ import {
   Banknote,
   Landmark,
 } from 'lucide-react';
-import type { CashbookFundTab } from './CashbookFundCards';
+import type { CashbookFundTab } from '../types/cashbook.types';
 
 interface CashbookHeaderActionsProps {
   activeFund: CashbookFundTab;

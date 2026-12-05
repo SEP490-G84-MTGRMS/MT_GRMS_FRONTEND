@@ -17,9 +17,7 @@ const SAFE_ZERO: CashAccount = {
   accountType: 'CASH',
   isSafeDeposit: true,
   currentBalance: 0,
-  initialBalance: 0,
   isActive: true,
-  currency: 'VND',
 };
 
 const TILL_ACC: CashAccount = {
@@ -30,9 +28,7 @@ const TILL_ACC: CashAccount = {
   accountType: 'CASH',
   isSafeDeposit: false,
   currentBalance: 500_000,
-  initialBalance: 0,
   isActive: true,
-  currency: 'VND',
 };
 
 describe('InternalTransferModal (Chuyển hai két Safe <-> Till)', () => {
