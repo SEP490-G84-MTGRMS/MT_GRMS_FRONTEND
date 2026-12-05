@@ -47,7 +47,7 @@ function formatTransactionCsvRow(tx: LedgerTransaction): string {
     paymentAmount,
     tx.balanceAfter,
     escapeCsvCell(tx.description),
-    escapeCsvCell(tx.createdBy || 'Hệ thống'),
+    escapeCsvCell(tx.createdBy || ''),
     escapeCsvCell(statusLabel),
     escapeCsvCell(tx.sourceType),
   ].join(',');

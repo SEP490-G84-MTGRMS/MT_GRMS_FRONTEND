@@ -134,7 +134,7 @@ export const CashbookDetailModal: FC<CashbookDetailModalProps> = ({
             </div>
             <div>
               <div style={{ fontSize: 12, color: '#64748b' }}>Người lập phiếu</div>
-              <div style={{ fontWeight: 600 }}>{transaction.createdBy || 'Hệ thống'}</div>
+              <div style={{ fontWeight: 600 }}>{transaction.createdBy || '—'}</div>
             </div>
             <div>
               <div style={{ fontSize: 12, color: '#64748b' }}>Xử lý thuế HKD</div>

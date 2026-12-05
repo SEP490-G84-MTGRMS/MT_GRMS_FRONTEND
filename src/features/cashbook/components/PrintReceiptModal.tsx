@@ -178,7 +178,7 @@ export const PrintReceiptModal: FC<PrintReceiptModalProps> = ({
 
             <span style={{ color: '#64748B', fontWeight: 600 }}>Người lập phiếu:</span>
             <span style={{ color: '#334155', fontWeight: 600 }}>
-              {transaction.createdBy || 'Hệ thống'}
+              {transaction.createdBy || '—'}
             </span>
           </div>
 
