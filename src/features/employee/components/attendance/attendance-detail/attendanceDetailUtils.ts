@@ -5,8 +5,76 @@
  * - Kiểm tra hợp lệ đầu vào khi chấm công thủ công và lý do hủy chấm công.
  * - Sinh cấu hình badge trạng thái hiển thị cho Nhân viên và Chủ cửa hàng / Quản lý.
  */
-import type { AttendanceRecord } from '../../../types';
+import type { AttendanceRecord, ScheduleAdjustmentItem } from '../../../types';
 import type { ScheduleResponse } from '../../../api/scheduleApi';
+
+/** Các gợi ý loại phạt vi phạm phổ biến */
+export const PENALTY_PRESET_OPTIONS = [
+  'Đi muộn',
+  'Về sớm',
+  'Nghỉ không phép',
+  'Làm hỏng / vỡ đồ',
+  'Vi phạm nội quy',
+] as const;
+
+/** Các gợi ý loại thưởng phổ biến */
+export const BONUS_PRESET_OPTIONS = [
+  'Thưởng doanh thu',
+  'Thưởng chuyên cần',
+  'Thưởng hiệu suất',
+  'Thưởng bán hàng',
+] as const;
+
+/**
+ * Chuẩn hóa loại điều chỉnh ca làm việc (`'Bonus' | 'Penalty'` hoặc enum số `1 | 2`).
+ */
+export function normalizeScheduleAdjustmentType(
+  raw?: string | number | null
+): 'Bonus' | 'Penalty' | null {
+  if (raw === 1 || raw === '1') return 'Bonus';
+  if (raw === 2 || raw === '2') return 'Penalty';
+  if (typeof raw === 'string') {
+    const normalized = raw.trim().toLowerCase();
+    if (normalized === 'bonus') return 'Bonus';
+    if (normalized === 'penalty') return 'Penalty';
+  }
+  return null;
+}
+
+/**
+ * Phân tích chuỗi JSON `adjustmentsJson` từ API thành danh sách `ScheduleAdjustmentItem[]`.
+ * Hỗ trợ cả `type: 'Bonus' | 'Penalty'` lẫn enum số `1 | 2` và tên trường camelCase / PascalCase.
+ */
+export function parseScheduleAdjustments(json?: string | null): ScheduleAdjustmentItem[] {
+  if (!json || !json.trim()) return [];
+  try {
+    const parsed: unknown = JSON.parse(json);
+    if (!Array.isArray(parsed)) return [];
+    const items: ScheduleAdjustmentItem[] = [];
+    for (const entry of parsed) {
+      if (!entry || typeof entry !== 'object') continue;
+      const obj = entry as Record<string, unknown>;
+      const type = normalizeScheduleAdjustmentType(
+        (obj.type ?? obj.Type) as string | number | null | undefined
+      );
+      if (!type) continue;
+      const rawName = obj.name ?? obj.Name;
+      const name = typeof rawName === 'string' ? rawName.trim() : '';
+      if (!name) continue;
+      const rawCount = Number(obj.count ?? obj.Count);
+      const count = Number.isFinite(rawCount) && rawCount >= 1 ? Math.floor(rawCount) : 1;
+      const rawUnit = Number(obj.unitAmount ?? obj.UnitAmount);
+      const unitAmount = Number.isFinite(rawUnit) && rawUnit >= 0 ? rawUnit : 0;
+      const rawTotal = Number(obj.totalAmount ?? obj.TotalAmount);
+      const totalAmount =
+        Number.isFinite(rawTotal) && rawTotal >= 0 ? rawTotal : count * unitAmount;
+      items.push({ type, name, count, unitAmount, totalAmount });
+    }
+    return items;
+  } catch {
+    return [];
+  }
+}
 
 /**
  * Ba chế độ chấm công thủ công hỗ trợ trong modal chi tiết:

@@ -11,6 +11,7 @@ import {
   payslipApi,
   mapBackendDetailToDetailedRecord,
   extractErrorMessage,
+  groupPayslipAllowanceItems,
 } from '../../../api/payslipApi';
 import { scheduleApi } from '../../../api/scheduleApi';
 import type { ScheduleResponse } from '../../../api/scheduleApi';
@@ -121,6 +122,10 @@ export const PayslipDetailModal: React.FC<PayslipDetailModalProps> = ({
 
   /** Cờ điều khiển đóng/mở sub-modal diễn giải cách tính Lương chính */
   const [showBaseSalaryModal, setShowBaseSalaryModal] = useState<boolean>(false);
+  /** Loại sub-modal chi tiết đang mở cho Phụ cấp / Thưởng / Phạt - Khấu trừ */
+  const [detailBreakdownModal, setDetailBreakdownModal] = useState<
+    'allowance' | 'bonus' | 'penalty' | null
+  >(null);
 
   /**
    * Effect nạp chi tiết phiếu lương khi modal mở hoặc khi `payslipId` / `initialPayslip` thay đổi.
@@ -131,6 +136,7 @@ export const PayslipDetailModal: React.FC<PayslipDetailModalProps> = ({
     if (isOpen) {
       setActiveTab('payment');
       setShowBaseSalaryModal(false);
+      setDetailBreakdownModal(null);
       setSchedules([]);
       setScheduleError(null);
       setPaymentHistory([]);
@@ -303,7 +309,16 @@ export const PayslipDetailModal: React.FC<PayslipDetailModalProps> = ({
    */
   const renderBreakdownTab = (payslip: PayslipDetailedRecord) => {
     const paid = payslip.status === 'PAID';
-    const totalAllowanceAmount = payslip.totalAllowance ?? 0;
+    const { allowanceItems, bonusItems, penaltyItems } = groupPayslipAllowanceItems(payslip);
+    const totalAllowanceAmount =
+      payslip.totalAllowance ??
+      allowanceItems.reduce((sum, item) => sum + (item.amount || 0), 0);
+    const totalBonusAmount =
+      payslip.totalBonus ??
+      bonusItems.reduce((sum, item) => sum + (item.amount || 0), 0);
+    const totalPenaltyAmount =
+      payslip.totalPenalty ??
+      penaltyItems.reduce((sum, item) => sum + (item.amount || 0), 0);
 
     const periodParts = (payslip.periodMonth || '').split('-');
     const periodYearNum = Number(periodParts[0]);
@@ -395,14 +410,19 @@ export const PayslipDetailModal: React.FC<PayslipDetailModalProps> = ({
             </span>
           </div>
 
-          {payslip.salaryType !== 'HOURLY' && (payslip.unpaidLeaveDays || 0) > 0 && (
-            <div className="pdm-info-row">
-              <span className="pdm-label">Nghỉ không lương :</span>
-              <span className="pdm-val--warning">
-                {payslip.unpaidLeaveDays} ngày
-              </span>
-            </div>
-          )}
+          <div className="pdm-info-row">
+            <span className="pdm-label">Nghỉ có lương :</span>
+            <span className="pdm-val--normal">
+              {payslip.paidLeaveDays || 0} ngày
+            </span>
+          </div>
+
+          <div className="pdm-info-row">
+            <span className="pdm-label">Nghỉ không lương :</span>
+            <span className={(payslip.unpaidLeaveDays || 0) > 0 ? 'pdm-val--warning' : 'pdm-val--normal'}>
+              {payslip.unpaidLeaveDays || 0} ngày
+            </span>
+          </div>
 
           {paid && (
             <div className="pdm-info-row">
@@ -437,19 +457,55 @@ export const PayslipDetailModal: React.FC<PayslipDetailModalProps> = ({
 
           <div className="pdm-amount-row">
             <span className="pdm-label">Phụ cấp :</span>
-            <span className="pdm-amount-accent">
+            <button
+              type="button"
+              onClick={() => setDetailBreakdownModal('allowance')}
+              title="Xem chi tiết các khoản phụ cấp"
+              className="pdm-base-salary-link"
+            >
               {formatPayslipAmount(totalAllowanceAmount)}
-            </span>
+            </button>
           </div>
 
-          <div className="pdm-amount-row pdm-amount-row--spaced">
+          <div className="pdm-amount-row">
+            <span className="pdm-label">Thưởng :</span>
+            <button
+              type="button"
+              onClick={() => setDetailBreakdownModal('bonus')}
+              title="Xem chi tiết các khoản thưởng"
+              className={`pdm-base-salary-link ${totalBonusAmount > 0 ? 'pdm-base-salary-link--bonus' : ''}`}
+            >
+              {formatPayslipAmount(totalBonusAmount)}
+            </button>
+          </div>
+
+          <div className="pdm-amount-row pdm-amount-row--spaced pdm-amount-row--subtotal">
             <strong className="pdm-val-strong">Tổng thu nhập (I) :</strong>
             <strong className="pdm-val-strong">{formatPayslipAmount(payslip.totalEarnings)}</strong>
           </div>
 
+          <div className="pdm-amount-row">
+            <span className="pdm-label">Bảo hiểm bắt buộc :</span>
+            <span className="pdm-amount-medium">
+              {formatPayslipAmount(payslip.socialInsurance)}
+            </span>
+          </div>
+
+          <div className="pdm-amount-row">
+            <span className="pdm-label">Phạt / Khấu trừ :</span>
+            <button
+              type="button"
+              onClick={() => setDetailBreakdownModal('penalty')}
+              title="Xem chi tiết các khoản phạt / khấu trừ"
+              className={`pdm-base-salary-link ${totalPenaltyAmount > 0 ? 'pdm-base-salary-link--penalty' : ''}`}
+            >
+              {formatPayslipAmount(totalPenaltyAmount)}
+            </button>
+          </div>
+
           <div>
             <div className="pdm-amount-row">
-              <span className="pdm-label">Giảm trừ / Tạm ứng (II) :</span>
+              <span className="pdm-label">Khấu trừ tạm ứng :</span>
               <span className="pdm-amount-accent">
                 {formatPayslipAmount(payslip.advanceDeduction)}
               </span>
@@ -461,18 +517,16 @@ export const PayslipDetailModal: React.FC<PayslipDetailModalProps> = ({
             )}
           </div>
 
-          <div className="pdm-amount-row">
-            <span className="pdm-label">Bảo hiểm bắt buộc (III) :</span>
-            <span className="pdm-amount-medium">
-              {formatPayslipAmount(payslip.socialInsurance)}
-            </span>
+          <div className="pdm-amount-row pdm-amount-row--spaced pdm-amount-row--subtotal">
+            <strong className="pdm-val-strong">Tổng giảm trừ (II) :</strong>
+            <strong className="pdm-val-strong">{formatPayslipAmount(payslip.totalDeductions)}</strong>
           </div>
 
           <div className="pdm-amount-row--top">
             <div>
-              <div className="pdm-net-label">Lương thực nhận (IV) :</div>
+              <div className="pdm-net-label">Lương thực nhận (III) :</div>
               <div className="pdm-net-formula">
-                (IV) = (I) - (II) - (III)
+                (III) = (I) - (II)
               </div>
             </div>
             <span className="pdm-net-value">
@@ -819,6 +873,134 @@ export const PayslipDetailModal: React.FC<PayslipDetailModalProps> = ({
     );
   };
 
+  /**
+   * Render sub-modal chi tiết từng khoản Phụ cấp / Thưởng / Phạt - Khấu trừ
+   * khi người dùng click vào tổng số tiền tương ứng trên phiếu lương.
+   */
+  const renderItemizedBreakdownDialog = (
+    payslip: PayslipDetailedRecord,
+    kind: 'allowance' | 'bonus' | 'penalty'
+  ) => {
+    const { allowanceItems, bonusItems, penaltyItems } = groupPayslipAllowanceItems(payslip);
+    const totalAllowance =
+      payslip.totalAllowance ?? allowanceItems.reduce((sum, item) => sum + (item.amount || 0), 0);
+    const totalBonus =
+      payslip.totalBonus ?? bonusItems.reduce((sum, item) => sum + (item.amount || 0), 0);
+    const totalPenalty =
+      payslip.totalPenalty ?? penaltyItems.reduce((sum, item) => sum + (item.amount || 0), 0);
+
+    const config =
+      kind === 'bonus'
+        ? {
+            title: 'Thưởng',
+            ariaLabel: 'Chi tiết thưởng',
+            closeAriaLabel: 'Đóng chi tiết thưởng',
+            emptyText: 'Không có khoản thưởng nào trong kỳ lương này.',
+            items: bonusItems,
+            total: totalBonus,
+            amountClass: 'pdm-itemized-amount--bonus',
+          }
+        : kind === 'penalty'
+          ? {
+              title: 'Phạt / Khấu trừ',
+              ariaLabel: 'Chi tiết phạt / khấu trừ',
+              closeAriaLabel: 'Đóng chi tiết phạt / khấu trừ',
+              emptyText: 'Không có khoản phạt / khấu trừ nào trong kỳ lương này.',
+              items: penaltyItems,
+              total: totalPenalty,
+              amountClass: 'pdm-itemized-amount--penalty',
+            }
+          : {
+              title: 'Phụ cấp',
+              ariaLabel: 'Chi tiết phụ cấp',
+              closeAriaLabel: 'Đóng chi tiết phụ cấp',
+              emptyText: 'Không có khoản phụ cấp nào trong kỳ lương này.',
+              items: allowanceItems,
+              total: totalAllowance,
+              amountClass: 'pdm-base-cell-earned',
+            };
+
+    return (
+      <div
+        className="emp-modal-overlay pdm-base-overlay"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) setDetailBreakdownModal(null);
+        }}
+      >
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={config.ariaLabel}
+          className="pdm-base-dialog"
+        >
+          <div className="pdm-base-header">
+            <div className="pdm-base-header-info">
+              <h3 className="pdm-base-title">{config.title}</h3>
+              <div className="pdm-base-meta">
+                <span>Nhân viên: {payslip.employeeName}</span>
+                <span className="pdm-base-sep">|</span>
+                <span>Kỳ lương: {payslip.periodMonth}</span>
+              </div>
+            </div>
+            <button
+              type="button"
+              className="emp-modal-close-btn"
+              onClick={() => setDetailBreakdownModal(null)}
+              aria-label={config.closeAriaLabel}
+            >
+              &times;
+            </button>
+          </div>
+
+          <div className="pdm-base-body">
+            {config.items.length === 0 ? (
+              <div className="pdm-itemized-empty">{config.emptyText}</div>
+            ) : (
+              <table className="pdm-base-table pdm-itemized-table">
+                <thead>
+                  <tr>
+                    <th className="pdm-itemized-col-index">STT</th>
+                    <th className="pdm-itemized-col-name">Khoản mục</th>
+                    <th>Thành tiền</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {config.items.map((item, idx) => (
+                    <tr key={`${kind}-${idx}`}>
+                      <td className="pdm-base-cell pdm-itemized-col-index">{idx + 1}</td>
+                      <td className="pdm-base-cell pdm-itemized-col-name">{item.name}</td>
+                      <td className={`pdm-base-cell-earned ${config.amountClass}`}>
+                        {formatPayslipAmount(item.amount)}
+                      </td>
+                    </tr>
+                  ))}
+                  <tr className="pdm-itemized-total-row">
+                    <td className="pdm-base-cell pdm-itemized-col-name" colSpan={2}>
+                      Tổng cộng
+                    </td>
+                    <td className={`pdm-base-cell-earned ${config.amountClass}`}>
+                      {formatPayslipAmount(config.total)}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            )}
+          </div>
+
+          <div className="pdm-base-footer">
+            <button
+              type="button"
+              className="emp-btn emp-btn-secondary pdm-base-close-btn"
+              onClick={() => setDetailBreakdownModal(null)}
+            >
+              Bỏ qua
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div className="emp-modal-overlay">
       <div className="emp-modal-card pdm-modal-card">
@@ -921,6 +1103,11 @@ export const PayslipDetailModal: React.FC<PayslipDetailModalProps> = ({
 
       {/* Sub-modal chi tiết Lương chính */}
       {showBaseSalaryModal && effectivePayslip && renderBaseSalaryDialog(effectivePayslip)}
+
+      {/* Sub-modal chi tiết Phụ cấp / Thưởng / Phạt - Khấu trừ */}
+      {detailBreakdownModal &&
+        effectivePayslip &&
+        renderItemizedBreakdownDialog(effectivePayslip, detailBreakdownModal)}
     </div>
   );
 };

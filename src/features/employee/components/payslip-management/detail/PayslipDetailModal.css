@@ -213,14 +213,73 @@
   text-underline-offset: 3px;
 }
 
+.pdm-base-salary-link--bonus {
+  color: #047857;
+}
+
+.pdm-base-salary-link--penalty {
+  color: #B91C1C;
+}
+
 .pdm-amount-accent {
   color: var(--blue-primary, #0F766E);
   font-weight: 500;
 }
 
+.pdm-amount-bonus {
+  color: #047857;
+  font-weight: 600;
+}
+
+.pdm-amount-penalty {
+  color: #B91C1C;
+  font-weight: 600;
+}
+
 .pdm-amount-medium {
   color: #1E293B;
   font-weight: 500;
+}
+
+.pdm-amount-row--subtotal {
+  padding-top: 6px;
+  border-top: 1px dashed #E2E8F0;
+}
+
+.pdm-itemized-empty {
+  padding: 20px 12px;
+  text-align: center;
+  font-size: 13px;
+  color: #64748B;
+}
+
+.pdm-itemized-table th.pdm-itemized-col-index,
+.pdm-itemized-table td.pdm-itemized-col-index {
+  width: 64px;
+  text-align: center;
+}
+
+.pdm-itemized-table th.pdm-itemized-col-name,
+.pdm-itemized-table td.pdm-itemized-col-name {
+  text-align: left;
+}
+
+.pdm-itemized-total-row td {
+  font-weight: 700;
+  background-color: #F8FAFC;
+  border-top: 1px solid #E2E8F0;
+}
+
+.pdm-base-cell-earned.pdm-itemized-amount--bonus {
+  color: #047857;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pdm-base-cell-earned.pdm-itemized-amount--penalty {
+  color: #B91C1C;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .pdm-debt-note {

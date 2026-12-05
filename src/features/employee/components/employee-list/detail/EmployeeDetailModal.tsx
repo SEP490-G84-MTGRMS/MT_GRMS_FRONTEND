@@ -53,6 +53,17 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
     }
   }, [isOpen, initialEmployee?.id, fetchDetail]);
 
+  /** Đồng bộ lại trạng thái làm việc trong modal khi danh sách cha cập nhật (Ngừng làm việc / Kích hoạt lại) */
+  React.useEffect(() => {
+    if (!isOpen || !initialEmployee) return;
+    setDetail((prev) => {
+      if (!prev || prev.id !== initialEmployee.id || prev.status === initialEmployee.status) {
+        return prev;
+      }
+      return { ...prev, status: initialEmployee.status };
+    });
+  }, [isOpen, initialEmployee?.id, initialEmployee?.status]);
+
   const employee = detail || initialEmployee;
 
   const [activeTab, setActiveTab] = useState<'info' | 'salary'>(

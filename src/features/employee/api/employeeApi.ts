@@ -107,7 +107,10 @@ export const employeeApi = {
    */
   async updateEmployeeStatus(id: string, status: 'active' | 'inactive'): Promise<boolean> {
     const res = await httpClient.patch<ApiResponse<object>>(`/employees/${id}/status`, { status });
-    return !!res.data?.success;
+    if (!res.data?.success) {
+      throw new Error(res.data?.message || 'Cập nhật trạng thái nhân viên thất bại.');
+    }
+    return true;
   },
 
   /**

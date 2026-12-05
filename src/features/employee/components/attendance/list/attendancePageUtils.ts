@@ -240,6 +240,9 @@ export const mapScheduleToAttendanceRecord = (
     approvalType: s.approvalType || undefined,
     approvalStatus: String(s.approvalStatus ?? ''),
     note: s.approvalReason || undefined,
+    bonusAmount: s.bonusAmount ?? 0,
+    penaltyAmount: s.penaltyAmount ?? 0,
+    adjustmentsJson: s.adjustmentsJson ?? null,
   };
 };
 

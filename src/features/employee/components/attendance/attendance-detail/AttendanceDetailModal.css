@@ -44,7 +44,6 @@
 
 .emp-modal-card.adm-card {
   width: 100%;
-  height: auto;
   max-height: calc(100dvh - 32px);
   border-radius: 16px;
   overflow: hidden;
@@ -55,12 +54,12 @@
 
 .emp-modal-card.adm-card--staff {
   max-width: min(760px, 100%);
-  min-height: min(540px, calc(100dvh - 32px));
+  height: min(600px, calc(100dvh - 32px));
 }
 
 .emp-modal-card.adm-card--owner {
   max-width: min(920px, 100%);
-  min-height: min(620px, calc(100dvh - 32px));
+  height: min(720px, calc(100dvh - 32px));
 }
 
 .emp-modal-header.adm-header {
@@ -727,4 +726,294 @@
   color: #DC2626;
   font-size: 12px;
   margin-top: 4px;
+}
+
+/* ─── Thanh 3 tab ngang (Chấm công | Phạt vi phạm | Thưởng) ─── */
+.adm-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 20px;
+  background: #FFFFFF;
+  border-bottom: 1px solid #E2E8F0;
+  flex-shrink: 0;
+  overflow-x: auto;
+}
+
+.adm-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 11px 14px;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #64748B;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.adm-tab-btn:hover {
+  color: #1E293B;
+}
+
+.adm-tab-btn--active {
+  color: #2563EB;
+  border-bottom-color: #2563EB;
+}
+
+.adm-tab-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.adm-tab-badge--penalty {
+  background: #FEF2F2;
+  color: #DC2626;
+  border: 1px solid #FECACA;
+}
+
+.adm-tab-badge--bonus {
+  background: #ECFDF5;
+  color: #059669;
+  border: 1px solid #A7F3D0;
+}
+
+/* ─── Bảng Phạt vi phạm / Thưởng trong AttendanceDetailModal ─── */
+.adm-adj-section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.adm-adj-table-wrap {
+  border: 1px solid #E2E8F0;
+  border-radius: 10px;
+  overflow-x: auto;
+  background: #FFFFFF;
+}
+
+.adm-adj-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.adm-adj-table thead th {
+  background: #F8FAFC;
+  color: #475569;
+  font-weight: 700;
+  font-size: 12.5px;
+  text-align: left;
+  padding: 10px 12px;
+  border-bottom: 1px solid #E2E8F0;
+  white-space: nowrap;
+}
+
+.adm-adj-table tbody td {
+  padding: 10px 12px;
+  border-bottom: 1px solid #F1F5F9;
+  vertical-align: top;
+}
+
+.adm-adj-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.adm-adj-col-name {
+  min-width: 220px;
+}
+
+.adm-adj-col-count {
+  width: 92px;
+  text-align: center !important;
+}
+
+.adm-adj-col-unit {
+  width: 155px;
+  text-align: right !important;
+}
+
+.adm-adj-col-total {
+  width: 135px;
+  text-align: right !important;
+}
+
+.adm-adj-col-action {
+  width: 46px;
+  text-align: center !important;
+}
+
+.adm-adj-name-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.emp-form-select.adm-adj-select {
+  width: 100%;
+  height: 34px;
+  font-size: 13px;
+  padding: 0 10px;
+  box-sizing: border-box;
+}
+
+.emp-form-input.adm-adj-custom-input {
+  width: 100%;
+  height: 32px;
+  font-size: 12.5px;
+  padding: 0 10px;
+  box-sizing: border-box;
+}
+
+.adm-adj-readonly-name {
+  font-weight: 600;
+  color: #0F172A;
+  line-height: 34px;
+}
+
+.emp-form-input.adm-adj-count-input {
+  width: 72px;
+  height: 34px;
+  font-size: 13px;
+  text-align: center;
+  padding: 0 6px;
+  margin: 0 auto;
+  display: block;
+  box-sizing: border-box;
+}
+
+.emp-form-input.adm-adj-unit-input {
+  width: 100%;
+  height: 34px;
+  font-size: 13px;
+  text-align: right;
+  padding: 0 10px;
+  box-sizing: border-box;
+}
+
+.adm-adj-total-cell {
+  text-align: right;
+  font-weight: 700;
+  font-size: 13.5px;
+  line-height: 34px;
+  white-space: nowrap;
+}
+
+.adm-adj-total-cell--penalty {
+  color: #DC2626;
+}
+
+.adm-adj-total-cell--bonus {
+  color: #059669;
+}
+
+.adm-adj-action-cell {
+  text-align: center;
+  vertical-align: middle !important;
+}
+
+.adm-adj-delete-btn {
+  background: transparent;
+  border: none;
+  color: #EF4444;
+  cursor: pointer;
+  padding: 6px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.15s ease;
+}
+
+.adm-adj-delete-btn:hover {
+  background: #FEF2F2;
+}
+
+.adm-adj-empty {
+  text-align: center;
+  color: #94A3B8;
+  padding: 28px 16px !important;
+  font-size: 13px;
+}
+
+.adm-adj-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 10px 14px;
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 10px;
+}
+
+.adm-adj-add-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.adm-adj-add-btn--penalty {
+  background: #FEF2F2;
+  border: 1px solid #FECACA;
+  color: #DC2626;
+}
+
+.adm-adj-add-btn--penalty:hover {
+  background: #FEE2E2;
+}
+
+.adm-adj-add-btn--bonus {
+  background: #ECFDF5;
+  border: 1px solid #A7F3D0;
+  color: #059669;
+}
+
+.adm-adj-add-btn--bonus:hover {
+  background: #D1FAE5;
+}
+
+.adm-adj-summary {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.adm-adj-summary-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #334155;
+}
+
+.adm-adj-summary-value {
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.adm-adj-summary-value--penalty {
+  color: #DC2626;
+}
+
+.adm-adj-summary-value--bonus {
+  color: #059669;
 }

@@ -1,5 +1,8 @@
 // ─── DTO giao tiếp API Quản lý Bảng lương & Phiếu lương ───
 
+/** Phân loại khoản phụ cấp / thưởng / phạt hiển thị trong chi tiết phiếu lương */
+export type AllowanceType = 'Allowance' | 'Bonus' | 'Penalty';
+
 /** Hình thức trả lương trên API bảng lương & phiếu lương */
 export const PayrollSalaryType = {
   Monthly: 'Monthly', // Lương cố định theo tháng
@@ -16,10 +19,11 @@ export const PayslipStatus = {
 } as const;
 export type PayslipStatus = (typeof PayslipStatus)[keyof typeof PayslipStatus];
 
-/** Một khoản phụ cấp đi kèm trong phiếu lương */
+/** Một khoản phụ cấp / thưởng / phạt đi kèm trong phiếu lương */
 export interface PayslipAllowanceItemDto {
   name: string;
   amount: number;
+  type?: AllowanceType | number | string | null;
 }
 
 /** Dữ liệu gửi lên khi khởi tạo hoặc tính lại bảng lương hàng loạt theo tháng */
@@ -111,6 +115,8 @@ export interface PayslipResponse {
   baseSalaryEarned: number;
   overtimePay: number;
   totalAllowance: number;
+  totalBonus?: number;
+  totalPenalty?: number;
   allowancesDetailJson?: string | null;
   totalEarnings: number;
   advanceDeduction: number;
@@ -180,6 +186,8 @@ export interface PayslipDetailedRecord {
   baseSalaryEarned: number;
   overtimePay: number;
   totalAllowance?: number;
+  totalBonus?: number;
+  allowancesDetailJson?: string | null;
   allowances?: PayslipAllowanceItemDto[];
   totalEarnings: number;
 
@@ -187,6 +195,7 @@ export interface PayslipDetailedRecord {
   advanceDeduction: number;
   remainingDebt?: number;
   socialInsurance: number;
+  totalPenalty?: number;
   totalDeductions: number;
 
   // Thực lĩnh & Thanh toán

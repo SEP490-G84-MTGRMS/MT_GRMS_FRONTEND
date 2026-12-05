@@ -174,4 +174,87 @@ describe('PayslipDetailModal — Base salary breakdown modal', () => {
 
     openSpy.mockRestore();
   });
+
+  it('hiển thị và in tách biệt Phụ cấp, Thưởng và Phạt / Khấu trừ từ allowancesDetailJson', () => {
+    const mockWrite = vi.fn();
+    const mockOpen = vi.fn();
+    const mockClose = vi.fn();
+    const openSpy = vi.spyOn(window, 'open').mockReturnValue({
+      document: { open: mockOpen, write: mockWrite, close: mockClose },
+    } as unknown as Window);
+
+    render(
+      <PayslipDetailModal
+        isOpen
+        onClose={vi.fn()}
+        onPayNow={vi.fn()}
+        payslip={{
+          id: 'p2',
+          payslipCode: 'PL002',
+          employeeId: 'emp-2',
+          employeeCode: 'NV000002',
+          employeeName: 'Tran Van B',
+          branchId: 'br-1',
+          branchName: 'Chi nhánh trung tâm',
+          periodMonth: '2026-11',
+          salaryType: 'MONTHLY',
+          baseRate: 10_000_000,
+          standardDays: 26,
+          workedDays: 26,
+          totalWorkHours: 208,
+          otHours: 0,
+          baseSalaryEarned: 10_000_000,
+          overtimePay: 0,
+          totalAllowance: 500_000,
+          totalBonus: 1_000_000,
+          totalPenalty: 200_000,
+          allowancesDetailJson: JSON.stringify([
+            { name: 'Phụ cấp ăn trưa', amount: 500_000 },
+            { name: 'Thưởng KPI tháng 11', amount: 1_000_000, type: 'Bonus' },
+            { name: 'Phạt đi muộn', amount: 200_000, type: 'Penalty' },
+          ]),
+          totalEarnings: 11_500_000,
+          advanceDeduction: 0,
+          socialInsurance: 1_050_000,
+          totalDeductions: 1_250_000,
+          netSalary: 10_250_000,
+          status: 'UNPAID',
+        }}
+      />
+    );
+
+    expect(screen.queryByText('• Phụ cấp ăn trưa')).toBeNull();
+    expect(screen.queryByText('• Thưởng KPI tháng 11')).toBeNull();
+    expect(screen.queryByText('• Phạt đi muộn')).toBeNull();
+    expect(screen.getByText('Thưởng :')).toBeTruthy();
+    expect(screen.getByText('Phạt / Khấu trừ :')).toBeTruthy();
+
+    // Click vào tổng Phụ cấp -> mở modal chi tiết phụ cấp
+    fireEvent.click(screen.getByTitle('Xem chi tiết các khoản phụ cấp'));
+    expect(screen.getByRole('dialog', { name: 'Chi tiết phụ cấp' })).toBeTruthy();
+    expect(screen.getByText('Phụ cấp ăn trưa')).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('Đóng chi tiết phụ cấp'));
+
+    // Click vào tổng Thưởng -> mở modal chi tiết thưởng
+    fireEvent.click(screen.getByTitle('Xem chi tiết các khoản thưởng'));
+    expect(screen.getByRole('dialog', { name: 'Chi tiết thưởng' })).toBeTruthy();
+    expect(screen.getByText('Thưởng KPI tháng 11')).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('Đóng chi tiết thưởng'));
+
+    // Click vào tổng Phạt / Khấu trừ -> mở modal chi tiết phạt / khấu trừ
+    fireEvent.click(screen.getByTitle('Xem chi tiết các khoản phạt / khấu trừ'));
+    expect(screen.getByRole('dialog', { name: 'Chi tiết phạt / khấu trừ' })).toBeTruthy();
+    expect(screen.getByText('Phạt đi muộn')).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('Đóng chi tiết phạt / khấu trừ'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'In' }));
+    const writtenHtml = mockWrite.mock.calls[0]?.[0] as string;
+    expect(writtenHtml).toContain('Phụ cấp ăn trưa');
+    expect(writtenHtml).toContain('Thưởng');
+    expect(writtenHtml).toContain('Thưởng KPI tháng 11');
+    expect(writtenHtml).toContain('Phạt / Khấu trừ');
+    expect(writtenHtml).toContain('Phạt đi muộn');
+
+    openSpy.mockRestore();
+  });
 });

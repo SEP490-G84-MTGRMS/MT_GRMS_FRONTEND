@@ -8,6 +8,7 @@ import type { ApiResponse, PagedResult } from '../../../api/types';
 import {
   PayrollSalaryType,
   PayslipStatus,
+  type AllowanceType,
   type PayslipDetailedRecord,
   type PayslipAllowanceItemDto,
   type PayslipSummaryDto,
@@ -111,6 +112,8 @@ export function mapBackendSummaryToDetailedRecord(dto: PayslipSummaryDto): Paysl
     paidLeaveDays: 0,
     unpaidLeaveDays: 0,
     totalAllowance: 0,
+    totalBonus: 0,
+    totalPenalty: 0,
     totalEarnings: dto.totalEarnings,
     advanceDeduction: 0,
     socialInsurance: 0,
@@ -123,15 +126,71 @@ export function mapBackendSummaryToDetailedRecord(dto: PayslipSummaryDto): Paysl
   };
 }
 
-export function mapBackendDetailToDetailedRecord(dto: PayslipResponse): PayslipDetailedRecord {
-  let parsedAllowances: PayslipAllowanceItemDto[] = [];
-  if (dto.allowancesDetailJson) {
-    try {
-      parsedAllowances = JSON.parse(dto.allowancesDetailJson);
-    } catch {
-      parsedAllowances = [];
+function normalizeAllowanceType(raw: unknown): AllowanceType {
+  if (raw === 1 || String(raw ?? '').trim().toLowerCase() === 'bonus') return 'Bonus';
+  if (raw === 2 || String(raw ?? '').trim().toLowerCase() === 'penalty') return 'Penalty';
+  return 'Allowance';
+}
+
+export function parsePayslipAllowancesJson(
+  allowancesDetailJson?: string | null
+): PayslipAllowanceItemDto[] {
+  if (!allowancesDetailJson) return [];
+  try {
+    const raw = JSON.parse(allowancesDetailJson);
+    if (!Array.isArray(raw)) return [];
+    return raw.map((item) => ({
+      name: String(item?.name ?? ''),
+      amount: Number(item?.amount ?? 0),
+      type: normalizeAllowanceType(item?.type),
+    }));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Tách danh sách chi tiết phụ cấp / thưởng / phạt trên phiếu lương thành 3 nhóm riêng biệt.
+ * Các bản ghi cũ chưa có trường `type` sẽ mặc định thuộc nhóm `'Allowance'`.
+ */
+export function groupPayslipAllowanceItems(payslip: {
+  allowances?: PayslipAllowanceItemDto[];
+  allowancesDetailJson?: string | null;
+}): {
+  allowanceItems: PayslipAllowanceItemDto[];
+  bonusItems: PayslipAllowanceItemDto[];
+  penaltyItems: PayslipAllowanceItemDto[];
+} {
+  const source =
+    payslip.allowances && payslip.allowances.length > 0
+      ? payslip.allowances
+      : parsePayslipAllowancesJson(payslip.allowancesDetailJson);
+
+  const allowanceItems: PayslipAllowanceItemDto[] = [];
+  const bonusItems: PayslipAllowanceItemDto[] = [];
+  const penaltyItems: PayslipAllowanceItemDto[] = [];
+
+  for (const item of source) {
+    const normalizedType = normalizeAllowanceType(item.type);
+    const normalizedItem: PayslipAllowanceItemDto = {
+      name: item.name,
+      amount: Number(item.amount ?? 0),
+      type: normalizedType,
+    };
+    if (normalizedType === 'Bonus') {
+      bonusItems.push(normalizedItem);
+    } else if (normalizedType === 'Penalty') {
+      penaltyItems.push(normalizedItem);
+    } else {
+      allowanceItems.push(normalizedItem);
     }
   }
+
+  return { allowanceItems, bonusItems, penaltyItems };
+}
+
+export function mapBackendDetailToDetailedRecord(dto: PayslipResponse): PayslipDetailedRecord {
+  const parsedAllowances = parsePayslipAllowancesJson(dto.allowancesDetailJson);
 
   return {
     id: dto.id,
@@ -156,7 +215,10 @@ export function mapBackendDetailToDetailedRecord(dto: PayslipResponse): PayslipD
     otHours: dto.otHours,
     baseSalaryEarned: dto.baseSalaryEarned,
     overtimePay: dto.overtimePay,
-    totalAllowance: dto.totalAllowance,
+    totalAllowance: dto.totalAllowance ?? 0,
+    totalBonus: dto.totalBonus ?? 0,
+    totalPenalty: dto.totalPenalty ?? 0,
+    allowancesDetailJson: dto.allowancesDetailJson ?? null,
     allowances: parsedAllowances,
     totalEarnings: dto.totalEarnings,
     advanceDeduction: dto.advanceDeduction,

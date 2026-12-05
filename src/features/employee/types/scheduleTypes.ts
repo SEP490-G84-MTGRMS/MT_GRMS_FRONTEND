@@ -207,6 +207,9 @@ export interface ScheduleResponse {
   approvedAt?: string | null;
   createdAt: string;
   userId?: string | null;
+  bonusAmount?: number;
+  penaltyAmount?: number;
+  adjustmentsJson?: string | null;
 }
 
 /** Kết quả sau khi phát hành hàng loạt lịch làm việc cho nhân viên */

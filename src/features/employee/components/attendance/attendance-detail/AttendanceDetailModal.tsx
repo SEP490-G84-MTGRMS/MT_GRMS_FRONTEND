@@ -19,8 +19,9 @@ import {
   Calendar,
   FileText,
   UserCheck,
+  Plus,
 } from 'lucide-react';
-import type { AttendanceRecord } from '../../../types';
+import type { AttendanceRecord, ScheduleAdjustmentItem } from '../../../types';
 import type { ScheduleRequestType } from '../../../types/scheduleApprovalTypes';
 import { shiftConfigApi, type ShiftConfigDto } from '../../../api/shiftConfigApi';
 import {
@@ -42,6 +43,9 @@ import {
   validateResetAttendanceReason,
   getStaffAttendanceBadge,
   getOwnerStatusMeta,
+  parseScheduleAdjustments,
+  PENALTY_PRESET_OPTIONS,
+  BONUS_PRESET_OPTIONS,
   type AttendanceModeType,
 } from './attendanceDetailUtils';
 import './AttendanceDetailModal.css';
@@ -96,6 +100,239 @@ interface DetailNotificationState {
   closeParentOnDismiss?: boolean;
 }
 
+type AttendanceModalTab = 'attendance' | 'penalty' | 'bonus';
+
+interface EditableAdjustmentRow {
+  id: string;
+  type: 'Bonus' | 'Penalty';
+  name: string;
+  isCustom: boolean;
+  count: number;
+  unitAmount: number;
+}
+
+const OTHER_OPTION_VALUE = '__OTHER__';
+
+const formatCommaNumber = (value: number): string =>
+  Math.max(0, Math.round(Number(value) || 0)).toLocaleString('en-US');
+
+const toEditableRows = (
+  items: ScheduleAdjustmentItem[],
+  kind: 'Bonus' | 'Penalty'
+): EditableAdjustmentRow[] => {
+  const presets: readonly string[] =
+    kind === 'Penalty' ? PENALTY_PRESET_OPTIONS : BONUS_PRESET_OPTIONS;
+  return items
+    .filter((item) => item.type === kind)
+    .map((item, idx) => ({
+      id: `${kind.toLowerCase()}_${idx}_${item.name}`,
+      type: kind,
+      name: item.name,
+      isCustom: !presets.includes(item.name),
+      count: Math.max(1, Math.floor(Number(item.count) || 1)),
+      unitAmount: Math.max(0, Number(item.unitAmount) || 0),
+    }));
+};
+
+interface ScheduleAdjustmentsSectionProps {
+  kind: 'Penalty' | 'Bonus';
+  rows: EditableAdjustmentRow[];
+  readOnly?: boolean;
+  onAdd?: () => void;
+  onUpdate?: (id: string, patch: Partial<EditableAdjustmentRow>) => void;
+  onRemove?: (id: string) => void;
+}
+
+const ScheduleAdjustmentsSection: React.FC<ScheduleAdjustmentsSectionProps> = ({
+  kind,
+  rows,
+  readOnly = false,
+  onAdd,
+  onUpdate,
+  onRemove,
+}) => {
+  const isPenalty = kind === 'Penalty';
+  const presets: readonly string[] = isPenalty ? PENALTY_PRESET_OPTIONS : BONUS_PRESET_OPTIONS;
+  const colLabel = isPenalty ? 'Loại phạt' : 'Loại thưởng';
+  const addLabel = isPenalty ? '+ Thêm phạt' : '+ Thêm thưởng';
+  const totalLabel = isPenalty ? 'Tổng phạt vi phạm' : 'Tổng thưởng';
+  const emptyText = isPenalty
+    ? 'Chưa có khoản phạt vi phạm nào cho ca làm việc này.'
+    : 'Chưa có khoản thưởng nào cho ca làm việc này.';
+  const customPlaceholder = isPenalty
+    ? 'Nhập tên khoản phạt...'
+    : 'Nhập tên khoản thưởng...';
+
+  const totalAmount = rows.reduce(
+    (sum, r) => sum + Math.max(1, Math.floor(r.count || 1)) * Math.max(0, r.unitAmount || 0),
+    0
+  );
+
+  return (
+    <div className="adm-adj-section">
+      <div className="adm-adj-table-wrap">
+        <table className="adm-adj-table">
+          <thead>
+            <tr>
+              <th className="adm-adj-col-name">{colLabel}</th>
+              <th className="adm-adj-col-count">Số lần</th>
+              <th className="adm-adj-col-unit">Mức áp dụng</th>
+              <th className="adm-adj-col-total">Thành tiền</th>
+              <th className="adm-adj-col-action"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.length === 0 ? (
+              <tr>
+                <td colSpan={5} className="adm-adj-empty">
+                  {emptyText}
+                </td>
+              </tr>
+            ) : (
+              rows.map((row) => {
+                const lineTotal =
+                  Math.max(1, Math.floor(row.count || 1)) * Math.max(0, row.unitAmount || 0);
+                const selectVal = row.isCustom ? OTHER_OPTION_VALUE : row.name;
+
+                return (
+                  <tr key={row.id}>
+                    <td>
+                      {readOnly ? (
+                        <span className="adm-adj-readonly-name">{row.name}</span>
+                      ) : (
+                        <div className="adm-adj-name-cell">
+                          <select
+                            className="emp-form-select adm-adj-select"
+                            value={selectVal}
+                            disabled={readOnly}
+                            aria-label={colLabel}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              if (val === OTHER_OPTION_VALUE) {
+                                onUpdate?.(row.id, {
+                                  isCustom: true,
+                                  name: presets.includes(row.name) ? '' : row.name,
+                                });
+                              } else {
+                                onUpdate?.(row.id, { isCustom: false, name: val });
+                              }
+                            }}
+                          >
+                            {presets.map((opt) => (
+                              <option key={opt} value={opt}>
+                                {opt}
+                              </option>
+                            ))}
+                            <option value={OTHER_OPTION_VALUE}>Khác (tự nhập)...</option>
+                          </select>
+                          {row.isCustom && (
+                            <input
+                              type="text"
+                              className="emp-form-input adm-adj-custom-input"
+                              placeholder={customPlaceholder}
+                              value={row.name}
+                              maxLength={120}
+                              disabled={readOnly}
+                              onChange={(e) =>
+                                onUpdate?.(row.id, { name: e.target.value })
+                              }
+                            />
+                          )}
+                        </div>
+                      )}
+                    </td>
+                    <td>
+                      <input
+                        type="number"
+                        min={1}
+                        step={1}
+                        className="emp-form-input adm-adj-count-input"
+                        value={row.count}
+                        disabled={readOnly}
+                        aria-label="Số lần"
+                        onChange={(e) => {
+                          const parsed = parseInt(e.target.value, 10);
+                          onUpdate?.(row.id, {
+                            count: Number.isFinite(parsed) && parsed >= 1 ? parsed : 1,
+                          });
+                        }}
+                      />
+                    </td>
+                    <td>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        className="emp-form-input adm-adj-unit-input"
+                        placeholder="0"
+                        value={row.unitAmount > 0 ? formatCommaNumber(row.unitAmount) : ''}
+                        disabled={readOnly}
+                        aria-label="Mức áp dụng"
+                        onChange={(e) => {
+                          const digits = e.target.value.replace(/[^0-9]/g, '');
+                          const num = digits ? Number(digits) : 0;
+                          onUpdate?.(row.id, {
+                            unitAmount: Number.isFinite(num) && num >= 0 ? num : 0,
+                          });
+                        }}
+                      />
+                    </td>
+                    <td
+                      className={`adm-adj-total-cell ${
+                        isPenalty ? 'adm-adj-total-cell--penalty' : 'adm-adj-total-cell--bonus'
+                      }`}
+                    >
+                      {formatCommaNumber(lineTotal)}
+                    </td>
+                    <td className="adm-adj-action-cell">
+                      {!readOnly && (
+                        <button
+                          type="button"
+                          className="adm-adj-delete-btn"
+                          onClick={() => onRemove?.(row.id)}
+                          title="Xóa dòng này"
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="adm-adj-footer">
+        <div>
+          {!readOnly && (
+            <button
+              type="button"
+              className={`adm-adj-add-btn ${
+                isPenalty ? 'adm-adj-add-btn--penalty' : 'adm-adj-add-btn--bonus'
+              }`}
+              onClick={onAdd}
+            >
+              <Plus size={14} />
+              <span>{addLabel.replace(/^\+\s*/, '')}</span>
+            </button>
+          )}
+        </div>
+        <div className="adm-adj-summary">
+          <span className="adm-adj-summary-label">{totalLabel}:</span>
+          <span
+            className={`adm-adj-summary-value ${
+              isPenalty ? 'adm-adj-summary-value--penalty' : 'adm-adj-summary-value--bonus'
+            }`}
+          >
+            {formatCommaNumber(totalAmount)} đ
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 /**
  * Render nhãn phương thức chấm công (`Chờ duyệt yêu cầu chấm công`, `Đã duyệt yêu cầu chấm công`,
  * hoặc `Chấm công thủ công`) hiển thị cạnh giờ vào/ra thực tế trong giao diện xem chi tiết.
@@ -143,6 +380,12 @@ const StaffAttendanceDetailView: React.FC<StaffAttendanceDetailViewProps> = ({
   const [scheduleDetail, setScheduleDetail] = useState<ScheduleResponse | null>(null);
   /** Trạng thái đang tải chi tiết ca từ máy chủ */
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  /** Tab đang mở trong modal xem chi tiết */
+  const [activeTab, setActiveTab] = useState<AttendanceModalTab>('attendance');
+
+  useEffect(() => {
+    setActiveTab('attendance');
+  }, [record.id]);
 
   /** Tải chi tiết lịch làm việc từ `GET /api/schedules/{id}` mỗi khi đổi bản ghi */
   useEffect(() => {
@@ -208,6 +451,19 @@ const StaffAttendanceDetailView: React.FC<StaffAttendanceDetailViewProps> = ({
     actualOut,
   });
 
+  const parsedAdjustments = useMemo(
+    () => parseScheduleAdjustments(scheduleDetail?.adjustmentsJson ?? record.adjustmentsJson),
+    [scheduleDetail?.adjustmentsJson, record.adjustmentsJson]
+  );
+  const penaltyRows = useMemo(
+    () => toEditableRows(parsedAdjustments, 'Penalty'),
+    [parsedAdjustments]
+  );
+  const bonusRows = useMemo(
+    () => toEditableRows(parsedAdjustments, 'Bonus'),
+    [parsedAdjustments]
+  );
+
   return (
     <div className="emp-modal-overlay adm-overlay">
       <div className="emp-modal-card adm-card adm-card--staff">
@@ -250,6 +506,43 @@ const StaffAttendanceDetailView: React.FC<StaffAttendanceDetailViewProps> = ({
           </button>
         </div>
 
+        {/* Thanh 3 tab ngang: Chấm công | Phạt vi phạm | Thưởng */}
+        <div className="adm-tabs" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'attendance'}
+            className={`adm-tab-btn ${activeTab === 'attendance' ? 'adm-tab-btn--active' : ''}`}
+            onClick={() => setActiveTab('attendance')}
+          >
+            <span>Chấm công</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'penalty'}
+            className={`adm-tab-btn ${activeTab === 'penalty' ? 'adm-tab-btn--active' : ''}`}
+            onClick={() => setActiveTab('penalty')}
+          >
+            <span>Phạt vi phạm</span>
+            {penaltyRows.length > 0 && (
+              <span className="adm-tab-badge adm-tab-badge--penalty">{penaltyRows.length}</span>
+            )}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'bonus'}
+            className={`adm-tab-btn ${activeTab === 'bonus' ? 'adm-tab-btn--active' : ''}`}
+            onClick={() => setActiveTab('bonus')}
+          >
+            <span>Thưởng</span>
+            {bonusRows.length > 0 && (
+              <span className="adm-tab-badge adm-tab-badge--bonus">{bonusRows.length}</span>
+            )}
+          </button>
+        </div>
+
         {/* Body chi tiết ca làm việc, đối soát vào/ra, thống kê giờ công và ghi chú */}
         <div className="emp-modal-body adm-body">
           {isLoading ? (
@@ -257,6 +550,10 @@ const StaffAttendanceDetailView: React.FC<StaffAttendanceDetailViewProps> = ({
               <Loader2 size={24} className="emp-spin" />
               <span className="adm-loading-text">Đang tải dữ liệu ca làm việc...</span>
             </div>
+          ) : activeTab === 'penalty' ? (
+            <ScheduleAdjustmentsSection kind="Penalty" rows={penaltyRows} readOnly={true} />
+          ) : activeTab === 'bonus' ? (
+            <ScheduleAdjustmentsSection kind="Bonus" rows={bonusRows} readOnly={true} />
           ) : (
             <>
               {/* Khối thông tin kế hoạch ca (tên ca, ngày, khung giờ kế hoạch, định mức) */}
@@ -457,6 +754,16 @@ const OwnerAttendanceDetailContent: React.FC<OwnerAttendanceDetailContentProps> 
     closeParentOnDismiss: false,
   });
 
+  /** Tab đang mở trong modal chấm công (Chấm công | Phạt vi phạm | Thưởng) */
+  const [activeTab, setActiveTab] = useState<AttendanceModalTab>('attendance');
+  /** Danh sách dòng phạt vi phạm & thưởng gắn với ca làm việc */
+  const [penalties, setPenalties] = useState<EditableAdjustmentRow[]>(() =>
+    toEditableRows(parseScheduleAdjustments(record.adjustmentsJson), 'Penalty')
+  );
+  const [bonuses, setBonuses] = useState<EditableAdjustmentRow[]>(() =>
+    toEditableRows(parseScheduleAdjustments(record.adjustmentsJson), 'Bonus')
+  );
+
   /** Các state của biểu mẫu chấm công thủ công (ghi chú, chế độ chấm công, giờ vào/ra) */
   const [note, setNote] = useState(record.note || '');
   const [attendanceType, setAttendanceType] = useState<AttendanceModeType>(() =>
@@ -473,12 +780,16 @@ const OwnerAttendanceDetailContent: React.FC<OwnerAttendanceDetailContentProps> 
 
   /** Đồng bộ lại state biểu mẫu khi props `record` thay đổi */
   useEffect(() => {
+    setActiveTab('attendance');
     setNote(record.note || '');
     setAttendanceType(detectAttendanceType(record.approvalType, record.checkInMethod));
     setCheckInTime(record.checkInTime || record.plannedStartTime || '08:00');
     setCheckOutTime(record.checkOutTime || record.plannedEndTime || '17:00');
     setHasCheckIn(!!record.checkInTime || record.status === 'ontime' || record.status === 'late');
     setHasCheckOut(!!record.checkOutTime || record.status === 'ontime' || record.status === 'early');
+    const parsed = parseScheduleAdjustments(record.adjustmentsJson);
+    setPenalties(toEditableRows(parsed, 'Penalty'));
+    setBonuses(toEditableRows(parsed, 'Bonus'));
   }, [record]);
 
   /** Effect 1: Tải danh sách ca mẫu đang hoạt động của chi nhánh và khớp ca hiện tại */
@@ -561,6 +872,9 @@ const OwnerAttendanceDetailContent: React.FC<OwnerAttendanceDetailContentProps> 
           detectAttendanceType(schedule.approvalType, schedule.checkInMethod, schedule.status)
         );
         if (schedule.approvalReason) setNote(schedule.approvalReason);
+        const parsed = parseScheduleAdjustments(schedule.adjustmentsJson);
+        setPenalties(toEditableRows(parsed, 'Penalty'));
+        setBonuses(toEditableRows(parsed, 'Bonus'));
       } catch (err) {
         console.warn('Không lấy được chi tiết lịch trực tiếp, sử dụng dữ liệu record:', err);
       }
@@ -614,6 +928,51 @@ const OwnerAttendanceDetailContent: React.FC<OwnerAttendanceDetailContentProps> 
     });
   };
 
+  /** Các hàm thêm / sửa / xóa dòng Phạt vi phạm & Thưởng */
+  const handleAddPenalty = () => {
+    setPenalties((prev) => [
+      ...prev,
+      {
+        id: `penalty_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        type: 'Penalty',
+        name: PENALTY_PRESET_OPTIONS[0],
+        isCustom: false,
+        count: 1,
+        unitAmount: 0,
+      },
+    ]);
+  };
+
+  const handleUpdatePenalty = (id: string, patch: Partial<EditableAdjustmentRow>) => {
+    setPenalties((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)));
+  };
+
+  const handleRemovePenalty = (id: string) => {
+    setPenalties((prev) => prev.filter((r) => r.id !== id));
+  };
+
+  const handleAddBonus = () => {
+    setBonuses((prev) => [
+      ...prev,
+      {
+        id: `bonus_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        type: 'Bonus',
+        name: BONUS_PRESET_OPTIONS[0],
+        isCustom: false,
+        count: 1,
+        unitAmount: 0,
+      },
+    ]);
+  };
+
+  const handleUpdateBonus = (id: string, patch: Partial<EditableAdjustmentRow>) => {
+    setBonuses((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)));
+  };
+
+  const handleRemoveBonus = (id: string) => {
+    setBonuses((prev) => prev.filter((r) => r.id !== id));
+  };
+
   /**
    * Validate dữ liệu chấm công thủ công, cập nhật ca mẫu nếu có thay đổi,
    * gửi `POST /api/schedules/{id}/attendance` (Đi làm / Nghỉ có lương / Nghỉ không lương) và đồng bộ trạng thái bảng.
@@ -665,6 +1024,21 @@ const OwnerAttendanceDetailContent: React.FC<OwnerAttendanceDetailContentProps> 
         unpaid_leave: MANUAL_ATTENDANCE_TYPE.UnpaidLeave,
       };
 
+      const sanitizedAdjustments: ScheduleAdjustmentItem[] = [...penalties, ...bonuses]
+        .map((row) => {
+          const name = row.name.trim();
+          const count = Math.max(1, Math.floor(Number(row.count) || 1));
+          const unitAmount = Math.max(0, Number(row.unitAmount) || 0);
+          return {
+            type: row.type,
+            name,
+            count,
+            unitAmount,
+            totalAmount: count * unitAmount,
+          };
+        })
+        .filter((item) => item.name.length > 0);
+
       const manualPayload: ManualAttendancePayload = {
         attendanceType: attendanceTypeMap[attendanceType],
         checkInTime:
@@ -676,6 +1050,7 @@ const OwnerAttendanceDetailContent: React.FC<OwnerAttendanceDetailContentProps> 
             ? `${checkOutTime.substring(0, 5)}:00`
             : null,
         note: note.trim() || null,
+        adjustments: sanitizedAdjustments,
       };
 
       let recordedResult: ScheduleResponse | null = null;
@@ -776,6 +1151,9 @@ const OwnerAttendanceDetailContent: React.FC<OwnerAttendanceDetailContentProps> 
           reason: trimmedReason || null,
         });
         setScheduleDetail(res.schedule);
+        const parsedAfterReset = parseScheduleAdjustments(res.schedule?.adjustmentsJson);
+        setPenalties(toEditableRows(parsedAfterReset, 'Penalty'));
+        setBonuses(toEditableRows(parsedAfterReset, 'Bonus'));
         resultMessage = res.message || resultMessage;
         isWarning = res.hasUnpaidPayslip;
       }
@@ -845,10 +1223,67 @@ const OwnerAttendanceDetailContent: React.FC<OwnerAttendanceDetailContentProps> 
           </button>
         </div>
 
-        {/* Body gồm khu vực thông tin chung (ngày, chi nhánh, chọn ca, ghi chú) và thiết lập chấm công */}
+        {/* Thanh 3 tab ngang: Chấm công | Phạt vi phạm | Thưởng */}
+        <div className="adm-tabs" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'attendance'}
+            className={`adm-tab-btn ${activeTab === 'attendance' ? 'adm-tab-btn--active' : ''}`}
+            onClick={() => setActiveTab('attendance')}
+          >
+            <span>Chấm công</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'penalty'}
+            className={`adm-tab-btn ${activeTab === 'penalty' ? 'adm-tab-btn--active' : ''}`}
+            onClick={() => setActiveTab('penalty')}
+          >
+            <span>Phạt vi phạm</span>
+            {penalties.length > 0 && (
+              <span className="adm-tab-badge adm-tab-badge--penalty">{penalties.length}</span>
+            )}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'bonus'}
+            className={`adm-tab-btn ${activeTab === 'bonus' ? 'adm-tab-btn--active' : ''}`}
+            onClick={() => setActiveTab('bonus')}
+          >
+            <span>Thưởng</span>
+            {bonuses.length > 0 && (
+              <span className="adm-tab-badge adm-tab-badge--bonus">{bonuses.length}</span>
+            )}
+          </button>
+        </div>
+
+        {/* Body theo tab đang chọn */}
         <div className="emp-modal-body adm-body">
-          {/* Khối thông tin chung: thời gian, chi nhánh, dropdown đổi ca làm việc và ghi chú */}
-          <div className="adm-info-section">
+          {activeTab === 'penalty' ? (
+            <ScheduleAdjustmentsSection
+              kind="Penalty"
+              rows={penalties}
+              readOnly={isSaving || isResetting}
+              onAdd={handleAddPenalty}
+              onUpdate={handleUpdatePenalty}
+              onRemove={handleRemovePenalty}
+            />
+          ) : activeTab === 'bonus' ? (
+            <ScheduleAdjustmentsSection
+              kind="Bonus"
+              rows={bonuses}
+              readOnly={isSaving || isResetting}
+              onAdd={handleAddBonus}
+              onUpdate={handleUpdateBonus}
+              onRemove={handleRemoveBonus}
+            />
+          ) : (
+            <>
+              {/* Khối thông tin chung: thời gian, chi nhánh, dropdown đổi ca làm việc và ghi chú */}
+              <div className="adm-info-section">
             <div className="adm-info-row">
               <span className="adm-info-label">
                 Thời gian
@@ -1062,6 +1497,8 @@ const OwnerAttendanceDetailContent: React.FC<OwnerAttendanceDetailContentProps> 
               </div>
             )}
           </div>
+            </>
+          )}
         </div>
 
         {/* Footer gồm nút Hủy chấm công (trái) và Bỏ qua / Lưu (phải) */}

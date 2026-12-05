@@ -73,12 +73,22 @@ export const MANUAL_ATTENDANCE_TYPE = {
 export type ManualAttendanceType =
   (typeof MANUAL_ATTENDANCE_TYPE)[keyof typeof MANUAL_ATTENDANCE_TYPE];
 
+/** Một khoản thưởng hoặc phạt vi phạm gắn trực tiếp vào ca làm việc */
+export interface ScheduleAdjustmentItem {
+  type: 'Bonus' | 'Penalty';
+  name: string;
+  count: number;
+  unitAmount: number;
+  totalAmount: number;
+}
+
 /** Dữ liệu gửi lên khi quản lý ghi nhận chấm công thủ công cho một ca làm việc */
 export interface ManualAttendanceRequest {
   attendanceType: ManualAttendanceType;
   checkInTime?: string | null; // TimeSpan "HH:mm:ss"
   checkOutTime?: string | null; // TimeSpan "HH:mm:ss"
   note?: string | null; // Tối đa 255 ký tự
+  adjustments?: ScheduleAdjustmentItem[];
 }
 
 /** Alias tương thích ngược với scheduleApi.ts */
@@ -132,4 +142,7 @@ export interface AttendanceRecord {
   approvedBy?: string | null;
   approvedAt?: string | null;
   note?: string;
+  bonusAmount?: number;
+  penaltyAmount?: number;
+  adjustmentsJson?: string | null;
 }
