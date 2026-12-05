@@ -27,9 +27,8 @@ import { ImportEmployeeModal } from '../components/employee-list/ImportEmployeeM
 import { TablePagination, NotificationModal, ConfirmModal } from '../../../components/common';
 import { matchesAnyVietnameseSearch } from '../lib/vietnamTime';
 import { exportEmployeesToExcel } from '../lib/employeeExcelExporter';
+import { useActiveBranchStore } from '../../../stores/useActiveBranchStore';
 import '../employee.css';
-
-const ACTIVE_BRANCH_STORAGE_KEY = 'mtgrms_active_branch';
 
 export const EmployeeListPage: React.FC = () => {
   const navigate = useNavigate();
@@ -58,47 +57,11 @@ export const EmployeeListPage: React.FC = () => {
   // Search input & Debounced filters
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
-  const [activeBranch, setActiveBranch] = useState<{ id: string; name: string } | null>(() => {
-    try {
-      const stored = localStorage.getItem(ACTIVE_BRANCH_STORAGE_KEY);
-      if (stored) {
-        return JSON.parse(stored);
-      }
-    } catch {
-      // ignore
-    }
-    return null;
-  });
+  const activeBranch = useActiveBranchStore((s) => s.activeBranch);
 
-  // Lắng nghe thay đổi chi nhánh từ StoreOwnerLayout (BranchSelectorDropdown)
   useEffect(() => {
-    const handleBranchChanged = (e: Event) => {
-      const customEvent = e as CustomEvent<any>;
-      if (customEvent.detail) {
-        setActiveBranch(customEvent.detail);
-        setPage(1);
-      }
-    };
-
-    const handleStorageChange = (e: StorageEvent) => {
-      if (e.key === ACTIVE_BRANCH_STORAGE_KEY && e.newValue) {
-        try {
-          const parsed = JSON.parse(e.newValue);
-          setActiveBranch(parsed);
-          setPage(1);
-        } catch {
-          // ignore
-        }
-      }
-    };
-
-    window.addEventListener('mtgrms:branch-changed', handleBranchChanged);
-    window.addEventListener('storage', handleStorageChange);
-    return () => {
-      window.removeEventListener('mtgrms:branch-changed', handleBranchChanged);
-      window.removeEventListener('storage', handleStorageChange);
-    };
-  }, []);
+    setPage(1);
+  }, [activeBranch?.id]);
 
   // Debounce search input
   const [debouncedKeyword, setDebouncedKeyword] = useState('');

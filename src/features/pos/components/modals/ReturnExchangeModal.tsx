@@ -107,10 +107,13 @@ export const ReturnExchangeModal: React.FC<Props> = ({
     const soldLotIds = new Set(
       (invoice.items || []).flatMap((item) => (item.stockAllocations || []).map((a) => a.branchStockId))
     );
+    const soldProductIds = new Set(
+      (invoice.items || []).map((item) => item.productId).filter(Boolean)
+    );
     if (soldLotIds.size === 0) return;
     let cancelled = false;
     posOrderApi
-      .getBranchBatchExpiryMap(invoice.branchId, soldLotIds)
+      .getBranchBatchExpiryMap(invoice.branchId, soldLotIds, soldProductIds)
       .then((expiryMap) => {
         if (!cancelled) setLotExpiryDates(expiryMap);
       })

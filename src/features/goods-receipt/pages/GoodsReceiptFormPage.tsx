@@ -1,31 +1,30 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import type { FC } from 'react';
 import { useNavigate, useParams, useSearchParams, useLocation } from 'react-router-dom';
 import {
   PackageCheck,
   ArrowLeft,
   Loader2,
-  AlertTriangle,
 } from 'lucide-react';
 import type {
   GrnItemDetail,
-  PaymentMethod,
-  PaymentTerm,
   UserRole,
 } from '../types/grn.types';
 import { goodsReceiptApi, type BackendGoodsReceiptDto } from '../api/goodsReceiptApi';
 import { branchApi } from '../../purchase-order/api/branchApi';
 import {
   GrnFormHeaderCard,
-  isValidCreditPaymentTerm,
   type GrnBranchOption,
+  type GrnCashPaymentMethod,
 } from '../components/form/GrnFormHeaderCard';
 import type { GrnSupplierOption } from '../components/form/GrnSupplierCombobox';
 import { GrnProductEntryTable } from '../components/form/GrnProductEntryTable';
-import type { GrnBatchOption } from '../components/form/GrnProductBatchPanel';
+import {
+  getBatchSelectionKey,
+  type GrnBatchOption,
+} from '../components/form/GrnProductBatchPanel';
 import { GrnCreateBatchModal } from '../components/form/GrnCreateBatchModal';
 import { GrnFormFooter } from '../components/form/GrnFormFooter';
-import { GrnPrintPreviewModal } from '../components/form/GrnPrintPreviewModal';
 import {
   type GrnProductUnitChoice,
   type GrnSelectableProduct,
@@ -41,13 +40,12 @@ import { supplierApi } from '../../supplier/api/supplierApi';
 import { CreateSupplierModal } from '../../supplier/components/CreateSupplierModal';
 import type { SupplierSummary } from '../../supplier/types/supplier.types';
 import { AdminToast, type ToastState } from '../../admin/components';
-import { useAuthStore } from '../../../stores/useAuthStore';
 import '../../purchase-order/purchase-order.css';
 
-const mapPaymentMethod = (method: PaymentMethod): string => {
-  if (method === 'Cash') return 'CASH';
-  if (method === 'Bank') return 'BANK';
-  return 'AP';
+const computeLineTotal = (qty: number, unitPrice: number, discountAmount = 0): number => {
+  const gross = Math.max(0, qty) * Math.max(0, unitPrice);
+  const safeDiscount = Math.min(gross, Math.max(0, discountAmount));
+  return Math.max(0, gross - safeDiscount);
 };
 
 const toDateInput = (value?: string | null): string => {
@@ -56,13 +54,13 @@ const toDateInput = (value?: string | null): string => {
   return s.length >= 10 ? s.slice(0, 10) : s;
 };
 
-const viDateToIso = (viDate?: string | null): string => {
-  if (!viDate || viDate === '—') return '';
-  const parts = String(viDate).trim().split('/');
-  if (parts.length === 3) {
-    return `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
-  }
-  return toDateInput(viDate);
+const viDateToIso = (vi?: string | null): string => {
+  if (!vi || vi === '—') return '';
+  const parts = String(vi).trim().split('/');
+  if (parts.length !== 3) return '';
+  const [d, m, y] = parts;
+  if (!y || !m || !d) return '';
+  return `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
 };
 
 const isoToViDate = (iso?: string | null): string => {
@@ -98,10 +96,10 @@ const generateBatchCode = (productCode: string, lotIndex = 1, isExchange = false
 
 const mapDtoToItems = (dto: BackendGoodsReceiptDto): GrnItemDetail[] =>
   (dto.lines ?? []).map((l) => {
-    const manageBatch = !!(
-      l.hasBatches ||
+    const hasBatches = Boolean(l.hasBatches);
+    const manageBatch = Boolean(
+      hasBatches ||
       l.batchCode ||
-      l.manufactureDate ||
       l.expiryDate
     );
     return {
@@ -111,19 +109,17 @@ const mapDtoToItems = (dto: BackendGoodsReceiptDto): GrnItemDetail[] =>
       conversionRate: l.conversionRate ?? 1,
       productCode: l.productCode,
       productName: l.productName,
-      unit: l.unitName || l.unit,
-      orderedQty: l.acceptedQty ?? l.deliveredQty,
-      receivedQty: l.acceptedQty ?? l.deliveredQty,
-      acceptedQty: l.acceptedQty ?? l.deliveredQty,
-      rejectedQty: 0,
-      shortageQty: 0,
+      unit: l.unitName,
+      orderedQty: l.receivedQty,
+      receivedQty: l.receivedQty,
+      acceptedQty: l.receivedQty,
       differenceQty: 0,
       unitPrice: l.unitPrice,
+      discountAmount: l.discountAmount ?? 0,
       lineTotal: l.lineAmount,
-      batchCode: l.batchCode || (manageBatch ? generateBatchCode(l.productCode) : ''),
-      manufactureDate: toDateInput(l.manufactureDate),
+      batchCode: l.batchCode || '',
       expiryDate: toDateInput(l.expiryDate),
-      hasBatches: l.hasBatches,
+      hasBatches,
       manageBatch,
       isSplitLine: false,
       note: l.note,
@@ -141,7 +137,6 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
   const roleParam = searchParams.get('role') as UserRole | null;
   const role: UserRole = roleParam || defaultRole;
   const employeeBranchId = searchParams.get('branch') || '';
-  const authUserFullName = useAuthStore((s) => s.user?.fullName);
 
   const isCreateMode = !id || id === 'create';
   const isConfirmMode = location.pathname.endsWith('/confirm');
@@ -158,6 +153,8 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
   const [categories, setCategories] = useState<Category[]>([]);
   const [catalogProducts, setCatalogProducts] = useState<GrnSelectableProduct[]>([]);
   const [productBatches, setProductBatches] = useState<GrnBatchOption[]>([]);
+  const [isLoadingBatches, setIsLoadingBatches] = useState(false);
+  const loadedBatchesBranchRef = useRef<string | null>(null);
   const [isCreateSupplierOpen, setIsCreateSupplierOpen] = useState(false);
   const [isCreateProductOpen, setIsCreateProductOpen] = useState(false);
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
@@ -180,7 +177,6 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
   const [grnNo, setGrnNo] = useState<string>('(Tự sinh khi lưu)');
   const [branchId, setBranchId] = useState<string>(employeeBranchId || '');
   const [supplierName, setSupplierName] = useState('');
-  const [supplierCode, setSupplierCode] = useState('');
   const [receiptTime, setReceiptTime] = useState<string>(() => {
     const now = new Date();
     const d = String(now.getDate()).padStart(2, '0');
@@ -191,17 +187,13 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
     return `${y}-${m}-${d}T${hh}:${mm}`;
   });
   const [invoiceNo, setInvoiceNo] = useState('');
-  const [createdBy, setCreatedBy] = useState<string>(
-    () => authUserFullName?.trim() || (role === 'employee' ? 'Nhân viên kho' : 'Chủ cửa hàng')
-  );
-  const [paymentTerm, setPaymentTerm] = useState<PaymentTerm>('30');
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('Cash');
+  const [rowVersion, setRowVersion] = useState<number>(1);
+  const [paidAmount, setPaidAmount] = useState<number>(0);
+  const [paymentMethod, setPaymentMethod] = useState<GrnCashPaymentMethod>('CASH');
   const [notes, setNotes] = useState('');
   const [items, setItems] = useState<GrnItemDetail[]>([]);
-  const discountAmount = 0;
-  const vatPercent = 0;
+  const [discountAmount, setDiscountAmount] = useState<number>(0);
 
-  const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
 
   const showToast = (message: string, type: ToastState['type'] = 'success') => {
@@ -224,11 +216,13 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
       setBranchId(dto.branchId);
       setSupplierId(dto.supplierId);
       setSupplierName(dto.supplierName);
-      setSupplierCode(dto.supplierCode);
       setInvoiceNo(dto.invoiceNo || '');
+      setRowVersion(dto.rowVersion ?? 1);
+      setDiscountAmount(Number(dto.discountAmount) || 0);
+      setPaidAmount(Number(dto.paidAmount) || 0);
       setNotes(dto.note || '');
-      if (dto.receivedAtUtc) {
-        const d = new Date(dto.receivedAtUtc);
+      if (dto.createdAt) {
+        const d = new Date(dto.createdAt);
         const day = String(d.getDate()).padStart(2, '0');
         const month = String(d.getMonth() + 1).padStart(2, '0');
         const year = d.getFullYear();
@@ -236,15 +230,10 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
         const mm = String(d.getMinutes()).padStart(2, '0');
         setReceiptTime(`${year}-${month}-${day}T${hh}:${mm}`);
       }
-      if (dto.receiverName || dto.confirmedByName) {
-        setCreatedBy((dto.receiverName || dto.confirmedByName || '').trim() || '—');
-      } else if (authUserFullName?.trim()) {
-        setCreatedBy(authUserFullName.trim());
+      if (dto.paymentMethod === 'BANK_TRANSFER' || dto.paymentMethod === 'BANK') {
+        setPaymentMethod('BANK_TRANSFER');
       } else {
-        setCreatedBy('—');
-      }
-      if (dto.paymentMethod) {
-        setPaymentMethod(dto.paymentMethod as PaymentMethod);
+        setPaymentMethod('CASH');
       }
       setItems(mapDtoToItems(dto));
       if (dto.status && dto.status !== 'DRAFT' && (isConfirmMode || isEditMode)) {
@@ -265,7 +254,10 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
   useEffect(() => {
     const loadBranches = async () => {
       try {
-        const res = await branchApi.getBranches({ status: 'active', pageIndex: 1, pageSize: 100 });
+        const res = await branchApi.getBranches(
+          { status: 'active', pageIndex: 1, pageSize: 100 },
+          { includeSummaries: false }
+        );
         const options = (res.items ?? []).map((b) => ({
           id: b.id,
           label: `${b.code || ''} — ${b.name}`.trim(),
@@ -278,23 +270,11 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
         showToast(err.message || 'Không thể tải danh sách chi nhánh.', 'error');
       }
     };
-    const loadSuppliersAndCategories = async () => {
+    const loadSuppliersAndProducts = async () => {
       try {
-        const [supRes, catList, prodRes, batchRes] = await Promise.all([
+        const [supRes, prodRes] = await Promise.all([
           supplierApi.getSuppliers({ status: 'Active', pageIndex: 1, pageSize: 100 }),
-          categoryApi.getCategories(),
           productApi.getProductsPaged({ pageIndex: 1, pageSize: 200 }),
-          batchApi.getBatches({
-            keyword: '',
-            productName: '',
-            sku: '',
-            batchCode: '',
-            supplierName: '',
-            branchId: 'ALL',
-            status: 'ALL',
-            pageIndex: 1,
-            pageSize: 500,
-          }),
         ]);
         setSuppliers(
           (supRes.items ?? []).map((s) => ({
@@ -305,6 +285,21 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
             phone: s.phone,
           }))
         );
+        setCatalogProducts(prodRes.items ?? []);
+      } catch {
+        // non-blocking
+      }
+    };
+    void loadBranches();
+    void loadSuppliersAndProducts();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!isCreateProductOpen || categories.length > 0) return;
+    const loadCategoriesLazy = async () => {
+      try {
+        const catList = await categoryApi.getCategories();
         setCategories(
           (catList ?? []).map((c) => ({
             id: c.id,
@@ -314,33 +309,73 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
             productCount: c.productCount ?? 0,
           }))
         );
-        setCatalogProducts(prodRes.items ?? []);
-        setProductBatches(
-          (batchRes.items ?? []).map((b) => ({
-            id: b.id,
-            productId: b.productId,
-            batchCode: b.batchCode,
-            mfgDateDisplay: b.mfgDate,
-            expiryDateDisplay: b.expiryDate,
-            manufactureDate: viDateToIso(b.mfgDate),
-            expiryDate: b.rawExpiryDate || viDateToIso(b.expiryDate),
-            qtyCurrent: b.qtyCurrent,
-            unit: b.stockUnit || b.unit,
-            status: b.status,
-          }))
-        );
       } catch {
         // non-blocking
       }
     };
-    void loadBranches();
-    void loadSuppliersAndCategories();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    void loadCategoriesLazy();
+  }, [isCreateProductOpen, categories.length]);
 
   useEffect(() => {
     void loadExisting();
   }, [loadExisting]);
+
+  const loadExistingBatchesLazy = useCallback(async () => {
+    const targetBranch = branchId || 'ALL';
+    if (loadedBatchesBranchRef.current === targetBranch) return;
+    setIsLoadingBatches(true);
+    try {
+      const res = await batchApi.getBatches({
+        keyword: '',
+        productName: '',
+        sku: '',
+        batchCode: '',
+        supplierName: '',
+        branchId: targetBranch,
+        status: 'ALL',
+        pageIndex: 1,
+        pageSize: 200,
+      });
+      const grouped = new Map<string, GrnBatchOption>();
+      for (const b of res.items ?? []) {
+        const expIso = b.rawExpiryDate || viDateToIso(b.expiryDate);
+        const key = `${b.productId}::${getBatchSelectionKey(b.batchCode, expIso)}`;
+        const existing = grouped.get(key);
+        if (existing) {
+          existing.qtyCurrent += Number(b.qtyCurrent) || 0;
+        } else {
+          grouped.set(key, {
+            id: b.id,
+            productId: b.productId,
+            batchCode: b.batchCode,
+            expiryDateDisplay: b.expiryDate || isoToViDate(expIso),
+            expiryDate: expIso,
+            qtyCurrent: Number(b.qtyCurrent) || 0,
+            unit: b.stockUnit || b.unit || 'Cái',
+            status: b.status,
+          });
+        }
+      }
+      const fetchedOptions = Array.from(grouped.values());
+      setProductBatches((prev) => {
+        const localNew = prev.filter((x) => x.id.startsWith('new-batch-'));
+        const fetchedKeys = new Set(
+          fetchedOptions.map((x) => `${x.productId}::${getBatchSelectionKey(x.batchCode, x.expiryDate)}`)
+        );
+        return [
+          ...localNew.filter(
+            (x) => !fetchedKeys.has(`${x.productId}::${getBatchSelectionKey(x.batchCode, x.expiryDate)}`)
+          ),
+          ...fetchedOptions,
+        ];
+      });
+      loadedBatchesBranchRef.current = targetBranch;
+    } catch {
+      // non-blocking
+    } finally {
+      setIsLoadingBatches(false);
+    }
+  }, [branchId]);
 
   const handleItemChange = (itemId: string, field: keyof GrnItemDetail, value: any) => {
     setItems((prev) =>
@@ -349,18 +384,28 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
         const updated = { ...it, [field]: value };
         if (field === 'receivedQty') {
           const received = Number(value) || 0;
+          const gross = received * updated.unitPrice;
+          const safeDiscount = Math.min(gross, Math.max(0, Number(updated.discountAmount) || 0));
           updated.orderedQty = received;
           updated.receivedQty = received;
           updated.acceptedQty = received;
-          updated.rejectedQty = 0;
-          updated.shortageQty = 0;
           updated.differenceQty = 0;
-          updated.lineTotal = received * updated.unitPrice;
+          updated.discountAmount = safeDiscount;
+          updated.lineTotal = computeLineTotal(received, updated.unitPrice, safeDiscount);
         }
         if (field === 'unitPrice') {
           const nextPrice = Math.max(0, Number(value) || 0);
+          const gross = (updated.receivedQty || 0) * nextPrice;
+          const safeDiscount = Math.min(gross, Math.max(0, Number(updated.discountAmount) || 0));
           updated.unitPrice = nextPrice;
-          updated.lineTotal = (updated.receivedQty || 0) * nextPrice;
+          updated.discountAmount = safeDiscount;
+          updated.lineTotal = computeLineTotal(updated.receivedQty || 0, nextPrice, safeDiscount);
+        }
+        if (field === 'discountAmount') {
+          const gross = (updated.receivedQty || 0) * (updated.unitPrice || 0);
+          const nextDiscount = Math.min(gross, Math.max(0, Number(value) || 0));
+          updated.discountAmount = nextDiscount;
+          updated.lineTotal = computeLineTotal(updated.receivedQty || 0, updated.unitPrice || 0, nextDiscount);
         }
         if (field === 'manageBatch') {
           if (value) {
@@ -375,27 +420,7 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
             }
           } else {
             updated.batchCode = '';
-            updated.manufactureDate = '';
             updated.expiryDate = '';
-          }
-        }
-        // Ngày SX không được lớn hơn ngày hiện tại (không chọn ngày tương lai); HSD không được trước ngày SX
-        if (field === 'manufactureDate') {
-          const mfg = String(value || '');
-          const todayVn = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
-          if (mfg && mfg > todayVn) {
-            showToast('Ngày sản xuất không được chọn ngày trong tương lai (chỉ chọn hôm nay trở về trước).', 'error');
-            return it;
-          }
-          if (mfg && updated.expiryDate && updated.expiryDate < mfg) {
-            updated.expiryDate = '';
-          }
-        }
-        if (field === 'expiryDate') {
-          const exp = String(value || '');
-          const mfg = updated.manufactureDate || '';
-          if (exp && mfg && exp < mfg) {
-            return it;
           }
         }
         return updated;
@@ -410,9 +435,7 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
     const unitName = (selectedUnit?.unitName || prod.baseUnit || 'Cái').trim() || 'Cái';
     const unitId = selectedUnit?.unitId;
     const conversionRate = selectedUnit?.conversionRate ?? 1;
-    const unitPrice = selectedUnit
-      ? selectedUnit.costPrice
-      : Math.round(Number(prod.costPrice ?? prod.sellingPrice ?? 0));
+    const unitPrice = 0;
 
     let blockedByBatches = false;
 
@@ -435,11 +458,12 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
           orderedQty: nextQty,
           receivedQty: nextQty,
           acceptedQty: nextQty,
-          lineTotal: nextQty * cur.unitPrice,
+          lineTotal: computeLineTotal(nextQty, cur.unitPrice, cur.discountAmount),
         };
         return next;
       }
 
+      const isBatchTracked = Boolean(prod.hasBatches);
       const newRow: GrnItemDetail = {
         id: `grn-manual-${prod.id}-${unitName}-${Date.now()}`,
         productId: prod.id,
@@ -453,11 +477,11 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
         acceptedQty: 1,
         differenceQty: 0,
         unitPrice,
+        discountAmount: 0,
         lineTotal: unitPrice,
-        hasBatches: false,
-        manageBatch: false,
+        hasBatches: isBatchTracked,
+        manageBatch: isBatchTracked,
         batchCode: '',
-        manufactureDate: '',
         expiryDate: '',
       };
       return [...prev, newRow];
@@ -478,13 +502,15 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
       prev.map((it) => {
         if (it.id !== itemId) return it;
         const qty = it.receivedQty || 0;
+        const nextGross = qty * it.unitPrice;
+        const safeDiscount = Math.min(nextGross, Math.max(0, Number(it.discountAmount) || 0));
         return {
           ...it,
           unitId: nextUnit.unitId,
           conversionRate: nextUnit.conversionRate,
           unit: nextUnit.unitName,
-          unitPrice: nextUnit.costPrice,
-          lineTotal: qty * nextUnit.costPrice,
+          discountAmount: safeDiscount,
+          lineTotal: computeLineTotal(qty, it.unitPrice, safeDiscount),
         };
       })
     );
@@ -492,7 +518,7 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
 
   const handleToggleBatch = (
     itemId: string,
-    batch: { batchCode: string; manufactureDate: string; expiryDate: string }
+    batch: { batchCode: string; expiryDate: string }
   ) => {
     let added = true;
     setItems((prev) =>
@@ -503,32 +529,31 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
             ? it.batches
             : it.manageBatch && it.batchCode?.trim()
               ? [
-                  {
-                    id: `${it.id}-b0`,
-                    batchCode: it.batchCode,
-                    manufactureDate: it.manufactureDate,
-                    expiryDate: it.expiryDate || '',
-                    acceptedQty: Math.max(1, it.receivedQty || 1),
-                  },
-                ]
+                {
+                  id: `${it.id}-b0`,
+                  batchCode: it.batchCode,
+                  expiryDate: it.expiryDate || '',
+                  acceptedQty: Math.max(1, it.receivedQty || 1),
+                },
+              ]
               : [];
+        const targetKey = getBatchSelectionKey(batch.batchCode, batch.expiryDate);
         const exists = current.some(
-          (b) => b.batchCode.trim().toLowerCase() === batch.batchCode.trim().toLowerCase()
+          (b) => getBatchSelectionKey(b.batchCode, b.expiryDate) === targetKey
         );
         const nextBatches = exists
           ? current.filter(
-              (b) => b.batchCode.trim().toLowerCase() !== batch.batchCode.trim().toLowerCase()
-            )
+            (b) => getBatchSelectionKey(b.batchCode, b.expiryDate) !== targetKey
+          )
           : [
-              ...current,
-              {
-                id: `b-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-                batchCode: batch.batchCode,
-                manufactureDate: batch.manufactureDate,
-                expiryDate: batch.expiryDate,
-                acceptedQty: current.length === 0 ? Math.max(1, it.receivedQty || 1) : 1,
-              },
-            ];
+            ...current,
+            {
+              id: `b-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              batchCode: batch.batchCode,
+              expiryDate: batch.expiryDate,
+              acceptedQty: current.length === 0 ? Math.max(1, it.receivedQty || 1) : 1,
+            },
+          ];
         added = !exists;
         const first = nextBatches[0];
         const nextTotalQty =
@@ -538,15 +563,14 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
         return {
           ...it,
           batches: nextBatches,
-          hasBatches: nextBatches.length > 0,
-          manageBatch: nextBatches.length > 0,
+          hasBatches: Boolean(it.hasBatches),
+          manageBatch: Boolean(it.hasBatches) || nextBatches.length > 0,
           batchCode: first?.batchCode || '',
-          manufactureDate: first?.manufactureDate || '',
           expiryDate: first?.expiryDate || '',
           orderedQty: nextTotalQty,
           receivedQty: nextTotalQty,
           acceptedQty: nextTotalQty,
-          lineTotal: nextTotalQty * it.unitPrice,
+          lineTotal: computeLineTotal(nextTotalQty, it.unitPrice, it.discountAmount),
         };
       })
     );
@@ -558,8 +582,14 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
     );
   };
 
-  const handleUpdateBatchQty = (itemId: string, batchCode: string, qty: number) => {
+  const handleUpdateBatchQty = (
+    itemId: string,
+    batchCode: string,
+    qty: number,
+    expiryDate?: string
+  ) => {
     const safeQty = Math.max(1, Math.floor(qty) || 1);
+    const targetKey = getBatchSelectionKey(batchCode, expiryDate);
     setItems((prev) =>
       prev.map((it) => {
         if (it.id !== itemId) return it;
@@ -568,17 +598,16 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
             ? it.batches
             : it.manageBatch && it.batchCode?.trim()
               ? [
-                  {
-                    id: `${it.id}-b0`,
-                    batchCode: it.batchCode,
-                    manufactureDate: it.manufactureDate,
-                    expiryDate: it.expiryDate || '',
-                    acceptedQty: Math.max(1, it.receivedQty || 1),
-                  },
-                ]
+                {
+                  id: `${it.id}-b0`,
+                  batchCode: it.batchCode,
+                  expiryDate: it.expiryDate || '',
+                  acceptedQty: Math.max(1, it.receivedQty || 1),
+                },
+              ]
               : [];
         const nextBatches = current.map((b) =>
-          b.batchCode.trim().toLowerCase() === batchCode.trim().toLowerCase()
+          getBatchSelectionKey(b.batchCode, b.expiryDate) === targetKey
             ? { ...b, acceptedQty: safeQty }
             : b
         );
@@ -592,13 +621,14 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
           orderedQty: totalQty,
           receivedQty: totalQty,
           acceptedQty: totalQty,
-          lineTotal: totalQty * it.unitPrice,
+          lineTotal: computeLineTotal(totalQty, it.unitPrice, it.discountAmount),
         };
       })
     );
   };
 
-  const handleRemoveBatch = (itemId: string, batchCode: string) => {
+  const handleRemoveBatch = (itemId: string, batchCode: string, expiryDate?: string) => {
+    const targetKey = getBatchSelectionKey(batchCode, expiryDate);
     setItems((prev) =>
       prev.map((it) => {
         if (it.id !== itemId) return it;
@@ -607,17 +637,16 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
             ? it.batches
             : it.manageBatch && it.batchCode?.trim()
               ? [
-                  {
-                    id: `${it.id}-b0`,
-                    batchCode: it.batchCode,
-                    manufactureDate: it.manufactureDate,
-                    expiryDate: it.expiryDate || '',
-                    acceptedQty: Math.max(1, it.receivedQty || 1),
-                  },
-                ]
+                {
+                  id: `${it.id}-b0`,
+                  batchCode: it.batchCode,
+                  expiryDate: it.expiryDate || '',
+                  acceptedQty: Math.max(1, it.receivedQty || 1),
+                },
+              ]
               : [];
         const nextBatches = current.filter(
-          (b) => b.batchCode.trim().toLowerCase() !== batchCode.trim().toLowerCase()
+          (b) => getBatchSelectionKey(b.batchCode, b.expiryDate) !== targetKey
         );
         const first = nextBatches[0];
         const nextTotalQty =
@@ -627,15 +656,14 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
         return {
           ...it,
           batches: nextBatches,
-          hasBatches: nextBatches.length > 0,
-          manageBatch: nextBatches.length > 0,
+          hasBatches: Boolean(it.hasBatches),
+          manageBatch: Boolean(it.hasBatches) || nextBatches.length > 0,
           batchCode: first?.batchCode || '',
-          manufactureDate: first?.manufactureDate || '',
           expiryDate: first?.expiryDate || '',
           orderedQty: nextTotalQty,
           receivedQty: nextTotalQty,
           acceptedQty: nextTotalQty,
-          lineTotal: nextTotalQty * it.unitPrice,
+          lineTotal: computeLineTotal(nextTotalQty, it.unitPrice, it.discountAmount),
         };
       })
     );
@@ -643,7 +671,6 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
 
   const handleCreateBatchForProduct = (batch: {
     batchCode: string;
-    manufactureDate: string;
     expiryDate: string;
   }) => {
     if (!createBatchTarget) return;
@@ -653,9 +680,7 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
       id: `new-batch-${Date.now()}`,
       productId,
       batchCode: batch.batchCode,
-      mfgDateDisplay: isoToViDate(batch.manufactureDate),
       expiryDateDisplay: isoToViDate(batch.expiryDate),
-      manufactureDate: batch.manufactureDate,
       expiryDate: batch.expiryDate,
       qtyCurrent: 0,
       unit: targetItem?.unit || 'Cái',
@@ -670,21 +695,19 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
             ? it.batches
             : it.manageBatch && it.batchCode?.trim()
               ? [
-                  {
-                    id: `${it.id}-b0`,
-                    batchCode: it.batchCode,
-                    manufactureDate: it.manufactureDate,
-                    expiryDate: it.expiryDate || '',
-                    acceptedQty: Math.max(1, it.receivedQty || 1),
-                  },
-                ]
+                {
+                  id: `${it.id}-b0`,
+                  batchCode: it.batchCode,
+                  expiryDate: it.expiryDate || '',
+                  acceptedQty: Math.max(1, it.receivedQty || 1),
+                },
+              ]
               : [];
         const nextBatches = [
           ...current,
           {
             id: `b-${Date.now()}`,
             batchCode: batch.batchCode,
-            manufactureDate: batch.manufactureDate,
             expiryDate: batch.expiryDate,
             acceptedQty: current.length === 0 ? Math.max(1, it.receivedQty || 1) : 1,
           },
@@ -700,12 +723,11 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
           hasBatches: true,
           manageBatch: true,
           batchCode: first.batchCode,
-          manufactureDate: first.manufactureDate,
           expiryDate: first.expiryDate,
           orderedQty: totalQty,
           receivedQty: totalQty,
           acceptedQty: totalQty,
-          lineTotal: totalQty * it.unitPrice,
+          lineTotal: computeLineTotal(totalQty, it.unitPrice, it.discountAmount),
         };
       })
     );
@@ -728,7 +750,6 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
     setSuppliers((prev) => [opt, ...prev.filter((s) => s.id !== opt.id)]);
     setSupplierId(opt.id);
     setSupplierName(opt.name);
-    setSupplierCode(opt.code);
     setIsCreateSupplierOpen(false);
     showToast(`Đã thêm và chọn nhà cung cấp "${opt.name}".`, 'success');
   };
@@ -794,6 +815,7 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
       baseUnit: created.baseUnit,
       costPrice: created.costPrice,
       sellingPrice: created.sellingPrice,
+      hasBatches: Boolean(created.hasBatches ?? data.hasBatches),
       unitPrices: (data.uomConversions || []).map((u) => ({
         id: u.id,
         unitName: u.unitName,
@@ -811,24 +833,18 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
     }
   };
 
-  const validateForm = (): boolean => {
+  const subTotal = items.reduce((sum, it) => sum + (Number(it.lineTotal) || 0), 0);
+  const effectiveDiscount = Math.min(subTotal, Math.max(0, discountAmount));
+  const grandTotal = Math.max(0, subTotal - effectiveDiscount);
+  const effectivePaidAmount = Math.min(grandTotal, Math.max(0, paidAmount));
+
+  const validateForm = (isDraft: boolean): boolean => {
     if (!branchId) {
       showToast('Vui lòng chọn chi nhánh nhận hàng!', 'error');
       return false;
     }
     if (!supplierId) {
       showToast('Vui lòng chọn nhà cung cấp!', 'error');
-      return false;
-    }
-    if (receiptTime) {
-      const selectedTime = new Date(receiptTime);
-      if (!Number.isNaN(selectedTime.getTime()) && selectedTime.getTime() > Date.now() + 60_000) {
-        showToast('Ngày / giờ nhập không được ở trong tương lai!', 'error');
-        return false;
-      }
-    }
-    if (paymentMethod === 'Credit' && !isValidCreditPaymentTerm(paymentTerm)) {
-      showToast('Hạn thanh toán phải là số nguyên lớn hơn 1 ngày!', 'error');
       return false;
     }
     if (items.length === 0) {
@@ -843,8 +859,8 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
         return false;
       }
       const hasBatchList = Boolean(it.batches && it.batches.length > 0);
-      const isBatch = Boolean(hasBatchList || it.hasBatches || it.manageBatch);
-      if (isBatch) {
+      const requiresBatch = Boolean(it.hasBatches || it.manageBatch || hasBatchList);
+      if (!isDraft && requiresBatch) {
         if (hasBatchList) {
           const invalidLot = it.batches!.find((b) => !b.batchCode?.trim() || !b.expiryDate?.trim());
           if (invalidLot) {
@@ -852,7 +868,10 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
             return false;
           }
         } else if (!it.batchCode?.trim() || !it.expiryDate?.trim()) {
-          showToast(`${it.productCode}: đang quản lý theo lô — bắt buộc mã lô và hạn sử dụng.`, 'error');
+          showToast(
+            `${it.productCode} (${it.productName}): sản phẩm quản lý theo lô — vui lòng bấm "+ Thêm lô" để nhập mã lô và hạn sử dụng.`,
+            'error'
+          );
           return false;
         }
       }
@@ -861,67 +880,87 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
     return true;
   };
 
-  const buildCreateCommand = (autoComplete: boolean) => ({
-    supplierId,
-    branchId,
-    invoiceNo: invoiceNo || undefined,
-    receivedAtUtc: receiptTime ? new Date(receiptTime).toISOString() : undefined,
-    discountAmount,
-    vatPercent,
-    paymentMethod: mapPaymentMethod(paymentMethod),
-    paymentDueDate:
-      paymentMethod === 'Credit' && isValidCreditPaymentTerm(paymentTerm)
-        ? new Date(Date.now() + Number(paymentTerm) * 86_400_000).toISOString()
-        : undefined,
-    note: notes || undefined,
-    autoComplete,
-    lines: items.map((it) => {
-      const hasBatchList = Boolean(it.batches && it.batches.length > 0);
-      const isBatch = Boolean(hasBatchList || it.hasBatches || it.manageBatch);
-      const validBatches =
-        hasBatchList && it.batches
-          ? it.batches
-              .filter((b) => (Number(b.acceptedQty) || 0) > 0)
-              .map((b) => ({
-                batchCode: b.batchCode,
-                manufactureDate: b.manufactureDate || undefined,
-                expiryDate: b.expiryDate,
-                acceptedQty: Number(b.acceptedQty) || 0,
-              }))
-          : undefined;
-      const delivered = Number(it.receivedQty) || 0;
-      return {
-        productId: it.productId,
-        unitId: it.unitId || undefined,
-        unitName: it.unit || undefined,
-        conversionRate: it.conversionRate && it.conversionRate > 0 ? it.conversionRate : undefined,
-        deliveredQty: delivered,
-        acceptedQty: delivered,
-        unitPrice: it.unitPrice,
-        manageBatch: isBatch,
-        batchCode: !validBatches && isBatch ? it.batchCode || undefined : undefined,
-        manufactureDate: !validBatches && isBatch ? it.manufactureDate || undefined : undefined,
-        expiryDate: !validBatches && isBatch ? it.expiryDate || undefined : undefined,
-        batches: validBatches,
-        note: it.note,
-      };
-    }),
-  });
+  const buildCreateCommand = (isDraft: boolean) => {
+    // Tách phẳng mỗi lô hàng thành 1 dòng GoodsReceiptDetail để map 1-1 với BranchStockId
+    const flattenedLines = items.flatMap((it) => {
+      const lineDiscount = Math.max(0, Number(it.discountAmount) || 0);
+      const validBatches = (it.batches ?? []).filter((b) => (Number(b.acceptedQty) || 0) > 0);
+
+      if (validBatches.length > 0) {
+        const totalBatchQty = validBatches.reduce((sum, b) => sum + (Number(b.acceptedQty) || 0), 0);
+        let allocatedDiscount = 0;
+
+        return validBatches.map((b, idx) => {
+          const batchQty = Number(b.acceptedQty) || 0;
+          const isLast = idx === validBatches.length - 1;
+          const shareDiscount =
+            lineDiscount > 0 && totalBatchQty > 0
+              ? isLast
+                ? Math.max(0, lineDiscount - allocatedDiscount)
+                : Math.round((lineDiscount * batchQty) / totalBatchQty)
+              : 0;
+          allocatedDiscount += shareDiscount;
+
+          return {
+            productId: it.productId,
+            unitId: it.unitId || null,
+            receivedQty: batchQty,
+            unitPrice: Number(it.unitPrice) || 0,
+            discountAmount: shareDiscount,
+            batchCode: b.batchCode?.trim() || null,
+            expiryDate: b.expiryDate ? new Date(b.expiryDate).toISOString() : null,
+            note: it.note?.trim() || null,
+          };
+        });
+      }
+
+      return [
+        {
+          productId: it.productId,
+          unitId: it.unitId || null,
+          receivedQty: Number(it.receivedQty) || 0,
+          unitPrice: Number(it.unitPrice) || 0,
+          discountAmount: lineDiscount,
+          batchCode: it.batchCode?.trim() || null,
+          expiryDate: it.expiryDate ? new Date(it.expiryDate).toISOString() : null,
+          note: it.note?.trim() || null,
+        },
+      ];
+    });
+
+    return {
+      branchId,
+      supplierId,
+      invoiceNo: invoiceNo.trim() || null,
+      discountAmount: effectiveDiscount,
+      paidAmount: effectivePaidAmount,
+      paymentMethod: effectivePaidAmount > 0 ? paymentMethod : null,
+      note: notes.trim() || null,
+      isDraft,
+      lines: flattenedLines,
+    };
+  };
 
   const submitReceipt = async (autoComplete: boolean) => {
-    if (!validateForm()) return;
+    const isDraft = !autoComplete;
+    if (!validateForm(isDraft)) return;
     setIsSaving(true);
     try {
-      const command = buildCreateCommand(false);
       let saved: BackendGoodsReceiptDto;
 
       if (!isCreateMode && id && receiptStatus === 'DRAFT') {
-        saved = await goodsReceiptApi.updateDraftGoodsReceipt(id, command);
+        const draftPayload = { ...buildCreateCommand(true), rowVersion };
+        saved = await goodsReceiptApi.updateDraftGoodsReceipt(id, draftPayload);
         if (autoComplete) {
-          saved = await goodsReceiptApi.completeGoodsReceipt(saved.id, notes);
+          saved = await goodsReceiptApi.completeGoodsReceipt(saved.id, {
+            rowVersion: saved.rowVersion,
+            paidAmount: effectivePaidAmount,
+            paymentMethod: effectivePaidAmount > 0 ? paymentMethod : null,
+            note: notes.trim() || undefined,
+          });
         }
       } else {
-        saved = await goodsReceiptApi.createGoodsReceipt(buildCreateCommand(autoComplete));
+        saved = await goodsReceiptApi.createGoodsReceipt(buildCreateCommand(isDraft));
       }
 
       showToast(
@@ -944,264 +983,227 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
     void submitReceipt(false);
   };
 
-  const executeCompleteReceipt = () => {
-    void submitReceipt(true);
-  };
+    const handleComplete = () => {
+      void submitReceipt(true);
+    };
 
-  const handleComplete = () => {
-    if (!validateForm()) return;
-    executeCompleteReceipt();
-  };
+    if (isLoading) {
+      return (
+        <div style={{ padding: 48, display: 'flex', justifyContent: 'center', gap: 8, color: '#64748b' }}>
+          <Loader2 size={18} className="animate-spin" />
+          Đang tải phiếu nhập kho...
+        </div>
+      );
+    }
 
-  const handleCompleteAndPrint = () => {
-    if (!validateForm()) return;
-    setIsPrintModalOpen(true);
-  };
-
-  if (isLoading) {
     return (
-      <div style={{ padding: 48, display: 'flex', justifyContent: 'center', gap: 8, color: '#64748b' }}>
-        <Loader2 size={18} className="animate-spin" />
-        Đang tải phiếu nhập kho...
-    </div>
-    );
-  }
-
-  return (
-    <div
-      style={{
-        padding: '8px 12px 10px',
-        backgroundColor: '#ffffff',
-        height: 'calc(100vh - 60px)',
-        maxHeight: 'calc(100vh - 60px)',
-        boxSizing: 'border-box',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 8,
-        overflow: 'hidden',
-      }}
-    >
-      <AdminToast toast={toast} onClose={() => setToast(null)} />
-
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
-        <button
-          type="button"
-          onClick={() => navigate(listPath)}
-          style={{
-            width: 34,
-            height: 34,
-            borderRadius: 8,
-            border: '1px solid #cbd5e1',
-            backgroundColor: '#ffffff',
-            color: '#334155',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            cursor: 'pointer',
-          }}
-          title="Quay lại danh sách phiếu nhập kho"
-        >
-          <ArrowLeft size={16} />
-        </button>
-
-        <div>
-          <h1
-            style={{
-              fontSize: 18,
-              fontWeight: 800,
-              color: '#0f172a',
-              margin: 0,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-            }}
-          >
-            <PackageCheck size={20} color="#0d9488" />
-            <span>
-              {isConfirmMode
-                ? `Xác nhận nhập hàng — ${grnNo}`
-                : isEditMode
-                  ? `Sửa phiếu nhập hàng ${grnNo}`
-                  : isCreateMode
-                    ? 'Lập phiếu nhập hàng'
-                    : `Chi tiết phiếu nhập hàng ${grnNo}`}
-            </span>
-            {isSaving && <Loader2 size={16} className="animate-spin" color="#0d9488" />}
-          </h1>
-      </div>
-    </div>
-
-      {/* Header + bảng + footer trang: chỉ bảng mặt hàng scroll dọc */}
       <div
         style={{
-          flex: 1,
-          minHeight: 0,
+          padding: '8px 12px 10px',
           backgroundColor: '#ffffff',
+          height: 'calc(100vh - 60px)',
+          maxHeight: 'calc(100vh - 60px)',
+          boxSizing: 'border-box',
           display: 'flex',
           flexDirection: 'column',
+          gap: 8,
           overflow: 'hidden',
-          gap: 0,
         }}
       >
-        <div style={{ flexShrink: 0 }}>
-          <GrnFormHeaderCard
-            grnNo={grnNo}
-            branchId={branchId}
-            branches={branches}
-            suppliers={suppliers.filter(supplier => !supplier.branchId || supplier.branchId === branchId)}
-            supplierId={supplierId}
-            supplierName={supplierName}
-            supplierCode={supplierCode}
-            receiptTime={receiptTime}
-            invoiceNo={invoiceNo}
-            createdBy={createdBy}
-            paymentTerm={paymentTerm}
-            paymentMethod={paymentMethod}
-            role={role}
-            employeeBranchId={employeeBranchId}
-            readOnly={isReadOnly || !isCreateMode}
-            onBranchChange={(nextBranchId) => {
-              setBranchId(nextBranchId);
-              const selectedSupplier = suppliers.find(supplier => supplier.id === supplierId);
-              if (selectedSupplier?.branchId && selectedSupplier.branchId !== nextBranchId) {
-                setSupplierId('');
-                setSupplierName('');
-                setSupplierCode('');
-              }
+        <AdminToast toast={toast} onClose={() => setToast(null)} />
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
+          <button
+            type="button"
+            onClick={() => navigate(listPath)}
+            style={{
+              width: 34,
+              height: 34,
+              borderRadius: 8,
+              border: '1px solid #cbd5e1',
+              backgroundColor: '#ffffff',
+              color: '#334155',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer',
             }}
-            onSupplierSelect={(sup) => {
-              setSupplierId(sup.id);
-              setSupplierName(sup.name);
-              setSupplierCode(sup.code);
+            title="Quay lại danh sách phiếu nhập kho"
+          >
+            <ArrowLeft size={16} />
+          </button>
+
+          <div>
+            <h1
+              style={{
+                fontSize: 18,
+                fontWeight: 800,
+                color: '#0f172a',
+                margin: 0,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+              }}
+            >
+              <PackageCheck size={20} color="#0d9488" />
+              <span>
+                {isConfirmMode
+                  ? `Xác nhận nhập hàng — ${grnNo}`
+                  : isEditMode
+                    ? `Sửa phiếu nhập hàng ${grnNo}`
+                    : isCreateMode
+                      ? 'Lập phiếu nhập hàng'
+                      : `Chi tiết phiếu nhập hàng ${grnNo}`}
+              </span>
+              {isSaving && <Loader2 size={16} className="animate-spin" color="#0d9488" />}
+            </h1>
+          </div>
+        </div>
+
+        {/* Bố cục 2 cột tỷ lệ 2/3 Trái (Danh sách mặt hàng) — 1/3 Phải (Thông tin phiếu nhập, ghi chú & hành động) */}
+        <div
+          style={{
+            flex: 1,
+            minHeight: 0,
+            display: 'grid',
+            gridTemplateColumns: 'minmax(0, 2fr) minmax(320px, 1fr)',
+            gap: 14,
+            overflow: 'hidden',
+          }}
+        >
+          {/* Cột trái (2/3): Danh sách mặt hàng kiểm đếm thực tế */}
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              minWidth: 0,
+              minHeight: 0,
+              overflow: 'hidden',
             }}
-            onOpenCreateSupplier={() => setIsCreateSupplierOpen(true)}
-            onReceiptTimeChange={setReceiptTime}
-            onInvoiceNoChange={setInvoiceNo}
-            onPaymentTermChange={setPaymentTerm}
-            onPaymentMethodChange={setPaymentMethod}
-          />
-          {(() => {
-            const totalGrnValue = items.reduce((sum, it) => sum + (Number(it.lineTotal) || 0), 0);
-            const isCashOver5M = totalGrnValue >= 5_000_000 && paymentMethod === 'Cash';
-            const isMissingInvoice = totalGrnValue > 0 && !invoiceNo.trim();
-            if (!isCashOver5M && !isMissingInvoice) return null;
-            return (
-              <div
-                role="alert"
-                style={{
-                  marginTop: 6,
-                  padding: '8px 12px',
-                  borderRadius: 8,
-                  backgroundColor: '#FFF8EB',
-                  border: '1px solid #FFE8CC',
-                  color: '#92400E',
-                  fontSize: '0.8rem',
-                  lineHeight: 1.45,
-                  display: 'flex',
-                  alignItems: 'flex-start',
-                  gap: 8,
-                }}
-              >
-                <AlertTriangle size={15} color="#FF9500" style={{ flexShrink: 0, marginTop: 2 }} />
-                <div>
-                  <strong>Cảnh báo tuân thủ thuế (Điều 6 NĐ 68/2026):</strong>{' '}
-                  {isCashOver5M && (
-                    <span>
-                      Phiếu nhập có tổng giá trị <strong>{totalGrnValue.toLocaleString('vi-VN')} đ</strong> (≥ 5.000.000 đ) đang chọn thanh toán <strong>Tiền mặt</strong> — có rủi ro bị loại khỏi chi phí được trừ nếu không có chứng từ thanh toán không dùng tiền mặt (Chuyển khoản / Công nợ thanh toán qua ngân hàng).{' '}
-                    </span>
-                  )}
-                  {isMissingInvoice && (
-                    <span>
-                      Chưa nhập <strong>Hóa đơn đầu vào</strong> — phiếu nhập sẽ được đưa vào danh sách cảnh báo thiếu chứng từ ở phân hệ Thuế.
-                    </span>
-                  )}
-                </div>
-              </div>
-            );
-          })()}
+          >
+            <GrnProductEntryTable
+              items={items}
+              catalogProducts={catalogProducts}
+              productBatches={productBatches}
+              isLoadingBatches={isLoadingBatches}
+              readOnly={isReadOnly}
+              onItemChange={handleItemChange}
+              onChangeItemUnit={handleChangeItemUnit}
+              onToggleBatch={handleToggleBatch}
+              onUpdateBatchQty={handleUpdateBatchQty}
+              onRemoveBatch={handleRemoveBatch}
+              onOpenBatchPanel={() => {
+                void loadExistingBatchesLazy();
+              }}
+              onOpenCreateBatchModal={setCreateBatchTarget}
+              onRemoveRow={handleRemoveRow}
+              onSelectCatalogProduct={handleAddProduct}
+              onCreateNewProduct={() => setIsCreateProductOpen(true)}
+            />
+          </div>
+
+          {/* Cột phải (1/3): Thông tin nhập hàng, cảnh báo thuế, ghi chú & nút hành động */}
+          <aside
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              minWidth: 0,
+              minHeight: 0,
+              gap: 10,
+              overflowY: 'auto',
+              paddingRight: 2,
+            }}
+          >
+            <GrnFormHeaderCard
+              grnNo={grnNo}
+              branchId={branchId}
+              branches={branches}
+              suppliers={suppliers.filter(supplier => !supplier.branchId || supplier.branchId === branchId)}
+              supplierId={supplierId}
+              supplierName={supplierName}
+              receiptTime={receiptTime}
+              invoiceNo={invoiceNo}
+              subTotal={subTotal}
+              discountAmount={effectiveDiscount}
+              grandTotal={grandTotal}
+              paidAmount={effectivePaidAmount}
+              paymentMethod={paymentMethod}
+              role={role}
+              employeeBranchId={employeeBranchId}
+              readOnly={isReadOnly || !isCreateMode}
+              onBranchChange={(nextBranchId) => {
+                setBranchId(nextBranchId);
+                loadedBatchesBranchRef.current = null;
+                setProductBatches([]);
+                const selectedSupplier = suppliers.find(supplier => supplier.id === supplierId);
+                if (selectedSupplier?.branchId && selectedSupplier.branchId !== nextBranchId) {
+                  setSupplierId('');
+                  setSupplierName('');
+                }
+              }}
+              onSupplierSelect={(sup) => {
+                setSupplierId(sup.id);
+                setSupplierName(sup.name);
+              }}
+              onOpenCreateSupplier={() => setIsCreateSupplierOpen(true)}
+              onReceiptTimeChange={setReceiptTime}
+              onInvoiceNoChange={setInvoiceNo}
+              onDiscountAmountChange={setDiscountAmount}
+              onPaidAmountChange={setPaidAmount}
+              onPaymentMethodChange={setPaymentMethod}
+            />
+
+            <GrnFormFooter
+              notes={notes}
+              totalAmount={grandTotal}
+              totalItemsCount={items.length}
+              readOnly={isReadOnly}
+              isSaving={isSaving}
+              onNotesChange={setNotes}
+              onCancel={() => navigate(listPath)}
+              onSaveDraft={handleSaveDraft}
+              onComplete={handleComplete}
+            />
+          </aside>
+        </div>
+
+        <CreateSupplierModal
+          initialBranchId={branchId}
+          isOpen={isCreateSupplierOpen}
+          onClose={() => setIsCreateSupplierOpen(false)}
+          onSaved={handleCreateSupplier}
+        />
+
+        <ProductFormModal
+          isOpen={isCreateProductOpen}
+          productToEdit={null}
+          categories={categories}
+          onClose={() => setIsCreateProductOpen(false)}
+          onSave={handleCreateMasterProduct}
+          onOpenCreateCategoryModal={() => setIsCategoryModalOpen(true)}
+          userRole={role === 'employee' ? 'Cashier' : 'StoreOwner'}
+        />
+
+        <CategoryModal
+          isOpen={isCategoryModalOpen}
+          onClose={() => setIsCategoryModalOpen(false)}
+          onSave={handleCreateCategory}
+        />
+
+        <GrnCreateBatchModal
+          isOpen={Boolean(createBatchTarget)}
+          productCode={createBatchTarget?.productCode || ''}
+          productName={createBatchTarget?.productName || ''}
+          existingCount={
+            createBatchTarget
+              ? productBatches.filter((b) => b.productId === createBatchTarget.productId).length
+              : 0
+          }
+          onClose={() => setCreateBatchTarget(null)}
+          onSubmit={handleCreateBatchForProduct}
+        />
       </div>
+    );
+  };
 
-        <GrnProductEntryTable
-          items={items}
-          catalogProducts={catalogProducts}
-          productBatches={productBatches}
-          readOnly={isReadOnly}
-          onItemChange={handleItemChange}
-          onChangeItemUnit={handleChangeItemUnit}
-          onToggleBatch={handleToggleBatch}
-          onUpdateBatchQty={handleUpdateBatchQty}
-          onRemoveBatch={handleRemoveBatch}
-          onOpenCreateBatchModal={setCreateBatchTarget}
-          onRemoveRow={handleRemoveRow}
-          onSelectCatalogProduct={handleAddProduct}
-          onCreateNewProduct={() => setIsCreateProductOpen(true)}
-        />
-
-        <GrnFormFooter
-          notes={notes}
-          readOnly={isReadOnly}
-          isSaving={isSaving}
-          hidePrint
-          onNotesChange={setNotes}
-          onCancel={() => navigate(listPath)}
-          onSaveDraft={handleSaveDraft}
-          onCompleteAndPrint={handleCompleteAndPrint}
-          onComplete={handleComplete}
-        />
-    </div>
-
-      <GrnPrintPreviewModal
-        isOpen={isPrintModalOpen}
-        grnNo={grnNo}
-        items={items}
-        onClose={() => {
-          setIsPrintModalOpen(false);
-          executeCompleteReceipt();
-        }}
-        onPrint={() => {
-          showToast(`Đã gửi lệnh in ${items.length} bộ tem nhãn tới máy in mã vạch!`, 'success');
-          setIsPrintModalOpen(false);
-          executeCompleteReceipt();
-        }}
-      />
-
-      <CreateSupplierModal
-        initialBranchId={branchId}
-        isOpen={isCreateSupplierOpen}
-        onClose={() => setIsCreateSupplierOpen(false)}
-        onSaved={handleCreateSupplier}
-      />
-
-      <ProductFormModal
-        isOpen={isCreateProductOpen}
-        productToEdit={null}
-        categories={categories}
-        onClose={() => setIsCreateProductOpen(false)}
-        onSave={handleCreateMasterProduct}
-        onOpenCreateCategoryModal={() => setIsCategoryModalOpen(true)}
-        userRole={role === 'employee' ? 'Cashier' : 'StoreOwner'}
-      />
-
-      <CategoryModal
-        isOpen={isCategoryModalOpen}
-        onClose={() => setIsCategoryModalOpen(false)}
-        onSave={handleCreateCategory}
-      />
-
-      <GrnCreateBatchModal
-        isOpen={Boolean(createBatchTarget)}
-        productCode={createBatchTarget?.productCode || ''}
-        productName={createBatchTarget?.productName || ''}
-        existingCount={
-          createBatchTarget
-            ? productBatches.filter((b) => b.productId === createBatchTarget.productId).length
-            : 0
-        }
-        onClose={() => setCreateBatchTarget(null)}
-        onSubmit={handleCreateBatchForProduct}
-      />
-    </div>
-  );
-};
-
-export default GoodsReceiptFormPage;
+  export default GoodsReceiptFormPage;

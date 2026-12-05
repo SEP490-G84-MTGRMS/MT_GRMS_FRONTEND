@@ -68,7 +68,8 @@ export const branchApi = {
    * Truy vấn danh sách chi nhánh có phân trang và bộ lọc (REQ-BR-01, REQ-BR-03)
    */
   async getBranches(
-    filter: BranchFilterParams
+    filter: BranchFilterParams,
+    options?: { includeSummaries?: boolean }
   ): Promise<{ items: BranchListItem[]; total: number }> {
     try {
       const statusRaw = (filter.status || '').trim();
@@ -123,15 +124,17 @@ export const branchApi = {
         const paged = res.data.data;
         // Đồng bộ với màn /stores/products: đếm BranchProducts qua /branches/summaries
         let countById = new Map<string, number>();
-        try {
-          const summaries = await storeProductApi.getStoreSummaries();
-          countById = new Map(
-            (summaries || [])
-              .filter((s) => s?.id)
-              .map((s) => [String(s.id).toLowerCase(), Number(s.totalProducts || 0)])
-          );
-        } catch {
-          countById = new Map();
+        if (options?.includeSummaries !== false) {
+          try {
+            const summaries = await storeProductApi.getStoreSummaries();
+            countById = new Map(
+              (summaries || [])
+                .filter((s) => s?.id)
+                .map((s) => [String(s.id).toLowerCase(), Number(s.totalProducts || 0)])
+            );
+          } catch {
+            countById = new Map();
+          }
         }
 
         const items = paged.items.map((item) =>

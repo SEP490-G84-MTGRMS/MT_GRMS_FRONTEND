@@ -18,17 +18,16 @@ import {
 import { financeOverviewService } from '../services/financeOverviewService';
 import type { FinanceOverviewFilter } from '../types/financeOverview.types';
 import { resolvePresetRange } from '../utils/periodRanges';
+import {
+  BRANCH_CHANGED_EVENT,
+  readSessionActiveBranch,
+  useActiveBranchStore,
+} from '../../../stores/useActiveBranchStore';
 import '../finance.css';
 
 function getStoredBranchId(): string {
-  try {
-    const stored = localStorage.getItem('mtgrms_active_branch');
-    if (!stored) return 'ALL';
-    const branch = JSON.parse(stored);
-    return branch?.id || 'ALL';
-  } catch {
-    return 'ALL';
-  }
+  const branch = useActiveBranchStore.getState().activeBranch ?? readSessionActiveBranch();
+  return branch?.id || 'ALL';
 }
 
 function createInitialOverviewFilter(): FinanceOverviewFilter {
@@ -127,6 +126,14 @@ export const FinanceOverviewPage: React.FC = () => {
     }
   }, [searchParams, setSearchParams]);
 
+  const storeActiveBranchId = useActiveBranchStore((s) => s.activeBranch?.id);
+
+  useEffect(() => {
+    if (!storeActiveBranchId || linkedBranchId) return;
+    setOverviewFilter((previous) => ({ ...previous, branchId: storeActiveBranchId }));
+    setPnlFilter((previous) => ({ ...previous, branchId: storeActiveBranchId }));
+  }, [storeActiveBranchId, linkedBranchId]);
+
   useEffect(() => {
     const handleBranchChange = (event: Event) => {
       const branchId = (event as CustomEvent<{ id?: string }>).detail?.id;
@@ -134,8 +141,8 @@ export const FinanceOverviewPage: React.FC = () => {
       setOverviewFilter((previous) => ({ ...previous, branchId }));
       setPnlFilter((previous) => ({ ...previous, branchId }));
     };
-    window.addEventListener('mtgrms:branch-changed', handleBranchChange);
-    return () => window.removeEventListener('mtgrms:branch-changed', handleBranchChange);
+    window.addEventListener(BRANCH_CHANGED_EVENT, handleBranchChange);
+    return () => window.removeEventListener(BRANCH_CHANGED_EVENT, handleBranchChange);
   }, []);
 
   const branchesQuery = useQuery({

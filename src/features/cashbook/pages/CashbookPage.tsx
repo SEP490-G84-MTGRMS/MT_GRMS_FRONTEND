@@ -33,8 +33,14 @@ import { employeeApi } from '../../employee/api/employeeApi';
 import '../../purchase-order/purchase-order.css';
 import '../../../styles/so-list-page.css';
 import '../cashbook.css';
+import {
+  BRANCH_CHANGED_EVENT,
+  readSessionActiveBranch,
+  useActiveBranchStore,
+} from '../../../stores/useActiveBranchStore';
 
 export const CashbookPage: FC = () => {
+  const storeActiveBranch = useActiveBranchStore((s) => s.activeBranch);
   const [searchParams, setSearchParams] = useSearchParams();
   const urlSearch = searchParams.get('search') || searchParams.get('keyword') || '';
   const urlAccountId = searchParams.get('accountId') || 'ALL';
@@ -96,19 +102,17 @@ export const CashbookPage: FC = () => {
   });
 
   useEffect(() => {
-    // A direct account link keeps its branch; otherwise follow the active branch.
+    // A direct account link keeps its branch; otherwise follow the active session branch.
     if (urlBranchId) return;
-    try {
-      const stored = localStorage.getItem('mtgrms_active_branch');
-      if (stored) {
-        const b = JSON.parse(stored);
-        if (b?.id) {
-          setFilters((prev) => ({ ...prev, branchId: b.id }));
-          setCurrentPage(1);
-        }
-      }
-    } catch {}
+    const initial = storeActiveBranch ?? readSessionActiveBranch();
+    if (initial?.id) {
+      setFilters((prev) => ({ ...prev, branchId: initial.id }));
+      setCurrentPage(1);
+    }
+  }, [urlBranchId, storeActiveBranch]);
 
+  useEffect(() => {
+    if (urlBranchId) return;
     const handleGlobalBranchChange = (e: Event) => {
       const customEvent = e as CustomEvent<{ id?: string }>;
       const branch = customEvent.detail;
@@ -121,9 +125,9 @@ export const CashbookPage: FC = () => {
       }
     };
 
-    window.addEventListener('mtgrms:branch-changed', handleGlobalBranchChange);
+    window.addEventListener(BRANCH_CHANGED_EVENT, handleGlobalBranchChange);
     return () => {
-      window.removeEventListener('mtgrms:branch-changed', handleGlobalBranchChange);
+      window.removeEventListener(BRANCH_CHANGED_EVENT, handleGlobalBranchChange);
     };
   }, [urlBranchId]);
 

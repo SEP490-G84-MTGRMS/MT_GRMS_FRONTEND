@@ -773,20 +773,26 @@ export const posOrderApi = {
     return data as PosInventoryBatchDto[];
   },
 
-  /** Tra cứu hạn sử dụng của các lô đã bán thuộc chi nhánh phục vụ màn Đổi/Trả. */
+  /** Tra cứu hạn sử dụng của các lô đã bán thuộc chi nhánh phục vụ màn Đổi/Trả (dùng /inventory/{productId}/batches). */
   getBranchBatchExpiryMap: async (
     branchId: string,
-    soldLotIds: Set<string>
+    soldLotIds: Set<string>,
+    productIds?: Iterable<string>
   ): Promise<Record<string, string>> => {
     if (!branchId || soldLotIds.size === 0) return {};
-    const res = await httpClient.get('/batches', { params: { branchId, pageSize: 500 } });
-    const raw = res.data?.data?.items ?? res.data?.data ?? res.data ?? [];
-    const rows = Array.isArray(raw) ? raw : [];
+    const uniqueProductIds = Array.from(new Set(productIds ?? [])).filter(Boolean);
+    if (uniqueProductIds.length === 0) return {};
+
     const expiryMap: Record<string, string> = {};
-    for (const row of rows as Array<{ batchId?: string; branchStockId?: string; id?: string; expiryDate?: string }>) {
-      const id = row.batchId || row.branchStockId || row.id;
-      if (id && soldLotIds.has(id) && row.expiryDate) {
-        expiryMap[id] = row.expiryDate;
+    const results = await Promise.allSettled(
+      uniqueProductIds.map((pid) => posOrderApi.getProductBatches(pid, branchId))
+    );
+    for (const res of results) {
+      if (res.status !== 'fulfilled') continue;
+      for (const batch of res.value) {
+        if (batch.batchId && soldLotIds.has(batch.batchId) && batch.expiryDate) {
+          expiryMap[batch.batchId] = batch.expiryDate;
+        }
       }
     }
     return expiryMap;

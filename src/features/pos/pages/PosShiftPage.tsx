@@ -24,6 +24,11 @@ import { employeeApi } from '../../employee/api/employeeApi';
 import { TablePagination, SortableHeader, useTableSort } from '../../../components/common';
 import { AdminToast, type ToastState } from '../../admin/components';
 import { useAuthStore } from '../../../stores/useAuthStore';
+import {
+  BRANCH_CHANGED_EVENT,
+  readSessionActiveBranch,
+  useActiveBranchStore,
+} from '../../../stores/useActiveBranchStore';
 import '../pos.css';
 
 export const PosShiftPage: FC = () => {
@@ -133,25 +138,18 @@ export const PosShiftPage: FC = () => {
     employeeApi.getBranches().then((list) => {
       if (!isMounted) return;
       if (list && list.length > 0) {
-        // Khởi tạo chi nhánh: Nhân viên luôn khóa theo user.branchId; Chủ cửa hàng lấy từ mtgrms_active_branch
+        // Khởi tạo chi nhánh: Nhân viên luôn khóa theo user.branchId; Chủ cửa hàng lấy từ useActiveBranchStore / sessionStorage
         let initialId = '';
         if (!isOwnerOrAdmin) {
           const staffBranch = list.find((b) => b.id === user?.branchId);
           initialId = staffBranch ? staffBranch.id : list[0].id;
         } else {
-          try {
-            const stored = localStorage.getItem('mtgrms_active_branch');
-            if (stored) {
-              const b = JSON.parse(stored);
-              if (b?.id === 'ALL') {
-                initialId = 'ALL';
-              } else if (b?.id) {
-                const matched = list.find((item) => item.id === b.id || item.name === b.name);
-                if (matched) initialId = matched.id;
-              }
-            }
-          } catch {
-            // fallback
+          const b = useActiveBranchStore.getState().activeBranch ?? readSessionActiveBranch();
+          if (b?.id === 'ALL') {
+            initialId = 'ALL';
+          } else if (b?.id) {
+            const matched = list.find((item) => item.id === b.id || item.name === b.name);
+            if (matched) initialId = matched.id;
           }
 
           if (!initialId) {
@@ -178,10 +176,10 @@ export const PosShiftPage: FC = () => {
       }
     };
 
-    window.addEventListener('mtgrms:branch-changed', handleGlobalBranchChange);
+    window.addEventListener(BRANCH_CHANGED_EVENT, handleGlobalBranchChange);
     return () => {
       isMounted = false;
-      window.removeEventListener('mtgrms:branch-changed', handleGlobalBranchChange);
+      window.removeEventListener(BRANCH_CHANGED_EVENT, handleGlobalBranchChange);
     };
   }, [branchFromUrl, user?.branchId, isOwnerOrAdmin]);
 
