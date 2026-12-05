@@ -18,7 +18,6 @@ export interface BackendGoodsReceiptLineDto {
   lineAmount: number;
   purchaseUnitCost: number;
   batchCode?: string;
-  manufactureDate?: string;
   expiryDate?: string;
   branchStockId?: string;
   note?: string;
@@ -106,7 +105,6 @@ const mapDtoToListItem = (dto: BackendGoodsReceiptDto): GoodsReceiptListItem => 
       discountAmount: l.discountAmount ?? 0,
       lineTotal: l.lineAmount,
       batchCode: l.batchCode,
-      manufactureDate: l.manufactureDate,
       expiryDate: l.expiryDate,
       note: l.note,
     })),

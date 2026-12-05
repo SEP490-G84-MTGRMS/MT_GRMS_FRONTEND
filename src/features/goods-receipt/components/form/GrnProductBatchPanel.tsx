@@ -6,9 +6,7 @@ export interface GrnBatchOption {
   id: string;
   productId: string;
   batchCode: string;
-  mfgDateDisplay: string;
   expiryDateDisplay: string;
-  manufactureDate: string; // YYYY-MM-DD
   expiryDate: string; // YYYY-MM-DD
   qtyCurrent: number;
   unit: string;
@@ -29,7 +27,6 @@ interface GrnProductBatchPanelProps {
   readOnly?: boolean;
   onSelectBatch: (batch: {
     batchCode: string;
-    manufactureDate: string;
     expiryDate: string;
   }) => void;
   onOpenCreateModal: () => void;
@@ -363,7 +360,6 @@ export const GrnProductBatchPanel: FC<GrnProductBatchPanelProps> = ({
                               onClick={() =>
                                 onSelectBatch({
                                   batchCode: batch.batchCode,
-                                  manufactureDate: batch.manufactureDate,
                                   expiryDate: batch.expiryDate,
                                 })
                               }

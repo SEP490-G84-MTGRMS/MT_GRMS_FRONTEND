@@ -32,7 +32,7 @@ interface GrnProductEntryTableProps {
   onChangeItemUnit?: (itemId: string, nextUnit: GrnProductUnitChoice) => void;
   onToggleBatch?: (
     itemId: string,
-    batch: { batchCode: string; manufactureDate: string; expiryDate: string }
+    batch: { batchCode: string; expiryDate: string }
   ) => void;
   onUpdateBatchQty?: (itemId: string, batchCode: string, qty: number, expiryDate?: string) => void;
   onRemoveBatch?: (itemId: string, batchCode: string, expiryDate?: string) => void;
@@ -535,7 +535,6 @@ export const GrnProductEntryTable: FC<GrnProductEntryTableProps> = ({
                           {
                             id: `${row.id}-legacy`,
                             batchCode: row.batchCode,
-                            manufactureDate: row.manufactureDate,
                             expiryDate: row.expiryDate || '',
                             acceptedQty: row.receivedQty || 1,
                           },

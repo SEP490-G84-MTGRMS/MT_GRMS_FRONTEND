@@ -100,7 +100,6 @@ const mapDtoToItems = (dto: BackendGoodsReceiptDto): GrnItemDetail[] =>
     const manageBatch = Boolean(
       hasBatches ||
       l.batchCode ||
-      l.manufactureDate ||
       l.expiryDate
     );
     return {
@@ -119,7 +118,6 @@ const mapDtoToItems = (dto: BackendGoodsReceiptDto): GrnItemDetail[] =>
       discountAmount: l.discountAmount ?? 0,
       lineTotal: l.lineAmount,
       batchCode: l.batchCode || '',
-      manufactureDate: toDateInput(l.manufactureDate),
       expiryDate: toDateInput(l.expiryDate),
       hasBatches,
       manageBatch,
@@ -341,7 +339,6 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
       const grouped = new Map<string, GrnBatchOption>();
       for (const b of res.items ?? []) {
         const expIso = b.rawExpiryDate || viDateToIso(b.expiryDate);
-        const mfgIso = viDateToIso(b.mfgDate);
         const key = `${b.productId}::${getBatchSelectionKey(b.batchCode, expIso)}`;
         const existing = grouped.get(key);
         if (existing) {
@@ -351,9 +348,7 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
             id: b.id,
             productId: b.productId,
             batchCode: b.batchCode,
-            mfgDateDisplay: b.mfgDate || '—',
             expiryDateDisplay: b.expiryDate || isoToViDate(expIso),
-            manufactureDate: mfgIso,
             expiryDate: expIso,
             qtyCurrent: Number(b.qtyCurrent) || 0,
             unit: b.stockUnit || b.unit || 'Cái',
@@ -425,27 +420,7 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
             }
           } else {
             updated.batchCode = '';
-            updated.manufactureDate = '';
             updated.expiryDate = '';
-          }
-        }
-        // Ngày SX không được lớn hơn ngày hiện tại (không chọn ngày tương lai); HSD không được trước ngày SX
-        if (field === 'manufactureDate') {
-          const mfg = String(value || '');
-          const todayVn = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
-          if (mfg && mfg > todayVn) {
-            showToast('Ngày sản xuất không được chọn ngày trong tương lai (chỉ chọn hôm nay trở về trước).', 'error');
-            return it;
-          }
-          if (mfg && updated.expiryDate && updated.expiryDate < mfg) {
-            updated.expiryDate = '';
-          }
-        }
-        if (field === 'expiryDate') {
-          const exp = String(value || '');
-          const mfg = updated.manufactureDate || '';
-          if (exp && mfg && exp < mfg) {
-            return it;
           }
         }
         return updated;
@@ -507,7 +482,6 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
         hasBatches: isBatchTracked,
         manageBatch: isBatchTracked,
         batchCode: '',
-        manufactureDate: '',
         expiryDate: '',
       };
       return [...prev, newRow];
@@ -544,7 +518,7 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
 
   const handleToggleBatch = (
     itemId: string,
-    batch: { batchCode: string; manufactureDate: string; expiryDate: string }
+    batch: { batchCode: string; expiryDate: string }
   ) => {
     let added = true;
     setItems((prev) =>
@@ -558,7 +532,6 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
                 {
                   id: `${it.id}-b0`,
                   batchCode: it.batchCode,
-                  manufactureDate: it.manufactureDate,
                   expiryDate: it.expiryDate || '',
                   acceptedQty: Math.max(1, it.receivedQty || 1),
                 },
@@ -577,7 +550,6 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
             {
               id: `b-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
               batchCode: batch.batchCode,
-              manufactureDate: batch.manufactureDate,
               expiryDate: batch.expiryDate,
               acceptedQty: current.length === 0 ? Math.max(1, it.receivedQty || 1) : 1,
             },
@@ -594,7 +566,6 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
           hasBatches: Boolean(it.hasBatches),
           manageBatch: Boolean(it.hasBatches) || nextBatches.length > 0,
           batchCode: first?.batchCode || '',
-          manufactureDate: first?.manufactureDate || '',
           expiryDate: first?.expiryDate || '',
           orderedQty: nextTotalQty,
           receivedQty: nextTotalQty,
@@ -630,7 +601,6 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
                 {
                   id: `${it.id}-b0`,
                   batchCode: it.batchCode,
-                  manufactureDate: it.manufactureDate,
                   expiryDate: it.expiryDate || '',
                   acceptedQty: Math.max(1, it.receivedQty || 1),
                 },
@@ -670,7 +640,6 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
                 {
                   id: `${it.id}-b0`,
                   batchCode: it.batchCode,
-                  manufactureDate: it.manufactureDate,
                   expiryDate: it.expiryDate || '',
                   acceptedQty: Math.max(1, it.receivedQty || 1),
                 },
@@ -690,7 +659,6 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
           hasBatches: Boolean(it.hasBatches),
           manageBatch: Boolean(it.hasBatches) || nextBatches.length > 0,
           batchCode: first?.batchCode || '',
-          manufactureDate: first?.manufactureDate || '',
           expiryDate: first?.expiryDate || '',
           orderedQty: nextTotalQty,
           receivedQty: nextTotalQty,
@@ -703,7 +671,6 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
 
   const handleCreateBatchForProduct = (batch: {
     batchCode: string;
-    manufactureDate: string;
     expiryDate: string;
   }) => {
     if (!createBatchTarget) return;
@@ -713,9 +680,7 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
       id: `new-batch-${Date.now()}`,
       productId,
       batchCode: batch.batchCode,
-      mfgDateDisplay: isoToViDate(batch.manufactureDate),
       expiryDateDisplay: isoToViDate(batch.expiryDate),
-      manufactureDate: batch.manufactureDate,
       expiryDate: batch.expiryDate,
       qtyCurrent: 0,
       unit: targetItem?.unit || 'Cái',
@@ -733,7 +698,6 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
                 {
                   id: `${it.id}-b0`,
                   batchCode: it.batchCode,
-                  manufactureDate: it.manufactureDate,
                   expiryDate: it.expiryDate || '',
                   acceptedQty: Math.max(1, it.receivedQty || 1),
                 },
@@ -744,7 +708,6 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
           {
             id: `b-${Date.now()}`,
             batchCode: batch.batchCode,
-            manufactureDate: batch.manufactureDate,
             expiryDate: batch.expiryDate,
             acceptedQty: current.length === 0 ? Math.max(1, it.receivedQty || 1) : 1,
           },
@@ -760,7 +723,6 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
           hasBatches: true,
           manageBatch: true,
           batchCode: first.batchCode,
-          manufactureDate: first.manufactureDate,
           expiryDate: first.expiryDate,
           orderedQty: totalQty,
           receivedQty: totalQty,
@@ -946,7 +908,6 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
             unitPrice: Number(it.unitPrice) || 0,
             discountAmount: shareDiscount,
             batchCode: b.batchCode?.trim() || null,
-            manufactureDate: b.manufactureDate ? new Date(b.manufactureDate).toISOString() : null,
             expiryDate: b.expiryDate ? new Date(b.expiryDate).toISOString() : null,
             note: it.note?.trim() || null,
           };
@@ -961,7 +922,6 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
           unitPrice: Number(it.unitPrice) || 0,
           discountAmount: lineDiscount,
           batchCode: it.batchCode?.trim() || null,
-          manufactureDate: it.manufactureDate ? new Date(it.manufactureDate).toISOString() : null,
           expiryDate: it.expiryDate ? new Date(it.expiryDate).toISOString() : null,
           note: it.note?.trim() || null,
         },

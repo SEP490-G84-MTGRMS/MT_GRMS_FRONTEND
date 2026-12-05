@@ -71,7 +71,6 @@ const mapDtoToReceipt = (dto: BackendGoodsReceiptDto): GoodsReceiptListItem => {
       discountAmount: l.discountAmount ?? 0,
       lineTotal: l.lineAmount,
       batchCode: l.batchCode,
-      manufactureDate: l.manufactureDate,
       expiryDate: l.expiryDate,
       hasBatches: Boolean(l.hasBatches),
       note: l.note,

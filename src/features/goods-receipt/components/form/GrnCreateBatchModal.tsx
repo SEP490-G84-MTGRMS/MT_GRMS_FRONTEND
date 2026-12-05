@@ -10,7 +10,6 @@ interface GrnCreateBatchModalProps {
   onClose: () => void;
   onSubmit: (batch: {
     batchCode: string;
-    manufactureDate: string;
     expiryDate: string;
   }) => void;
 }
@@ -60,7 +59,6 @@ export const GrnCreateBatchModal: FC<GrnCreateBatchModalProps> = ({
     setError(null);
     onSubmit({
       batchCode: code,
-      manufactureDate: '',
       expiryDate,
     });
   };
