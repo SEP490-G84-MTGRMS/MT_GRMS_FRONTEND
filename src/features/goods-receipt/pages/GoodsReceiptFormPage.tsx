@@ -112,11 +112,9 @@ const mapDtoToItems = (dto: BackendGoodsReceiptDto): GrnItemDetail[] =>
       productCode: l.productCode,
       productName: l.productName,
       unit: l.unitName || l.unit,
-      orderedQty: l.acceptedQty ?? l.deliveredQty,
-      receivedQty: l.acceptedQty ?? l.deliveredQty,
-      acceptedQty: l.acceptedQty ?? l.deliveredQty,
-      rejectedQty: 0,
-      shortageQty: 0,
+      orderedQty: l.acceptedQty,
+      receivedQty: l.acceptedQty,
+      acceptedQty: l.acceptedQty,
       differenceQty: 0,
       unitPrice: l.unitPrice,
       lineTotal: l.lineAmount,
@@ -352,8 +350,6 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
           updated.orderedQty = received;
           updated.receivedQty = received;
           updated.acceptedQty = received;
-          updated.rejectedQty = 0;
-          updated.shortageQty = 0;
           updated.differenceQty = 0;
           updated.lineTotal = received * updated.unitPrice;
         }
@@ -889,14 +885,13 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
                 acceptedQty: Number(b.acceptedQty) || 0,
               }))
           : undefined;
-      const delivered = Number(it.receivedQty) || 0;
+      const accepted = Number(it.receivedQty) || 0;
       return {
         productId: it.productId,
         unitId: it.unitId || undefined,
         unitName: it.unit || undefined,
         conversionRate: it.conversionRate && it.conversionRate > 0 ? it.conversionRate : undefined,
-        deliveredQty: delivered,
-        acceptedQty: delivered,
+        acceptedQty: accepted,
         unitPrice: it.unitPrice,
         manageBatch: isBatch,
         batchCode: !validBatches && isBatch ? it.batchCode || undefined : undefined,

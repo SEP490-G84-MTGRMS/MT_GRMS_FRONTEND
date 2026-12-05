@@ -242,8 +242,7 @@ export const GoodsReceiptListPage: FC<{ defaultRole?: UserRole }> = ({
       navigate(`${basePath}/${receipt.id}/confirm${roleQuery}`);
     } else if (
       action === 'VIEW_DETAIL' ||
-      action === 'EDIT_DRAFT' ||
-      action === 'RESOLVE_MISMATCH'
+      action === 'EDIT_DRAFT'
     ) {
       navigate(`${basePath}/${receipt.id}${roleQuery}`);
     } else if (action === 'VIEW_BATCH') {

@@ -1,27 +1,6 @@
-export type GrnStatus = 'DRAFT' | 'COMPLETED' | 'CANCELLED' | 'TODAY' | 'CONFIRMED' | 'MISMATCH' | 'CANCELED';
+export type GrnStatus = 'DRAFT' | 'COMPLETED' | 'TODAY' | 'CONFIRMED';
 
 export type GrnType = 'FROM_PO' | 'TODAY_DELIVERY';
-
-export type RejectionReason =
-  | 'SHORT_DELIVERY'
-  | 'DAMAGE'
-  | 'EXPIRED'
-  | 'NEAR_EXPIRY'
-  | 'WRONG_SPEC'
-  | 'WRONG_ITEM'
-  | 'QUALITY_ISSUE'
-  | 'OTHER';
-
-export const REJECTION_REASON_LABELS: Record<RejectionReason, string> = {
-  DAMAGE: 'Hàng hư hỏng / móp méo (Trả về NCC)',
-  EXPIRED: 'Hàng đã hết hạn sử dụng (Trả về NCC)',
-  NEAR_EXPIRY: 'Hàng cận hạn không đạt chuẩn (Trả về NCC)',
-  WRONG_SPEC: 'Sai quy cách đóng gói (Trả về NCC)',
-  WRONG_ITEM: 'Giao sai sản phẩm (Trả về NCC)',
-  QUALITY_ISSUE: 'Chất lượng không đạt (Trả về NCC)',
-  SHORT_DELIVERY: 'NCC giao thiếu so với PO (Từ chối phần thiếu)',
-  OTHER: 'Lý do từ chối khác (Trả về NCC)',
-};
 
 export interface GrnBatchDetail {
   id: string;
@@ -44,11 +23,7 @@ export interface GrnItemDetail {
   orderedQty: number;
   receivedQty: number;
   acceptedQty?: number;
-  rejectedQty?: number;
-  shortageQty?: number;
   differenceQty: number;
-  rejectionReason?: RejectionReason; // Lý do từ chối nếu có hàng hỏng
-  rejectionNote?: string; // Ghi chú lý do từ chối nếu là OTHER
   hasBatches?: boolean; // Gợi ý từ Product catalog
   /** User tick trên phiếu: bật thì bắt buộc MFG + EXP */
   manageBatch?: boolean;
@@ -84,14 +59,11 @@ export interface GoodsReceiptListItem {
   status: GrnStatus;
   receiverName: string; // Họ tên người nhận / kiểm đếm
   confirmedByName?: string; // Họ tên người xác nhận nhập kho
-  cancelledByName?: string; // Họ tên người hủy phiếu
-  hasMismatch?: boolean;
   items: GrnItemDetail[];
   notes?: string;
-  cancelledReason?: string;
 }
 
-export type GrnFilterTab = 'ALL' | 'TODAY' | 'DRAFT' | 'COMPLETED' | 'MISMATCH' | 'CANCELLED';
+export type GrnFilterTab = 'ALL' | 'TODAY' | 'DRAFT' | 'COMPLETED';
 
 export interface GrnFilterState {
   keyword: string;

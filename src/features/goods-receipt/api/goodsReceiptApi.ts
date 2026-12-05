@@ -11,7 +11,7 @@ export interface BackendGoodsReceiptDto {
   branchId: string;
   branchCode: string;
   branchName: string;
-  status: 'DRAFT' | 'COMPLETED' | 'CANCELLED';
+  status: 'DRAFT' | 'COMPLETED';
   receivedAtUtc: string;
   invoiceNo?: string;
   receiverUserId: string;
@@ -19,10 +19,6 @@ export interface BackendGoodsReceiptDto {
   confirmedByUserId?: string;
   confirmedByName?: string;
   confirmedAtUtc?: string;
-  cancelledByUserId?: string;
-  cancelledByName?: string;
-  cancelledAtUtc?: string;
-  cancellationReason?: string;
   subTotal: number;
   discountAmount: number;
   vatPercent: number;
@@ -31,7 +27,6 @@ export interface BackendGoodsReceiptDto {
   paymentMethod: string;
   paymentDueDate?: string;
   totalItems: number;
-  totalReceivedQty: number;
   totalAcceptedQty: number;
   note?: string;
   lines: Array<{
@@ -44,7 +39,6 @@ export interface BackendGoodsReceiptDto {
     unitName?: string;
     conversionRate?: number;
     hasBatches: boolean;
-    deliveredQty: number;
     acceptedQty: number;
     unitPrice: number;
     lineAmount: number;
@@ -52,27 +46,21 @@ export interface BackendGoodsReceiptDto {
     manufactureDate?: string;
     expiryDate?: string;
     isNearExpiry: boolean;
-    discountAllocated: number;
-    vatAllocated: number;
     purchaseUnitCost: number;
-    qualityStatus: string;
     note?: string;
   }>;
 }
 
 const mapUiStatusToBackend = (status?: string): string | undefined => {
   if (!status || status === 'ALL') return undefined;
-  if (status === 'CONFIRMED') return 'COMPLETED';
-  if (status === 'CANCELED' || status === 'CANCELLED') return 'CANCELLED';
+  if (status === 'CONFIRMED' || status === 'COMPLETED') return 'COMPLETED';
   if (status === 'DRAFT') return 'DRAFT';
-  if (status === 'COMPLETED') return 'COMPLETED';
   return undefined;
 };
 
 const mapBackendStatusToUi = (
   status: BackendGoodsReceiptDto['status']
 ): GoodsReceiptListItem['status'] => {
-  if (status === 'CANCELLED') return 'CANCELED';
   if (status === 'COMPLETED') return 'CONFIRMED';
   return status;
 };
@@ -97,10 +85,7 @@ const mapDtoToListItem = (dto: BackendGoodsReceiptDto): GoodsReceiptListItem => 
     status: mapBackendStatusToUi(dto.status),
     receiverName: dto.receiverName?.trim() || '—',
     confirmedByName: dto.confirmedByName?.trim() || undefined,
-    cancelledByName: dto.cancelledByName?.trim() || undefined,
-    hasMismatch: false,
     notes: dto.note,
-    cancelledReason: dto.cancellationReason,
     items: lines.map((l) => ({
       id: l.id,
       productId: l.productId,
@@ -109,11 +94,9 @@ const mapDtoToListItem = (dto: BackendGoodsReceiptDto): GoodsReceiptListItem => 
       productCode: l.productCode,
       productName: l.productName,
       unit: l.unitName || l.unit,
-      orderedQty: l.acceptedQty ?? l.deliveredQty,
-      receivedQty: l.deliveredQty,
+      orderedQty: l.acceptedQty,
+      receivedQty: l.acceptedQty,
       acceptedQty: l.acceptedQty,
-      rejectedQty: 0,
-      shortageQty: 0,
       differenceQty: 0,
       unitPrice: l.unitPrice,
       lineTotal: l.lineAmount,
@@ -140,8 +123,6 @@ export const goodsReceiptApi = {
       params.append('status', 'DRAFT');
     } else if (tab === 'COMPLETED') {
       params.append('status', 'COMPLETED');
-    } else if (tab === 'CANCELLED') {
-      params.append('status', 'CANCELLED');
     } else {
       const backendStatus = mapUiStatusToBackend(filter.status);
       if (backendStatus) params.append('status', backendStatus);
@@ -212,17 +193,6 @@ export const goodsReceiptApi = {
     );
     if (!res.data?.success || !res.data.data) {
       throw new Error(res.data?.message || 'Không thể hoàn tất phiếu nhập kho.');
-    }
-    return res.data.data;
-  },
-
-  async cancelGoodsReceipt(id: string, reason: string): Promise<BackendGoodsReceiptDto> {
-    const res = await httpClient.post<ApiResponse<BackendGoodsReceiptDto>>(
-      `/goods-receipts/${id}/cancel`,
-      { reason }
-    );
-    if (!res.data?.success || !res.data.data) {
-      throw new Error(res.data?.message || 'Không thể hủy phiếu nhập kho.');
     }
     return res.data.data;
   },
