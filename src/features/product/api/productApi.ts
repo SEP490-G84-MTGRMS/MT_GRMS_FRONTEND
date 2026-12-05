@@ -9,8 +9,6 @@ import type {
   ProductUnitUpdatePayload,
   ProductCreatePayload,
   ProductUpdatePayload,
-  ProductPriceHistoryQuery,
-  ProductPriceHistoryPagedResult,
 } from '../types';
 
 type ProductPageResponse = Partial<PagedResult<ProductResponse>> & {
@@ -282,37 +280,6 @@ export const productApi = {
     if (!res.data?.success) {
       throw new Error(res.data?.message || 'Không thể xóa đơn vị tính.');
     }
-  },
-
-  /**
-   * Lấy lịch sử biến động giá bán sản phẩm (FE-03.2 Price Change History Tracking)
-   * Endpoint Backend: GET /api/products/{id}/price-history
-   */
-  async getPriceHistory(
-    productId: string,
-    branchId?: string,
-    query: ProductPriceHistoryQuery = {}
-  ): Promise<ProductPriceHistoryPagedResult> {
-    const params: Record<string, any> = {
-      page: query.page ?? 1,
-      pageSize: query.pageSize ?? 15,
-    };
-    if (branchId) {
-      params.branchId = branchId;
-    }
-    if (query.productUnitId) params.productUnitId = query.productUnitId;
-    if (query.priceScope) params.priceScope = query.priceScope;
-    if (query.fromDate) params.fromDate = query.fromDate;
-    if (query.toDate) params.toDate = query.toDate;
-    if (query.searchTerm) params.searchTerm = query.searchTerm;
-
-    const res = await httpClient.get<ApiResponse<ProductPriceHistoryPagedResult>>(`/products/${productId}/price-history`, {
-      params,
-    });
-    if (res.data?.success && res.data.data) {
-      return res.data.data;
-    }
-    return { items: [], page: params.page, pageSize: params.pageSize, totalItems: 0 };
   },
 
   /**

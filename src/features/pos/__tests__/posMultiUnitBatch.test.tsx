@@ -200,8 +200,6 @@ describe('POS Multi-Unit Purchase on Selected Batch', () => {
         onUpdateQuantity={vi.fn()}
         onRemoveItem={onRemoveItem}
         onDuplicateItemLine={onDuplicateItemLine}
-        onUpdateItemDiscount={vi.fn()}
-        onOpenBelowCostWarning={vi.fn()}
         orderNote=""
         onOrderNoteChange={vi.fn()}
       />
@@ -238,8 +236,6 @@ describe('POS Multi-Unit Purchase on Selected Batch', () => {
         onRemoveItem={vi.fn()}
         onUpdateItemUnit={vi.fn()}
         onOpenUnitSelect={onOpenUnitSelect}
-        onUpdateItemDiscount={vi.fn()}
-        onOpenBelowCostWarning={vi.fn()}
         orderNote=""
         onOrderNoteChange={vi.fn()}
       />

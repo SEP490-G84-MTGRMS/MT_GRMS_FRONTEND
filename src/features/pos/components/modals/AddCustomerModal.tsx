@@ -3,6 +3,7 @@ import type { FC, FormEvent } from 'react';
 import { Loader2, AlertCircle, X } from 'lucide-react';
 import type { Customer } from '../../types/pos.types';
 import { customerApi } from '../../../customer-crm/api/customerApi';
+import { extractPosApiError } from '../../api/posOrderApi';
 
 interface Props {
   isOpen: boolean;
@@ -10,6 +11,7 @@ interface Props {
   onSave: (customer: Customer) => void;
 }
 
+/** Modal tạo mới khách hàng nhanh ngay trên màn hình bán hàng POS (gọi POST /api/customers). */
 export const AddCustomerModal: FC<Props> = ({ isOpen, onClose, onSave }) => {
   const [customerCode, setCustomerCode] = useState('');
   const [name, setName] = useState('');
@@ -28,6 +30,7 @@ export const AddCustomerModal: FC<Props> = ({ isOpen, onClose, onSave }) => {
 
   if (!isOpen) return null;
 
+  /** Kiểm tra dữ liệu đầu vào và gọi API tạo khách hàng mới, sau đó chọn luôn cho đơn hàng hiện tại. */
   const handleSubmit = async () => {
     if (isSubmitting) return;
     setErrorMessage(null);
@@ -77,10 +80,10 @@ export const AddCustomerModal: FC<Props> = ({ isOpen, onClose, onSave }) => {
         membershipTier: group === 'Khách VIP' ? 'VIP' : 'Standard',
       });
 
-      const cAny = created as any;
+      const createdMeta = created as { code?: string; customerCode?: string };
       const newCust: Customer = {
         id: created.id,
-        code: customerCode.trim() || cAny.code || cAny.customerCode || `KH${Math.floor(100000 + Math.random() * 900000)}`,
+        code: customerCode.trim() || createdMeta.code || createdMeta.customerCode || `KH${Math.floor(100000 + Math.random() * 900000)}`,
         name: created.fullName || trimmedName,
         phone: created.phoneNumber || normalizedPhone,
         email: created.email || trimmedEmail || undefined,
@@ -113,12 +116,8 @@ export const AddCustomerModal: FC<Props> = ({ isOpen, onClose, onSave }) => {
       setNote('');
       setErrorMessage(null);
       onClose();
-    } catch (err: any) {
-      const backendMsg =
-        err?.response?.data?.message ||
-        err?.message ||
-        'Không thể lưu khách hàng. Vui lòng thử lại.';
-      setErrorMessage(backendMsg);
+    } catch (err: unknown) {
+      setErrorMessage(extractPosApiError(err, 'Không thể lưu khách hàng. Vui lòng thử lại.'));
     } finally {
       setIsSubmitting(false);
     }

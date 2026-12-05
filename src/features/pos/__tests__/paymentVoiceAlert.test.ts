@@ -9,7 +9,7 @@ import {
   resolveUnannouncedTransferAmount,
   setPaymentVoiceEnabled,
   tokensToVietnameseText,
-} from '../utils/paymentVoiceAlert';
+} from '../lib/paymentVoiceAlert';
 
 describe('paymentVoiceAlert', () => {
   beforeEach(() => {
