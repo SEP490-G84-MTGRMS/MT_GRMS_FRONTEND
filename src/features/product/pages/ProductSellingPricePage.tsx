@@ -89,7 +89,7 @@ function getStoreProductUnits(item: StoreProductItem): ProductUnitRowOption[] {
 }
 
 export function ProductSellingPricePage() {
-  const { scopedBranchIdOrAll, topbarBranch } = useBranchScope();
+  const { scopedBranchId, topbarBranch, isBranchReady } = useBranchScope();
 
   return (
     <section className="flex min-h-0 flex-1 flex-col gap-3">
@@ -98,9 +98,21 @@ export function ProductSellingPricePage() {
           <Tags size={22} className="text-teal-700" aria-hidden="true" />
           Cấu hình giá bán
         </h1>
-        <span className="text-sm text-slate-600">{topbarBranch.name}</span>
+        <span className="text-sm text-slate-600">
+          {scopedBranchId ? topbarBranch.name : 'Đang tải chi nhánh…'}
+        </span>
       </header>
-      <SellingPriceList key={scopedBranchIdOrAll} storeId={scopedBranchIdOrAll} />
+      {!isBranchReady ? (
+        <div className="so-list-table-card psp-state-card" role="status">
+          Đang tải thông tin chi nhánh…
+        </div>
+      ) : !scopedBranchId ? (
+        <div className="so-list-table-card psp-state-card" role="status">
+          Chưa có chi nhánh nào để cấu hình giá bán.
+        </div>
+      ) : (
+        <SellingPriceList key={scopedBranchId} storeId={scopedBranchId} />
+      )}
     </section>
   );
 }
@@ -122,6 +134,7 @@ function SellingPriceList({ storeId }: { storeId: string }) {
 
   const products = useQuery({
     queryKey: ['product-selling-prices', storeId, searchTerm, pageIndex, pageSize],
+    enabled: Boolean(storeId) && storeId !== 'ALL',
     queryFn: () =>
       storeProductApi.getStoreProducts({
         storeId,
@@ -251,7 +264,7 @@ function SellingPriceList({ storeId }: { storeId: string }) {
     setPageIndex(1);
   };
 
-  const colCount = storeId === 'ALL' ? 8 : 7;
+  const colCount = 7;
 
   return (
     <>
@@ -293,11 +306,6 @@ function SellingPriceList({ storeId }: { storeId: string }) {
                 <th scope="col" className="psp-th">
                   Tên sản phẩm
                 </th>
-                {storeId === 'ALL' && (
-                  <th scope="col" className="psp-th psp-th--branch">
-                    Chi nhánh
-                  </th>
-                )}
                 <th scope="col" className="psp-th psp-th--unit">
                   Đơn vị
                 </th>
@@ -360,13 +368,6 @@ function SellingPriceList({ storeId }: { storeId: string }) {
                               <td rowSpan={span} className="psp-td-group psp-td-name">
                                 {item.name}
                               </td>
-
-                              {/* Optional Chi nhánh */}
-                              {storeId === 'ALL' && (
-                                <td rowSpan={span} className="psp-td-group psp-td-branch">
-                                  {item.storeName}
-                                </td>
-                              )}
                             </>
                           )}
 

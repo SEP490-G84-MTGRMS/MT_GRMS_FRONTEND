@@ -2,10 +2,12 @@ import type { FC } from 'react';
 import { Outlet, Navigate, useLocation } from 'react-router-dom';
 import { AppTopNav } from './AppTopNav';
 import { useAuthStore } from '../../stores/useAuthStore';
+import { useActiveBranchStore } from '../../stores/useActiveBranchStore';
 import { ProtectedRoute } from '../../components/auth/ProtectedRoute';
 
 export const StoreOwnerLayout: FC = () => {
   const { user, isAuthenticated } = useAuthStore();
+  const isBranchReady = useActiveBranchStore((s) => s.isReady);
   const location = useLocation();
 
   if (!isAuthenticated || !user) {
@@ -54,7 +56,23 @@ export const StoreOwnerLayout: FC = () => {
         }}
       >
         <ProtectedRoute allowedRoles={['STORE_OWNER']}>
-          <Outlet />
+          {isBranchReady ? (
+            <Outlet />
+          ) : (
+            <div
+              role="status"
+              style={{
+                flex: 1,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: '#64748b',
+                fontSize: 14,
+              }}
+            >
+              Đang tải thông tin chi nhánh…
+            </div>
+          )}
         </ProtectedRoute>
       </main>
     </div>

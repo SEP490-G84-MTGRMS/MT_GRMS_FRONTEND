@@ -16,6 +16,11 @@ import {
   resolveBankDisplayName,
   sanitizeBankAccountNumber,
 } from '../../../utils/vietQrHelper';
+import {
+  BRANCH_CHANGED_EVENT,
+  readSessionActiveBranch,
+  useActiveBranchStore,
+} from '../../../stores/useActiveBranchStore';
 import './finance-accounts-settings.css';
 
 type TabKey = 'accounts' | 'drawers' | 'rules' | 'guide' | 'history';
@@ -73,17 +78,12 @@ export function FinanceAccountsSettingsPage() {
   const [searchParams] = useSearchParams();
   const subtabParam = searchParams.get('subtab');
   const [tab, setTab] = useState<TabKey>(subtabParam === 'guide' ? 'guide' : subtabParam === 'history' ? 'history' : 'accounts');
+  const storeActiveBranch = useActiveBranchStore((s) => s.activeBranch);
   const [activeBranch, setActiveBranch] = useState<{ id: string; name: string }>(() => {
-    try {
-      const stored = localStorage.getItem('mtgrms_active_branch');
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        return { id: parsed.id || 'ALL', name: parsed.name || 'Toàn hệ thống' };
-      }
-    } catch {
-      // ignore
-    }
-    return { id: 'ALL', name: 'Toàn hệ thống' };
+    const initial = useActiveBranchStore.getState().activeBranch ?? readSessionActiveBranch();
+    return initial
+      ? { id: initial.id || 'ALL', name: initial.name || 'Toàn hệ thống' }
+      : { id: 'ALL', name: 'Toàn hệ thống' };
   });
 
   const [historyAccountId, setHistoryAccountId] = useState('');
@@ -120,7 +120,17 @@ export function FinanceAccountsSettingsPage() {
   const [webhookKey, setWebhookKey] = useState('');
   const [webhookUrl, setWebhookUrl] = useState('');
 
-  // Lắng nghe sự kiện đổi chi nhánh từ thanh điều hướng trên cùng (Topbar)
+  // Đồng bộ chi nhánh đang chọn từ useActiveBranchStore (sessionStorage theo tab)
+  useEffect(() => {
+    if (!storeActiveBranch) return;
+    setActiveBranch({
+      id: storeActiveBranch.id || 'ALL',
+      name: storeActiveBranch.name || 'Toàn hệ thống',
+    });
+    setHistoryAccountId('');
+    setHistoryPage(1);
+  }, [storeActiveBranch]);
+
   useEffect(() => {
     const handleBranchChanged = (e: Event) => {
       const detail = (e as CustomEvent<{ id: string; name: string }>).detail;
@@ -130,24 +140,10 @@ export function FinanceAccountsSettingsPage() {
         setHistoryPage(1);
       }
     };
-    const handleStorage = (e: StorageEvent) => {
-      if (e.key === 'mtgrms_active_branch' && e.newValue) {
-        try {
-          const parsed = JSON.parse(e.newValue);
-          setActiveBranch({ id: parsed.id || 'ALL', name: parsed.name || 'Toàn hệ thống' });
-          setHistoryAccountId('');
-          setHistoryPage(1);
-        } catch {
-          // ignore
-        }
-      }
-    };
 
-    window.addEventListener('mtgrms:branch-changed', handleBranchChanged);
-    window.addEventListener('storage', handleStorage);
+    window.addEventListener(BRANCH_CHANGED_EVENT, handleBranchChanged);
     return () => {
-      window.removeEventListener('mtgrms:branch-changed', handleBranchChanged);
-      window.removeEventListener('storage', handleStorage);
+      window.removeEventListener(BRANCH_CHANGED_EVENT, handleBranchChanged);
     };
   }, []);
 

@@ -11,6 +11,10 @@ import type { VoucherBatchItem, VoucherCodeItem } from '../../types/promotion.ty
 import { promotionApi } from '../../api/promotionApi';
 import { printThermalElementById } from '../../../../utils/printHtmlDocument';
 import { useAuthStore } from '../../../../stores/useAuthStore';
+import {
+  readSessionActiveBranch,
+  useActiveBranchStore,
+} from '../../../../stores/useActiveBranchStore';
 
 interface VoucherPrintModalProps {
   isOpen: boolean;
@@ -48,19 +52,12 @@ export const VoucherPrintModal: FC<VoucherPrintModalProps> = ({
 
   const storeDisplayName = tenantName.toUpperCase();
 
-  // Lấy thông tin chi nhánh hiện tại đang chọn làm việc (nếu có)
+  // Lấy thông tin chi nhánh hiện tại đang chọn làm việc (từ useActiveBranchStore / sessionStorage)
+  const storeActiveBranch = useActiveBranchStore((s) => s.activeBranch);
   const activeBranch = useMemo(() => {
-    try {
-      const stored = localStorage.getItem('mtgrms_active_branch');
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (parsed && parsed.id && parsed.id !== 'ALL') {
-          return parsed;
-        }
-      }
-    } catch {}
-    return null;
-  }, []);
+    const resolved = storeActiveBranch ?? readSessionActiveBranch();
+    return resolved && resolved.id && resolved.id !== 'ALL' ? resolved : null;
+  }, [storeActiveBranch]);
 
   // Xác định phạm vi chi nhánh áp dụng của đợt voucher:
   // - Nếu batch.targetBranches hoặc batch.branches là ALL, rỗng hoặc chứa ALL -> Áp dụng Toàn hệ thống chi nhánh

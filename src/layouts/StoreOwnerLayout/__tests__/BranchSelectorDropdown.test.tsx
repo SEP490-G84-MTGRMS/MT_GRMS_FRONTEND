@@ -9,6 +9,10 @@ import {
   emitBranchesUpdated,
   type BranchItemResponse,
 } from '../../../pages/store/api/branchManagementApi';
+import {
+  ACTIVE_BRANCH_STORAGE_KEY,
+  useActiveBranchStore,
+} from '../../../stores/useActiveBranchStore';
 
 describe('BranchSelectorDropdown Component', () => {
   const initialBranches: BranchItemResponse[] = [
@@ -35,8 +39,11 @@ describe('BranchSelectorDropdown Component', () => {
   ];
 
   beforeEach(() => {
+    sessionStorage.clear();
     localStorage.clear();
-    localStorage.setItem('mtgrms_active_branch', JSON.stringify(initialBranches[0]));
+    useActiveBranchStore.getState().reset();
+    sessionStorage.setItem(ACTIVE_BRANCH_STORAGE_KEY, JSON.stringify(initialBranches[0]));
+    useActiveBranchStore.setState({ activeBranch: initialBranches[0] });
     vi.restoreAllMocks();
     vi.spyOn(branchManagementApi, 'getBranches').mockResolvedValue({
       success: true,
@@ -51,14 +58,19 @@ describe('BranchSelectorDropdown Component', () => {
   });
 
   afterEach(() => {
+    sessionStorage.clear();
     localStorage.clear();
+    useActiveBranchStore.getState().reset();
   });
 
-  it('defaults to all branches when no branch is saved for a multi-branch store', async () => {
-    localStorage.removeItem('mtgrms_active_branch');
+  it('defaults to the first branch when no branch is saved in session', async () => {
+    useActiveBranchStore.getState().reset();
     render(<MemoryRouter><BranchSelectorDropdown /></MemoryRouter>);
     await waitFor(() => expect(branchManagementApi.getBranches).toHaveBeenCalled());
-    expect(screen.getByRole('button', { name: 'Toàn hệ thống' })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Chi Nhánh Quận 1' })).toBeInTheDocument();
+    });
+    expect(JSON.parse(sessionStorage.getItem(ACTIVE_BRANCH_STORAGE_KEY) || '{}').id).toBe('br-1');
   });
 
   it('renders initial branch on topbar and loads backend branches', async () => {
@@ -90,7 +102,7 @@ describe('BranchSelectorDropdown Component', () => {
     });
 
     expect(screen.getByText('2 chi nhánh')).toBeInTheDocument();
-    expect(screen.getByText('Toàn hệ thống')).toBeInTheDocument();
+    expect(screen.queryByText('Toàn hệ thống')).not.toBeInTheDocument();
     expect(screen.getByText('Chi Nhánh Cầu Giấy')).toBeInTheDocument();
   });
 
@@ -206,9 +218,10 @@ describe('BranchSelectorDropdown Component', () => {
       fireEvent.click(secondBranchBtn!);
     });
 
-    // Topbar updates to second branch
+    // Topbar updates to second branch and persists to sessionStorage
     expect(screen.getByText('Chi Nhánh Cầu Giấy')).toBeInTheDocument();
     expect(branchChangedListener).toHaveBeenCalled();
+    expect(JSON.parse(sessionStorage.getItem(ACTIVE_BRANCH_STORAGE_KEY) || '{}').id).toBe('br-2');
 
     window.removeEventListener('mtgrms:branch-changed', branchChangedListener);
   });

@@ -36,10 +36,6 @@
   width: 175px;
 }
 
-.psp-th--branch {
-  width: 150px;
-}
-
 .psp-th--unit {
   width: 105px;
   text-align: center;
@@ -78,10 +74,6 @@
 .psp-td-name {
   font-weight: 600;
   color: #0f172a;
-}
-
-.psp-td-branch {
-  color: #475569;
 }
 
 /* Product thumbnail */
@@ -171,4 +163,11 @@
 .psp-price-btn:hover {
   background-color: #e8f1ff;
   border-color: #93c5fd;
+}
+
+.psp-state-card {
+  padding: 24px 16px;
+  text-align: center;
+  font-size: 14px;
+  color: #64748b;
 }

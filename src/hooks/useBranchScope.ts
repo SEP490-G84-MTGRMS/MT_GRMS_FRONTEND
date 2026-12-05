@@ -1,8 +1,13 @@
 import { useEffect, useState } from 'react';
 import { useAuthStore } from '../stores/useAuthStore';
+import {
+  ACTIVE_BRANCH_STORAGE_KEY,
+  BRANCH_CHANGED_EVENT,
+  readSessionActiveBranch,
+  useActiveBranchStore,
+} from '../stores/useActiveBranchStore';
 
-export const ACTIVE_BRANCH_STORAGE_KEY = 'mtgrms_active_branch';
-export const BRANCH_CHANGED_EVENT = 'mtgrms:branch-changed';
+export { ACTIVE_BRANCH_STORAGE_KEY, BRANCH_CHANGED_EVENT };
 
 export interface ActiveBranchInfo {
   id: string; // 'ALL' or branch UUID
@@ -17,19 +22,13 @@ const ALL_BRANCH: ActiveBranchInfo = {
 };
 
 export function readStoredActiveBranch(): ActiveBranchInfo {
-  try {
-    const raw = localStorage.getItem(ACTIVE_BRANCH_STORAGE_KEY);
-    if (!raw) return ALL_BRANCH;
-    const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed.id === 'string' && parsed.id.trim()) {
-      return {
-        id: parsed.id,
-        code: typeof parsed.code === 'string' ? parsed.code : '',
-        name: typeof parsed.name === 'string' ? parsed.name : '',
-      };
-    }
-  } catch {
-    // ignore malformed localStorage
+  const stored = readSessionActiveBranch();
+  if (stored) {
+    return {
+      id: stored.id,
+      code: stored.code,
+      name: stored.name,
+    };
   }
   return ALL_BRANCH;
 }
@@ -39,25 +38,31 @@ export interface BranchScopeResult {
   isEmployee: boolean;
   /** True when user is branch-scoped Employee and cannot switch branches. */
   isBranchLocked: boolean;
+  /** True when the active branch context has been resolved (no longer pending initial fetch). */
+  isBranchReady: boolean;
   /** Employee's assigned branchId, or '' for Store Owner. */
   lockedBranchId: string;
-  /** Current Topbar branch selection (only active for Store Owner). */
+  /** Current active branch info (selected branch for Owner / assigned branch for Employee). */
   topbarBranch: ActiveBranchInfo;
-  /** '' when ALL (Store Owner), or branch UUID (Topbar selection for Owner / assigned branch for Employee). */
+  /** '' when unset/ALL (Store Owner), or branch UUID (session selection for Owner / assigned branch for Employee). */
   scopedBranchId: string;
-  /** 'ALL' when ALL (Store Owner), or branch UUID. */
+  /** 'ALL' when unset/ALL (Store Owner), or branch UUID. */
   scopedBranchIdOrAll: string;
 }
 
 /**
- * Shared RBAC + Topbar branch synchronization hook:
- * - Store Owner / Admin: follows Topbar BranchSelectorDropdown ('ALL' = all branches, or specific branchId).
+ * Shared RBAC + Session branch synchronization hook:
+ * - Store Owner / Admin: reads from useActiveBranchStore (backed by per-tab sessionStorage).
  * - Employee / Staff / Cashier: strictly locked to user.branchId.
  */
 export function useBranchScope(
   defaultRole?: 'store_owner' | 'employee'
 ): BranchScopeResult {
   const user = useAuthStore((s) => s.user);
+  const storeActiveBranch = useActiveBranchStore((s) => s.activeBranch);
+  const storeBranches = useActiveBranchStore((s) => s.branches);
+  const storeIsReady = useActiveBranchStore((s) => s.isReady);
+
   const rawRole = (user?.role ?? '').trim().toUpperCase().replace(/[-_\s]/g, '');
   const isEmployeeAuth =
     rawRole === 'EMPLOYEE' || rawRole === 'STAFF' || rawRole === 'CASHIER';
@@ -65,59 +70,95 @@ export function useBranchScope(
   const isStoreOwner = !isEmployee;
   const userBranchId = user?.branchId || '';
 
-  const [topbarBranch, setTopbarBranch] = useState<ActiveBranchInfo>(() =>
-    readStoredActiveBranch()
+  // Fallback state for external CustomEvent dispatchers (legacy pages / unit tests)
+  const [eventOverride, setEventOverride] = useState<ActiveBranchInfo | null>(
+    () => {
+      if (storeActiveBranch) return null;
+      const stored = readSessionActiveBranch();
+      return stored
+        ? { id: stored.id, code: stored.code, name: stored.name }
+        : null;
+    }
   );
+
+  // Clear external override whenever the central store updates
+  useEffect(() => {
+    if (storeActiveBranch) {
+      setEventOverride(null);
+    }
+  }, [storeActiveBranch]);
 
   useEffect(() => {
     if (!isStoreOwner) return;
 
-    // Re-sync on mount in case storage updated before mount
-    setTopbarBranch(readStoredActiveBranch());
-
     const handleBranchChanged = (ev: Event) => {
       const detail = (ev as CustomEvent<Partial<ActiveBranchInfo>>).detail;
       if (detail && typeof detail.id === 'string' && detail.id.trim()) {
-        setTopbarBranch({
+        const next: ActiveBranchInfo = {
           id: detail.id,
           code: detail.code || '',
           name: detail.name || '',
-        });
+        };
+        if (next.id === 'ALL') {
+          setEventOverride(ALL_BRANCH);
+        } else {
+          setEventOverride(next);
+        }
       } else {
-        setTopbarBranch(readStoredActiveBranch());
-      }
-    };
-
-    const handleStorage = (ev: StorageEvent) => {
-      if (ev.key === ACTIVE_BRANCH_STORAGE_KEY) {
-        setTopbarBranch(readStoredActiveBranch());
+        setEventOverride(readStoredActiveBranch());
       }
     };
 
     window.addEventListener(BRANCH_CHANGED_EVENT, handleBranchChanged);
-    window.addEventListener('storage', handleStorage);
     return () => {
       window.removeEventListener(BRANCH_CHANGED_EVENT, handleBranchChanged);
-      window.removeEventListener('storage', handleStorage);
     };
   }, [isStoreOwner]);
+
+  const ownerBranch: ActiveBranchInfo =
+    eventOverride ??
+    (storeActiveBranch
+      ? {
+          id: storeActiveBranch.id,
+          code: storeActiveBranch.code,
+          name: storeActiveBranch.name,
+        }
+      : ALL_BRANCH);
+
+  const matchedEmployeeBranch = userBranchId
+    ? storeBranches.find((b) => b.id === userBranchId)
+    : undefined;
+
+  const employeeBranch: ActiveBranchInfo = userBranchId
+    ? {
+        id: userBranchId,
+        code: matchedEmployeeBranch?.code ?? '',
+        name:
+          matchedEmployeeBranch?.name ||
+          user?.tenantName ||
+          'Chi nhánh của bạn',
+      }
+    : ALL_BRANCH;
 
   const lockedBranchId = isEmployee ? userBranchId : '';
   const scopedBranchId = isEmployee
     ? userBranchId
-    : topbarBranch.id === 'ALL'
+    : ownerBranch.id === 'ALL'
       ? ''
-      : topbarBranch.id;
+      : ownerBranch.id;
   const scopedBranchIdOrAll = scopedBranchId || 'ALL';
+  const isBranchReady = isEmployee
+    ? Boolean(userBranchId)
+    : storeIsReady || Boolean(scopedBranchId);
 
   return {
     isStoreOwner,
     isEmployee,
     isBranchLocked: isEmployee,
+    isBranchReady,
     lockedBranchId,
-    topbarBranch: isStoreOwner ? topbarBranch : ALL_BRANCH,
+    topbarBranch: isStoreOwner ? ownerBranch : employeeBranch,
     scopedBranchId,
     scopedBranchIdOrAll,
   };
 }
-

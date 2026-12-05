@@ -23,9 +23,8 @@ import {
 import { TablePagination, NotificationModal } from '../../../components/common';
 import { ApprovalRequestsModal } from '../components/approval-requests/ApprovalRequestsModal';
 import { matchesAnyVietnameseSearch } from '../lib/vietnamTime';
+import { useActiveBranchStore } from '../../../stores/useActiveBranchStore';
 import '../employee.css';
-
-const ACTIVE_BRANCH_STORAGE_KEY = 'mtgrms_active_branch';
 
 export const ApprovalRequestsPage: React.FC = () => {
   // State data
@@ -39,49 +38,13 @@ export const ApprovalRequestsPage: React.FC = () => {
 
   // Filters state
   const [searchTerm, setSearchTerm] = useState('');
-  const [activeBranch, setActiveBranch] = useState<{ id: string; name: string } | null>(() => {
-    try {
-      const stored = localStorage.getItem(ACTIVE_BRANCH_STORAGE_KEY);
-      if (stored) {
-        return JSON.parse(stored);
-      }
-    } catch {
-      // ignore
-    }
-    return null;
-  });
+  const activeBranch = useActiveBranchStore((s) => s.activeBranch);
   const [selectedType, setSelectedType] = useState<string>('ALL');
   const [selectedStatus, setSelectedStatus] = useState<string>('ALL');
 
-  // Lắng nghe thay đổi chi nhánh từ StoreOwnerLayout (BranchSelectorDropdown)
   useEffect(() => {
-    const handleBranchChanged = (e: Event) => {
-      const customEvent = e as CustomEvent<any>;
-      if (customEvent.detail) {
-        setActiveBranch(customEvent.detail);
-        setPage(1);
-      }
-    };
-
-    const handleStorageChange = (e: StorageEvent) => {
-      if (e.key === ACTIVE_BRANCH_STORAGE_KEY && e.newValue) {
-        try {
-          const parsed = JSON.parse(e.newValue);
-          setActiveBranch(parsed);
-          setPage(1);
-        } catch {
-          // ignore
-        }
-      }
-    };
-
-    window.addEventListener('mtgrms:branch-changed', handleBranchChanged);
-    window.addEventListener('storage', handleStorageChange);
-    return () => {
-      window.removeEventListener('mtgrms:branch-changed', handleBranchChanged);
-      window.removeEventListener('storage', handleStorageChange);
-    };
-  }, []);
+    setPage(1);
+  }, [activeBranch?.id]);
 
   // Sub-modal xác nhận Duyệt / Từ chối
   const [selectedRequest, setSelectedRequest] = useState<ScheduleApprovalRequestDto | null>(null);

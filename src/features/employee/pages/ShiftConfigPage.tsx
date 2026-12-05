@@ -25,6 +25,7 @@ import {
 import { ConfirmModal, NotificationModal, TablePagination } from '../../../components/common';
 import { AttendanceConfigModal } from '../components/shift-config/AttendanceConfigModal';
 import { normalizeVietnameseComparison, matchesAnyVietnameseSearch } from '../lib/vietnamTime';
+import { useActiveBranchStore } from '../../../stores/useActiveBranchStore';
 import '../employee.css';
 
 // Helper format HH:mm:ss -> HH:mm
@@ -50,8 +51,6 @@ const calculateHoursText = (start: string, end: string): { hours: number; text: 
   }
 };
 
-const ACTIVE_BRANCH_STORAGE_KEY = 'mtgrms_active_branch';
-
 export const ShiftConfigPage: React.FC = () => {
   // State danh sách
   const [shifts, setShifts] = useState<ShiftConfigDto[]>([]);
@@ -62,47 +61,11 @@ export const ShiftConfigPage: React.FC = () => {
   // Bộ lọc
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState<'all' | 'active' | 'inactive'>('all');
-  const [activeBranch, setActiveBranch] = useState<{ id: string; name: string } | null>(() => {
-    try {
-      const stored = localStorage.getItem(ACTIVE_BRANCH_STORAGE_KEY);
-      if (stored) {
-        return JSON.parse(stored);
-      }
-    } catch {
-      // ignore
-    }
-    return null;
-  });
+  const activeBranch = useActiveBranchStore((s) => s.activeBranch);
 
-  // Lắng nghe thay đổi chi nhánh từ StoreOwnerLayout (BranchSelectorDropdown)
   useEffect(() => {
-    const handleBranchChanged = (e: Event) => {
-      const customEvent = e as CustomEvent<any>;
-      if (customEvent.detail) {
-        setActiveBranch(customEvent.detail);
-        setCurrentPage(1);
-      }
-    };
-
-    const handleStorageChange = (e: StorageEvent) => {
-      if (e.key === ACTIVE_BRANCH_STORAGE_KEY && e.newValue) {
-        try {
-          const parsed = JSON.parse(e.newValue);
-          setActiveBranch(parsed);
-          setCurrentPage(1);
-        } catch {
-          // ignore
-        }
-      }
-    };
-
-    window.addEventListener('mtgrms:branch-changed', handleBranchChanged);
-    window.addEventListener('storage', handleStorageChange);
-    return () => {
-      window.removeEventListener('mtgrms:branch-changed', handleBranchChanged);
-      window.removeEventListener('storage', handleStorageChange);
-    };
-  }, []);
+    setCurrentPage(1);
+  }, [activeBranch?.id]);
 
   // Phân trang
   const [currentPage, setCurrentPage] = useState<number>(1);
