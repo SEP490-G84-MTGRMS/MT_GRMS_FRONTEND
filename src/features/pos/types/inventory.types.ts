@@ -139,8 +139,10 @@ export class InvoiceItemDTO {
   productName: string = '';
   sku: string = '';
   batchId?: string = '';
+  batchCode?: string = '';
   stockAllocations?: Array<{ branchStockId: string; batchCode?: string; quantityBase: number; returnedBase: number; costPerBase?: number }> = [];
   unitName: string = 'Hộp';
+  conversionRate?: number;
   quantity: number = 1;
   unitPrice: number = 0;
   actualPrice?: number;

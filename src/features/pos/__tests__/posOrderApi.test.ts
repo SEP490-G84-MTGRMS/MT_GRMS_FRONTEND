@@ -1,15 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { posOrderApi } from '../services/posOrderApi';
-import { financeHttpClient } from '../../../api/financeHttpClient';
+import { posOrderApi } from '../api/posOrderApi';
+import { httpClient } from '../../../api/httpClient';
 
-vi.mock('../../../api/financeHttpClient', () => ({
-  financeHttpClient: {
+vi.mock('../../../api/httpClient', () => ({
+  httpClient: {
     get: vi.fn(),
     post: vi.fn(),
   },
 }));
 
-describe('posOrderApi Live Integration Tests', () => {
+describe('posOrderApi Integration Tests', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
@@ -19,6 +19,7 @@ describe('posOrderApi Live Integration Tests', () => {
       const mockResponse = {
         id: 'ord-123',
         orderCode: 'HD-20261102-001',
+        branchId: 'branch-1',
         totalAmount: 130000,
         discountAmount: 0,
         finalAmount: 130000,
@@ -29,11 +30,12 @@ describe('posOrderApi Live Integration Tests', () => {
         items: [],
       };
 
-      vi.mocked(financeHttpClient.post).mockResolvedValueOnce({
-        data: { success: true, data: mockResponse },
-      } as any);
+      vi.mocked(httpClient.post).mockResolvedValueOnce({
+        data: { data: mockResponse },
+      } as never);
 
       const result = await posOrderApi.createOrder({
+        branchId: 'branch-1',
         paymentMethod: 'CASH',
         items: [
           {
@@ -45,9 +47,10 @@ describe('posOrderApi Live Integration Tests', () => {
         ],
       });
 
-      expect(financeHttpClient.post).toHaveBeenCalledWith(
+      expect(httpClient.post).toHaveBeenCalledWith(
         '/orders',
         expect.objectContaining({
+          branchId: 'branch-1',
           paymentMethod: 'CASH',
           items: expect.arrayContaining([
             expect.objectContaining({
@@ -71,6 +74,7 @@ describe('posOrderApi Live Integration Tests', () => {
       const mockResponse = {
         id: 'ord-credit-456',
         orderCode: 'HD-CREDIT-002',
+        branchId: 'branch-1',
         totalAmount: 500000,
         discountAmount: 0,
         finalAmount: 500000,
@@ -81,11 +85,12 @@ describe('posOrderApi Live Integration Tests', () => {
         items: [],
       };
 
-      vi.mocked(financeHttpClient.post).mockResolvedValueOnce({
-        data: { success: true, data: mockResponse },
-      } as any);
+      vi.mocked(httpClient.post).mockResolvedValueOnce({
+        data: { data: mockResponse },
+      } as never);
 
       const result = await posOrderApi.createOrder({
+        branchId: 'branch-1',
         customerId: '11111111-aaaa-aaaa-aaaa-111111111111',
         paymentMethod: 'CREDIT',
         items: [
@@ -100,7 +105,7 @@ describe('posOrderApi Live Integration Tests', () => {
         note: 'Duyệt nợ ngoại lệ',
       });
 
-      expect(financeHttpClient.post).toHaveBeenCalledWith(
+      expect(httpClient.post).toHaveBeenCalledWith(
         '/orders',
         expect.objectContaining({
           customerId: '11111111-aaaa-aaaa-aaaa-111111111111',
@@ -114,13 +119,14 @@ describe('posOrderApi Live Integration Tests', () => {
       expect(result.paymentStatus).toBe('DEBT');
     });
 
-    it('should throw error when server returns failure', async () => {
-      vi.mocked(financeHttpClient.post).mockResolvedValueOnce({
-        data: { success: false, message: 'CREDIT_LIMIT_EXCEEDED: Hạn mức không đủ' },
-      } as any);
+    it('should reject when server returns error', async () => {
+      vi.mocked(httpClient.post).mockRejectedValueOnce(
+        new Error('CREDIT_LIMIT_EXCEEDED: Hạn mức không đủ')
+      );
 
       await expect(
         posOrderApi.createOrder({
+          branchId: 'branch-1',
           paymentMethod: 'CREDIT',
           items: [],
         })
@@ -128,4 +134,3 @@ describe('posOrderApi Live Integration Tests', () => {
     });
   });
 });
-

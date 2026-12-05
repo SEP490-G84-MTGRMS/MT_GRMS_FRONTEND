@@ -22,7 +22,7 @@ import {
 import { useAuthStore } from '../../../../stores/useAuthStore';
 import { httpClient } from '../../../../api/httpClient';
 import { branchApi } from '../../../purchase-order/api/branchApi';
-import { resolveSePayWebhookUrl } from '../../utils/sePayWebhookUrl';
+import { resolveSePayWebhookUrl } from '../../lib/sePayWebhookUrl';
 import { SEPAY_SUPPORTED_BANKS } from '../../../../utils/vietQrHelper';
 
 export interface StorePaymentConfigData {

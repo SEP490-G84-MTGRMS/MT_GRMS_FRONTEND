@@ -3,6 +3,7 @@ import type { FC, FormEvent } from 'react';
 import { Loader2, AlertCircle, X } from 'lucide-react';
 import type { Customer } from '../../types/pos.types';
 import { customerApi } from '../../../customer-crm/api/customerApi';
+import { extractPosApiError } from '../../api/posOrderApi';
 
 interface Props {
   isOpen: boolean;
@@ -77,10 +78,10 @@ export const AddCustomerModal: FC<Props> = ({ isOpen, onClose, onSave }) => {
         membershipTier: group === 'Khách VIP' ? 'VIP' : 'Standard',
       });
 
-      const cAny = created as any;
+      const createdMeta = created as { code?: string; customerCode?: string };
       const newCust: Customer = {
         id: created.id,
-        code: customerCode.trim() || cAny.code || cAny.customerCode || `KH${Math.floor(100000 + Math.random() * 900000)}`,
+        code: customerCode.trim() || createdMeta.code || createdMeta.customerCode || `KH${Math.floor(100000 + Math.random() * 900000)}`,
         name: created.fullName || trimmedName,
         phone: created.phoneNumber || normalizedPhone,
         email: created.email || trimmedEmail || undefined,
@@ -113,12 +114,8 @@ export const AddCustomerModal: FC<Props> = ({ isOpen, onClose, onSave }) => {
       setNote('');
       setErrorMessage(null);
       onClose();
-    } catch (err: any) {
-      const backendMsg =
-        err?.response?.data?.message ||
-        err?.message ||
-        'Không thể lưu khách hàng. Vui lòng thử lại.';
-      setErrorMessage(backendMsg);
+    } catch (err: unknown) {
+      setErrorMessage(extractPosApiError(err, 'Không thể lưu khách hàng. Vui lòng thử lại.'));
     } finally {
       setIsSubmitting(false);
     }

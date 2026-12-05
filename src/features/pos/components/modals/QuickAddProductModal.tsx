@@ -3,6 +3,7 @@ import type { FC, FormEvent } from 'react';
 import { Loader2, AlertCircle, X } from 'lucide-react';
 import type { Product } from '../../types/pos.types';
 import { productApi } from '../../../product/api/productApi';
+import { extractPosApiError } from '../../api/posOrderApi';
 
 interface Props {
   isOpen: boolean;
@@ -112,8 +113,8 @@ export const QuickAddProductModal: FC<Props> = ({
 
       onCreated(newProduct);
       onClose();
-    } catch (err: any) {
-      setErrorMessage(err?.message || 'Không thể tạo sản phẩm mới.');
+    } catch (err: unknown) {
+      setErrorMessage(extractPosApiError(err, 'Không thể tạo sản phẩm mới.'));
     } finally {
       setIsSubmitting(false);
     }

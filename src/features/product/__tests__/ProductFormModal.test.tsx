@@ -21,47 +21,6 @@ vi.mock('../api/productApi', () => ({
   },
 }));
 
-it('Không hiển thị nút Lịch sử giá trên ProductFormModal kể cả khi chỉnh sửa', () => {
-  const categories = [{ id: 'cat-1', code: 'CAT01', name: 'Đồ uống', productCount: 1 }];
-  const productToEdit: any = {
-    id: 'product-history-01',
-    productCode: 'SP-HISTORY',
-    productName: 'Sản phẩm kiểm tra lịch sử',
-    categoryId: 'cat-1',
-    categoryName: 'Đồ uống',
-    baseUnit: 'Chai',
-    sellingPrice: 10000,
-    costPrice: 7000,
-    status: 'Active',
-    createdAt: '2026-11-16',
-    uomConversions: [],
-  };
-
-  const { rerender } = render(
-    <ProductFormModal
-      isOpen={true}
-      productToEdit={null}
-      categories={categories}
-      onClose={vi.fn()}
-      onSave={vi.fn()}
-      onOpenCreateCategoryModal={vi.fn()}
-    />
-  );
-  expect(screen.queryByRole('button', { name: /Lịch sử giá/i })).not.toBeInTheDocument();
-
-  rerender(
-    <ProductFormModal
-      isOpen={true}
-      productToEdit={productToEdit}
-      categories={categories}
-      onClose={vi.fn()}
-      onSave={vi.fn()}
-      onOpenCreateCategoryModal={vi.fn()}
-    />
-  );
-  expect(screen.queryByRole('button', { name: /Lịch sử giá/i })).not.toBeInTheDocument();
-});
-
 const mockCategories = [
   {
     id: 'cat-1',

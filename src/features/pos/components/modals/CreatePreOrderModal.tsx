@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import type { Product, Customer } from '../../types/pos.types';
+import type { PreOrderDTO } from '../../types/inventory.types';
 import { Plus, Minus, Trash2, Search, Package, Phone, User, AlertTriangle, Gift } from 'lucide-react';
 import { promotionApi, type CartGiftItemDto } from '../../../promotion/api/promotionApi';
+import { posOrderApi, extractPosApiError, type RawOrderDto } from '../../api/posOrderApi';
 
 interface Props {
   isOpen: boolean;
@@ -9,29 +11,9 @@ interface Props {
   availableProducts: Product[];
   branchId?: string;
   branchName: string;
+  cashierName: string;
   customers?: Customer[];
-  onConfirm: (data: {
-    customerId: string;
-    customerName: string;
-    customerPhone: string;
-    expectedPickupDate: string;
-    items: Array<{
-      productId: string;
-      quantity: number;
-      unitPrice: number;
-      productName: string;
-      unitId?: string;
-      unitName?: string;
-      isGift?: boolean;
-      promotionId?: string | null;
-    }>;
-    depositAmount: number;
-    paymentMethod: string;
-    note?: string;
-    discountAmount?: number;
-    appliedPromotionId?: string | null;
-    appliedPromotionSummary?: string | null;
-  }) => Promise<void>;
+  onSaved: (createdPreOrder: PreOrderDTO, giftStockWarning?: string | null) => void;
 }
 
 export interface PreOrderCartItem {
@@ -49,8 +31,9 @@ export const CreatePreOrderModal: React.FC<Props> = ({
   availableProducts,
   branchId,
   branchName,
+  cashierName,
   customers,
-  onConfirm,
+  onSaved,
 }) => {
   const customerList = customers ?? [];
 
@@ -340,9 +323,8 @@ export const CreatePreOrderModal: React.FC<Props> = ({
       }
     }
 
-    // Kiểm tra số điện thoại khách hàng
-    if (!customerPhone.trim()) {
-      setErrorMsg('Vui lòng nhập số điện thoại khách hàng!');
+    if (!branchId || branchId === 'ALL') {
+      setErrorMsg('Vui lòng chọn một chi nhánh cụ thể trước khi tạo đơn đặt trước.');
       return;
     }
 
@@ -381,25 +363,109 @@ export const CreatePreOrderModal: React.FC<Props> = ({
           promotionId: g.promotionId || appliedPromoId,
         }));
 
-      await onConfirm({
+      const normalizedExpectedDate =
+        expectedDate && !/(?:Z|[+-]\d{2}:?\d{2})$/i.test(expectedDate)
+          ? `${expectedDate.length === 16 ? `${expectedDate}:00` : expectedDate}+07:00`
+          : expectedDate;
+      const allPayloadItems = [...paidPayloadItems, ...giftPayloadItems];
+      const promoSummary = appliedPromoLabels.length > 0 ? appliedPromoLabels.join('; ') : null;
+
+      const res = await posOrderApi.createPreOrder({
+        branchId,
         customerId: selectedCustomerId,
+        cashierName,
+        items: allPayloadItems,
+        depositAmount,
+        expectedPickupDate: normalizedExpectedDate,
+        paymentMethod,
+        note: note.trim() || undefined,
+        discountAmount: effectivePromoDiscount || 0,
+        appliedPromotionId: appliedPromoId || null,
+        appliedPromotionSummary: promoSummary,
+      });
+
+      const backendRes = (res?.data ?? res) as RawOrderDto | undefined;
+      const preOrderId = backendRes?.orderCode || backendRes?.id;
+      if (!preOrderId) {
+        throw new Error('Backend chưa trả mã đơn đặt trước.');
+      }
+
+      const merchandiseAmt = allPayloadItems
+        .filter((it) => !it.isGift)
+        .reduce((s, it) => s + it.quantity * it.unitPrice, 0);
+      const merchandiseAmount = backendRes?.totalAmount ?? merchandiseAmt;
+      const discountAmount = backendRes?.discountAmount ?? effectivePromoDiscount;
+      const totalAmt = backendRes?.finalAmount ?? Math.max(0, merchandiseAmt - effectivePromoDiscount);
+      const resolvedMethod = (backendRes?.paymentMethod || paymentMethod || 'CASH') as PreOrderDTO['paymentMethod'];
+
+      const mappedItems = (backendRes?.items ?? allPayloadItems).map((it) => {
+        const raw = it as {
+          id?: string;
+          productId?: string;
+          productName?: string;
+          barcode?: string;
+          unitName?: string;
+          quantity?: number;
+          unitPrice?: number;
+          totalLineAmount?: number;
+          isGift?: boolean;
+        };
+        const qty = raw.quantity || 0;
+        const price = raw.isGift ? 0 : raw.unitPrice || 0;
+        return {
+          itemId: raw.id || raw.productId || '',
+          productId: raw.productId || '',
+          productName: raw.productName || '',
+          sku: raw.barcode || '',
+          unitName: raw.unitName || 'Cái',
+          quantity: qty,
+          unitPrice: price,
+          discountAmount: 0,
+          totalAmount: raw.isGift ? 0 : (raw.totalLineAmount ?? qty * price),
+          isGift: Boolean(raw.isGift),
+        };
+      });
+
+      const newPreOrder: PreOrderDTO = {
+        orderUuid: backendRes?.id,
+        preOrderId,
+        createdAt: new Date().toLocaleString('vi-VN'),
+        createdAtIso: backendRes?.orderDate || new Date().toISOString(),
+        branchId,
+        branchName,
+        cashierName,
         customerName: customerName.trim() || 'Khách lẻ',
         customerPhone: normalizedPhone,
-        expectedPickupDate:
-          expectedDate && !/(?:Z|[+-]\d{2}:?\d{2})$/i.test(expectedDate)
-            ? `${expectedDate.length === 16 ? `${expectedDate}:00` : expectedDate}+07:00`
-            : expectedDate,
-        items: [...paidPayloadItems, ...giftPayloadItems],
+        expectedPickupDate: backendRes?.expectedPickupDate || normalizedExpectedDate,
+        pickupAppointment: new Date(normalizedExpectedDate).toLocaleString('vi-VN', {
+          hour: '2-digit',
+          minute: '2-digit',
+          day: '2-digit',
+          month: '2-digit',
+          year: 'numeric',
+        }),
+        paymentMethod: resolvedMethod,
+        paymentMethodLabel:
+          resolvedMethod === 'BANK' || resolvedMethod === 'VIETQR'
+            ? 'Chuyển khoản VietQR'
+            : 'Tiền mặt',
+        notes: note.trim() || null,
+        totalMerchandiseAmount: merchandiseAmount,
+        discountAmount,
+        appliedPromotionSummary: backendRes?.appliedPromotionSummary ?? promoSummary,
+        totalOrderAmount: totalAmt,
         depositAmount,
-        paymentMethod,
-        note,
-        discountAmount: effectivePromoDiscount,
-        appliedPromotionId: appliedPromoId,
-        appliedPromotionSummary: appliedPromoLabels.length > 0 ? appliedPromoLabels.join('; ') : null,
-      });
+        remainingAmount: Math.max(0, totalAmt - depositAmount),
+        status: 'RESERVED',
+        statusLabel: 'Chờ nhận hàng',
+        stockAllocated: true,
+        items: mappedItems,
+      };
+
+      onSaved(newPreOrder, backendRes?.giftStockWarning);
       onClose();
-    } catch (e: any) {
-      setErrorMsg(`Lỗi khi tạo đơn đặt trước: ${e?.response?.data?.message || e?.message || 'Không thể kết nối máy chủ'}`);
+    } catch (e: unknown) {
+      setErrorMsg(`Lỗi khi tạo đơn đặt trước: ${extractPosApiError(e, 'Không thể kết nối máy chủ')}`);
     } finally {
       setIsSubmitting(false);
     }
@@ -407,32 +473,35 @@ export const CreatePreOrderModal: React.FC<Props> = ({
 
   return (
     <div className="pos-modal-overlay" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="pos-modal-dialog" style={{ maxWidth: 840, width: '94%' }}>
-        <div className="pos-modal-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+      <div className="pos-modal-dialog pos-preorder-dialog">
+        <div className="pos-modal-header pos-preorder-header">
           <b>+ Tạo Đơn Đặt Trước</b>
-          <button type="button" className="pos-modal-close-btn" onClick={onClose}>✕</button>
+          <button type="button" className="pos-modal-close-btn" onClick={onClose}>
+            ✕
+          </button>
         </div>
 
-        <div className="pos-modal-body" style={{ maxHeight: '72vh', overflowY: 'auto', padding: '16px' }}>
+        <div className="pos-modal-body pos-preorder-body">
           {errorMsg && (
-            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, padding: '10px 12px', marginBottom: 12, borderRadius: 6, backgroundColor: '#fef2f2', border: '1px solid #fecaca', color: '#b91c1c', fontSize: 12.5, fontWeight: 500 }}>
-              <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 1 }} />
+            <div className="pos-preorder-error">
+              <AlertTriangle size={16} className="pos-preorder-error-icon" />
               <span>{errorMsg}</span>
             </div>
           )}
-          {/* Thông tin chi nhánh hiển thị gọn gàng */}
-          <div style={{ fontSize: 12.5, color: '#64748b', marginBottom: 14 }}>
-            Chi nhánh tiếp nhận: <b style={{ color: '#0f766e' }}>{branchName}</b>
+
+          {/* Thông tin chi nhánh */}
+          <div className="pos-preorder-branch-line">
+            Chi nhánh tiếp nhận: <b className="pos-preorder-teal">{branchName}</b>
           </div>
 
           {/* Thông tin khách hàng: Chỉ tìm bằng SĐT */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: 12, marginBottom: 14 }}>
-            <div style={{ position: 'relative' }} ref={customerContainerRef}>
-              <label style={{ fontSize: 12, fontWeight: 600, color: '#475569', display: 'flex', alignItems: 'center', gap: 5, marginBottom: 4 }}>
-                <Phone size={13} color="#0f766e" />
+          <div className="pos-preorder-customer-grid">
+            <div className="pos-preorder-rel" ref={customerContainerRef}>
+              <label className="pos-preorder-label">
+                <Phone size={13} className="pos-preorder-teal" />
                 <span>Số điện thoại (Chỉ tìm bằng SĐT):</span>
               </label>
-              <div style={{ position: 'relative' }}>
+              <div className="pos-preorder-rel">
                 <input
                   type="tel"
                   placeholder="Nhập SĐT khách hàng..."
@@ -446,64 +515,30 @@ export const CreatePreOrderModal: React.FC<Props> = ({
                   onFocus={() => {
                     if (customerPhone.trim()) setIsCustomerDropdownOpen(true);
                   }}
-                  style={{
-                    width: '100%',
-                    padding: '7px 10px',
-                    borderRadius: 4,
-                    border: '1px solid #cbd5e1',
-                    fontSize: 13,
-                    outline: 'none',
-                  }}
+                  className="pos-preorder-input"
                 />
               </div>
 
-              {/* Dropdown tìm kiếm khách hàng bằng SĐT */}
               {isCustomerDropdownOpen && customerPhone.trim() && (
-                <div
-                  style={{
-                    position: 'absolute',
-                    top: '100%',
-                    left: 0,
-                    right: 0,
-                    maxHeight: 200,
-                    overflowY: 'auto',
-                    backgroundColor: '#ffffff',
-                    border: '1px solid #cbd5e1',
-                    borderRadius: 6,
-                    boxShadow: '0 8px 16px rgba(0,0,0,0.12)',
-                    zIndex: 60,
-                    marginTop: 4,
-                  }}
-                >
+                <div className="pos-preorder-dropdown pos-preorder-dropdown--customer">
                   {filteredCustomers.length > 0 ? (
                     filteredCustomers.map((c) => (
                       <div
                         key={c.id}
                         onClick={() => handleSelectCustomer(c)}
-                        style={{
-                          padding: '8px 10px',
-                          borderBottom: '1px solid #f1f5f9',
-                          cursor: 'pointer',
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'center',
-                          backgroundColor: '#ffffff',
-                          transition: 'background-color 0.15s ease',
-                        }}
-                        onMouseEnter={(e) => ((e.currentTarget as HTMLElement).style.backgroundColor = '#f8fafc')}
-                        onMouseLeave={(e) => ((e.currentTarget as HTMLElement).style.backgroundColor = '#ffffff')}
+                        className="pos-preorder-customer-opt"
                       >
                         <div>
-                          <span style={{ fontSize: 13, fontWeight: 700, color: '#0f766e' }}>{c.phone}</span>
-                          <span style={{ fontSize: 12.5, color: '#334155', marginLeft: 8 }}>{c.name}</span>
+                          <span className="pos-preorder-customer-phone">{c.phone}</span>
+                          <span className="pos-preorder-customer-name">{c.name}</span>
                         </div>
-                        <span style={{ fontSize: 11, color: '#64748b', background: '#f1f5f9', padding: '2px 6px', borderRadius: 3 }}>
+                        <span className="pos-preorder-customer-code">
                           {c.code || 'Khách quen'}
                         </span>
                       </div>
                     ))
                   ) : (
-                    <div style={{ padding: '8px 10px', fontSize: 12, color: '#64748b', textAlign: 'center' }}>
+                    <div className="pos-preorder-dropdown-empty">
                       Không tìm thấy SĐT &quot;{customerPhone}&quot;. Hãy thêm khách tại màn bán hàng rồi chọn lại khách tại đây.
                     </div>
                   )}
@@ -512,8 +547,8 @@ export const CreatePreOrderModal: React.FC<Props> = ({
             </div>
 
             <div>
-              <label style={{ fontSize: 12, fontWeight: 600, color: '#475569', display: 'flex', alignItems: 'center', gap: 5, marginBottom: 4 }}>
-                <User size={13} color="#0f766e" />
+              <label className="pos-preorder-label">
+                <User size={13} className="pos-preorder-teal" />
                 <span>Tên khách hàng:</span>
               </label>
               <input
@@ -522,38 +557,31 @@ export const CreatePreOrderModal: React.FC<Props> = ({
                 value={customerName}
                 onChange={(e) => setCustomerName(e.target.value)}
                 maxLength={100}
-                style={{
-                  width: '100%',
-                  padding: '7px 10px',
-                  borderRadius: 4,
-                  border: '1px solid #cbd5e1',
-                  fontSize: 13,
-                  outline: 'none',
-                }}
+                className="pos-preorder-input"
               />
             </div>
           </div>
 
-          <div style={{ marginBottom: 14 }}>
-            <label style={{ fontSize: 12, fontWeight: 600, color: '#475569', display: 'block', marginBottom: 4 }}>
+          <div className="pos-preorder-field">
+            <label className="pos-preorder-label pos-preorder-label--block">
               Thời gian hẹn nhận hàng:
             </label>
             <input
               type="datetime-local"
               value={expectedDate}
               onChange={(e) => setExpectedDate(e.target.value)}
-              style={{ width: '100%', padding: '7px 10px', borderRadius: 4, border: '1px solid #cbd5e1', fontSize: 13 }}
+              className="pos-preorder-input"
             />
           </div>
 
           {/* Bộ tìm kiếm sản phẩm */}
-          <div style={{ marginBottom: 14, position: 'relative' }} ref={searchContainerRef}>
-            <label style={{ fontSize: 12.5, fontWeight: 600, color: '#1e293b', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
-              <Package size={15} color="#0f766e" />
+          <div className="pos-preorder-field pos-preorder-rel" ref={searchContainerRef}>
+            <label className="pos-preorder-search-label">
+              <Package size={15} className="pos-preorder-teal" />
               <span>Chọn sản phẩm đặt trước:</span>
             </label>
-            <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-              <Search size={15} style={{ position: 'absolute', left: 10, color: '#94a3b8' }} />
+            <div className="pos-preorder-search-box">
+              <Search size={15} className="pos-preorder-search-icon" />
               <input
                 type="text"
                 value={searchQuery}
@@ -575,15 +603,7 @@ export const CreatePreOrderModal: React.FC<Props> = ({
                   }
                 }}
                 placeholder="Gõ tên sản phẩm hoặc mã barcode..."
-                style={{
-                  width: '100%',
-                  padding: '8px 12px 8px 32px',
-                  borderRadius: 6,
-                  border: isProductDropdownOpen && filteredProducts.length > 0 ? '1.5px solid #0f766e' : '1px solid #cbd5e1',
-                  fontSize: 13,
-                  outline: 'none',
-                  boxShadow: isProductDropdownOpen ? '0 0 0 2px rgba(15, 118, 110, 0.1)' : 'none',
-                }}
+                className={`pos-preorder-search-input ${isProductDropdownOpen ? 'is-focused' : ''} ${isProductDropdownOpen && filteredProducts.length > 0 ? 'has-results' : ''}`}
               />
               {searchQuery && (
                 <button
@@ -592,41 +612,17 @@ export const CreatePreOrderModal: React.FC<Props> = ({
                     setSearchQuery('');
                     setIsProductDropdownOpen(false);
                   }}
-                  style={{
-                    position: 'absolute',
-                    right: 10,
-                    border: 'none',
-                    background: 'none',
-                    cursor: 'pointer',
-                    color: '#94a3b8',
-                    fontSize: 14,
-                  }}
+                  className="pos-preorder-search-clear"
                 >
                   ✕
                 </button>
               )}
             </div>
 
-            {/* Dropdown danh sách gợi ý sản phẩm */}
             {isProductDropdownOpen && searchQuery.trim() && (
-              <div
-                style={{
-                  position: 'absolute',
-                  top: '100%',
-                  left: 0,
-                  right: 0,
-                  maxHeight: 220,
-                  overflowY: 'auto',
-                  backgroundColor: '#ffffff',
-                  border: '1px solid #cbd5e1',
-                  borderRadius: 6,
-                  boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1)',
-                  zIndex: 50,
-                  marginTop: 4,
-                }}
-              >
+              <div className="pos-preorder-dropdown pos-preorder-dropdown--product">
                 {filteredProducts.length === 0 ? (
-                  <div style={{ padding: '12px 14px', fontSize: 12.5, color: '#64748b', textAlign: 'center' }}>
+                  <div className="pos-preorder-dropdown-empty">
                     Không tìm thấy sản phẩm phù hợp với từ khóa &quot;<b>{searchQuery}</b>&quot;
                   </div>
                 ) : (
@@ -636,34 +632,25 @@ export const CreatePreOrderModal: React.FC<Props> = ({
                       <div
                         key={p.id}
                         onClick={() => handleSelectProduct(p)}
-                        style={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'center',
-                          padding: '8px 12px',
-                          borderBottom: '1px solid #f1f5f9',
-                          cursor: 'pointer',
-                          backgroundColor: isAlreadyInCart ? '#f0fdf4' : 'transparent',
-                          transition: 'background-color 0.15s ease',
-                        }}
-                        onMouseEnter={(e) => {
-                          (e.currentTarget as HTMLElement).style.backgroundColor = '#f8fafc';
-                        }}
-                        onMouseLeave={(e) => {
-                          (e.currentTarget as HTMLElement).style.backgroundColor = isAlreadyInCart ? '#f0fdf4' : 'transparent';
-                        }}
+                        className={`pos-preorder-prod-opt ${isAlreadyInCart ? 'is-in-cart' : ''}`}
                       >
                         <div>
-                          <div style={{ fontSize: 13, fontWeight: 600, color: '#0f172a' }}>{p.name}</div>
-                          <div style={{ fontSize: 11, color: '#64748b', display: 'flex', gap: 8, marginTop: 2 }}>
+                          <div className="pos-preorder-prod-name">{p.name}</div>
+                          <div className="pos-preorder-prod-meta">
                             {p.barcode && <span>Mã: {p.barcode}</span>}
-                            <span style={{ color: p.quantityOnHand > 0 ? '#16a34a' : '#dc2626', fontWeight: 600 }}>
+                            <span
+                              className={
+                                p.quantityOnHand > 0
+                                  ? 'pos-preorder-stock-ok'
+                                  : 'pos-preorder-stock-out'
+                              }
+                            >
                               Tồn kho: {p.quantityOnHand} {p.baseUnit || 'cái'}
                             </span>
                           </div>
                         </div>
-                        <div style={{ textAlign: 'right' }}>
-                          <b style={{ color: '#0f766e', fontSize: 13.5 }}>{p.basePrice.toLocaleString('vi-VN')} đ</b>
+                        <div className="pos-preorder-prod-price">
+                          <b>{p.basePrice.toLocaleString('vi-VN')} đ</b>
                         </div>
                       </div>
                     );
@@ -674,115 +661,81 @@ export const CreatePreOrderModal: React.FC<Props> = ({
           </div>
 
           {/* Bảng sản phẩm có cột chọn Đơn vị quy đổi */}
-          <div style={{ border: '1px solid #e2e8f0', borderRadius: 6, overflow: 'hidden', marginBottom: 14 }}>
-            <table style={{ width: '100%', fontSize: 12.5, borderCollapse: 'collapse', textAlign: 'left' }}>
-              <thead style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
+          <div className="pos-preorder-table-wrap">
+            <table className="pos-preorder-table">
+              <thead>
                 <tr>
-                  <th style={{ padding: '8px 10px' }}>Sản phẩm</th>
-                  <th style={{ padding: '8px 10px', width: 120 }}>Đơn vị</th>
-                  <th style={{ padding: '8px 10px', textAlign: 'right', width: 105 }}>Đơn giá</th>
-                  <th style={{ padding: '8px 10px', textAlign: 'center', width: 130 }}>Số lượng</th>
-                  <th style={{ padding: '8px 10px', textAlign: 'right', width: 110 }}>Thành tiền</th>
-                  <th style={{ padding: '8px 10px', textAlign: 'center', width: 45 }}>Xóa</th>
+                  <th>Sản phẩm</th>
+                  <th className="pos-preorder-w-unit">Đơn vị</th>
+                  <th className="is-right pos-preorder-w-price">Đơn giá</th>
+                  <th className="is-center pos-preorder-w-qty">Số lượng</th>
+                  <th className="is-right pos-preorder-w-total">Thành tiền</th>
+                  <th className="is-center pos-preorder-w-del">Xóa</th>
                 </tr>
               </thead>
               <tbody>
                 {orderItems.length === 0 ? (
                   <tr>
-                    <td colSpan={6} style={{ padding: '24px 12px', textAlign: 'center', color: '#94a3b8' }}>
+                    <td colSpan={6} className="pos-preorder-empty-row">
                       Chưa có sản phẩm nào được chọn. Vui lòng tìm kiếm và chọn sản phẩm ở ô phía trên.
                     </td>
                   </tr>
                 ) : (
                   orderItems.map((item, idx) => {
-                    const maxAvailable = Math.floor(item.product.quantityOnHand / item.conversionRate);
+                    const maxAvailable = Math.floor(
+                      item.product.quantityOnHand / item.conversionRate
+                    );
                     const isNegativeOrZero = item.quantity <= 0;
                     const isOverStock = item.quantity > maxAvailable;
                     const hasQtyError = isNegativeOrZero || isOverStock;
-                    const hasMultipleUnits = item.product.unitPrices && item.product.unitPrices.length > 1;
+                    const hasMultipleUnits =
+                      item.product.unitPrices && item.product.unitPrices.length > 1;
 
                     return (
-                      <tr key={`${item.product.id}-${item.unitName}-${idx}`} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                        <td style={{ padding: '8px 10px' }}>
-                          <div style={{ fontWeight: 600, color: '#0f172a' }}>{item.product.name}</div>
-                          <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>
-                            Tồn kho: <b>{item.product.quantityOnHand}</b> {item.product.baseUnit || 'cái'}
+                      <tr key={`${item.product.id}-${item.unitName}-${idx}`}>
+                        <td>
+                          <div className="pos-preorder-item-title">{item.product.name}</div>
+                          <div className="pos-preorder-item-stock">
+                            Tồn kho: <b>{item.product.quantityOnHand}</b>{' '}
+                            {item.product.baseUnit || 'cái'}
                             {item.conversionRate > 1 && (
-                              <span style={{ marginLeft: 6, color: '#0f766e', fontWeight: 600 }}>
+                              <span className="pos-preorder-item-max">
                                 (Tối đa: {maxAvailable} {item.unitName})
                               </span>
                             )}
                           </div>
                         </td>
-                        <td style={{ padding: '8px 10px' }}>
+                        <td>
                           {hasMultipleUnits ? (
                             <select
                               value={item.unitId || item.unitName}
                               onChange={(e) => handleChangeUnit(idx, e.target.value)}
-                              style={{
-                                padding: '4px 6px',
-                                borderRadius: 4,
-                                border: '1px solid #cbd5e1',
-                                fontSize: 12,
-                                fontWeight: 600,
-                                color: '#0f766e',
-                                backgroundColor: '#ffffff',
-                                cursor: 'pointer',
-                                outline: 'none',
-                                width: '100%',
-                              }}
+                              className="pos-preorder-unit-select"
                             >
                               {item.product.unitPrices!.map((u, uIdx) => (
-                                <option key={u.unitId || `${u.unitName}-${uIdx}`} value={u.unitId || u.unitName}>
+                                <option
+                                  key={u.unitId || `${u.unitName}-${uIdx}`}
+                                  value={u.unitId || u.unitName}
+                                >
                                   {u.unitName} {u.conversionRate > 1 ? `(x${u.conversionRate})` : ''}
                                 </option>
                               ))}
                             </select>
                           ) : (
-                            <span
-                              style={{
-                                display: 'inline-block',
-                                padding: '3px 8px',
-                                borderRadius: 4,
-                                background: '#f1f5f9',
-                                fontWeight: 600,
-                                fontSize: 12,
-                                color: '#475569',
-                              }}
-                            >
-                              {item.unitName}
-                            </span>
+                            <span className="pos-preorder-unit-badge">{item.unitName}</span>
                           )}
                         </td>
-                        <td style={{ padding: '8px 10px', textAlign: 'right', whiteSpace: 'nowrap' }}>
+                        <td className="is-right pos-preorder-nowrap">
                           {item.unitPrice.toLocaleString('vi-VN')} đ
                         </td>
-                        <td style={{ padding: '8px 10px', textAlign: 'center' }}>
-                          <div style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center' }}>
-                            <div
-                              style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                border: hasQtyError ? '1.5px solid #dc2626' : '1px solid #cbd5e1',
-                                borderRadius: 4,
-                                overflow: 'hidden',
-                                backgroundColor: hasQtyError ? '#fef2f2' : '#ffffff',
-                              }}
-                            >
+                        <td className="is-center">
+                          <div className="pos-preorder-qty-col">
+                            <div className={`pos-preorder-stepper ${hasQtyError ? 'is-error' : ''}`}>
                               <button
                                 type="button"
                                 onClick={() => handleStepQty(idx, -1)}
                                 disabled={item.quantity <= 1}
-                                style={{
-                                  border: 'none',
-                                  background: item.quantity <= 1 ? '#f8fafc' : '#f1f5f9',
-                                  cursor: item.quantity <= 1 ? 'not-allowed' : 'pointer',
-                                  padding: '5px 8px',
-                                  color: item.quantity <= 1 ? '#cbd5e1' : '#475569',
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'center',
-                                }}
+                                className="pos-preorder-step-btn"
                                 title="Giảm 1"
                               >
                                 <Minus size={12} />
@@ -793,64 +746,49 @@ export const CreatePreOrderModal: React.FC<Props> = ({
                                 value={item.quantity === 0 ? '' : item.quantity}
                                 placeholder="0"
                                 onChange={(e) => handleUpdateQty(idx, e.target.value)}
-                                style={{
-                                  width: 48,
-                                  textAlign: 'center',
-                                  border: 'none',
-                                  borderLeft: '1px solid #cbd5e1',
-                                  borderRight: '1px solid #cbd5e1',
-                                  padding: '4px 2px',
-                                  fontSize: 13,
-                                  fontWeight: 700,
-                                  color: hasQtyError ? '#dc2626' : '#0f172a',
-                                  backgroundColor: 'transparent',
-                                  outline: 'none',
-                                }}
+                                className={`pos-preorder-qty-input ${hasQtyError ? 'is-error' : ''}`}
                               />
 
                               <button
                                 type="button"
                                 onClick={() => handleStepQty(idx, 1)}
                                 disabled={item.quantity >= maxAvailable}
-                                style={{
-                                  border: 'none',
-                                  background: item.quantity >= maxAvailable ? '#f8fafc' : '#f1f5f9',
-                                  cursor: item.quantity >= maxAvailable ? 'not-allowed' : 'pointer',
-                                  padding: '5px 8px',
-                                  color: item.quantity >= maxAvailable ? '#cbd5e1' : '#475569',
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'center',
-                                }}
-                                title={item.quantity >= maxAvailable ? 'Đã đạt tồn kho tối đa' : 'Tăng 1'}
+                                className="pos-preorder-step-btn"
+                                title={
+                                  item.quantity >= maxAvailable ? 'Đã đạt tồn kho tối đa' : 'Tăng 1'
+                                }
                               >
                                 <Plus size={12} />
                               </button>
                             </div>
 
-                            {/* Cảnh báo số lượng nhập sai trực tiếp tại dòng */}
                             {isNegativeOrZero && (
-                              <div style={{ color: '#dc2626', fontSize: 11, fontWeight: 600, marginTop: 3, display: 'flex', alignItems: 'center', gap: 3 }}>
+                              <div className="pos-preorder-qty-err">
                                 <AlertTriangle size={11} />
                                 <span>Số lượng phải &gt; 0!</span>
                               </div>
                             )}
                             {!isNegativeOrZero && isOverStock && (
-                              <div style={{ color: '#dc2626', fontSize: 11, fontWeight: 600, marginTop: 3, display: 'flex', alignItems: 'center', gap: 3 }}>
+                              <div className="pos-preorder-qty-err">
                                 <AlertTriangle size={11} />
-                                <span>Tối đa {maxAvailable} {item.unitName}!</span>
+                                <span>
+                                  Tối đa {maxAvailable} {item.unitName}!
+                                </span>
                               </div>
                             )}
                           </div>
                         </td>
-                        <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700, whiteSpace: 'nowrap' }}>
-                          {(item.quantity > 0 ? item.quantity * item.unitPrice : 0).toLocaleString('vi-VN')} đ
+                        <td className="is-right pos-preorder-line-total">
+                          {(item.quantity > 0 ? item.quantity * item.unitPrice : 0).toLocaleString(
+                            'vi-VN'
+                          )}{' '}
+                          đ
                         </td>
-                        <td style={{ padding: '8px 10px', textAlign: 'center' }}>
+                        <td className="is-center">
                           <button
                             type="button"
                             onClick={() => handleRemoveItem(idx)}
-                            style={{ border: 'none', background: 'none', cursor: 'pointer', color: '#94a3b8' }}
+                            className="pos-preorder-del-btn"
                             title="Xóa mặt hàng"
                           >
                             <Trash2 size={14} />
@@ -865,22 +803,24 @@ export const CreatePreOrderModal: React.FC<Props> = ({
           </div>
 
           {/* Tổng tiền, Khuyến mãi tự động & Tiền cọc */}
-          <div style={{ padding: 12, backgroundColor: '#f8fafc', borderRadius: 6, border: '1px solid #e2e8f0' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6, fontSize: 13 }}>
-              <span style={{ color: '#475569' }}>Tổng tiền hàng:</span>
+          <div className="pos-preorder-summary-box">
+            <div className="pos-preorder-sum-row">
+              <span className="pos-preorder-slate">Tổng tiền hàng:</span>
               <b>{totalMerchandiseAmount.toLocaleString('vi-VN')} đ</b>
             </div>
 
             {(effectivePromoDiscount > 0 || appliedPromoLabels.length > 0) && (
-              <div style={{ marginBottom: 6, padding: '6px 8px', backgroundColor: '#f0fdfa', border: '1px solid #ccfbf1', borderRadius: 4 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, color: '#0f766e', fontWeight: 600 }}>
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                    <Gift size={13} color="#0f766e" /> Khuyến mãi cửa hàng (Tự động):
+              <div className="pos-preorder-promo-box">
+                <div className="pos-preorder-promo-head">
+                  <span className="pos-preorder-inline-icon">
+                    <Gift size={13} className="pos-preorder-teal" /> Khuyến mãi cửa hàng (Tự động):
                   </span>
-                  <span style={{ color: '#dc2626' }}>-{effectivePromoDiscount.toLocaleString('vi-VN')} đ</span>
+                  <span className="pos-preorder-danger">
+                    -{effectivePromoDiscount.toLocaleString('vi-VN')} đ
+                  </span>
                 </div>
                 {appliedPromoLabels.map((lbl, i) => (
-                  <div key={i} style={{ fontSize: 11.5, color: '#115e59', marginTop: 2 }}>
+                  <div key={i} className="pos-preorder-promo-item">
                     • {lbl}
                   </div>
                 ))}
@@ -888,35 +828,64 @@ export const CreatePreOrderModal: React.FC<Props> = ({
             )}
 
             {giftItems.length > 0 && (
-              <div style={{ marginBottom: 8, padding: '6px 8px', backgroundColor: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 4 }}>
-                <div style={{ fontSize: 12, fontWeight: 700, color: '#15803d', marginBottom: 2, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                  <Gift size={13} color="#15803d" /> Quà tặng giữ kho kèm đơn (0 đ):
+              <div className="pos-preorder-gift-box">
+                <div className="pos-preorder-gift-head">
+                  <Gift size={13} className="pos-preorder-green" /> Quà tặng giữ kho kèm đơn (0 đ):
                 </div>
                 {giftItems.map((g, idx) => (
-                  <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, color: '#166534' }}>
-                    <span>{g.productName} (x{g.quantity}{g.unitName ? ` ${g.unitName}` : ''})</span>
+                  <div key={idx} className="pos-preorder-gift-row">
+                    <span>
+                      {g.productName} (x{g.quantity}
+                      {g.unitName ? ` ${g.unitName}` : ''})
+                    </span>
                     <b>0 đ</b>
                   </div>
                 ))}
               </div>
             )}
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8, fontSize: 13.5, paddingTop: 4, borderTop: '1px dashed #e2e8f0' }}>
-              <span><b>Tổng giá trị đơn hàng (sau KM):</b></span>
-              <b style={{ color: '#0f766e', fontSize: 15 }}>{totalAmount.toLocaleString('vi-VN')} đ</b>
+            <div className="pos-preorder-total-row">
+              <span>
+                <b>Tổng giá trị đơn hàng (sau KM):</b>
+              </span>
+              <b className="pos-preorder-total-val">{totalAmount.toLocaleString('vi-VN')} đ</b>
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+            <div className="pos-preorder-deposit-row">
               <div>
-                <span style={{ fontSize: 13, fontWeight: 600 }}>Tiền đặt cọc của khách:</span>
-                <div style={{ fontSize: 11, color: '#dc2626' }}>
+                <span className="pos-preorder-deposit-title">Tiền đặt cọc của khách:</span>
+                <div className="pos-preorder-deposit-min">
                   (Bắt buộc tối thiểu 10%: <b>{minDeposit.toLocaleString('vi-VN')} đ</b>)
                 </div>
-                <div style={{ display: 'flex', gap: 4, marginTop: 4 }}>
-                  <button type="button" onClick={() => setDepositAmount(minDeposit)} style={{ padding: '2px 6px', fontSize: 10.5, border: '1px solid #cbd5e1', borderRadius: 4, background: '#f1f5f9', cursor: 'pointer' }}>10% (Tối thiểu)</button>
-                  <button type="button" onClick={() => setDepositAmount(Math.round(totalAmount * 0.20))} style={{ padding: '2px 6px', fontSize: 10.5, border: '1px solid #cbd5e1', borderRadius: 4, background: '#f1f5f9', cursor: 'pointer' }}>20%</button>
-                  <button type="button" onClick={() => setDepositAmount(Math.round(totalAmount * 0.50))} style={{ padding: '2px 6px', fontSize: 10.5, border: '1px solid #cbd5e1', borderRadius: 4, background: '#f1f5f9', cursor: 'pointer' }}>50%</button>
-                  <button type="button" onClick={() => setDepositAmount(totalAmount)} style={{ padding: '2px 6px', fontSize: 10.5, border: '1px solid #cbd5e1', borderRadius: 4, background: '#f1f5f9', cursor: 'pointer' }}>100%</button>
+                <div className="pos-preorder-deposit-presets">
+                  <button
+                    type="button"
+                    onClick={() => setDepositAmount(minDeposit)}
+                    className="pos-preorder-preset-btn"
+                  >
+                    10% (Tối thiểu)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDepositAmount(Math.round(totalAmount * 0.2))}
+                    className="pos-preorder-preset-btn"
+                  >
+                    20%
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDepositAmount(Math.round(totalAmount * 0.5))}
+                    className="pos-preorder-preset-btn"
+                  >
+                    50%
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDepositAmount(totalAmount)}
+                    className="pos-preorder-preset-btn"
+                  >
+                    100%
+                  </button>
                 </div>
               </div>
               <input
@@ -926,27 +895,18 @@ export const CreatePreOrderModal: React.FC<Props> = ({
                 step={5000}
                 value={depositAmount}
                 onChange={(e) => setDepositAmount(parseFloat(e.target.value) || 0)}
-                style={{
-                  width: 150,
-                  textAlign: 'right',
-                  padding: '6px 10px',
-                  borderRadius: 4,
-                  border: isDepositValid ? '1.5px solid #16a34a' : '1.5px solid #dc2626',
-                  fontWeight: 700,
-                  fontSize: 14,
-                  color: isDepositValid ? '#15803d' : '#dc2626',
-                }}
+                className={`pos-preorder-deposit-input ${isDepositValid ? 'is-valid' : 'is-invalid'}`}
               />
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: '#475569', marginBottom: 8 }}>
+            <div className="pos-preorder-remaining-row">
               <span>Còn phải thu khi nhận hàng:</span>
               <b>{Math.max(0, totalAmount - depositAmount).toLocaleString('vi-VN')} đ</b>
             </div>
 
-            <div style={{ display: 'flex', gap: 16, alignItems: 'center', marginTop: 10, paddingTop: 8, borderTop: '1px dashed #cbd5e1' }}>
-              <span style={{ fontSize: 12.5, fontWeight: 600 }}>Phương thức thu cọc:</span>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12.5, cursor: 'pointer' }}>
+            <div className="pos-preorder-paymethod-row">
+              <span className="pos-preorder-paymethod-label">Phương thức thu cọc:</span>
+              <label className="pos-preorder-radio-label">
                 <input
                   type="radio"
                   name="preOrderPayMethod"
@@ -956,7 +916,7 @@ export const CreatePreOrderModal: React.FC<Props> = ({
                 />
                 Tiền mặt
               </label>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12.5, cursor: 'pointer' }}>
+              <label className="pos-preorder-radio-label">
                 <input
                   type="radio"
                   name="preOrderPayMethod"
@@ -968,29 +928,33 @@ export const CreatePreOrderModal: React.FC<Props> = ({
               </label>
             </div>
 
-            <div style={{ marginTop: 10 }}>
+            <div className="pos-preorder-note-wrap">
               <input
                 type="text"
                 placeholder="Ghi chú đơn đặt trước (nếu có)..."
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 maxLength={500}
-                style={{ width: '100%', padding: '5px 8px', borderRadius: 4, border: '1px solid #cbd5e1', fontSize: 12 }}
+                className="pos-preorder-note-input"
               />
             </div>
           </div>
         </div>
 
-        <div className="pos-modal-footer" style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-          <button type="button" className="pos-btn-secondary" onClick={onClose} disabled={isSubmitting}>
+        <div className="pos-modal-footer pos-preorder-footer">
+          <button
+            type="button"
+            className="pos-btn-secondary"
+            onClick={onClose}
+            disabled={isSubmitting}
+          >
             Hủy bỏ
           </button>
           <button
             type="button"
-            className="pos-btn-primary"
+            className="pos-btn-primary pos-preorder-submit-btn"
             onClick={handleSubmit}
             disabled={isSubmitting || orderItems.length === 0}
-            style={{ padding: '8px 18px', fontSize: 13.5 }}
           >
             {isSubmitting ? 'Đang tạo đơn...' : 'Xác Nhận Tạo Đơn'}
           </button>

@@ -1,10 +1,16 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import type { InvoiceDTO } from '../../types/inventory.types';
 import type { Product } from '../../types/pos.types';
 import { PosProductSearchInput } from '../PosProductSearchInput';
-import { Trash2, AlertTriangle, AlertCircle, Search, X } from 'lucide-react';
-import { httpClient } from '../../../../api/httpClient';
+import { Trash2, AlertTriangle, Search, X } from 'lucide-react';
+import { posOrderApi, extractPosApiError } from '../../api/posOrderApi';
+import { generateUuidV7 } from '../../../../utils/uuid';
 import './return-exchange-modal.css';
+
+export interface ReturnExchangeSavedResult {
+  invoiceId: string;
+  returnOrderCode?: string;
+}
 
 interface Props {
   isOpen: boolean;
@@ -15,31 +21,7 @@ interface Props {
   cashFundSource?: 'SHIFT' | 'SAFE';
   refundSourceLabel?: string;
   onClose: () => void;
-  onConfirm: (data: {
-    returnedItems: Array<{
-      productId: string;
-      quantity: number;
-      unitPrice: number;
-      unitName?: string;
-      condition?: 'Restock' | 'Damaged';
-      orderDetailId?: string;
-      batchId?: string;
-      isGift?: boolean;
-    }>;
-    newItems: Array<{
-      productId: string;
-      quantity: number;
-      unitPrice: number;
-      unitName?: string;
-      unitId?: string;
-      conversionRate?: number;
-      discountAmount?: number;
-    }>;
-    settlementMethod: string;
-    reason?: string;
-    note?: string;
-    cashFundSource?: 'SHIFT' | 'SAFE';
-  }) => Promise<void>;
+  onSaved: (result: ReturnExchangeSavedResult) => void;
 }
 
 export const RETURN_REASON_OPTIONS = [
@@ -59,8 +41,9 @@ export const ReturnExchangeModal: React.FC<Props> = ({
   cashFundSource,
   refundSourceLabel,
   onClose,
-  onConfirm,
+  onSaved,
 }) => {
+  const idempotencyRef = useRef<{ signature: string; key: string } | null>(null);
   // 1. Quản lý số lượng và tình trạng hàng trả cho từng món trong hóa đơn gốc
   const [returnQtys, setReturnQtys] = useState<Record<string, number>>({});
   const [returnLotQtys, setReturnLotQtys] = useState<Record<string, number>>({});
@@ -126,19 +109,14 @@ export const ReturnExchangeModal: React.FC<Props> = ({
     );
     if (soldLotIds.size === 0) return;
     let cancelled = false;
-    httpClient.get('/batches', { params: { branchId: invoice.branchId, pageSize: 500 } })
-      .then((response) => {
-        if (cancelled) return;
-        const raw = response.data?.data?.items ?? response.data?.data ?? response.data ?? [];
-        const rows = Array.isArray(raw) ? raw : [];
-        const next: Record<string, string> = {};
-        for (const row of rows) {
-          const id = row.batchId || row.branchStockId || row.id;
-          if (id && soldLotIds.has(id) && row.expiryDate) next[id] = row.expiryDate;
-        }
-        setLotExpiryDates(next);
+    posOrderApi
+      .getBranchBatchExpiryMap(invoice.branchId, soldLotIds)
+      .then((expiryMap) => {
+        if (!cancelled) setLotExpiryDates(expiryMap);
       })
-      .catch(() => setLotExpiryDates({}));
+      .catch(() => {
+        if (!cancelled) setLotExpiryDates({});
+      });
     return () => { cancelled = true; };
   }, [isOpen, invoice]);
 
@@ -179,9 +157,6 @@ export const ReturnExchangeModal: React.FC<Props> = ({
     !isCreditReturn &&
     currentDrawerCash !== undefined &&
     refundAmount > currentDrawerCash;
-
-  // Ràng buộc đơn đặt trước: Chỉ cho phép Đổi hàng (Exchange), chặn hoàn tiền mặt trừ khi lỗi NSX (REQ-POS-PREORDER-RETURN-EXCHANGE-RULES-03)
-  const isPreOrderExchangeOnlyBlocked = false;
 
   const handleReturnQtyChange = (
     lineKey: string,
@@ -378,14 +353,6 @@ export const ReturnExchangeModal: React.FC<Props> = ({
       return;
     }
 
-    // Ràng buộc đơn đặt trước
-    if (isPreOrderExchangeOnlyBlocked) {
-      alert(
-        'Chọn sản phẩm đổi có giá trị tương đương. Đơn đặt trước chỉ được hoàn tiền mặt khi có lỗi do nhà sản xuất.'
-      );
-      return;
-    }
-
     // Kiểm tra tiền mặt két quầy
     if (netAmount < 0) {
       if (isDrawerCashInsufficient) {
@@ -399,17 +366,28 @@ export const ReturnExchangeModal: React.FC<Props> = ({
 
     try {
       setIsSubmitting(true);
-      await onConfirm({
+      const targetOrderId = invoice.orderUuid || invoice.invoiceId;
+      const payload = {
         returnedItems: returnedItemsList,
         newItems: newItemsList,
         settlementMethod: netAmount < 0 && invoice.paymentMethod !== 'CREDIT' ? 'CASH' : settlementMethod,
         reason: returnReason,
         note,
         cashFundSource: cashFundSource ?? (isStoreOwner ? 'SAFE' : 'SHIFT'),
+      };
+      const signature = JSON.stringify({ targetOrderId, payload });
+      if (idempotencyRef.current?.signature !== signature) {
+        idempotencyRef.current = { signature, key: generateUuidV7() };
+      }
+      const res = await posOrderApi.returnExchangeOrder(targetOrderId, payload, idempotencyRef.current.key);
+      idempotencyRef.current = null;
+      onSaved({
+        invoiceId: invoice.invoiceId,
+        returnOrderCode: res?.data?.orderCode ?? res?.orderCode,
       });
       onClose();
-    } catch (e: any) {
-      alert(`Lỗi khi xử lý đổi/trả hàng: ${e?.response?.data?.message || e?.response?.data?.detail || e?.message || 'Không thể kết nối máy chủ'}`);
+    } catch (e: unknown) {
+      alert(`Lỗi khi xử lý đổi/trả hàng: ${extractPosApiError(e, 'Không thể kết nối máy chủ')}`);
     } finally {
       setIsSubmitting(false);
     }
@@ -419,8 +397,7 @@ export const ReturnExchangeModal: React.FC<Props> = ({
   const isConfirmDisabled =
     isSubmitting ||
     (totalReturnAmount === 0 && totalNewAmount === 0) ||
-    isDrawerCashInsufficient ||
-    isPreOrderExchangeOnlyBlocked;
+    isDrawerCashInsufficient;
 
   return (
     <div className="pos-modal-overlay" onClick={(e) => e.target === e.currentTarget && onClose()}>
@@ -490,14 +467,10 @@ export const ReturnExchangeModal: React.FC<Props> = ({
             </div>
 
             {showReturnFilterBar && (
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+              <div className="ret-ex-filter-bar">
                 {indexedItems.length > 3 && (
-                  <div style={{ position: 'relative', flex: '1 1 240px', maxWidth: 340 }}>
-                    <Search
-                      size={14}
-                      color="#94a3b8"
-                      style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }}
-                    />
+                  <div className="ret-ex-search-wrap">
+                    <Search size={14} className="ret-ex-search-icon" />
                     <input
                       type="text"
                       data-testid="return-items-search-input"
@@ -505,33 +478,14 @@ export const ReturnExchangeModal: React.FC<Props> = ({
                       value={returnSearchQuery}
                       onChange={(e) => setReturnSearchQuery(e.target.value)}
                       placeholder="Tìm sản phẩm, SKU, mã lô trong đơn..."
-                      className="ret-ex-control"
-                      style={{
-                        height: 30,
-                        paddingLeft: 30,
-                        paddingRight: returnSearchQuery ? 28 : 10,
-                      }}
+                      className={`ret-ex-control ret-ex-search-input ${returnSearchQuery ? 'has-clear' : ''}`}
                     />
                     {returnSearchQuery && (
                       <button
                         type="button"
                         aria-label="Xóa tìm kiếm sản phẩm trả"
                         onClick={() => setReturnSearchQuery('')}
-                        style={{
-                          position: 'absolute',
-                          right: 4,
-                          top: '50%',
-                          transform: 'translateY(-50%)',
-                          width: 22,
-                          height: 22,
-                          border: 'none',
-                          background: 'transparent',
-                          color: '#94a3b8',
-                          cursor: 'pointer',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                        }}
+                        className="ret-ex-search-clear-btn"
                       >
                         <X size={13} />
                       </button>
@@ -539,9 +493,9 @@ export const ReturnExchangeModal: React.FC<Props> = ({
                   </div>
                 )}
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginLeft: 'auto' }}>
+                <div className="ret-ex-filter-right">
                   {(returnSearchQuery || showOnlySelectedReturns) && (
-                    <span style={{ fontSize: 12, color: '#64748b' }}>
+                    <span className="ret-ex-filter-count">
                       Hiển thị <b>{visibleReturnItems.length}</b>/{indexedItems.length}
                     </span>
                   )}
@@ -550,18 +504,7 @@ export const ReturnExchangeModal: React.FC<Props> = ({
                       type="button"
                       data-testid="return-items-selected-filter"
                       onClick={() => setShowOnlySelectedReturns((prev) => !prev)}
-                      style={{
-                        height: 28,
-                        padding: '0 10px',
-                        borderRadius: 6,
-                        border: showOnlySelectedReturns ? '1px solid #0f766e' : '1px solid #cbd5e1',
-                        backgroundColor: showOnlySelectedReturns ? '#f0fdfa' : '#ffffff',
-                        color: showOnlySelectedReturns ? '#0f766e' : '#334155',
-                        fontSize: 12,
-                        fontWeight: 600,
-                        cursor: 'pointer',
-                        whiteSpace: 'nowrap',
-                      }}
+                      className={`ret-ex-selected-filter-btn ${showOnlySelectedReturns ? 'is-active' : ''}`}
                     >
                       Đã chọn trả ({selectedReturnCount})
                     </button>
@@ -571,23 +514,23 @@ export const ReturnExchangeModal: React.FC<Props> = ({
             )}
 
             <div data-testid="return-items-scroll-box" className="ret-ex-table-wrap">
-              <table className="ret-ex-table" style={{ minWidth: 860 }}>
+              <table className="ret-ex-table ret-ex-table--wide">
                 <thead>
                   <tr>
                     <th>Sản phẩm</th>
-                    <th style={{ textAlign: 'center', width: 76 }}>ĐVT</th>
-                    <th style={{ textAlign: 'right', width: 92 }}>Đơn giá</th>
-                    <th style={{ textAlign: 'center', width: 64 }}>Đã mua</th>
-                    <th style={{ textAlign: 'center', width: 82 }}>SL trả</th>
-                    <th scope="col" style={{ minWidth: 175 }}>Lô hàng</th>
-                    <th scope="col" style={{ width: 128 }}>Tình trạng</th>
-                    <th scope="col" style={{ textAlign: 'right', whiteSpace: 'nowrap', width: 100 }}>Tiền hoàn</th>
+                    <th className="ret-ex-center ret-ex-w-76">ĐVT</th>
+                    <th className="ret-ex-right ret-ex-w-92">Đơn giá</th>
+                    <th className="ret-ex-center ret-ex-w-64">Đã mua</th>
+                    <th className="ret-ex-center ret-ex-w-82">SL trả</th>
+                    <th scope="col" className="ret-ex-minw-175">Lô hàng</th>
+                    <th scope="col" className="ret-ex-w-128">Tình trạng</th>
+                    <th scope="col" className="ret-ex-right ret-ex-nowrap ret-ex-w-100">Tiền hoàn</th>
                   </tr>
                 </thead>
                 <tbody>
                   {visibleReturnItems.length === 0 ? (
                     <tr>
-                      <td colSpan={8} style={{ padding: '20px 12px', textAlign: 'center', color: '#64748b' }}>
+                      <td colSpan={8} className="ret-ex-empty-row">
                         Không tìm thấy sản phẩm phù hợp trong đơn hàng này.
                       </td>
                     </tr>
@@ -596,35 +539,19 @@ export const ReturnExchangeModal: React.FC<Props> = ({
                     const condition = returnConditions[lineKey] || 'Restock';
                     const refundableUnit = item.isGift ? 0 : (item.actualPrice ?? item.unitPrice);
                     return (
-                      <tr key={lineKey} style={{ backgroundColor: item.isGift ? '#f8fafc' : undefined }}>
-                        <td style={{ fontWeight: 500, color: '#0f172a' }}>
+                      <tr key={lineKey} className={item.isGift ? 'ret-ex-row-gift' : undefined}>
+                        <td className="ret-ex-prod-cell">
                           {item.productName}
-                          {item.isGift && (
-                            <span
-                              style={{
-                                marginLeft: 6,
-                                display: 'inline-block',
-                                padding: '1px 6px',
-                                borderRadius: 4,
-                                backgroundColor: '#f0fdf4',
-                                color: '#15803d',
-                                border: '1px solid #bbf7d0',
-                                fontSize: 10.5,
-                                fontWeight: 600,
-                              }}
-                            >
-                              Quà tặng
-                            </span>
-                          )}
+                          {item.isGift && <span className="ret-ex-gift-badge">Quà tặng</span>}
                         </td>
-                        <td style={{ textAlign: 'center', color: '#475569' }}>
+                        <td className="ret-ex-center ret-ex-text-slate">
                           {item.unitName || 'Cái'}
                         </td>
-                        <td style={{ textAlign: 'right', color: '#475569' }}>
+                        <td className="ret-ex-right ret-ex-text-slate">
                           {item.isGift ? '0 đ' : `${refundableUnit.toLocaleString('vi-VN')} đ`}
                         </td>
-                        <td style={{ textAlign: 'center', color: '#64748b' }}>{item.quantity}</td>
-                        <td style={{ textAlign: 'center' }}>
+                        <td className="ret-ex-center ret-ex-text-muted">{item.quantity}</td>
+                        <td className="ret-ex-center">
                           {(() => {
                             const allocations = getAllocations(item);
                             const singleAlloc = allocations.length === 1 ? allocations[0] : null;
@@ -654,7 +581,7 @@ export const ReturnExchangeModal: React.FC<Props> = ({
                             const allocations = getAllocations(item);
                             if (!allocations.length) {
                               return (
-                                <span style={{ fontSize: 12, color: '#475569' }}>
+                                <span className="ret-ex-lot-fallback">
                                   {item.batchId
                                     ? `${item.batchId} · HSD: ${lotExpiryDates[item.batchId]?.slice(0, 10).split('-').reverse().join('/') || 'Không có'}`
                                     : '—'}
@@ -666,25 +593,25 @@ export const ReturnExchangeModal: React.FC<Props> = ({
                               const a = allocations[0];
                               const maxQty = (a.quantityBase - a.returnedBase) / conversionRate;
                               return (
-                                <div style={{ fontSize: 12, lineHeight: 1.4 }}>
-                                  <div style={{ fontWeight: 500, color: '#0f172a' }}>{a.batchCode || a.branchStockId}</div>
-                                  <div style={{ fontSize: 11.5, color: '#64748b' }}>
+                                <div className="ret-ex-lot-single">
+                                  <div className="ret-ex-lot-code">{a.batchCode || a.branchStockId}</div>
+                                  <div className="ret-ex-lot-meta">
                                     HSD: {lotExpiryDates[a.branchStockId]?.slice(0, 10).split('-').reverse().join('/') || 'Không có'} · Còn {maxQty} {item.unitName || 'cái'}
                                   </div>
                                 </div>
                               );
                             }
                             return (
-                              <div style={{ display: 'grid', gap: 6 }}>
+                              <div className="ret-ex-lot-grid">
                                 {allocations.map((a: { branchStockId: string; batchCode?: string; quantityBase: number; returnedBase: number }) => {
                                   const maxQty = (a.quantityBase - a.returnedBase) / conversionRate;
                                   const lotKey = `${lineKey}:${a.branchStockId}`;
                                   return (
-                                    <label key={a.branchStockId} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5 }}>
-                                      <span style={{ flex: 1, color: '#334155' }}>
-                                        <span style={{ fontWeight: 500, color: '#0f172a' }}>{a.batchCode || a.branchStockId}</span>
+                                    <label key={a.branchStockId} className="ret-ex-lot-row">
+                                      <span className="ret-ex-lot-row-info">
+                                        <span className="ret-ex-lot-code">{a.batchCode || a.branchStockId}</span>
                                         <br />
-                                        <span style={{ color: '#64748b' }}>
+                                        <span className="ret-ex-text-muted">
                                           HSD: {lotExpiryDates[a.branchStockId]?.slice(0, 10).split('-').reverse().join('/') || 'Không có'} · Còn {maxQty} {item.unitName || 'cái'}
                                         </span>
                                       </span>
@@ -702,8 +629,7 @@ export const ReturnExchangeModal: React.FC<Props> = ({
                                           Number(e.target.value),
                                           allocations
                                         )}
-                                        className={`ret-ex-qty-input ${(returnLotQtys[lotKey] || 0) > 0 ? 'has-val' : ''}`}
-                                        style={{ width: 54 }}
+                                        className={`ret-ex-qty-input ret-ex-lot-qty-input ${(returnLotQtys[lotKey] || 0) > 0 ? 'has-val' : ''}`}
                                       />
                                     </label>
                                   );
@@ -722,20 +648,14 @@ export const ReturnExchangeModal: React.FC<Props> = ({
                                 [lineKey]: e.target.value as 'Restock' | 'Damaged',
                               }))
                             }
-                            className={`ret-ex-select ${condition === 'Damaged' ? 'is-damaged' : ''}`}
-                            style={{ width: '100%' }}
+                            className={`ret-ex-select ret-ex-w-full ${condition === 'Damaged' ? 'is-damaged' : ''}`}
                           >
                             <option value="Restock">Nguyên vẹn</option>
                             <option value="Damaged">Lỗi / hỏng</option>
                           </select>
                         </td>
                         <td
-                          style={{
-                            textAlign: 'right',
-                            whiteSpace: 'nowrap',
-                            fontWeight: currentQty > 0 ? 600 : 400,
-                            color: item.isGift ? '#64748b' : currentQty > 0 ? '#0f172a' : '#94a3b8',
-                          }}
+                          className={`ret-ex-right ret-ex-nowrap ${currentQty > 0 ? 'ret-ex-refund-active' : 'ret-ex-refund-zero'} ${item.isGift ? 'is-gift' : ''}`}
                         >
                           {item.isGift ? '0 đ' : `${(currentQty * refundableUnit).toLocaleString('vi-VN')} đ`}
                         </td>
@@ -779,18 +699,18 @@ export const ReturnExchangeModal: React.FC<Props> = ({
                   <thead>
                     <tr>
                       <th>Sản phẩm mới</th>
-                      <th style={{ textAlign: 'center', width: 140 }}>ĐVT</th>
-                      <th style={{ textAlign: 'right', width: 100 }}>Đơn giá</th>
-                      <th style={{ textAlign: 'center', width: 86 }}>SL</th>
-                      <th style={{ textAlign: 'right', width: 110 }}>Thành tiền</th>
-                      <th style={{ textAlign: 'center', width: 44 }}></th>
+                      <th className="ret-ex-center ret-ex-w-140">ĐVT</th>
+                      <th className="ret-ex-right ret-ex-w-100">Đơn giá</th>
+                      <th className="ret-ex-center ret-ex-w-86">SL</th>
+                      <th className="ret-ex-right ret-ex-w-110">Thành tiền</th>
+                      <th className="ret-ex-center ret-ex-w-44"></th>
                     </tr>
                   </thead>
                   <tbody>
                     {newItems.map((item) => (
                       <tr key={`${item.product.id}-${item.selectedUnitName}`}>
-                        <td style={{ fontWeight: 500, color: '#0f172a' }}>{item.product.name}</td>
-                        <td style={{ textAlign: 'center' }}>
+                        <td className="ret-ex-prod-cell">{item.product.name}</td>
+                        <td className="ret-ex-center">
                           {(() => {
                             const units = getEffectiveUnitPrices(item.product);
                             return (
@@ -808,8 +728,8 @@ export const ReturnExchangeModal: React.FC<Props> = ({
                             );
                           })()}
                         </td>
-                        <td style={{ textAlign: 'right', color: '#475569' }}>{item.unitPrice.toLocaleString('vi-VN')} đ</td>
-                        <td style={{ textAlign: 'center' }}>
+                        <td className="ret-ex-right ret-ex-text-slate">{item.unitPrice.toLocaleString('vi-VN')} đ</td>
+                        <td className="ret-ex-center">
                           <input
                             type="number"
                             min={1}
@@ -818,15 +738,15 @@ export const ReturnExchangeModal: React.FC<Props> = ({
                             className="ret-ex-qty-input"
                           />
                         </td>
-                        <td style={{ textAlign: 'right', fontWeight: 600, color: '#0f172a' }}>
+                        <td className="ret-ex-right ret-ex-total-cell">
                           {(item.quantity * item.unitPrice).toLocaleString('vi-VN')} đ
                         </td>
-                        <td style={{ textAlign: 'center' }}>
+                        <td className="ret-ex-center">
                           <button
                             type="button"
                             onClick={() => handleRemoveNewItem(item.product.id, item.selectedUnitName)}
                             aria-label={`Xóa ${item.product.name}`}
-                            style={{ border: 'none', background: 'none', cursor: 'pointer', color: '#94a3b8', padding: 4 }}
+                            className="ret-ex-remove-btn"
                           >
                             <Trash2 size={14} />
                           </button>
@@ -844,7 +764,7 @@ export const ReturnExchangeModal: React.FC<Props> = ({
             <div className="ret-ex-form-grid">
               <div className="ret-ex-field">
                 <label className="ret-ex-label">
-                  Lý do đổi / trả <span style={{ color: '#dc2626' }}>*</span>
+                  Lý do đổi / trả <span className="ret-ex-required">*</span>
                 </label>
                 <select
                   value={returnReason}
@@ -861,7 +781,7 @@ export const ReturnExchangeModal: React.FC<Props> = ({
 
               <div className="ret-ex-field">
                 <label className="ret-ex-label">
-                  Ghi chú {returnReason === 'OTHER' && <span style={{ color: '#dc2626' }}>*</span>}
+                  Ghi chú {returnReason === 'OTHER' && <span className="ret-ex-required">*</span>}
                 </label>
                 <input
                   type="text"
@@ -880,7 +800,7 @@ export const ReturnExchangeModal: React.FC<Props> = ({
             {/* Phương thức thu thêm khi khách bù tiền */}
             {netAmount > 0 && (
               <div className="ret-ex-settlement-bar">
-                <span style={{ fontWeight: 600, color: '#0f172a' }}>Phương thức thu thêm:</span>
+                <span className="ret-ex-settlement-title">Phương thức thu thêm:</span>
                 <div className="ret-ex-radios">
                   <label className="ret-ex-radio-label">
                     <input
@@ -934,7 +854,7 @@ export const ReturnExchangeModal: React.FC<Props> = ({
                   )}
                 </span>
                 {!isCreditReturn && currentDrawerCash !== undefined && (
-                  <span style={{ color: isDrawerCashInsufficient ? '#dc2626' : '#64748b', fontVariantNumeric: 'tabular-nums' }}>
+                  <span className={`ret-ex-drawer-balance ${isDrawerCashInsufficient ? 'is-insufficient' : ''}`}>
                     Số dư két ca: <strong>{currentDrawerCash.toLocaleString('vi-VN')} đ</strong>
                   </span>
                 )}
@@ -950,19 +870,10 @@ export const ReturnExchangeModal: React.FC<Props> = ({
 
             {isDrawerCashInsufficient && (
               <div className="ret-ex-error-box">
-                <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 1 }} />
+                <AlertTriangle size={16} className="ret-ex-alert-icon" />
                 <div>
                   Két ca hiện có <strong>{currentDrawerCash?.toLocaleString('vi-VN')} đ</strong>, không đủ để hoàn{' '}
                   <strong>{refundAmount.toLocaleString('vi-VN')} đ</strong>. Vui lòng nạp thêm tiền vào két ca trước khi hoàn tiền.
-                </div>
-              </div>
-            )}
-
-            {isPreOrderExchangeOnlyBlocked && (
-              <div className="ret-ex-error-box">
-                <AlertCircle size={16} style={{ flexShrink: 0, marginTop: 1 }} />
-                <div>
-                  Chọn sản phẩm đổi có giá trị tương đương, hoặc chọn lý do “Lỗi do nhà sản xuất” nếu đúng tình trạng hàng.
                 </div>
               </div>
             )}
@@ -999,13 +910,7 @@ export const ReturnExchangeModal: React.FC<Props> = ({
               className="ret-ex-btn-confirm"
               onClick={handleSubmit}
               disabled={isConfirmDisabled}
-              title={
-                isDrawerCashInsufficient
-                  ? 'Tiền két quầy không đủ để hoàn tiền'
-                  : isPreOrderExchangeOnlyBlocked
-                    ? 'Đơn đặt trước chỉ được đổi hàng, không hoàn tiền mặt'
-                    : undefined
-              }
+              title={isDrawerCashInsufficient ? 'Tiền két quầy không đủ để hoàn tiền' : undefined}
             >
               {isSubmitting ? 'Đang xử lý...' : 'Xác Nhận Đổi / Trả Hàng'}
             </button>
