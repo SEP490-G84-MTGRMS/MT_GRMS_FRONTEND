@@ -1,14 +1,18 @@
-import { useState, useEffect } from 'react';
+import { supplierApi } from '../api/supplierApi';
+import { isVietnamPhone, normalizeVietnamPhone, VIETNAM_PHONE_ERROR } from '../lib/vietnamPhone';
+import { useBranchScope } from '../../../hooks/useBranchScope';
+import { useState, useEffect, useRef } from 'react';
 import type { CSSProperties, FC, FormEvent } from 'react';
 import { X, Plus, Loader2, AlertCircle } from 'lucide-react';
-import type { CreateSupplierInput, SupplierStatus } from '../types/supplier.types';
+import type { SupplierSummary, SupplierStatus } from '../types/supplier.types';
 import { StatusToggle } from './StatusToggle';
 import '../supplier.css';
 
 interface Props {
   isOpen: boolean;
+  initialBranchId?: string;
   onClose: () => void;
-  onSubmit: (input: CreateSupplierInput) => Promise<void>;
+  onSaved: (supplier: SupplierSummary) => void;
 }
 
 const LABEL_WIDTH = 168;
@@ -45,10 +49,33 @@ const errorStyle: CSSProperties = {
   display: 'block',
 };
 
-export const CreateSupplierModal: FC<Props> = ({ isOpen, onClose, onSubmit }) => {
+/** Hiển thị form thêm NCC, quản lý dữ liệu nhập và validation FE; tự gọi API tạo mới và báo hồ sơ đã lưu cho trang cha. */
+export const CreateSupplierModal: FC<Props> = ({ isOpen, initialBranchId, onClose, onSaved }) => {
+  const [branches, setBranches] = useState<{ id: string; isActive: boolean }[]>([]);
+  const [branchError, setBranchError] = useState('');
+
+  /** Form tự tải chi nhánh khi mở và bỏ kết quả nếu đã đóng form. */
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    setBranches([]);
+    setBranchError('');
+    supplierApi.getBranches()
+      .then(items => { if (active) setBranches(items); })
+      .catch(() => { if (active) setBranchError('Không thể tải danh sách chi nhánh. Vui lòng mở lại form.'); });
+    return () => { active = false; };
+  }, [isOpen, initialBranchId]);
+  const { scopedBranchId } = useBranchScope();
+  const branchId = initialBranchId || scopedBranchId;
+  const formVersionRef = useRef(0);
+  // Request của form đã đóng không được tác động vào lần mở form tiếp theo.
+  useEffect(() => {
+    formVersionRef.current++;
+    return () => { formVersionRef.current++; };
+  }, [isOpen]);
+
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
-  const [contactPerson, setContactPerson] = useState('');
   const [email, setEmail] = useState('');
   const [taxCode, setTaxCode] = useState('');
   const [address, setAddress] = useState('');
@@ -60,11 +87,11 @@ export const CreateSupplierModal: FC<Props> = ({ isOpen, onClose, onSubmit }) =>
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Reset form when modal opens
+  /** Khi mở modal, xóa dữ liệu form/lỗi cũ và đưa trạng thái nhập về mặc định. */
   useEffect(() => {
     if (isOpen) {
       setName('');
       setPhone('');
-      setContactPerson('');
       setEmail('');
       setTaxCode('');
       setAddress('');
@@ -74,11 +101,13 @@ export const CreateSupplierModal: FC<Props> = ({ isOpen, onClose, onSubmit }) =>
       setApiError(null);
       setIsSubmitting(false);
     }
-  }, [isOpen]);
+  }, [isOpen, initialBranchId]);
 
   // Handle ESC key
+  /** Đăng ký phím Escape khi modal mở và gỡ listener khi đóng hoặc unmount. */
   useEffect(() => {
     if (!isOpen) return;
+    /** Xử lý phím Escape để đóng modal khi không có thao tác lưu đang chạy. */
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !isSubmitting) {
         onClose();
@@ -90,8 +119,13 @@ export const CreateSupplierModal: FC<Props> = ({ isOpen, onClose, onSubmit }) =>
 
   if (!isOpen) return null;
 
+  /** Kiểm tra các trường của form trên FE, cập nhật lỗi cạnh từng ô và trả về form có hợp lệ hay không. */
   const validate = (): boolean => {
     const errors: Record<string, string> = {};
+    if (!branchId) errors.branchId = "Vui lòng chọn một chi nhánh cụ thể trên thanh trên cùng trước khi thêm nhà cung cấp.";
+    else if (!branches.some(branch => branch.id === branchId && branch.isActive !== false)) {
+      errors.branchId = 'Chi nhánh không còn hợp lệ. Vui lòng chọn lại chi nhánh.';
+    }
 
     const trimmedName = name.trim();
     if (!trimmedName) {
@@ -105,17 +139,13 @@ export const CreateSupplierModal: FC<Props> = ({ isOpen, onClose, onSubmit }) =>
       errors.phone = 'Vui lòng nhập số điện thoại.';
     } else {
       // Validate phone: must contain 8-15 digits, only numbers, optional leading '+', spaces or hyphens
-      const cleanDigits = trimmedPhone.replace(/[\s\-()]/g, '');
-      const phoneRegex = /^\+?[0-9]{8,15}$/;
-      if (!phoneRegex.test(cleanDigits)) {
-        errors.phone = 'Số điện thoại không hợp lệ (chỉ chứa 8 - 15 chữ số, không chứa chữ cái).';
+      if (!isVietnamPhone(trimmedPhone)) {
+        errors.phone = VIETNAM_PHONE_ERROR;
       }
     }
 
     const trimmedEmail = email.trim();
-    if (!trimmedEmail) {
-      errors.email = 'Vui lòng nhập địa chỉ email.';
-    } else {
+    if (trimmedEmail) {
       const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
       if (!emailRegex.test(trimmedEmail)) {
         errors.email = 'Địa chỉ email không đúng định dạng.';
@@ -132,10 +162,6 @@ export const CreateSupplierModal: FC<Props> = ({ isOpen, onClose, onSubmit }) =>
       }
     }
 
-    if (contactPerson.trim().length > 100) {
-      errors.contactPerson = 'Tên người liên hệ tối đa 100 ký tự.';
-    }
-
     if (address.trim().length > 300) {
       errors.address = 'Địa chỉ tối đa 300 ký tự.';
     }
@@ -148,6 +174,7 @@ export const CreateSupplierModal: FC<Props> = ({ isOpen, onClose, onSubmit }) =>
     return Object.keys(errors).length === 0;
   };
 
+  /** Chặn submit mặc định, kiểm tra dữ liệu rồi gọi API với dữ liệu hợp lệ; hiển thị lỗi nếu lưu thất bại. */
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (isSubmitting) return;
@@ -155,26 +182,28 @@ export const CreateSupplierModal: FC<Props> = ({ isOpen, onClose, onSubmit }) =>
     setApiError(null);
     if (!validate()) return;
 
+    const formVersion = formVersionRef.current;
     setIsSubmitting(true);
     try {
-      await onSubmit({
+      const saved = await supplierApi.createSupplier({
+        branchId,
         name: name.trim(),
-        phone: phone.trim(),
-        contactPerson: contactPerson.trim() || name.trim(),
+        phone: normalizeVietnamPhone(phone),
+        contactPerson: name.trim(),
         email: email.trim(),
         taxCode: taxCode.trim() || undefined,
         address: address.trim() || undefined,
         note: note.trim() || undefined,
         status,
-        supplierType: 'Goods',
-        paymentTermDays: 30,
-        creditLimit: 0,
-      });
+        });
+      if (formVersion !== formVersionRef.current) return;
+      onSaved(saved);
       onClose();
     } catch (err: any) {
+      if (formVersion !== formVersionRef.current) return;
       setApiError(err.message || 'Không thể tạo nhà cung cấp. Vui lòng thử lại.');
     } finally {
-      setIsSubmitting(false);
+      if (formVersion === formVersionRef.current) setIsSubmitting(false);
     }
   };
 
@@ -258,6 +287,9 @@ export const CreateSupplierModal: FC<Props> = ({ isOpen, onClose, onSubmit }) =>
               gap: 16,
             }}
           >
+            {(fieldErrors.branchId || branchError) && (
+              <div role="alert" style={errorStyle}>{fieldErrors.branchId || branchError}</div>
+            )}
             {/* API Error Banner */}
             {apiError && (
               <div
@@ -328,28 +360,8 @@ export const CreateSupplierModal: FC<Props> = ({ isOpen, onClose, onSubmit }) =>
             </div>
 
             <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, width: '100%' }}>
-              <label style={labelStyle}>Người Liên Hệ</label>
-              <div style={fieldColStyle}>
-                <input
-                  type="text"
-                  placeholder="VD: Anh Nam (Phòng Kinh Doanh)"
-                  value={contactPerson}
-                  onChange={(e) => {
-                    setContactPerson(e.target.value);
-                    if (fieldErrors.contactPerson) setFieldErrors((prev) => ({ ...prev, contactPerson: '' }));
-                  }}
-                  className="form-input"
-                  style={inputStyle}
-                />
-                {fieldErrors.contactPerson && (
-                  <span style={errorStyle}>{fieldErrors.contactPerson}</span>
-                )}
-              </div>
-            </div>
-
-            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, width: '100%' }}>
               <label style={labelStyle}>
-                Email Liên Hệ <span style={{ color: '#dc2626' }}>*</span>
+                Email Liên Hệ (tùy chọn)
               </label>
               <div style={fieldColStyle}>
                 <input

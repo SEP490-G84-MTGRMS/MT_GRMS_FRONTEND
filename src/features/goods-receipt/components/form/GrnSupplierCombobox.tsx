@@ -3,6 +3,7 @@ import type { CSSProperties, FC } from 'react';
 import { Check, ChevronDown, Plus, Search } from 'lucide-react';
 
 export interface GrnSupplierOption {
+  branchId?: string | null;
   id: string;
   code: string;
   name: string;

@@ -2,8 +2,9 @@ import React, { useState } from 'react';
 import type { InvoiceDTO } from '../../types/inventory.types';
 import type { Product } from '../../types/pos.types';
 import { PosProductSearchInput } from '../PosProductSearchInput';
-import { ArrowLeftRight, RotateCcw, Plus, Trash2, AlertTriangle, AlertCircle, PackageCheck, Gift, TrendingDown, TrendingUp, CheckCircle2 } from 'lucide-react';
+import { Trash2, AlertTriangle, AlertCircle, Search, X } from 'lucide-react';
 import { httpClient } from '../../../../api/httpClient';
+import './return-exchange-modal.css';
 
 interface Props {
   isOpen: boolean;
@@ -64,6 +65,8 @@ export const ReturnExchangeModal: React.FC<Props> = ({
   const [returnQtys, setReturnQtys] = useState<Record<string, number>>({});
   const [returnLotQtys, setReturnLotQtys] = useState<Record<string, number>>({});
   const [returnConditions, setReturnConditions] = useState<Record<string, 'Restock' | 'Damaged'>>({});
+  const [returnSearchQuery, setReturnSearchQuery] = useState<string>('');
+  const [showOnlySelectedReturns, setShowOnlySelectedReturns] = useState<boolean>(false);
 
   const getAllocations = (item: NonNullable<InvoiceDTO['items']>[number]) =>
     item.stockAllocations || [];
@@ -104,6 +107,8 @@ export const ReturnExchangeModal: React.FC<Props> = ({
       setReturnQtys({});
       setReturnLotQtys({});
       setReturnConditions({});
+      setReturnSearchQuery('');
+      setShowOnlySelectedReturns(false);
       setNewItems([]);
       setSettlementMethod(invoice.paymentMethod === 'CREDIT' ? 'REDUCE_DEBT' : 'CASH');
       setReturnReason('DEFECTIVE');
@@ -410,138 +415,216 @@ export const ReturnExchangeModal: React.FC<Props> = ({
     }
   };
 
+  const hasAnySelection = totalReturnAmount > 0 || totalNewAmount > 0 || Object.values(returnQtys).some((q) => q > 0) || newItems.length > 0;
+  const isConfirmDisabled =
+    isSubmitting ||
+    (totalReturnAmount === 0 && totalNewAmount === 0) ||
+    isDrawerCashInsufficient ||
+    isPreOrderExchangeOnlyBlocked;
+
   return (
     <div className="pos-modal-overlay" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="pos-modal-dialog" style={{ maxWidth: 1040, width: '95%' }}>
+      <div className="pos-modal-dialog ret-ex-modal">
         {/* Header */}
-        <div className="pos-modal-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div className="ret-ex-header">
           <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <b style={{ fontSize: 16, display: 'flex', alignItems: 'center', gap: 6 }}>
-                <ArrowLeftRight size={18} color="var(--primary-emerald, #059669)" />
-                Đổi / Trả Hàng
-              </b>
+            <div className="ret-ex-title-row">
+              <h3 className="ret-ex-title">Đổi / trả hàng</h3>
               {isPreOrderInvoice && (
-                <span
-                  style={{
-                    fontSize: 11,
-                    padding: '2px 8px',
-                    borderRadius: 4,
-                    backgroundColor: '#fef3c7',
-                    color: '#92400e',
-                    fontWeight: 700,
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 4,
-                    border: '1px solid #fde68a',
-                  }}
-                >
-                  <PackageCheck size={13} /> Đơn Đặt Trước Giữ Kho
-                </span>
+                <span className="ret-ex-preorder-tag">Đơn đặt trước</span>
               )}
             </div>
-            <div style={{ fontSize: 12, color: '#64748b', marginTop: 3 }}>
-              Hóa đơn gốc: <b>{invoice.invoiceId}</b> &bull; Khách hàng: <b>{invoice.customerName || 'Khách lẻ'}</b>
+            <div className="ret-ex-meta">
+              Hóa đơn <strong>{invoice.invoiceId}</strong> · Khách hàng: <strong>{invoice.customerName || 'Khách lẻ'}</strong>
               {currentDrawerCash !== undefined && (
-                <> &bull; Tiền mặt két quầy hiện tại: <b style={{ color: '#0f766e' }}>{currentDrawerCash.toLocaleString('vi-VN')} đ</b></>
+                <> · Tiền mặt két ca: <strong>{currentDrawerCash.toLocaleString('vi-VN')} đ</strong></>
               )}
             </div>
           </div>
-          <button type="button" className="pos-modal-close-btn" onClick={onClose}>✕</button>
+          <button type="button" className="ret-ex-close" onClick={onClose} aria-label="Đóng">
+            <X size={16} />
+          </button>
         </div>
 
         {/* Body */}
-        <div className="pos-modal-body" style={{ maxHeight: '72vh', overflowY: 'auto', padding: '16px' }}>
-          {/* Cảnh báo đặc thù Đơn Đặt Trước */}
+        <div className="ret-ex-body">
           {isPreOrderInvoice && (
-            <div
-              style={{
-                marginBottom: 14,
-                padding: '10px 12px',
-                borderRadius: 6,
-                backgroundColor: '#fffbeb',
-                border: '1px solid #fef3c7',
-                fontSize: 12,
-                color: '#92400e',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 8,
-              }}
-            >
-              <AlertCircle size={16} className="text-amber-600 shrink-0" />
-              <div>
-                Đơn đặt trước được đổi sang sản phẩm khác. Chỉ hoàn tiền mặt khi có lỗi do nhà sản xuất.
-              </div>
+            <div className="ret-ex-notice">
+              Đơn đặt trước ưu tiên đổi sang sản phẩm khác; chỉ hoàn tiền mặt khi sản phẩm lỗi do nhà sản xuất.
             </div>
           )}
 
           {/* KHỐI 1: Hàng khách trả */}
-          <div style={{ marginBottom: 20 }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-              <span style={{ fontWeight: 700, fontSize: 13.5, color: '#b91c1c', display: 'flex', alignItems: 'center', gap: 6 }}>
-                <RotateCcw size={16} /> 1. Chọn sản phẩm khách trả lại
+          {(() => {
+            const indexedItems = (invoice.items || []).map((item, idx) => ({
+              item,
+              idx,
+              lineKey: getLineKey(item, idx),
+            }));
+            const selectedReturnCount = indexedItems.filter(({ lineKey }) => (returnQtys[lineKey] || 0) > 0).length;
+            const showReturnFilterBar = indexedItems.length > 3 || Boolean(returnSearchQuery) || selectedReturnCount > 0;
+            const q = returnSearchQuery.trim().toLowerCase();
+            const visibleReturnItems = indexedItems.filter(({ item, lineKey }) => {
+              if (showOnlySelectedReturns && (returnQtys[lineKey] || 0) <= 0) return false;
+              if (!q) return true;
+              const allocText = (item.stockAllocations || [])
+                .map((a) => `${a.batchCode || ''} ${a.branchStockId || ''}`)
+                .join(' ');
+              const haystack = `${item.productName || ''} ${item.sku || ''} ${item.unitName || ''} ${item.batchId || ''} ${allocText}`.toLowerCase();
+              return haystack.includes(q);
+            });
+
+            return (
+          <div className="ret-ex-section">
+            <div className="ret-ex-section-head">
+              <span className="ret-ex-section-title">
+                Hàng khách trả
+                <span className="ret-ex-section-sub">({indexedItems.length} dòng)</span>
               </span>
-              <span style={{ fontSize: 12.5, fontWeight: 600, color: '#b91c1c' }}>
-                Tổng tiền trả: <b>{totalReturnAmount.toLocaleString('vi-VN')} đ</b>
+              <span className="ret-ex-section-total">
+                Tổng tiền trả:
+                <strong className={totalReturnAmount > 0 ? 'is-return' : undefined}>
+                  {totalReturnAmount.toLocaleString('vi-VN')} đ
+                </strong>
               </span>
             </div>
 
-            <div style={{ border: '1px solid #e2e8f0', borderRadius: 6, overflowX: 'auto' }}>
-              <table style={{ width: '100%', minWidth: 900, fontSize: 12.5, borderCollapse: 'collapse', textAlign: 'left' }}>
-                <thead style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
+            {showReturnFilterBar && (
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                {indexedItems.length > 3 && (
+                  <div style={{ position: 'relative', flex: '1 1 240px', maxWidth: 340 }}>
+                    <Search
+                      size={14}
+                      color="#94a3b8"
+                      style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }}
+                    />
+                    <input
+                      type="text"
+                      data-testid="return-items-search-input"
+                      aria-label="Tìm sản phẩm trong đơn gốc"
+                      value={returnSearchQuery}
+                      onChange={(e) => setReturnSearchQuery(e.target.value)}
+                      placeholder="Tìm sản phẩm, SKU, mã lô trong đơn..."
+                      className="ret-ex-control"
+                      style={{
+                        height: 30,
+                        paddingLeft: 30,
+                        paddingRight: returnSearchQuery ? 28 : 10,
+                      }}
+                    />
+                    {returnSearchQuery && (
+                      <button
+                        type="button"
+                        aria-label="Xóa tìm kiếm sản phẩm trả"
+                        onClick={() => setReturnSearchQuery('')}
+                        style={{
+                          position: 'absolute',
+                          right: 4,
+                          top: '50%',
+                          transform: 'translateY(-50%)',
+                          width: 22,
+                          height: 22,
+                          border: 'none',
+                          background: 'transparent',
+                          color: '#94a3b8',
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        <X size={13} />
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginLeft: 'auto' }}>
+                  {(returnSearchQuery || showOnlySelectedReturns) && (
+                    <span style={{ fontSize: 12, color: '#64748b' }}>
+                      Hiển thị <b>{visibleReturnItems.length}</b>/{indexedItems.length}
+                    </span>
+                  )}
+                  {selectedReturnCount > 0 && indexedItems.length > 1 && (
+                    <button
+                      type="button"
+                      data-testid="return-items-selected-filter"
+                      onClick={() => setShowOnlySelectedReturns((prev) => !prev)}
+                      style={{
+                        height: 28,
+                        padding: '0 10px',
+                        borderRadius: 6,
+                        border: showOnlySelectedReturns ? '1px solid #0f766e' : '1px solid #cbd5e1',
+                        backgroundColor: showOnlySelectedReturns ? '#f0fdfa' : '#ffffff',
+                        color: showOnlySelectedReturns ? '#0f766e' : '#334155',
+                        fontSize: 12,
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      Đã chọn trả ({selectedReturnCount})
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            <div data-testid="return-items-scroll-box" className="ret-ex-table-wrap">
+              <table className="ret-ex-table" style={{ minWidth: 860 }}>
+                <thead>
                   <tr>
-                    <th style={{ padding: '8px 10px' }}>Sản phẩm</th>
-                    <th style={{ padding: '8px 10px', textAlign: 'center', width: 70 }}>ĐVT</th>
-                    <th style={{ padding: '8px 10px', textAlign: 'right', width: 95 }}>Giá mua</th>
-                    <th style={{ padding: '8px 10px', textAlign: 'center', width: 70 }}>Đã mua</th>
-                    <th style={{ padding: '8px 10px', textAlign: 'center', width: 95 }}>SL trả</th>
-                    <th scope="col" style={{ padding: '8px 10px', minWidth: 170 }}>Lô hàng</th>
-                    <th scope="col" style={{ padding: '8px 10px', minWidth: 112 }}>Tình trạng</th>
-                    <th scope="col" style={{ padding: '8px 10px', textAlign: 'right', whiteSpace: 'nowrap', minWidth: 104 }}>Tiền hoàn</th>
+                    <th>Sản phẩm</th>
+                    <th style={{ textAlign: 'center', width: 76 }}>ĐVT</th>
+                    <th style={{ textAlign: 'right', width: 92 }}>Đơn giá</th>
+                    <th style={{ textAlign: 'center', width: 64 }}>Đã mua</th>
+                    <th style={{ textAlign: 'center', width: 82 }}>SL trả</th>
+                    <th scope="col" style={{ minWidth: 175 }}>Lô hàng</th>
+                    <th scope="col" style={{ width: 128 }}>Tình trạng</th>
+                    <th scope="col" style={{ textAlign: 'right', whiteSpace: 'nowrap', width: 100 }}>Tiền hoàn</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {(invoice.items || []).map((item, idx) => {
-                    const lineKey = getLineKey(item, idx);
+                  {visibleReturnItems.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} style={{ padding: '20px 12px', textAlign: 'center', color: '#64748b' }}>
+                        Không tìm thấy sản phẩm phù hợp trong đơn hàng này.
+                      </td>
+                    </tr>
+                  ) : visibleReturnItems.map(({ item, lineKey }) => {
                     const currentQty = returnQtys[lineKey] || 0;
                     const condition = returnConditions[lineKey] || 'Restock';
                     const refundableUnit = item.isGift ? 0 : (item.actualPrice ?? item.unitPrice);
                     return (
-                      <tr key={lineKey} style={{ borderBottom: '1px solid #f1f5f9', backgroundColor: item.isGift ? '#f0fdf4' : undefined }}>
-                        <td style={{ padding: '8px 10px', fontWeight: 600 }}>
+                      <tr key={lineKey} style={{ backgroundColor: item.isGift ? '#f8fafc' : undefined }}>
+                        <td style={{ fontWeight: 500, color: '#0f172a' }}>
                           {item.productName}
                           {item.isGift && (
                             <span
                               style={{
                                 marginLeft: 6,
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: 3,
+                                display: 'inline-block',
                                 padding: '1px 6px',
                                 borderRadius: 4,
-                                backgroundColor: '#dcfce7',
+                                backgroundColor: '#f0fdf4',
                                 color: '#15803d',
-                                border: '1px solid #86efac',
+                                border: '1px solid #bbf7d0',
                                 fontSize: 10.5,
-                                fontWeight: 700,
+                                fontWeight: 600,
                               }}
                             >
-                              <Gift size={10} color="#15803d" /> Quà tặng KM (Hoàn 0 đ)
+                              Quà tặng
                             </span>
                           )}
                         </td>
-                        <td style={{ padding: '8px 10px', textAlign: 'center', color: '#0f766e', fontWeight: 600 }}>
+                        <td style={{ textAlign: 'center', color: '#475569' }}>
                           {item.unitName || 'Cái'}
                         </td>
-                        <td style={{ padding: '8px 10px', textAlign: 'right' }}>
-                          {item.isGift ? (
-                            <span style={{ color: '#15803d', fontWeight: 600 }}>0 đ (Tặng)</span>
-                          ) : (
-                            `${refundableUnit.toLocaleString('vi-VN')} đ`
-                          )}
+                        <td style={{ textAlign: 'right', color: '#475569' }}>
+                          {item.isGift ? '0 đ' : `${refundableUnit.toLocaleString('vi-VN')} đ`}
                         </td>
-                        <td style={{ padding: '8px 10px', textAlign: 'center', color: '#64748b' }}>{item.quantity}</td>
-                        <td style={{ padding: '8px 10px', textAlign: 'center' }}>
+                        <td style={{ textAlign: 'center', color: '#64748b' }}>{item.quantity}</td>
+                        <td style={{ textAlign: 'center' }}>
                           {(() => {
                             const allocations = getAllocations(item);
                             const singleAlloc = allocations.length === 1 ? allocations[0] : null;
@@ -561,28 +644,20 @@ export const ReturnExchangeModal: React.FC<Props> = ({
                                 disabled={allocations.length > 1}
                                 aria-label={singleAlloc ? `Số lượng hoàn lô ${singleAlloc.batchCode || singleAlloc.branchStockId}` : `Số lượng trả ${item.productName}`}
                                 onChange={(e) => handleReturnQtyChange(lineKey, maxQty, parseFloat(e.target.value), item)}
-                                style={{
-                                  width: 65,
-                                  textAlign: 'center',
-                                  padding: '4px 6px',
-                                  borderRadius: 4,
-                                  border: currentQty > 0 ? '1.5px solid #ef4444' : '1px solid #cbd5e1',
-                                  fontWeight: currentQty > 0 ? 700 : 400,
-                                  color: currentQty > 0 ? '#b91c1c' : '#1e293b',
-                                }}
+                                className={`ret-ex-qty-input ${currentQty > 0 ? 'has-val' : ''}`}
                               />
                             );
                           })()}
                         </td>
-                        <td style={{ padding: '8px 10px' }}>
+                        <td>
                           {(() => {
                             const allocations = getAllocations(item);
                             if (!allocations.length) {
                               return (
-                                <span style={{ fontSize: 11.5, color: '#475569' }}>
+                                <span style={{ fontSize: 12, color: '#475569' }}>
                                   {item.batchId
                                     ? `${item.batchId} · HSD: ${lotExpiryDates[item.batchId]?.slice(0, 10).split('-').reverse().join('/') || 'Không có'}`
-                                    : 'Hóa đơn thiếu vết lô'}
+                                    : '—'}
                                 </span>
                               );
                             }
@@ -591,25 +666,27 @@ export const ReturnExchangeModal: React.FC<Props> = ({
                               const a = allocations[0];
                               const maxQty = (a.quantityBase - a.returnedBase) / conversionRate;
                               return (
-                                <div style={{ fontSize: 11.5, color: '#334155', lineHeight: 1.4 }}>
-                                  <b style={{ color: '#0f766e' }}>{a.batchCode || a.branchStockId}</b>
-                                  <div style={{ color: '#64748b' }}>
+                                <div style={{ fontSize: 12, lineHeight: 1.4 }}>
+                                  <div style={{ fontWeight: 500, color: '#0f172a' }}>{a.batchCode || a.branchStockId}</div>
+                                  <div style={{ fontSize: 11.5, color: '#64748b' }}>
                                     HSD: {lotExpiryDates[a.branchStockId]?.slice(0, 10).split('-').reverse().join('/') || 'Không có'} · Còn {maxQty} {item.unitName || 'cái'}
                                   </div>
                                 </div>
                               );
                             }
                             return (
-                              <div style={{ display: 'grid', gap: 5 }}>
+                              <div style={{ display: 'grid', gap: 6 }}>
                                 {allocations.map((a: { branchStockId: string; batchCode?: string; quantityBase: number; returnedBase: number }) => {
                                   const maxQty = (a.quantityBase - a.returnedBase) / conversionRate;
                                   const lotKey = `${lineKey}:${a.branchStockId}`;
                                   return (
-                                    <label key={a.branchStockId} style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11 }}>
-                                      <span style={{ flex: 1 }}>
-                                        {a.batchCode || a.branchStockId}
+                                    <label key={a.branchStockId} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5 }}>
+                                      <span style={{ flex: 1, color: '#334155' }}>
+                                        <span style={{ fontWeight: 500, color: '#0f172a' }}>{a.batchCode || a.branchStockId}</span>
                                         <br />
-                                        HSD: {lotExpiryDates[a.branchStockId]?.slice(0, 10).split('-').reverse().join('/') || 'Không có'} · Còn {maxQty} {item.unitName || 'cái'}
+                                        <span style={{ color: '#64748b' }}>
+                                          HSD: {lotExpiryDates[a.branchStockId]?.slice(0, 10).split('-').reverse().join('/') || 'Không có'} · Còn {maxQty} {item.unitName || 'cái'}
+                                        </span>
                                       </span>
                                       <input
                                         type="number"
@@ -625,7 +702,8 @@ export const ReturnExchangeModal: React.FC<Props> = ({
                                           Number(e.target.value),
                                           allocations
                                         )}
-                                        style={{ width: 55, padding: '3px' }}
+                                        className={`ret-ex-qty-input ${(returnLotQtys[lotKey] || 0) > 0 ? 'has-val' : ''}`}
+                                        style={{ width: 54 }}
                                       />
                                     </label>
                                   );
@@ -634,7 +712,7 @@ export const ReturnExchangeModal: React.FC<Props> = ({
                             );
                           })()}
                         </td>
-                        <td style={{ padding: '8px 10px' }}>
+                        <td>
                           <select
                             aria-label={`Tình trạng hàng trả ${item.productName}`}
                             value={condition}
@@ -644,23 +722,21 @@ export const ReturnExchangeModal: React.FC<Props> = ({
                                 [lineKey]: e.target.value as 'Restock' | 'Damaged',
                               }))
                             }
-                            style={{
-                              width: '100%',
-                              padding: '4px 6px',
-                              borderRadius: 4,
-                              fontSize: 11.5,
-                              fontWeight: 600,
-                              border: condition === 'Restock' ? '1px solid #86efac' : '1px solid #fca5a5',
-                              backgroundColor: condition === 'Restock' ? '#f0fdf4' : '#fef2f2',
-                              color: condition === 'Restock' ? '#166534' : '#991b1b',
-                              cursor: 'pointer',
-                            }}
+                            className={`ret-ex-select ${condition === 'Damaged' ? 'is-damaged' : ''}`}
+                            style={{ width: '100%' }}
                           >
                             <option value="Restock">Nguyên vẹn</option>
                             <option value="Damaged">Lỗi / hỏng</option>
                           </select>
                         </td>
-                        <td style={{ padding: '8px 10px', textAlign: 'right', whiteSpace: 'nowrap', fontWeight: 700, color: item.isGift ? '#15803d' : currentQty > 0 ? '#b91c1c' : '#94a3b8' }}>
+                        <td
+                          style={{
+                            textAlign: 'right',
+                            whiteSpace: 'nowrap',
+                            fontWeight: currentQty > 0 ? 600 : 400,
+                            color: item.isGift ? '#64748b' : currentQty > 0 ? '#0f172a' : '#94a3b8',
+                          }}
+                        >
                           {item.isGift ? '0 đ' : `${(currentQty * refundableUnit).toLocaleString('vi-VN')} đ`}
                         </td>
                       </tr>
@@ -670,63 +746,58 @@ export const ReturnExchangeModal: React.FC<Props> = ({
               </table>
             </div>
           </div>
+            );
+          })()}
 
           {/* KHỐI 2: Hàng khách đổi mới */}
-          <div style={{ marginBottom: 20 }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-              <span style={{ fontWeight: 700, fontSize: 13.5, color: '#047857', display: 'flex', alignItems: 'center', gap: 6 }}>
-                <Plus size={16} /> 2. Chọn sản phẩm đổi mới (nếu có)
+          <div className="ret-ex-section">
+            <div className="ret-ex-section-head">
+              <span className="ret-ex-section-title">
+                Hàng đổi mới
+                <span className="ret-ex-section-sub">(nếu có)</span>
               </span>
-              <span style={{ fontSize: 12.5, fontWeight: 600, color: '#047857' }}>
-                Tổng tiền đổi: <b>{totalNewAmount.toLocaleString('vi-VN')} đ</b>
+              <span className="ret-ex-section-total">
+                Tổng tiền đổi:
+                <strong className={totalNewAmount > 0 ? 'is-new' : undefined}>
+                  {totalNewAmount.toLocaleString('vi-VN')} đ
+                </strong>
               </span>
             </div>
 
-            <div style={{ marginBottom: 12 }}>
-              <PosProductSearchInput
-                products={availableProducts}
-                onSelectProduct={handleSelectNewProduct}
-                placeholder="Quét Barcode, SKU hoặc tìm tên sản phẩm đổi mới..."
-                ariaLabel="Quét Barcode hoặc tìm sản phẩm đổi mới"
-                buttonLabel="Thêm / Tìm"
-                resetTrigger={isOpen ? invoice.invoiceId : false}
-              />
-            </div>
+            <PosProductSearchInput
+              products={availableProducts}
+              onSelectProduct={handleSelectNewProduct}
+              placeholder="Quét barcode, nhập SKU hoặc tên sản phẩm cần đổi..."
+              ariaLabel="Quét Barcode hoặc tìm sản phẩm đổi mới"
+              buttonLabel="Thêm"
+              resetTrigger={isOpen ? invoice.invoiceId : false}
+            />
 
             {newItems.length > 0 && (
-              <div style={{ border: '1px solid #e2e8f0', borderRadius: 6, overflow: 'hidden' }}>
-                <table style={{ width: '100%', fontSize: 12.5, borderCollapse: 'collapse', textAlign: 'left' }}>
-                  <thead style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
+              <div className="ret-ex-table-wrap">
+                <table className="ret-ex-table">
+                  <thead>
                     <tr>
-                      <th style={{ padding: '8px 10px' }}>Sản phẩm mới</th>
-                      <th style={{ padding: '8px 10px', textAlign: 'center', width: 140 }}>Đơn vị tính</th>
-                      <th style={{ padding: '8px 10px', textAlign: 'right' }}>Đơn giá</th>
-                      <th style={{ padding: '8px 10px', textAlign: 'center', width: 100 }}>Số lượng</th>
-                      <th style={{ padding: '8px 10px', textAlign: 'right' }}>Thành tiền</th>
-                      <th style={{ padding: '8px 10px', textAlign: 'center', width: 50 }}>Xóa</th>
+                      <th>Sản phẩm mới</th>
+                      <th style={{ textAlign: 'center', width: 140 }}>ĐVT</th>
+                      <th style={{ textAlign: 'right', width: 100 }}>Đơn giá</th>
+                      <th style={{ textAlign: 'center', width: 86 }}>SL</th>
+                      <th style={{ textAlign: 'right', width: 110 }}>Thành tiền</th>
+                      <th style={{ textAlign: 'center', width: 44 }}></th>
                     </tr>
                   </thead>
                   <tbody>
                     {newItems.map((item) => (
-                      <tr key={`${item.product.id}-${item.selectedUnitName}`} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                        <td style={{ padding: '8px 10px', fontWeight: 600 }}>{item.product.name}</td>
-                        <td style={{ padding: '8px 10px', textAlign: 'center' }}>
+                      <tr key={`${item.product.id}-${item.selectedUnitName}`}>
+                        <td style={{ fontWeight: 500, color: '#0f172a' }}>{item.product.name}</td>
+                        <td style={{ textAlign: 'center' }}>
                           {(() => {
                             const units = getEffectiveUnitPrices(item.product);
                             return (
                               <select
                                 value={item.selectedUnitName}
                                 onChange={(e) => handleUpdateNewItemUnit(item.product.id, item.selectedUnitName, e.target.value)}
-                                style={{
-                                  padding: '4px 8px',
-                                  fontSize: 12,
-                                  borderRadius: 6,
-                                  border: '1px solid #059669',
-                                  color: '#065f46',
-                                  backgroundColor: '#f0fdf4',
-                                  fontWeight: 600,
-                                  cursor: 'pointer',
-                                }}
+                                className="ret-ex-select"
                               >
                                 {units.map((u) => (
                                   <option key={u.unitName} value={u.unitName}>
@@ -737,24 +808,25 @@ export const ReturnExchangeModal: React.FC<Props> = ({
                             );
                           })()}
                         </td>
-                        <td style={{ padding: '8px 10px', textAlign: 'right' }}>{item.unitPrice.toLocaleString('vi-VN')} đ</td>
-                        <td style={{ padding: '8px 10px', textAlign: 'center' }}>
+                        <td style={{ textAlign: 'right', color: '#475569' }}>{item.unitPrice.toLocaleString('vi-VN')} đ</td>
+                        <td style={{ textAlign: 'center' }}>
                           <input
                             type="number"
                             min={1}
                             value={item.quantity}
                             onChange={(e) => handleUpdateNewItemQty(item.product.id, item.selectedUnitName, parseInt(e.target.value) || 1)}
-                            style={{ width: 60, textAlign: 'center', padding: '3px 4px', borderRadius: 4, border: '1px solid #cbd5e1' }}
+                            className="ret-ex-qty-input"
                           />
                         </td>
-                        <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700, color: '#047857' }}>
+                        <td style={{ textAlign: 'right', fontWeight: 600, color: '#0f172a' }}>
                           {(item.quantity * item.unitPrice).toLocaleString('vi-VN')} đ
                         </td>
-                        <td style={{ padding: '8px 10px', textAlign: 'center' }}>
+                        <td style={{ textAlign: 'center' }}>
                           <button
                             type="button"
                             onClick={() => handleRemoveNewItem(item.product.id, item.selectedUnitName)}
-                            style={{ border: 'none', background: 'none', cursor: 'pointer', color: '#94a3b8' }}
+                            aria-label={`Xóa ${item.product.name}`}
+                            style={{ border: 'none', background: 'none', cursor: 'pointer', color: '#94a3b8', padding: 4 }}
                           >
                             <Trash2 size={14} />
                           </button>
@@ -767,77 +839,50 @@ export const ReturnExchangeModal: React.FC<Props> = ({
             )}
           </div>
 
-          {/* KHỐI 3: Bù trừ chênh lệch & Phương thức xử lý */}
-          <div
-            style={{
-              padding: '14px',
-              backgroundColor: netAmount > 0 ? '#eff6ff' : netAmount < 0 ? '#f0fdf4' : '#f8fafc',
-              border: `1.5px solid ${netAmount > 0 ? '#93c5fd' : netAmount < 0 ? '#86efac' : '#cbd5e1'}`,
-              borderRadius: 8,
-              marginBottom: 16,
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-              <span style={{ fontSize: 14, fontWeight: 700, color: '#1e293b' }}>
-                Bù trừ chênh lệch:
-              </span>
-              <span
-                style={{
-                  fontSize: 16,
-                  fontWeight: 800,
-                  color: netAmount > 0 ? '#1d4ed8' : netAmount < 0 ? '#15803d' : '#475569',
-                }}
-              >
-                {netAmount > 0 && `Khách cần trả thêm: +${netAmount.toLocaleString('vi-VN')} đ`}
-                {netAmount < 0 && `Cửa hàng hoàn lại: ${Math.abs(netAmount).toLocaleString('vi-VN')} đ`}
-                {netAmount === 0 && 'Chênh lệch: 0 đ (Đổi ngang)'}
-              </span>
+          {/* KHỐI 3: Lý do, ghi chú & phương thức xử lý chênh lệch */}
+          <div className="ret-ex-form-block">
+            <div className="ret-ex-form-grid">
+              <div className="ret-ex-field">
+                <label className="ret-ex-label">
+                  Lý do đổi / trả <span style={{ color: '#dc2626' }}>*</span>
+                </label>
+                <select
+                  value={returnReason}
+                  onChange={(e) => setReturnReason(e.target.value)}
+                  className="ret-ex-control"
+                >
+                  {RETURN_REASON_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="ret-ex-field">
+                <label className="ret-ex-label">
+                  Ghi chú {returnReason === 'OTHER' && <span style={{ color: '#dc2626' }}>*</span>}
+                </label>
+                <input
+                  type="text"
+                  placeholder={
+                    returnReason === 'OTHER'
+                      ? 'Nhập chi tiết lý do đổi trả...'
+                      : 'Tình trạng hàng hoặc yêu cầu của khách (nếu có)...'
+                  }
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  className={`ret-ex-control ${returnReason === 'OTHER' && !note.trim() ? 'is-invalid' : ''}`}
+                />
+              </div>
             </div>
 
-            {/* BẮT BUỘC CHỌN LÝ DO ĐỔI TRẢ */}
-            <div style={{ marginBottom: 12 }}>
-              <label style={{ display: 'block', fontSize: 13, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                Lý do đổi / trả hàng <span style={{ color: '#dc2626' }}>*</span>:
-              </label>
-              <select
-                value={returnReason}
-                onChange={(e) => setReturnReason(e.target.value)}
-                style={{
-                  width: '100%',
-                  padding: '7px 10px',
-                  borderRadius: 6,
-                  border: '1.5px solid #cbd5e1',
-                  fontSize: 13,
-                  fontWeight: 600,
-                }}
-              >
-                {RETURN_REASON_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Trường hợp 1: Khách lấy món đắt tiền hơn -> Khách trả thêm tiền (các thêm) */}
+            {/* Phương thức thu thêm khi khách bù tiền */}
             {netAmount > 0 && (
-              <div style={{ marginTop: 10, padding: '12px 14px', backgroundColor: '#eff6ff', borderRadius: 8, border: '1px solid #bfdbfe' }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8, flexWrap: 'wrap', gap: 6 }}>
-                  <span style={{ fontSize: 13, fontWeight: 700, color: '#1e40af', display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <TrendingUp size={15} color="#1d4ed8" />
-                    Khách hàng bù thêm (các thêm):
-                  </span>
-                  <span style={{ fontSize: 15, fontWeight: 800, color: '#1d4ed8' }}>
-                    +{netAmount.toLocaleString('vi-VN')} đ
-                  </span>
-                </div>
-                <div style={{ fontSize: 12, color: '#1e3a8a', lineHeight: 1.5, marginBottom: 10 }}>
-                  <div>• <b>Nghiệp vụ:</b> Khách đổi sang sản phẩm mới có giá trị cao hơn. Hệ thống sẽ sinh đơn đổi hàng mới mã <b>DT...</b>.</div>
-                  <div>• <b>Tác động doanh thu:</b> Ghi nhận doanh thu thuần tăng thêm <b>+{netAmount.toLocaleString('vi-VN')} đ</b> vào ca và ngày hiện tại.</div>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', paddingTop: 6, borderTop: '1px dashed #93c5fd' }}>
-                  <span style={{ fontSize: 12.5, fontWeight: 700, color: '#1e293b' }}>Phương thức thu thêm từ khách:</span>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer', fontSize: 12.5, fontWeight: 600 }}>
+              <div className="ret-ex-settlement-bar">
+                <span style={{ fontWeight: 600, color: '#0f172a' }}>Phương thức thu thêm:</span>
+                <div className="ret-ex-radios">
+                  <label className="ret-ex-radio-label">
                     <input
                       type="radio"
                       name="settlementMethod"
@@ -845,9 +890,9 @@ export const ReturnExchangeModal: React.FC<Props> = ({
                       checked={settlementMethod === 'CASH'}
                       onChange={() => setSettlementMethod('CASH')}
                     />
-                    Tiền mặt (Cộng vào két ca)
+                    Tiền mặt
                   </label>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer', fontSize: 12.5, fontWeight: 600 }}>
+                  <label className="ret-ex-radio-label">
                     <input
                       type="radio"
                       name="settlementMethod"
@@ -855,10 +900,10 @@ export const ReturnExchangeModal: React.FC<Props> = ({
                       checked={settlementMethod === 'VIETQR'}
                       onChange={() => setSettlementMethod('VIETQR')}
                     />
-                    VietQR / Chuyển khoản
+                    Chuyển khoản / VietQR
                   </label>
                   {isStoreOwner && invoice.customerName && invoice.customerName !== 'Khách lẻ' && (
-                    <label style={{ display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer', fontSize: 12.5, fontWeight: 600 }}>
+                    <label className="ret-ex-radio-label">
                       <input
                         type="radio"
                         name="settlementMethod"
@@ -866,185 +911,105 @@ export const ReturnExchangeModal: React.FC<Props> = ({
                         checked={settlementMethod === 'DEBT'}
                         onChange={() => setSettlementMethod('DEBT')}
                       />
-                      Ghi nợ vào sổ công nợ
+                      Ghi nợ
                     </label>
                   )}
                 </div>
               </div>
             )}
 
-            {/* Trường hợp 2: Cửa hàng hoàn lại tiền cho khách */}
+            {/* Thông tin nguồn hoàn khi cửa hàng trả lại tiền */}
             {netAmount < 0 && (
-              <div style={{ marginTop: 10, padding: '12px 14px', backgroundColor: '#f0fdf4', borderRadius: 8, border: '1px solid #86efac' }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8, flexWrap: 'wrap', gap: 6 }}>
-                  <span style={{ fontSize: 13, fontWeight: 700, color: '#166534', display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <TrendingDown size={15} color="#15803d" />
-                    {isCreditReturn ? 'Trừ công nợ khách hàng:' : 'Nguồn tiền hoàn trả cho khách:'}
-                  </span>
-                  <span
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 4,
-                      padding: '3px 10px',
-                      borderRadius: 4,
-                      backgroundColor: '#dcfce7',
-                      color: '#15803d',
-                      fontSize: 12,
-                      fontWeight: 700,
-                      border: '1px solid #86efac',
-                    }}
-                  >
-                    {isCreditReturn
-                      ? 'Giảm dư nợ, không chi tiền mặt'
-                      : refundSourceLabel || (currentDrawerCash !== undefined ? 'Két ca thu ngân hiện tại' : 'Két sắt chi nhánh (Sổ quỹ)')}
-                  </span>
-                </div>
-
-                <div style={{ fontSize: 12, color: '#14532d', lineHeight: 1.5 }}>
-                  <div>• <b>Số tiền hoàn trả:</b> <span style={{ color: '#dc2626', fontWeight: 800, fontSize: 13 }}>{Math.abs(netAmount).toLocaleString('vi-VN')} đ</span></div>
-                  <div>• <b>Tác động doanh thu:</b> Tự động <b>giảm doanh thu ca và doanh thu ngày: -{Math.abs(netAmount).toLocaleString('vi-VN')} đ</b> tương ứng theo phiếu trả hàng <b>TH...</b>.</div>
-                  <div>• <b>Dòng tiền:</b> {isCreditReturn ? 'Giảm trực tiếp công nợ khách hàng, không tạo phiếu chi tiền mặt' : currentDrawerCash !== undefined ? 'Tự động tạo dòng tiền ra RETURN_REFUND trong ca, trừ trực tiếp tiền mặt bàn giao ca' : 'Tự động hạch toán phiếu chi quỹ từ két sắt chi nhánh qua Sổ quỹ'}.</div>
-                  {!isCreditReturn && currentDrawerCash !== undefined && (
-                    <div style={{ marginTop: 4 }}>
-                      • <b>Số dư tiền mặt két ca:</b> <b>{currentDrawerCash.toLocaleString('vi-VN')} đ</b> {isDrawerCashInsufficient ? <span style={{ color: '#dc2626', fontWeight: 700 }}>— Không đủ để hoàn trả!</span> : <span style={{ color: '#15803d', fontWeight: 700 }}>— Đủ điều kiện hoàn tiền</span>}
-                    </div>
+              <div className="ret-ex-settlement-bar">
+                <span>
+                  {isCreditReturn ? (
+                    <><strong>Trừ công nợ khách hàng</strong> · Không chi tiền mặt</>
+                  ) : (
+                    <>
+                      Nguồn chi hoàn:{' '}
+                      <strong>
+                        {refundSourceLabel || (currentDrawerCash !== undefined ? 'Két ca hiện tại' : 'Két sắt chi nhánh')}
+                      </strong>
+                    </>
                   )}
-                </div>
-
-                {/* Cảnh báo tiền mặt két quầy không đủ */}
-                {isDrawerCashInsufficient && (
-                  <div
-                    style={{
-                      padding: '10px 12px',
-                      backgroundColor: '#fef2f2',
-                      border: '1.5px solid #fca5a5',
-                      borderRadius: 6,
-                      color: '#991b1b',
-                      fontSize: 12.5,
-                      marginTop: 10,
-                      display: 'flex',
-                      alignItems: 'flex-start',
-                      gap: 8,
-                    }}
-                  >
-                    <AlertTriangle size={18} className="text-red-600 shrink-0 mt-0.5" />
-                    <div>
-                      <b>Két quầy không đủ tiền mặt để hoàn trả!</b>
-                      <div style={{ marginTop: 2 }}>
-                        Tiền mặt hiện có trong két ca: <b>{currentDrawerCash?.toLocaleString('vi-VN')} đ</b> &bull; Cần hoàn: <b>{refundAmount.toLocaleString('vi-VN')} đ</b>.
-                      </div>
-                      <div style={{ marginTop: 4, color: '#b91c1c', fontStyle: 'italic' }}>
-                        Vui lòng lập <b>Phiếu thu nạp thêm tiền vào két</b> tại ca làm việc trước khi thực hiện hoàn tiền mặt.
-                      </div>
-                    </div>
-                  </div>
+                </span>
+                {!isCreditReturn && currentDrawerCash !== undefined && (
+                  <span style={{ color: isDrawerCashInsufficient ? '#dc2626' : '#64748b', fontVariantNumeric: 'tabular-nums' }}>
+                    Số dư két ca: <strong>{currentDrawerCash.toLocaleString('vi-VN')} đ</strong>
+                  </span>
                 )}
               </div>
             )}
 
-            {/* Trường hợp 3: Đổi hàng ngang giá */}
-            {netAmount === 0 && (
-              <div style={{ marginTop: 10, padding: '10px 14px', backgroundColor: '#f8fafc', borderRadius: 8, border: '1px solid #cbd5e1' }}>
-                <div style={{ fontSize: 13, fontWeight: 700, color: '#334155', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
-                  <CheckCircle2 size={15} color="#059669" />
-                  Đổi hàng ngang giá (Chênh lệch: 0 đ)
-                </div>
-                <div style={{ fontSize: 12, color: '#64748b', lineHeight: 1.5 }}>
-                  Giá trị hàng mới đổi bằng đúng giá trị hàng trả. Không phát sinh thu thêm tiền hay hoàn tiền mặt. Doanh thu ca và doanh thu ngày được giữ nguyên.
+            {/* Đổi ngang giá: chỉ hiện 1 dòng gọn khi thực sự đã chọn hàng */}
+            {netAmount === 0 && hasAnySelection && (
+              <div className="ret-ex-settlement-bar">
+                <span>Đổi ngang giá — không phát sinh thu thêm hoặc hoàn tiền.</span>
+              </div>
+            )}
+
+            {isDrawerCashInsufficient && (
+              <div className="ret-ex-error-box">
+                <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 1 }} />
+                <div>
+                  Két ca hiện có <strong>{currentDrawerCash?.toLocaleString('vi-VN')} đ</strong>, không đủ để hoàn{' '}
+                  <strong>{refundAmount.toLocaleString('vi-VN')} đ</strong>. Vui lòng nạp thêm tiền vào két ca trước khi hoàn tiền.
                 </div>
               </div>
             )}
 
-            {/* Cảnh báo vi phạm chính sách Đơn Đặt Trước */}
             {isPreOrderExchangeOnlyBlocked && (
-              <div
-                style={{
-                  padding: '10px 12px',
-                  backgroundColor: '#fef2f2',
-                  border: '1.5px solid #f87171',
-                  borderRadius: 6,
-                  color: '#991b1b',
-                  fontSize: 12.5,
-                  marginTop: 10,
-                  display: 'flex',
-                  alignItems: 'flex-start',
-                  gap: 8,
-                }}
-              >
-                <AlertCircle size={18} className="text-red-600 shrink-0 mt-0.5" />
+              <div className="ret-ex-error-box">
+                <AlertCircle size={16} style={{ flexShrink: 0, marginTop: 1 }} />
                 <div>
                   Chọn sản phẩm đổi có giá trị tương đương, hoặc chọn lý do “Lỗi do nhà sản xuất” nếu đúng tình trạng hàng.
                 </div>
               </div>
             )}
-
-            {/* Ghi chú */}
-            <div style={{ marginTop: 12 }}>
-              <input
-                type="text"
-                placeholder={
-                  returnReason === 'OTHER'
-                    ? 'Bắt buộc nhập chi tiết lý do đổi trả hàng vào đây...'
-                    : 'Ghi chú thêm về tình trạng sản phẩm hoặc yêu cầu của khách...'
-                }
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-                style={{
-                  width: '100%',
-                  padding: '7px 10px',
-                  borderRadius: 6,
-                  border: returnReason === 'OTHER' && !note.trim() ? '1.5px solid #ef4444' : '1px solid #cbd5e1',
-                  fontSize: 12.5,
-                }}
-              />
-            </div>
           </div>
         </div>
 
         {/* Footer */}
-        <div className="pos-modal-footer" style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-          <button type="button" className="pos-btn-secondary" onClick={onClose} disabled={isSubmitting}>
-            Đóng
-          </button>
-          <button
-            type="button"
-            className="pos-btn-primary"
-            onClick={handleSubmit}
-            disabled={
-              isSubmitting ||
-              (totalReturnAmount === 0 && totalNewAmount === 0) ||
-              isDrawerCashInsufficient ||
-              isPreOrderExchangeOnlyBlocked
-            }
-            title={
-              isDrawerCashInsufficient
-                ? 'Tiền két quầy không đủ để hoàn tiền'
-                : isPreOrderExchangeOnlyBlocked
-                  ? 'Đơn đặt trước chỉ được đổi hàng, không hoàn tiền mặt'
-                  : undefined
-            }
-            style={{
-              padding: '8px 18px',
-              fontSize: 13.5,
-              opacity:
-                isSubmitting ||
-                  (totalReturnAmount === 0 && totalNewAmount === 0) ||
-                  isDrawerCashInsufficient ||
-                  isPreOrderExchangeOnlyBlocked
-                  ? 0.5
-                  : 1,
-              cursor:
-                isSubmitting ||
-                  (totalReturnAmount === 0 && totalNewAmount === 0) ||
-                  isDrawerCashInsufficient ||
-                  isPreOrderExchangeOnlyBlocked
-                  ? 'not-allowed'
-                  : 'pointer',
-            }}
-          >
-            {isSubmitting ? 'Đang xử lý...' : 'Xác Nhận Đổi / Trả Hàng'}
-          </button>
+        <div className="ret-ex-footer">
+          <div className="ret-ex-footer-summary">
+            {netAmount > 0 ? (
+              <>
+                <span>Khách trả thêm:</span>
+                <strong className="is-collect">+{netAmount.toLocaleString('vi-VN')} đ</strong>
+              </>
+            ) : netAmount < 0 ? (
+              <>
+                <span>{isCreditReturn ? 'Giảm công nợ:' : 'Hoàn lại khách:'}</span>
+                <strong className="is-refund">{Math.abs(netAmount).toLocaleString('vi-VN')} đ</strong>
+              </>
+            ) : (
+              <>
+                <span>Chênh lệch:</span>
+                <strong>0 đ</strong>
+              </>
+            )}
+          </div>
+
+          <div className="ret-ex-footer-actions">
+            <button type="button" className="ret-ex-btn-cancel" onClick={onClose} disabled={isSubmitting}>
+              Đóng
+            </button>
+            <button
+              type="button"
+              className="ret-ex-btn-confirm"
+              onClick={handleSubmit}
+              disabled={isConfirmDisabled}
+              title={
+                isDrawerCashInsufficient
+                  ? 'Tiền két quầy không đủ để hoàn tiền'
+                  : isPreOrderExchangeOnlyBlocked
+                    ? 'Đơn đặt trước chỉ được đổi hàng, không hoàn tiền mặt'
+                    : undefined
+              }
+            >
+              {isSubmitting ? 'Đang xử lý...' : 'Xác Nhận Đổi / Trả Hàng'}
+            </button>
+          </div>
         </div>
       </div>
     </div>

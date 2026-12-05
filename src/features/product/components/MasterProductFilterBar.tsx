@@ -49,7 +49,7 @@ interface FieldConfig {
 }
 
 const FIELDS: FieldConfig[] = [
-  { key: 'sku', label: 'Mã SKU', placeholder: 'Nhập SKU, Enter để thêm...' },
+  { key: 'sku', label: 'Mã hàng', placeholder: 'Nhập mã hàng, Enter để thêm...' },
   { key: 'name', label: 'Tên hàng', placeholder: 'Nhập tên, Enter để thêm...' },
   { key: 'barcode', label: 'Mã vạch', placeholder: 'Nhập barcode, Enter để thêm...' },
 ];
@@ -527,9 +527,7 @@ export const MasterProductFilterBar: FC<MasterProductFilterBarProps> = ({
           <select
             value={categoryId}
             onChange={(e) => {
-              const next = e.target.value;
-              setCategoryId(next);
-              onSearch({ ...buildCurrentValues(), categoryId: next });
+              setCategoryId(e.target.value);
             }}
             style={{
               height: 32,
@@ -560,9 +558,7 @@ export const MasterProductFilterBar: FC<MasterProductFilterBarProps> = ({
           <select
             value={status}
             onChange={(e) => {
-              const next = e.target.value;
-              setStatus(next);
-              onSearch({ ...buildCurrentValues(), statusFilter: next });
+              setStatus(e.target.value);
             }}
             style={{
               height: 32,

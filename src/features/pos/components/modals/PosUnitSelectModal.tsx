@@ -215,13 +215,6 @@ export const PosUnitSelectModal: FC<PosUnitSelectModalProps> = ({
           </button>
         </div>
 
-        {/* Gợi ý mua kết hợp nhiều ĐVT cùng lúc */}
-        {onSelectMultipleUnits && (
-          <div style={{ padding: '6px 18px 0', fontSize: 11.5, color: '#64748b' }}>
-            Bấm <b>Chọn</b> để thêm nhanh 1 đơn vị, hoặc nhập số lượng từng đơn vị để mua kết hợp (VD: 1 Thùng + 3 Hộp).
-          </div>
-        )}
-
         {/* Danh sách đơn vị gọn phẳng */}
         <div className="pos-kv-unit-modal-list">
           {units.map((u) => {

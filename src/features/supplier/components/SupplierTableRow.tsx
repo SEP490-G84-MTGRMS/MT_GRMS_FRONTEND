@@ -10,6 +10,7 @@ interface Props {
   canEdit?: boolean;
 }
 
+/** Hiển thị một NCC và chuyển sự kiện xem chi tiết/sửa cho callback trang cha; không tự gọi API. */
 export const SupplierTableRow: FC<Props> = ({
   supplier,
   onViewDetail,
@@ -51,6 +52,7 @@ export const SupplierTableRow: FC<Props> = ({
 
       <td className="so-list-td--wrap">
         <div className="so-list-name">{supplier.name}</div>
+        <div style={{ fontSize: 11, color: "#64748b" }}>{supplier.branchName || "Chưa phân chi nhánh"}</div>
         {supplier.tradeName && supplier.tradeName !== supplier.name && (
           <div style={{ fontSize: 10, color: '#64748b', marginTop: 1, lineHeight: 1.3 }}>
             ({supplier.tradeName})
@@ -72,22 +74,6 @@ export const SupplierTableRow: FC<Props> = ({
         }}
       >
         {supplier.taxCode || '—'}
-      </td>
-
-      <td style={{ padding: '5px 6px', borderBottom: '1px solid #f1f5f9' }}>
-        <div
-          style={{
-            fontWeight: 600,
-            fontSize: 11,
-            color: '#1e293b',
-            lineHeight: 1.35,
-            whiteSpace: 'normal',
-            overflowWrap: 'anywhere',
-            wordBreak: 'break-word',
-          }}
-        >
-          {supplier.contactPerson || '—'}
-        </div>
       </td>
 
       <td

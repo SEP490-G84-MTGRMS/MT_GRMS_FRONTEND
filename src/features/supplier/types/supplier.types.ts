@@ -1,24 +1,24 @@
-export type SupplierType = 'Goods' | 'Service' | 'Both';
 
 export type SupplierStatus = 'Active' | 'Inactive';
 
 export interface SupplierSummary {
+  branchId?: string | null; // Chi nhánh sở hữu NCC; có thể trống với hồ sơ cũ.
+  branchName?: string | null; // Tên chi nhánh hiển thị trên hồ sơ.
   id: string;
   code: string;
   name: string;
   tradeName?: string;
-  supplierType: SupplierType;
+
   contactPerson: string;
   phone: string;
   email?: string;
   address?: string;
-  paymentTermDays: number;
-  creditLimit: number;
+
   currentDebt: number;
   overdueDebt: number;
-  rating: number;
+
   status: SupplierStatus;
-  linkedCustomerId?: string;
+
   taxCode?: string;
   companyName?: string;
   invoiceAddress?: string;
@@ -65,8 +65,7 @@ export interface SupplierApSummary {
   supplierId: string;
   currentDebt: number;
   overdueDebt: number;
-  creditLimit: number;
-  paymentTermDays: number;
+
   openPurchaseOrderCount: number;
   aging: SupplierApAging;
 }
@@ -122,14 +121,15 @@ export interface SupplierSearchSuggestions {
 }
 
 export interface SupplierFilterState {
+  branchId?: string; // Chi nhánh cần lọc; trống là tất cả chi nhánh được phép xem.
   searchTerm?: string;
   code?: string;
   name?: string;
   contactPerson?: string;
   phone?: string;
-  supplierType: string;
+
   debtStatus: string;
-  ratingFilter: string;
+
   status: string;
   supplierIds?: string[];
   productIds?: string[];
@@ -143,17 +143,17 @@ export interface SupplierFilterState {
 }
 
 export interface CreateSupplierInput {
+  branchId?: string; // Bắt buộc chọn chi nhánh khi gửi yêu cầu tạo mới.
   code?: string;
   name: string;
   tradeName?: string;
-  supplierType: SupplierType;
+
   contactPerson: string;
   phone: string;
   status?: SupplierStatus;
   email?: string;
   address?: string;
-  paymentTermDays: number;
-  creditLimit: number;
+
   taxCode?: string;
   companyName?: string;
   invoiceAddress?: string;
@@ -161,7 +161,7 @@ export interface CreateSupplierInput {
   bankAccount?: string;
   accountHolder?: string;
   note?: string;
-  linkedCustomerId?: string;
+
 }
 
 export interface UpdateBasicSupplierInput {
@@ -193,9 +193,19 @@ export type UpdateSupplierInput = Partial<CreateSupplierInput> & { id: string };
 export interface PurchaseOrderItem {
   id: string;
   code: string;
+  transactionType?: 'IMPORT' | 'RETURN';
   orderDate: string;
   deliveryDate?: string;
   branchName: string;
   totalAmount: number;
-  status: 'PENDING' | 'CONFIRMED' | 'PARTIALLY_RECEIVED' | 'COMPLETED' | 'CANCELLED';
+  status:
+    | 'PENDING'
+    | 'PENDING_APPROVAL'
+    | 'APPROVED'
+    | 'PENDING_SUPPLIER'
+    | 'CONFIRMED'
+    | 'PARTIALLY_RECEIVED'
+    | 'COMPLETED'
+    | 'CANCELLED'
+    | string;
 }

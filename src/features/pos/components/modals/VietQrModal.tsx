@@ -12,7 +12,7 @@ import {
   AlertTriangle,
   Volume2,
   VolumeX,
-  X
+  X,
 } from 'lucide-react';
 import { useAuthStore } from '../../../../stores/useAuthStore';
 import { httpClient } from '../../../../api/httpClient';
@@ -337,7 +337,8 @@ export const VietQrModal: FC<Props> = ({
           flexDirection: 'column',
           padding: 0,
           overflow: 'hidden',
-          borderRadius: 12,
+          borderRadius: 10,
+          fontFamily: 'var(--font-sans)',
         }}
       >
         {/* Header theo mẫu thiết kế */}
@@ -353,43 +354,43 @@ export const VietQrModal: FC<Props> = ({
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <QrCode size={18} color="#0f766e" />
-            <span style={{ fontSize: 15, fontWeight: 700, color: '#0f172a' }}>
-              Thanh toán hóa đơn qua Dynamic VietQR
+            <QrCode size={17} color="#0f766e" />
+            <span style={{ fontSize: 15, fontWeight: 600, color: '#0f172a', letterSpacing: '-0.01em' }}>
+              Thanh toán chuyển khoản VietQR
             </span>
             {!isConfigLoading && !configError && (
               <span
                 style={{
-                  fontSize: 11,
-                  fontWeight: 700,
+                  fontSize: 11.5,
+                  fontWeight: 500,
                   padding: '2px 8px',
-                  borderRadius: 6,
-                  backgroundColor: isManualMode ? '#eff6ff' : '#ecfdf5',
-                  color: isManualMode ? '#1d4ed8' : '#047857',
-                  border: isManualMode ? '1px solid #bfdbfe' : '1px solid #a7f3d0',
+                  borderRadius: 5,
+                  backgroundColor: '#f8fafc',
+                  color: '#475569',
+                  border: '1px solid #e2e8f0',
                 }}
               >
                 {isManualMode ? 'Xác nhận thủ công' : 'SePay tự động'}
               </span>
             )}
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <div
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: 4,
-                backgroundColor: countdown === 0 ? '#fef2f2' : '#f0fdfa',
-                border: countdown === 0 ? '1px solid #fecaca' : '1px solid #ccfbf1',
+                backgroundColor: countdown === 0 ? '#fef2f2' : '#f8fafc',
+                border: countdown === 0 ? '1px solid #fecaca' : '1px solid #e2e8f0',
                 padding: '3px 9px',
                 borderRadius: 6,
                 fontSize: 12.5,
-                color: countdown === 0 ? '#dc2626' : '#0f766e',
-                fontWeight: 700,
+                color: countdown === 0 ? '#dc2626' : '#334155',
+                fontWeight: 600,
                 fontVariantNumeric: 'tabular-nums',
               }}
             >
-              <Clock size={13} />
+              <Clock size={13} color={countdown === 0 ? '#dc2626' : '#64748b'} />
               <span>{timerText}</span>
             </div>
             {!isManualMode && (
@@ -411,9 +412,9 @@ export const VietQrModal: FC<Props> = ({
                   width: 30,
                   height: 30,
                   background: isVoiceEnabled ? '#f0fdfa' : '#ffffff',
-                  border: isVoiceEnabled ? '1px solid #99f6e4' : '1px solid #cbd5e1',
+                  border: isVoiceEnabled ? '1px solid #99f6e4' : '1px solid #e2e8f0',
                   borderRadius: 6,
-                  color: isVoiceEnabled ? '#0f766e' : '#94a3b8',
+                  color: isVoiceEnabled ? 'var(--blue-primary, #0f766e)' : '#94a3b8',
                   cursor: 'pointer',
                   display: 'inline-flex',
                   alignItems: 'center',
@@ -426,14 +427,15 @@ export const VietQrModal: FC<Props> = ({
             <button
               type="button"
               onClick={onClose}
+              aria-label="Đóng"
               title="Đóng tạm thời (giữ đơn chờ chuyển khoản)"
               style={{
                 width: 30,
                 height: 30,
                 background: '#ffffff',
-                border: '1px solid #cbd5e1',
+                border: '1px solid #e2e8f0',
                 borderRadius: 6,
-                color: '#475569',
+                color: '#64748b',
                 cursor: 'pointer',
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -448,38 +450,38 @@ export const VietQrModal: FC<Props> = ({
         {/* Thân Modal theo bố cục dọc chuẩn mẫu thiết kế */}
         <div style={{ padding: '12px 16px', overflowY: 'auto', flex: 1, backgroundColor: '#ffffff' }}>
           {isConfigLoading ? (
-            <div style={{ padding: '36px 20px', textAlign: 'center', color: '#475569' }}>
-              <RefreshCw size={28} className="animate-spin text-teal-600" style={{ margin: '0 auto 12px' }} />
+            <div style={{ padding: '36px 20px', textAlign: 'center', color: '#64748b', fontSize: 13 }}>
+              <RefreshCw size={24} className="animate-spin" style={{ margin: '0 auto 10px', color: 'var(--blue-primary, #0f766e)' }} />
               Đang tải tài khoản nhận tiền của chi nhánh...
             </div>
           ) : configError ? (
             <div style={{ padding: '24px 20px', textAlign: 'center', backgroundColor: '#fff7ed', border: '1px solid #fdba74', borderRadius: 8 }}>
-              <div style={{ fontSize: 16, fontWeight: 700, color: '#9a3412' }}>Không thể tạo mã QR</div>
-              <div style={{ fontSize: 13.5, color: '#7c2d12', marginTop: 8 }}>{configError}</div>
+              <div style={{ fontSize: 15, fontWeight: 600, color: '#9a3412' }}>Không thể tạo mã QR</div>
+              <div style={{ fontSize: 13, color: '#7c2d12', marginTop: 6 }}>{configError}</div>
             </div>
           ) : isSuccessPaid ? (
             <div
               style={{
                 padding: '30px 20px',
                 textAlign: 'center',
-                backgroundColor: '#ecfdf5',
+                backgroundColor: '#f0fdf4',
                 borderRadius: 8,
-                border: '1px solid #a7f3d0',
+                border: '1px solid #bbf7d0',
               }}
             >
-              <CheckCircle2 size={52} className="text-emerald-500" style={{ margin: '0 auto 12px' }} />
-              <div style={{ fontSize: 18, fontWeight: 800, color: '#065f46' }}>
-                THANH TOÁN THÀNH CÔNG
+              <CheckCircle2 size={46} color="#15803d" style={{ margin: '0 auto 10px' }} />
+              <div style={{ fontSize: 16, fontWeight: 700, color: '#166534' }}>
+                Thanh toán thành công
               </div>
-              <div style={{ fontSize: 13.5, color: '#047857', marginTop: 6 }}>
-                Đã ghi nhận chuyển khoản <b>{amount.toLocaleString('vi-VN')} VNĐ</b> cho đơn <b>{orderCode}</b>.
+              <div style={{ fontSize: 13, color: '#15803d', marginTop: 6 }}>
+                Đã ghi nhận chuyển khoản <b>{amount.toLocaleString('vi-VN')} đ</b> cho đơn <b>{orderCode}</b>.
               </div>
-              <div style={{ fontSize: 12, color: '#64748b', marginTop: 8 }}>
+              <div style={{ fontSize: 12, color: '#64748b', marginTop: 6 }}>
                 Hệ thống đang tiến hành in hóa đơn bán lẻ cho khách...
               </div>
             </div>
           ) : (
-            <div style={{ border: '1px solid #cbd5e1', borderRadius: 8, overflow: 'hidden' }}>
+            <div style={{ border: '1px solid #e2e8f0', borderRadius: 8, overflow: 'hidden' }}>
               {/* Cảnh báo khách chuyển thiếu tiền */}
               {partialPayment && partialPayment.remainingAmount > 0 && (
                 <div
@@ -489,62 +491,62 @@ export const VietQrModal: FC<Props> = ({
                     borderBottom: '1px solid #fde68a',
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#b45309', fontWeight: 700, fontSize: 12 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#b45309', fontWeight: 600, fontSize: 12 }}>
                     <AlertTriangle size={14} />
-                    <span>Khách chuyển thiếu tiền — Đã nhận: {partialPayment.paidAmount.toLocaleString('vi-VN')} VNĐ · Còn thiếu: {partialPayment.remainingAmount.toLocaleString('vi-VN')} VNĐ</span>
+                    <span>Khách chuyển thiếu tiền — Đã nhận: {partialPayment.paidAmount.toLocaleString('vi-VN')} đ · Còn thiếu: {partialPayment.remainingAmount.toLocaleString('vi-VN')} đ</span>
                   </div>
                 </div>
               )}
 
-              {/* Dòng 1: Tài khoản nhận tiền (gọn) */}
-              <div style={{ display: 'grid', gridTemplateColumns: '152px 1fr', borderBottom: '1px solid #cbd5e1', alignItems: 'center' }}>
-                <div style={{ padding: '6px 12px', fontSize: 12.5, color: '#475569', fontWeight: 500, borderRight: '1px solid #cbd5e1', backgroundColor: '#f8fafc', height: '100%', display: 'flex', alignItems: 'center' }}>
+              {/* Dòng 1: Tài khoản nhận tiền */}
+              <div style={{ display: 'grid', gridTemplateColumns: '172px 1fr', borderBottom: '1px solid #e2e8f0', alignItems: 'center' }}>
+                <div style={{ padding: '7px 12px', fontSize: 12.5, color: '#64748b', fontWeight: 500, borderRight: '1px solid #e2e8f0', backgroundColor: '#f8fafc', height: '100%', display: 'flex', alignItems: 'center', whiteSpace: 'nowrap' }}>
                   Tài khoản nhận tiền:
                 </div>
-                <div style={{ padding: '5px 10px' }}>
-                  <div style={{ padding: '4px 8px', border: '1px solid #e2e8f0', borderRadius: 5, backgroundColor: '#ffffff', fontSize: 12.5, fontWeight: 700, color: '#0f172a' }}>
+                <div style={{ padding: '6px 10px' }}>
+                  <div style={{ padding: '4px 8px', border: '1px solid #e2e8f0', borderRadius: 5, backgroundColor: '#ffffff', fontSize: 12.5, fontWeight: 600, color: '#0f172a', fontVariantNumeric: 'tabular-nums' }}>
                     {resolveBankDisplayName(bankCode, bankName)} - {bankAccountNumber} - {bankAccountName}
                   </div>
                 </div>
               </div>
 
-              {/* Dòng 2: Số tiền thanh toán (gọn) */}
-              <div style={{ display: 'grid', gridTemplateColumns: '152px 1fr', borderBottom: '1px solid #cbd5e1', alignItems: 'center' }}>
-                <div style={{ padding: '6px 12px', fontSize: 12.5, color: '#475569', fontWeight: 500, borderRight: '1px solid #cbd5e1', backgroundColor: '#f8fafc', height: '100%', display: 'flex', alignItems: 'center' }}>
+              {/* Dòng 2: Số tiền thanh toán */}
+              <div style={{ display: 'grid', gridTemplateColumns: '172px 1fr', borderBottom: '1px solid #e2e8f0', alignItems: 'center' }}>
+                <div style={{ padding: '7px 12px', fontSize: 12.5, color: '#64748b', fontWeight: 500, borderRight: '1px solid #e2e8f0', backgroundColor: '#f8fafc', height: '100%', display: 'flex', alignItems: 'center', whiteSpace: 'nowrap' }}>
                   Số tiền thanh toán:
                 </div>
-                <div style={{ padding: '6px 12px', display: 'flex', alignItems: 'baseline', gap: 8 }}>
-                  <span style={{ fontSize: 15.5, fontWeight: 800, color: '#0f172a', fontVariantNumeric: 'tabular-nums' }}>
-                    {currentPayAmount.toLocaleString('vi-VN')} VNĐ
+                <div style={{ padding: '7px 12px', display: 'flex', alignItems: 'baseline', gap: 8 }}>
+                  <span style={{ fontSize: 15, fontWeight: 700, color: '#0f172a', fontVariantNumeric: 'tabular-nums' }}>
+                    {currentPayAmount.toLocaleString('vi-VN')} đ
                   </span>
                   {partialPayment && (
-                    <span style={{ fontSize: 11, color: '#64748b' }}>
-                      (Tổng đơn gốc: {amount.toLocaleString('vi-VN')} VNĐ)
+                    <span style={{ fontSize: 11.5, color: '#64748b' }}>
+                      (Tổng đơn gốc: {amount.toLocaleString('vi-VN')} đ)
                     </span>
                   )}
                 </div>
               </div>
 
-              {/* Dòng 3: Nội dung chuyển khoản (gọn) */}
-              <div style={{ display: 'grid', gridTemplateColumns: '152px 1fr', borderBottom: '1px solid #cbd5e1', alignItems: 'center' }}>
-                <div style={{ padding: '6px 12px', fontSize: 12.5, color: '#475569', fontWeight: 500, borderRight: '1px solid #cbd5e1', backgroundColor: '#f8fafc', height: '100%', display: 'flex', alignItems: 'center' }}>
+              {/* Dòng 3: Nội dung chuyển khoản */}
+              <div style={{ display: 'grid', gridTemplateColumns: '172px 1fr', borderBottom: '1px solid #e2e8f0', alignItems: 'center' }}>
+                <div style={{ padding: '7px 12px', fontSize: 12.5, color: '#64748b', fontWeight: 500, borderRight: '1px solid #e2e8f0', backgroundColor: '#f8fafc', height: '100%', display: 'flex', alignItems: 'center', whiteSpace: 'nowrap' }}>
                   Nội dung chuyển khoản:
                 </div>
-                <div style={{ padding: '5px 12px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                  <b style={{ fontSize: 12.5, color: '#0f766e', letterSpacing: 0.3, fontFamily: 'var(--font-mono, monospace)' }}>
+                <div style={{ padding: '6px 12px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                  <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--blue-primary, #0f766e)', letterSpacing: '0.01em' }}>
                     {transferContent}
-                  </b>
+                  </span>
                   <button
                     type="button"
                     onClick={handleCopyContent}
                     style={{
-                      padding: '2px 7px',
-                      borderRadius: 4,
-                      border: copiedContent ? '1px solid #86efac' : '1px solid #cbd5e1',
-                      backgroundColor: copiedContent ? '#f0fdf4' : '#f8fafc',
-                      color: copiedContent ? '#15803d' : '#334155',
-                      fontSize: 11,
-                      fontWeight: 600,
+                      padding: '3px 8px',
+                      borderRadius: 5,
+                      border: copiedContent ? '1px solid #bbf7d0' : '1px solid #e2e8f0',
+                      backgroundColor: copiedContent ? '#f0fdf4' : '#ffffff',
+                      color: copiedContent ? '#15803d' : '#475569',
+                      fontSize: 11.5,
+                      fontWeight: 500,
                       cursor: 'pointer',
                       display: 'inline-flex',
                       alignItems: 'center',
@@ -558,43 +560,43 @@ export const VietQrModal: FC<Props> = ({
               </div>
 
               {/* Khung trung tâm hiển thị mã QR to rõ */}
-              <div style={{ padding: '12px 16px', backgroundColor: '#f8fafc', textAlign: 'center', borderBottom: '1px solid #cbd5e1' }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: '#1e293b' }}>
+              <div style={{ padding: '12px 16px', backgroundColor: '#f8fafc', textAlign: 'center', borderBottom: '1px solid #e2e8f0' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
+                  <div style={{ fontSize: 12.5, fontWeight: 600, color: '#334155', fontVariantNumeric: 'tabular-nums' }}>
                     {bankAccountName} &bull; {resolveBankDisplayName(bankCode, bankName)} - {bankAccountNumber}
                   </div>
-                  <div style={{ display: 'inline-flex', gap: 5 }}>
+                  <div style={{ display: 'inline-flex', gap: 4 }}>
                     <button
                       type="button"
                       onClick={() => setQrTemplate('qr_only')}
                       style={{
-                        padding: '2px 9px',
-                        borderRadius: 4,
-                        border: qrTemplate === 'qr_only' ? '1.5px solid #0f766e' : '1px solid #cbd5e1',
-                        backgroundColor: qrTemplate === 'qr_only' ? '#ccfbf1' : '#ffffff',
-                        color: qrTemplate === 'qr_only' ? '#0f766e' : '#64748b',
-                        fontSize: 11,
-                        fontWeight: 600,
+                        padding: '3px 9px',
+                        borderRadius: 5,
+                        border: qrTemplate === 'qr_only' ? '1px solid #94a3b8' : '1px solid #e2e8f0',
+                        backgroundColor: qrTemplate === 'qr_only' ? '#ffffff' : 'transparent',
+                        color: qrTemplate === 'qr_only' ? '#0f172a' : '#64748b',
+                        fontSize: 11.5,
+                        fontWeight: qrTemplate === 'qr_only' ? 600 : 500,
                         cursor: 'pointer',
                       }}
                     >
-                      Mã QR To
+                      Mã QR to
                     </button>
                     <button
                       type="button"
                       onClick={() => setQrTemplate('compact2')}
                       style={{
-                        padding: '2px 9px',
-                        borderRadius: 4,
-                        border: qrTemplate === 'compact2' ? '1.5px solid #0f766e' : '1px solid #cbd5e1',
-                        backgroundColor: qrTemplate === 'compact2' ? '#ccfbf1' : '#ffffff',
-                        color: qrTemplate === 'compact2' ? '#0f766e' : '#64748b',
-                        fontSize: 11,
-                        fontWeight: 600,
+                        padding: '3px 9px',
+                        borderRadius: 5,
+                        border: qrTemplate === 'compact2' ? '1px solid #94a3b8' : '1px solid #e2e8f0',
+                        backgroundColor: qrTemplate === 'compact2' ? '#ffffff' : 'transparent',
+                        color: qrTemplate === 'compact2' ? '#0f172a' : '#64748b',
+                        fontSize: 11.5,
+                        fontWeight: qrTemplate === 'compact2' ? 600 : 500,
                         cursor: 'pointer',
                       }}
                     >
-                      Thẻ Đầy Đủ
+                      Thẻ đầy đủ
                     </button>
                   </div>
                 </div>
@@ -606,7 +608,7 @@ export const VietQrModal: FC<Props> = ({
                     height: 280,
                     margin: '0 auto',
                     backgroundColor: '#ffffff',
-                    border: '1px solid #cbd5e1',
+                    border: '1px solid #e2e8f0',
                     borderRadius: 8,
                     padding: 6,
                     display: 'flex',
@@ -632,8 +634,8 @@ export const VietQrModal: FC<Props> = ({
                 </div>
 
                 {/* Số tiền đậm bên dưới QR giống mẫu */}
-                <div style={{ fontSize: 18, fontWeight: 800, color: '#0f172a', marginTop: 8, fontVariantNumeric: 'tabular-nums' }}>
-                  {currentPayAmount.toLocaleString('vi-VN')} VNĐ
+                <div style={{ fontSize: 17, fontWeight: 700, color: '#0f172a', marginTop: 8, fontVariantNumeric: 'tabular-nums' }}>
+                  {currentPayAmount.toLocaleString('vi-VN')} đ
                 </div>
 
                 {/* Trạng thái chờ & tải ảnh */}
@@ -647,17 +649,17 @@ export const VietQrModal: FC<Props> = ({
                       border: '1px solid #fde68a',
                       color: '#b45309',
                       fontSize: 11.5,
-                      fontWeight: 600,
+                      fontWeight: 500,
                     }}
                   >
                     {isManualMode
-                      ? 'Đã hết thời gian chờ 5 phút. Đơn chưa thanh toán sẽ tự động hủy & hoàn tồn kho — bấm "Xác Nhận Đã Nhận Tiền & In Bill" nếu khách vừa chuyển hoặc "Hủy đơn chờ".'
-                      : 'Đã hết thời gian chờ 5 phút. Đơn chưa thanh toán sẽ tự động hủy & hoàn tồn kho — bấm "Kiểm tra tiền về" nếu khách vừa chuyển hoặc "Hủy đơn chờ".'}
+                      ? 'Đã hết thời gian chờ 5 phút. Bấm "Đã nhận tiền & In bill" nếu khách vừa chuyển hoặc "Hủy đơn chờ".'
+                      : 'Đã hết thời gian chờ 5 phút. Bấm "Kiểm tra tiền về" nếu khách vừa chuyển hoặc "Hủy đơn chờ".'}
                   </div>
                 ) : (
                   <div
                     style={{
-                      marginTop: 5,
+                      marginTop: 6,
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
@@ -665,8 +667,8 @@ export const VietQrModal: FC<Props> = ({
                       flexWrap: 'wrap',
                     }}
                   >
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: isManualMode ? '#1d4ed8' : '#0f766e', fontSize: 12, fontWeight: 600 }}>
-                      {isManualMode ? <QrCode size={12} /> : <RefreshCw size={12} className="animate-spin text-teal-600" />}
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#475569', fontSize: 12, fontWeight: 500 }}>
+                      {isManualMode ? <QrCode size={12} color="#64748b" /> : <RefreshCw size={12} className="animate-spin" style={{ color: 'var(--blue-primary, #0f766e)' }} />}
                       <span>{isManualMode ? 'Đang đợi khách quét mã (xác nhận thủ công)...' : 'Đang đợi khách quét mã...'}</span>
                     </span>
                     <button
@@ -674,15 +676,16 @@ export const VietQrModal: FC<Props> = ({
                       onClick={() => window.open(qrUrl, '_blank')}
                       style={{
                         padding: '2px 8px',
-                        fontSize: 11,
-                        borderRadius: 4,
-                        border: '1px solid #cbd5e1',
+                        fontSize: 11.5,
+                        borderRadius: 5,
+                        border: '1px solid #e2e8f0',
                         backgroundColor: '#ffffff',
                         cursor: 'pointer',
                         display: 'inline-flex',
                         alignItems: 'center',
                         gap: 4,
                         color: '#475569',
+                        fontWeight: 500,
                       }}
                     >
                       <Download size={11} /> Tải ảnh
@@ -696,15 +699,16 @@ export const VietQrModal: FC<Props> = ({
                       }}
                       style={{
                         padding: '2px 8px',
-                        fontSize: 11,
-                        borderRadius: 4,
-                        border: copiedLink ? '1px solid #86efac' : '1px solid #cbd5e1',
+                        fontSize: 11.5,
+                        borderRadius: 5,
+                        border: copiedLink ? '1px solid #bbf7d0' : '1px solid #e2e8f0',
                         backgroundColor: copiedLink ? '#f0fdf4' : '#ffffff',
                         cursor: 'pointer',
                         display: 'inline-flex',
                         alignItems: 'center',
                         gap: 4,
                         color: copiedLink ? '#15803d' : '#475569',
+                        fontWeight: 500,
                       }}
                     >
                       {copiedLink ? <Check size={11} /> : <Copy size={11} />} {copiedLink ? 'Đã copy link' : 'Copy link'}
@@ -722,7 +726,7 @@ export const VietQrModal: FC<Props> = ({
                       padding: '6px 10px',
                       borderRadius: 6,
                       fontSize: 11.5,
-                      fontWeight: 600,
+                      fontWeight: 500,
                       backgroundColor: checkNotice.tone === 'error' ? '#fef2f2' : '#fffbeb',
                       border: `1px solid ${checkNotice.tone === 'error' ? '#fecaca' : '#fde68a'}`,
                       color: checkNotice.tone === 'error' ? '#b91c1c' : '#92400e',
@@ -760,10 +764,10 @@ export const VietQrModal: FC<Props> = ({
                 onClick={handleCheckPayment}
                 disabled={isChecking || isSuccessPaid}
                 style={{
-                  padding: '7px 11px',
+                  padding: '7px 12px',
                   backgroundColor: '#ffffff',
-                  color: '#0f766e',
-                  border: '1px solid #0f766e',
+                  color: 'var(--blue-primary, #0f766e)',
+                  border: '1px solid var(--blue-primary, #0f766e)',
                   fontWeight: 600,
                   fontSize: 12.5,
                   borderRadius: 6,
@@ -782,8 +786,8 @@ export const VietQrModal: FC<Props> = ({
                 type="button"
                 onClick={onCancelOrder}
                 style={{
-                  padding: '7px 11px',
-                  backgroundColor: '#fef2f2',
+                  padding: '7px 12px',
+                  backgroundColor: '#ffffff',
                   color: '#dc2626',
                   border: '1px solid #fecaca',
                   fontWeight: 600,
@@ -822,9 +826,9 @@ export const VietQrModal: FC<Props> = ({
               }}
               style={{
                 padding: '7px 14px',
-                backgroundColor: '#0f766e',
+                backgroundColor: 'var(--blue-primary, #0f766e)',
                 color: '#ffffff',
-                fontWeight: 700,
+                fontWeight: 600,
                 fontSize: 12.5,
                 borderRadius: 6,
                 border: 'none',
@@ -835,7 +839,7 @@ export const VietQrModal: FC<Props> = ({
               }}
             >
               <Check size={14} />
-              <span>Xác Nhận Đã Nhận Tiền &amp; In Bill</span>
+              <span>Đã nhận tiền &amp; In bill</span>
             </button>
           </div>
         )}
