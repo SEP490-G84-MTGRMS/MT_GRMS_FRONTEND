@@ -2,59 +2,60 @@ import { httpClient } from '../../../api/httpClient';
 import type { ApiResponse, PagedResult } from '../../../api/types';
 import type { GoodsReceiptListItem, GrnFilterState } from '../types/grn.types';
 
+export interface BackendGoodsReceiptLineDto {
+  id: string;
+  productId: string;
+  productCode: string;
+  productName: string;
+  hasBatches?: boolean;
+  unitId?: string;
+  unitName: string;
+  conversionRate: number;
+  receivedQty: number;
+  baseQty?: number;
+  unitPrice: number;
+  discountAmount: number;
+  lineAmount: number;
+  purchaseUnitCost: number;
+  batchCode?: string;
+  manufactureDate?: string;
+  expiryDate?: string;
+  branchStockId?: string;
+  note?: string;
+}
+
 export interface BackendGoodsReceiptDto {
   id: string;
   code: string;
+  branchId: string;
+  branchName: string;
   supplierId: string;
   supplierCode: string;
   supplierName: string;
-  branchId: string;
-  branchCode: string;
-  branchName: string;
-  status: 'DRAFT' | 'COMPLETED';
-  receivedAtUtc: string;
+  status: 'DRAFT' | 'COMPLETED' | 'CANCELLED';
   invoiceNo?: string;
-  receiverUserId: string;
-  receiverName?: string;
-  confirmedByUserId?: string;
-  confirmedByName?: string;
-  confirmedAtUtc?: string;
   subTotal: number;
   discountAmount: number;
-  vatPercent: number;
-  vatAmount: number;
   grandTotal: number;
-  paymentMethod: string;
-  paymentDueDate?: string;
-  totalItems: number;
-  totalAcceptedQty: number;
+  paidAmount: number;
+  debtAmount?: number;
+  paymentMethod?: string | null;
   note?: string;
-  lines: Array<{
-    id: string;
-    productId: string;
-    productCode: string;
-    productName: string;
-    unitId?: string;
-    unit: string;
-    unitName?: string;
-    conversionRate?: number;
-    hasBatches: boolean;
-    acceptedQty: number;
-    unitPrice: number;
-    lineAmount: number;
-    batchCode?: string;
-    manufactureDate?: string;
-    expiryDate?: string;
-    isNearExpiry: boolean;
-    purchaseUnitCost: number;
-    note?: string;
-  }>;
+  rowVersion: number;
+  createdBy?: string;
+  createdAt: string;
+  updatedAt?: string;
+  cancelledByUserId?: string;
+  cancelledAtUtc?: string;
+  cancellationReason?: string;
+  lines: BackendGoodsReceiptLineDto[];
 }
 
 const mapUiStatusToBackend = (status?: string): string | undefined => {
   if (!status || status === 'ALL') return undefined;
   if (status === 'CONFIRMED' || status === 'COMPLETED') return 'COMPLETED';
   if (status === 'DRAFT') return 'DRAFT';
+  if (status === 'CANCELLED') return 'CANCELLED';
   return undefined;
 };
 
@@ -62,29 +63,30 @@ const mapBackendStatusToUi = (
   status: BackendGoodsReceiptDto['status']
 ): GoodsReceiptListItem['status'] => {
   if (status === 'COMPLETED') return 'CONFIRMED';
-  return status;
+  if (status === 'DRAFT') return 'DRAFT';
+  return 'COMPLETED';
 };
 
 const mapDtoToListItem = (dto: BackendGoodsReceiptDto): GoodsReceiptListItem => {
   const lines = dto.lines ?? [];
+  const createdIso = dto.createdAt || new Date().toISOString();
   return {
     id: dto.id,
     code: dto.code,
     type: 'FROM_PO',
     typeLabel: 'Nhập trực tiếp',
-    receiveDate: new Date(dto.receivedAtUtc).toLocaleString('vi-VN'),
-    rawDate: dto.receivedAtUtc.slice(0, 10),
+    receiveDate: new Date(createdIso).toLocaleString('vi-VN'),
+    rawDate: createdIso.slice(0, 10),
     branchId: dto.branchId,
-    branchName: dto.branchName || dto.branchCode,
+    branchName: dto.branchName || '',
     supplierId: dto.supplierId,
     supplierName: dto.supplierName,
     supplierCode: dto.supplierCode,
     poReference: '-',
-    lineCount: dto.totalItems ?? lines.length,
+    lineCount: lines.length,
     totalAmount: dto.grandTotal,
     status: mapBackendStatusToUi(dto.status),
-    receiverName: dto.receiverName?.trim() || '—',
-    confirmedByName: dto.confirmedByName?.trim() || undefined,
+    receiverName: '—',
     notes: dto.note,
     items: lines.map((l) => ({
       id: l.id,
@@ -93,12 +95,14 @@ const mapDtoToListItem = (dto: BackendGoodsReceiptDto): GoodsReceiptListItem => 
       conversionRate: l.conversionRate ?? 1,
       productCode: l.productCode,
       productName: l.productName,
-      unit: l.unitName || l.unit,
-      orderedQty: l.acceptedQty,
-      receivedQty: l.acceptedQty,
-      acceptedQty: l.acceptedQty,
+      unit: l.unitName,
+      orderedQty: l.receivedQty,
+      receivedQty: l.receivedQty,
+      acceptedQty: l.receivedQty,
       differenceQty: 0,
+      hasBatches: Boolean(l.hasBatches),
       unitPrice: l.unitPrice,
+      discountAmount: l.discountAmount ?? 0,
       lineTotal: l.lineAmount,
       batchCode: l.batchCode,
       manufactureDate: l.manufactureDate,
@@ -117,16 +121,13 @@ export const goodsReceiptApi = {
     if (filter.supplierId && filter.supplierId !== 'ALL') params.append('supplierId', filter.supplierId);
 
     const tab = filter.tab || 'ALL';
-    if (tab === 'TODAY') {
-      params.append('isTodayDelivery', 'true');
-    } else if (tab === 'DRAFT') {
+    if (tab === 'DRAFT') {
       params.append('status', 'DRAFT');
     } else if (tab === 'COMPLETED') {
       params.append('status', 'COMPLETED');
     } else {
       const backendStatus = mapUiStatusToBackend(filter.status);
       if (backendStatus) params.append('status', backendStatus);
-      if (filter.status === 'TODAY') params.append('isTodayDelivery', 'true');
     }
 
     if (filter.keyword?.trim()) params.append('keyword', filter.keyword.trim());
@@ -137,7 +138,7 @@ export const goodsReceiptApi = {
 
     try {
       const res = await httpClient.get<ApiResponse<PagedResult<BackendGoodsReceiptDto>>>(
-        `/goods-receipts?${params.toString()}`
+        `/v1/goods-receipts?${params.toString()}`
       );
 
       if (res.data?.success && res.data.data) {
@@ -157,7 +158,7 @@ export const goodsReceiptApi = {
   },
 
   async getGoodsReceiptById(id: string): Promise<BackendGoodsReceiptDto | null> {
-    const res = await httpClient.get<ApiResponse<BackendGoodsReceiptDto>>(`/goods-receipts/${id}`);
+    const res = await httpClient.get<ApiResponse<BackendGoodsReceiptDto>>(`/v1/goods-receipts/${id}`);
     if (res.data?.success && res.data.data) {
       return res.data.data;
     }
@@ -165,7 +166,7 @@ export const goodsReceiptApi = {
   },
 
   async createGoodsReceipt(command: Record<string, unknown>): Promise<BackendGoodsReceiptDto> {
-    const res = await httpClient.post<ApiResponse<BackendGoodsReceiptDto>>('/goods-receipts', command);
+    const res = await httpClient.post<ApiResponse<BackendGoodsReceiptDto>>('/v1/goods-receipts', command);
     if (!res.data?.success || !res.data.data) {
       throw new Error(res.data?.message || 'Không thể tạo phiếu nhập kho.');
     }
@@ -177,7 +178,7 @@ export const goodsReceiptApi = {
     command: Record<string, unknown>
   ): Promise<BackendGoodsReceiptDto> {
     const res = await httpClient.put<ApiResponse<BackendGoodsReceiptDto>>(
-      `/goods-receipts/${id}`,
+      `/v1/goods-receipts/${id}`,
       command
     );
     if (!res.data?.success || !res.data.data) {
@@ -186,13 +187,28 @@ export const goodsReceiptApi = {
     return res.data.data;
   },
 
-  async completeGoodsReceipt(id: string, note?: string): Promise<BackendGoodsReceiptDto> {
+  async completeGoodsReceipt(
+    id: string,
+    payload?: { rowVersion?: number; paidAmount?: number; paymentMethod?: string | null; note?: string } | string
+  ): Promise<BackendGoodsReceiptDto> {
+    const body = typeof payload === 'string' ? { note: payload } : (payload ?? {});
     const res = await httpClient.post<ApiResponse<BackendGoodsReceiptDto>>(
-      `/goods-receipts/${id}/complete`,
-      { note }
+      `/v1/goods-receipts/${id}/complete`,
+      body
     );
     if (!res.data?.success || !res.data.data) {
       throw new Error(res.data?.message || 'Không thể hoàn tất phiếu nhập kho.');
+    }
+    return res.data.data;
+  },
+
+  async cancelGoodsReceipt(id: string, reason: string, rowVersion?: number): Promise<BackendGoodsReceiptDto> {
+    const res = await httpClient.post<ApiResponse<BackendGoodsReceiptDto>>(
+      `/v1/goods-receipts/${id}/cancel`,
+      { reason, rowVersion }
+    );
+    if (!res.data?.success || !res.data.data) {
+      throw new Error(res.data?.message || 'Không thể hủy phiếu nhập kho.');
     }
     return res.data.data;
   },

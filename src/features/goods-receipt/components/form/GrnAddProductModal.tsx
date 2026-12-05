@@ -21,6 +21,7 @@ export interface GrnSelectableProduct {
   baseUnit?: string | null;
   costPrice?: number | null;
   sellingPrice?: number | null;
+  hasBatches?: boolean;
   unitPrices?: GrnSelectableProductUnit[];
 }
 

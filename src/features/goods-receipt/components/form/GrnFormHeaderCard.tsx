@@ -1,9 +1,5 @@
 import type { CSSProperties, FC, ReactNode } from 'react';
-import type {
-  PaymentMethod,
-  PaymentTerm,
-  UserRole,
-} from '../../types/grn.types';
+import type { UserRole } from '../../types/grn.types';
 import { GrnSupplierCombobox, type GrnSupplierOption } from './GrnSupplierCombobox';
 import { GrnDateTimePicker } from './GrnDateTimePicker';
 
@@ -11,6 +7,8 @@ export interface GrnBranchOption {
   id: string;
   label: string;
 }
+
+export type GrnCashPaymentMethod = 'CASH' | 'BANK_TRANSFER';
 
 interface GrnFormHeaderCardProps {
   grnNo: string;
@@ -21,10 +19,11 @@ interface GrnFormHeaderCardProps {
   supplierName: string;
   receiptTime: string;
   invoiceNo: string;
-  paymentTerm: PaymentTerm;
-  paymentMethod: PaymentMethod;
-  discountAmount?: number;
-  subTotal?: number;
+  subTotal: number;
+  discountAmount: number;
+  grandTotal: number;
+  paidAmount: number;
+  paymentMethod: GrnCashPaymentMethod;
   role: UserRole;
   employeeBranchId?: string;
   readOnly?: boolean;
@@ -33,9 +32,9 @@ interface GrnFormHeaderCardProps {
   onOpenCreateSupplier?: () => void;
   onReceiptTimeChange?: (val: string) => void;
   onInvoiceNoChange: (val: string) => void;
-  onPaymentTermChange: (val: PaymentTerm) => void;
-  onPaymentMethodChange: (val: PaymentMethod) => void;
-  onDiscountAmountChange?: (val: number) => void;
+  onDiscountAmountChange: (val: number) => void;
+  onPaidAmountChange: (val: number) => void;
+  onPaymentMethodChange: (val: GrnCashPaymentMethod) => void;
 }
 
 const controlBase: CSSProperties = {
@@ -76,12 +75,8 @@ const InlineFieldRow: FC<{ label: string; children: ReactNode }> = ({ label, chi
   </div>
 );
 
-export const isValidCreditPaymentTerm = (raw: string): boolean => {
-  const trimmed = String(raw || '').trim();
-  if (!/^\d+$/.test(trimmed)) return false;
-  const num = Number(trimmed);
-  return Number.isInteger(num) && num > 1;
-};
+const formatVnd = (val: number): string =>
+  new Intl.NumberFormat('vi-VN').format(Math.round(val || 0));
 
 export const GrnFormHeaderCard: FC<GrnFormHeaderCardProps> = ({
   grnNo,
@@ -92,10 +87,11 @@ export const GrnFormHeaderCard: FC<GrnFormHeaderCardProps> = ({
   supplierName,
   receiptTime,
   invoiceNo,
-  paymentTerm,
+  subTotal,
+  discountAmount,
+  grandTotal,
+  paidAmount,
   paymentMethod,
-  discountAmount = 0,
-  subTotal = 0,
   role,
   employeeBranchId = '',
   readOnly = false,
@@ -104,13 +100,12 @@ export const GrnFormHeaderCard: FC<GrnFormHeaderCardProps> = ({
   onOpenCreateSupplier,
   onReceiptTimeChange,
   onInvoiceNoChange,
-  onPaymentTermChange,
-  onPaymentMethodChange,
   onDiscountAmountChange,
+  onPaidAmountChange,
+  onPaymentMethodChange,
 }) => {
-  const paymentTermInvalid =
-    paymentMethod === 'Credit' && !isValidCreditPaymentTerm(paymentTerm);
   const isBranchLocked = readOnly || (role === 'employee' && Boolean(employeeBranchId));
+  const debtAmount = Math.max(0, grandTotal - paidAmount);
 
   return (
     <div
@@ -221,7 +216,7 @@ export const GrnFormHeaderCard: FC<GrnFormHeaderCardProps> = ({
             alignItems: 'center',
             justifyContent: 'space-between',
             gap: 8,
-            minHeight: 24,
+            minHeight: 22,
           }}
         >
           <span style={{ fontSize: 12, fontWeight: 500, color: '#475569' }}>
@@ -235,7 +230,7 @@ export const GrnFormHeaderCard: FC<GrnFormHeaderCardProps> = ({
               color: '#0f172a',
             }}
           >
-            {new Intl.NumberFormat('vi-VN').format(Math.round(subTotal))} đ
+            {formatVnd(subTotal)} đ
           </span>
         </div>
 
@@ -254,7 +249,7 @@ export const GrnFormHeaderCard: FC<GrnFormHeaderCardProps> = ({
                   .replace(/^0+(?=\d)/, '');
                 const raw = cleaned === '' ? 0 : Number(cleaned);
                 const clamped = subTotal > 0 ? Math.min(subTotal, raw) : 0;
-                onDiscountAmountChange?.(clamped);
+                onDiscountAmountChange(clamped);
               }}
               style={{
                 ...controlBase,
@@ -283,70 +278,116 @@ export const GrnFormHeaderCard: FC<GrnFormHeaderCardProps> = ({
           </div>
         </InlineFieldRow>
 
-        <InlineFieldRow label="Thanh toán">
-          <select
-            value={paymentMethod}
-            onChange={(e) => onPaymentMethodChange(e.target.value as PaymentMethod)}
-            disabled={readOnly}
-            style={{
-              ...controlBase,
-              fontWeight: 500,
-              backgroundColor: readOnly ? '#f8fafc' : '#ffffff',
-              cursor: readOnly ? 'default' : 'pointer',
-            }}
-          >
-            <option value="Credit">Công nợ</option>
-            <option value="Cash">Tiền mặt</option>
-            <option value="Bank">Chuyển khoản</option>
-          </select>
+        <InlineFieldRow label="Tiền trả NCC">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+            <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
+              <input
+                type="text"
+                inputMode="numeric"
+                disabled={readOnly}
+                value={String(paidAmount ?? 0)}
+                aria-label="Tiền thanh toán ngay cho NCC"
+                placeholder="0"
+                onChange={(e) => {
+                  const cleaned = e.target.value
+                    .replace(/\D/g, '')
+                    .replace(/^0+(?=\d)/, '');
+                  const raw = cleaned === '' ? 0 : Number(cleaned);
+                  const clamped = grandTotal > 0 ? Math.min(grandTotal, raw) : 0;
+                  onPaidAmountChange(clamped);
+                }}
+                style={{
+                  ...controlBase,
+                  paddingRight: 24,
+                  textAlign: 'right',
+                  fontFamily: "'JetBrains Mono', Consolas, monospace",
+                  fontWeight: 700,
+                  color: readOnly ? '#475569' : '#0066FF',
+                  backgroundColor: readOnly ? '#f8fafc' : '#ffffff',
+                }}
+              />
+              <span
+                style={{
+                  position: 'absolute',
+                  right: 8,
+                  top: '50%',
+                  transform: 'translateY(-50%)',
+                  fontSize: 11,
+                  fontWeight: 600,
+                  color: '#64748b',
+                  pointerEvents: 'none',
+                }}
+              >
+                đ
+              </span>
+            </div>
+            {!readOnly && grandTotal > 0 && (
+              <button
+                type="button"
+                onClick={() => onPaidAmountChange(paidAmount === grandTotal ? 0 : grandTotal)}
+                style={{
+                  height: 30,
+                  padding: '0 8px',
+                  borderRadius: 6,
+                  border: '1px solid #cbd5e1',
+                  backgroundColor: paidAmount === grandTotal ? '#f8fafc' : '#eff6ff',
+                  color: paidAmount === grandTotal ? '#475569' : '#0052cc',
+                  fontSize: 11,
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                  flexShrink: 0,
+                }}
+                title={paidAmount === grandTotal ? 'Chuyển sang ghi nợ toàn bộ' : 'Thanh toán đủ toàn bộ phiếu'}
+              >
+                {paidAmount === grandTotal ? 'Ghi nợ' : 'Trả đủ'}
+              </button>
+            )}
+          </div>
         </InlineFieldRow>
 
-        {paymentMethod === 'Credit' && (
-          <InlineFieldRow label="Hạn thanh toán">
-            <div>
-              <div style={{ position: 'relative' }}>
-                <input
-                  type="number"
-                  min={2}
-                  step={1}
-                  inputMode="numeric"
-                  value={paymentTerm}
-                  onChange={(e) => onPaymentTermChange(e.target.value)}
-                  disabled={readOnly}
-                  placeholder="> 1"
-                  aria-invalid={paymentTermInvalid}
-                  style={{
-                    ...controlBase,
-                    paddingRight: 38,
-                    textAlign: 'right',
-                    fontWeight: 600,
-                    color: '#0f172a',
-                    borderColor: paymentTermInvalid ? '#dc2626' : '#cbd5e1',
-                    backgroundColor: readOnly ? '#f8fafc' : '#ffffff',
-                  }}
-                />
-                <span
-                  style={{
-                    position: 'absolute',
-                    right: 8,
-                    top: '50%',
-                    transform: 'translateY(-50%)',
-                    fontSize: 11,
-                    color: '#64748b',
-                    pointerEvents: 'none',
-                  }}
-                >
-                  ngày
-                </span>
-              </div>
-              {paymentTermInvalid && (
-                <span style={{ fontSize: 11, color: '#dc2626', fontWeight: 500 }}>
-                  Phải &gt; 1 ngày.
-                </span>
-              )}
-            </div>
+        {paidAmount > 0 && (
+          <InlineFieldRow label="Hình thức">
+            <select
+              value={paymentMethod}
+              onChange={(e) => onPaymentMethodChange(e.target.value as GrnCashPaymentMethod)}
+              disabled={readOnly}
+              style={{
+                ...controlBase,
+                fontWeight: 500,
+                backgroundColor: readOnly ? '#f8fafc' : '#ffffff',
+                cursor: readOnly ? 'default' : 'pointer',
+              }}
+            >
+              <option value="CASH">Tiền mặt</option>
+              <option value="BANK_TRANSFER">Chuyển khoản</option>
+            </select>
           </InlineFieldRow>
         )}
+
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 8,
+            minHeight: 22,
+          }}
+        >
+          <span style={{ fontSize: 12, fontWeight: 500, color: '#64748b' }}>
+            Tính vào công nợ
+          </span>
+          <span
+            style={{
+              fontFamily: "'JetBrains Mono', Consolas, monospace",
+              fontSize: 12.5,
+              fontWeight: 700,
+              color: debtAmount > 0 ? '#d97706' : '#15803d',
+            }}
+          >
+            {formatVnd(debtAmount)} đ
+          </span>
+        </div>
       </div>
     </div>
   );

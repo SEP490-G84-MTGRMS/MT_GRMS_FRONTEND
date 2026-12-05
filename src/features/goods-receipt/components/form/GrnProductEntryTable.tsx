@@ -822,6 +822,26 @@ export const GrnProductEntryTable: FC<GrnProductEntryTableProps> = ({
                             <span>Lô hàng:</span>
                           </span>
 
+                          {Boolean(row.hasBatches) && !hasBatchesSelected && !readOnly && (
+                            <span
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                padding: '2px 8px',
+                                borderRadius: 6,
+                                backgroundColor: '#FEF3C7',
+                                border: '1px solid #FDE68A',
+                                color: '#B45309',
+                                fontSize: 11,
+                                fontWeight: 600,
+                                whiteSpace: 'nowrap',
+                                flexShrink: 0,
+                              }}
+                            >
+                              Bắt buộc nhập lô
+                            </span>
+                          )}
+
                           {selectedBatches.map((b) => (
                             <span
                               key={b.id || b.batchCode}

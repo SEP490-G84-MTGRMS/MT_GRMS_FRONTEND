@@ -8,16 +8,14 @@ import {
 } from 'lucide-react';
 import type {
   GrnItemDetail,
-  PaymentMethod,
-  PaymentTerm,
   UserRole,
 } from '../types/grn.types';
 import { goodsReceiptApi, type BackendGoodsReceiptDto } from '../api/goodsReceiptApi';
 import { branchApi } from '../../purchase-order/api/branchApi';
 import {
   GrnFormHeaderCard,
-  isValidCreditPaymentTerm,
   type GrnBranchOption,
+  type GrnCashPaymentMethod,
 } from '../components/form/GrnFormHeaderCard';
 import type { GrnSupplierOption } from '../components/form/GrnSupplierCombobox';
 import { GrnProductEntryTable } from '../components/form/GrnProductEntryTable';
@@ -39,12 +37,6 @@ import { CreateSupplierModal } from '../../supplier/components/CreateSupplierMod
 import type { SupplierSummary } from '../../supplier/types/supplier.types';
 import { AdminToast, type ToastState } from '../../admin/components';
 import '../../purchase-order/purchase-order.css';
-
-const mapPaymentMethod = (method: PaymentMethod): string => {
-  if (method === 'Cash') return 'CASH';
-  if (method === 'Bank') return 'BANK';
-  return 'AP';
-};
 
 const computeLineTotal = (qty: number, unitPrice: number, discountAmount = 0): number => {
   const gross = Math.max(0, qty) * Math.max(0, unitPrice);
@@ -91,8 +83,9 @@ const generateBatchCode = (productCode: string, lotIndex = 1, isExchange = false
 
 const mapDtoToItems = (dto: BackendGoodsReceiptDto): GrnItemDetail[] =>
   (dto.lines ?? []).map((l) => {
-    const manageBatch = !!(
-      l.hasBatches ||
+    const hasBatches = Boolean(l.hasBatches);
+    const manageBatch = Boolean(
+      hasBatches ||
       l.batchCode ||
       l.manufactureDate ||
       l.expiryDate
@@ -104,17 +97,18 @@ const mapDtoToItems = (dto: BackendGoodsReceiptDto): GrnItemDetail[] =>
       conversionRate: l.conversionRate ?? 1,
       productCode: l.productCode,
       productName: l.productName,
-      unit: l.unitName || l.unit,
-      orderedQty: l.acceptedQty,
-      receivedQty: l.acceptedQty,
-      acceptedQty: l.acceptedQty,
+      unit: l.unitName,
+      orderedQty: l.receivedQty,
+      receivedQty: l.receivedQty,
+      acceptedQty: l.receivedQty,
       differenceQty: 0,
       unitPrice: l.unitPrice,
+      discountAmount: l.discountAmount ?? 0,
       lineTotal: l.lineAmount,
-      batchCode: l.batchCode || (manageBatch ? generateBatchCode(l.productCode) : ''),
+      batchCode: l.batchCode || '',
       manufactureDate: toDateInput(l.manufactureDate),
       expiryDate: toDateInput(l.expiryDate),
-      hasBatches: l.hasBatches,
+      hasBatches,
       manageBatch,
       isSplitLine: false,
       note: l.note,
@@ -180,8 +174,9 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
     return `${y}-${m}-${d}T${hh}:${mm}`;
   });
   const [invoiceNo, setInvoiceNo] = useState('');
-  const [paymentTerm, setPaymentTerm] = useState<PaymentTerm>('30');
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('Cash');
+  const [rowVersion, setRowVersion] = useState<number>(1);
+  const [paidAmount, setPaidAmount] = useState<number>(0);
+  const [paymentMethod, setPaymentMethod] = useState<GrnCashPaymentMethod>('CASH');
   const [notes, setNotes] = useState('');
   const [items, setItems] = useState<GrnItemDetail[]>([]);
   const [discountAmount, setDiscountAmount] = useState<number>(0);
@@ -209,10 +204,12 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
       setSupplierId(dto.supplierId);
       setSupplierName(dto.supplierName);
       setInvoiceNo(dto.invoiceNo || '');
+      setRowVersion(dto.rowVersion ?? 1);
       setDiscountAmount(Number(dto.discountAmount) || 0);
+      setPaidAmount(Number(dto.paidAmount) || 0);
       setNotes(dto.note || '');
-      if (dto.receivedAtUtc) {
-        const d = new Date(dto.receivedAtUtc);
+      if (dto.createdAt) {
+        const d = new Date(dto.createdAt);
         const day = String(d.getDate()).padStart(2, '0');
         const month = String(d.getMonth() + 1).padStart(2, '0');
         const year = d.getFullYear();
@@ -220,8 +217,10 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
         const mm = String(d.getMinutes()).padStart(2, '0');
         setReceiptTime(`${year}-${month}-${day}T${hh}:${mm}`);
       }
-      if (dto.paymentMethod) {
-        setPaymentMethod(dto.paymentMethod as PaymentMethod);
+      if (dto.paymentMethod === 'BANK_TRANSFER' || dto.paymentMethod === 'BANK') {
+        setPaymentMethod('BANK_TRANSFER');
+      } else {
+        setPaymentMethod('CASH');
       }
       setItems(mapDtoToItems(dto));
       if (dto.status && dto.status !== 'DRAFT' && (isConfirmMode || isEditMode)) {
@@ -416,6 +415,7 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
         return next;
       }
 
+      const isBatchTracked = Boolean(prod.hasBatches);
       const newRow: GrnItemDetail = {
         id: `grn-manual-${prod.id}-${unitName}-${Date.now()}`,
         productId: prod.id,
@@ -431,8 +431,8 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
         unitPrice,
         discountAmount: 0,
         lineTotal: unitPrice,
-        hasBatches: false,
-        manageBatch: false,
+        hasBatches: isBatchTracked,
+        manageBatch: isBatchTracked,
         batchCode: '',
         manufactureDate: '',
         expiryDate: '',
@@ -773,6 +773,7 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
       baseUnit: created.baseUnit,
       costPrice: created.costPrice,
       sellingPrice: created.sellingPrice,
+      hasBatches: Boolean(created.hasBatches ?? data.hasBatches),
       unitPrices: (data.uomConversions || []).map((u) => ({
         id: u.id,
         unitName: u.unitName,
@@ -790,24 +791,18 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
     }
   };
 
-  const validateForm = (): boolean => {
+  const subTotal = items.reduce((sum, it) => sum + (Number(it.lineTotal) || 0), 0);
+  const effectiveDiscount = Math.min(subTotal, Math.max(0, discountAmount));
+  const grandTotal = Math.max(0, subTotal - effectiveDiscount);
+  const effectivePaidAmount = Math.min(grandTotal, Math.max(0, paidAmount));
+
+  const validateForm = (isDraft: boolean): boolean => {
     if (!branchId) {
       showToast('Vui lòng chọn chi nhánh nhận hàng!', 'error');
       return false;
     }
     if (!supplierId) {
       showToast('Vui lòng chọn nhà cung cấp!', 'error');
-      return false;
-    }
-    if (receiptTime) {
-      const selectedTime = new Date(receiptTime);
-      if (!Number.isNaN(selectedTime.getTime()) && selectedTime.getTime() > Date.now() + 60_000) {
-        showToast('Ngày / giờ nhập không được ở trong tương lai!', 'error');
-        return false;
-      }
-    }
-    if (paymentMethod === 'Credit' && !isValidCreditPaymentTerm(paymentTerm)) {
-      showToast('Hạn thanh toán phải là số nguyên lớn hơn 1 ngày!', 'error');
       return false;
     }
     if (items.length === 0) {
@@ -822,8 +817,8 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
         return false;
       }
       const hasBatchList = Boolean(it.batches && it.batches.length > 0);
-      const isBatch = Boolean(hasBatchList || it.hasBatches || it.manageBatch);
-      if (isBatch) {
+      const requiresBatch = Boolean(it.hasBatches || it.manageBatch || hasBatchList);
+      if (!isDraft && requiresBatch) {
         if (hasBatchList) {
           const invalidLot = it.batches!.find((b) => !b.batchCode?.trim() || !b.expiryDate?.trim());
           if (invalidLot) {
@@ -831,7 +826,10 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
             return false;
           }
         } else if (!it.batchCode?.trim() || !it.expiryDate?.trim()) {
-          showToast(`${it.productCode}: đang quản lý theo lô — bắt buộc mã lô và hạn sử dụng.`, 'error');
+          showToast(
+            `${it.productCode} (${it.productName}): sản phẩm quản lý theo lô — vui lòng bấm "+ Thêm lô" để nhập mã lô và hạn sử dụng.`,
+            'error'
+          );
           return false;
         }
       }
@@ -840,65 +838,89 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
     return true;
   };
 
-  const buildCreateCommand = (autoComplete: boolean) => ({
-    supplierId,
-    branchId,
-    invoiceNo: invoiceNo || undefined,
-    discountAmount,
-    paymentMethod: mapPaymentMethod(paymentMethod),
-    paymentDueDate:
-      paymentMethod === 'Credit' && isValidCreditPaymentTerm(paymentTerm)
-        ? new Date(Date.now() + Number(paymentTerm) * 86_400_000).toISOString()
-        : undefined,
-    note: notes || undefined,
-    autoComplete,
-    lines: items.map((it) => {
-      const hasBatchList = Boolean(it.batches && it.batches.length > 0);
-      const isBatch = Boolean(hasBatchList || it.hasBatches || it.manageBatch);
-      const validBatches =
-        hasBatchList && it.batches
-          ? it.batches
-            .filter((b) => (Number(b.acceptedQty) || 0) > 0)
-            .map((b) => ({
-              batchCode: b.batchCode,
-              manufactureDate: b.manufactureDate || undefined,
-              expiryDate: b.expiryDate,
-              acceptedQty: Number(b.acceptedQty) || 0,
-            }))
-          : undefined;
-      const accepted = Number(it.receivedQty) || 0;
-      return {
-        productId: it.productId,
-        unitId: it.unitId || undefined,
-        unitName: it.unit || undefined,
-        conversionRate: it.conversionRate && it.conversionRate > 0 ? it.conversionRate : undefined,
-        acceptedQty: accepted,
-        unitPrice: it.unitPrice,
-        discountAmount: Number(it.discountAmount) || 0,
-        manageBatch: isBatch,
-        batchCode: !validBatches && isBatch ? it.batchCode || undefined : undefined,
-        manufactureDate: !validBatches && isBatch ? it.manufactureDate || undefined : undefined,
-        expiryDate: !validBatches && isBatch ? it.expiryDate || undefined : undefined,
-        batches: validBatches,
-        note: it.note,
-      };
-    }),
-  });
+  const buildCreateCommand = (isDraft: boolean) => {
+    // Tách phẳng mỗi lô hàng thành 1 dòng GoodsReceiptDetail để map 1-1 với BranchStockId
+    const flattenedLines = items.flatMap((it) => {
+      const lineDiscount = Math.max(0, Number(it.discountAmount) || 0);
+      const validBatches = (it.batches ?? []).filter((b) => (Number(b.acceptedQty) || 0) > 0);
+
+      if (validBatches.length > 0) {
+        const totalBatchQty = validBatches.reduce((sum, b) => sum + (Number(b.acceptedQty) || 0), 0);
+        let allocatedDiscount = 0;
+
+        return validBatches.map((b, idx) => {
+          const batchQty = Number(b.acceptedQty) || 0;
+          const isLast = idx === validBatches.length - 1;
+          const shareDiscount =
+            lineDiscount > 0 && totalBatchQty > 0
+              ? isLast
+                ? Math.max(0, lineDiscount - allocatedDiscount)
+                : Math.round((lineDiscount * batchQty) / totalBatchQty)
+              : 0;
+          allocatedDiscount += shareDiscount;
+
+          return {
+            productId: it.productId,
+            unitId: it.unitId || null,
+            receivedQty: batchQty,
+            unitPrice: Number(it.unitPrice) || 0,
+            discountAmount: shareDiscount,
+            batchCode: b.batchCode?.trim() || null,
+            manufactureDate: b.manufactureDate ? new Date(b.manufactureDate).toISOString() : null,
+            expiryDate: b.expiryDate ? new Date(b.expiryDate).toISOString() : null,
+            note: it.note?.trim() || null,
+          };
+        });
+      }
+
+      return [
+        {
+          productId: it.productId,
+          unitId: it.unitId || null,
+          receivedQty: Number(it.receivedQty) || 0,
+          unitPrice: Number(it.unitPrice) || 0,
+          discountAmount: lineDiscount,
+          batchCode: it.batchCode?.trim() || null,
+          manufactureDate: it.manufactureDate ? new Date(it.manufactureDate).toISOString() : null,
+          expiryDate: it.expiryDate ? new Date(it.expiryDate).toISOString() : null,
+          note: it.note?.trim() || null,
+        },
+      ];
+    });
+
+    return {
+      branchId,
+      supplierId,
+      invoiceNo: invoiceNo.trim() || null,
+      discountAmount: effectiveDiscount,
+      paidAmount: effectivePaidAmount,
+      paymentMethod: effectivePaidAmount > 0 ? paymentMethod : null,
+      note: notes.trim() || null,
+      isDraft,
+      lines: flattenedLines,
+    };
+  };
 
   const submitReceipt = async (autoComplete: boolean) => {
-    if (!validateForm()) return;
+    const isDraft = !autoComplete;
+    if (!validateForm(isDraft)) return;
     setIsSaving(true);
     try {
-      const command = buildCreateCommand(false);
       let saved: BackendGoodsReceiptDto;
 
       if (!isCreateMode && id && receiptStatus === 'DRAFT') {
-        saved = await goodsReceiptApi.updateDraftGoodsReceipt(id, command);
+        const draftPayload = { ...buildCreateCommand(true), rowVersion };
+        saved = await goodsReceiptApi.updateDraftGoodsReceipt(id, draftPayload);
         if (autoComplete) {
-          saved = await goodsReceiptApi.completeGoodsReceipt(saved.id, notes);
+          saved = await goodsReceiptApi.completeGoodsReceipt(saved.id, {
+            rowVersion: saved.rowVersion,
+            paidAmount: effectivePaidAmount,
+            paymentMethod: effectivePaidAmount > 0 ? paymentMethod : null,
+            note: notes.trim() || undefined,
+          });
         }
       } else {
-        saved = await goodsReceiptApi.createGoodsReceipt(buildCreateCommand(autoComplete));
+        saved = await goodsReceiptApi.createGoodsReceipt(buildCreateCommand(isDraft));
       }
 
       showToast(
@@ -1057,13 +1079,11 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
               supplierName={supplierName}
               receiptTime={receiptTime}
               invoiceNo={invoiceNo}
-              paymentTerm={paymentTerm}
+              subTotal={subTotal}
+              discountAmount={effectiveDiscount}
+              grandTotal={grandTotal}
+              paidAmount={effectivePaidAmount}
               paymentMethod={paymentMethod}
-              subTotal={items.reduce((sum, it) => sum + (Number(it.lineTotal) || 0), 0)}
-              discountAmount={Math.min(
-                items.reduce((sum, it) => sum + (Number(it.lineTotal) || 0), 0),
-                Math.max(0, discountAmount)
-              )}
               role={role}
               employeeBranchId={employeeBranchId}
               readOnly={isReadOnly || !isCreateMode}
@@ -1082,21 +1102,14 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
               onOpenCreateSupplier={() => setIsCreateSupplierOpen(true)}
               onReceiptTimeChange={setReceiptTime}
               onInvoiceNoChange={setInvoiceNo}
-              onPaymentTermChange={setPaymentTerm}
-              onPaymentMethodChange={setPaymentMethod}
               onDiscountAmountChange={setDiscountAmount}
+              onPaidAmountChange={setPaidAmount}
+              onPaymentMethodChange={setPaymentMethod}
             />
 
             <GrnFormFooter
               notes={notes}
-              totalAmount={Math.max(
-                0,
-                items.reduce((sum, it) => sum + (Number(it.lineTotal) || 0), 0) -
-                Math.min(
-                  items.reduce((sum, it) => sum + (Number(it.lineTotal) || 0), 0),
-                  Math.max(0, discountAmount)
-                )
-              )}
+              totalAmount={grandTotal}
               totalItemsCount={items.length}
               readOnly={isReadOnly}
               isSaving={isSaving}
