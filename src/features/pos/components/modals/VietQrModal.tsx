@@ -34,8 +34,13 @@ interface Props {
   onClose: () => void;
   onCancelOrder?: () => void;
   onConfirmAndPrint: () => void;
+  /** Khi khách chuyển khoản thiếu -> thu phần còn thiếu bằng tiền mặt tại quầy và hoàn tất đơn. */
+  onSettleRemainingByCash?: () => void;
+  /** Khi khách chuyển khoản thừa -> ghi nhận lấy tiền mặt trong két thối lại phần dư và in bill. */
+  onRefundOverpaymentAndPrint?: () => Promise<void> | void;
 }
 
+/** Modal thanh toán chuyển khoản VietQR động (hỗ trợ cả xác nhận thủ công MANUAL và SePay tự động, xử lý chuyển thiếu & chuyển thừa). */
 export const VietQrModal: FC<Props> = ({
   isOpen,
   branchId,
@@ -45,10 +50,13 @@ export const VietQrModal: FC<Props> = ({
   onClose,
   onCancelOrder,
   onConfirmAndPrint,
+  onSettleRemainingByCash,
+  onRefundOverpaymentAndPrint,
 }) => {
   const { user } = useAuthStore();
   const currentTenantId = user?.tenantId;
 
+  /** Tính số giây đếm ngược còn lại trước khi đơn chờ VietQR hết hạn. */
   const getRemainingSeconds = () => {
     if (!expiresAtMs) return 300;
     return Math.max(0, Math.ceil((expiresAtMs - Date.now()) / 1000));
@@ -65,6 +73,12 @@ export const VietQrModal: FC<Props> = ({
     paidAmount: number;
     remainingAmount: number;
   } | null>(null);
+  const [overpaidInfo, setOverpaidInfo] = useState<{
+    expectedAmount: number;
+    totalPaid: number;
+    overpaidAmount: number;
+  } | null>(null);
+  const [isRefundingOverpayment, setIsRefundingOverpayment] = useState(false);
   const [qrTemplate, setQrTemplate] = useState<'qr_only' | 'compact2'>('qr_only');
   const [isVoiceEnabled, setIsVoiceEnabled] = useState<boolean>(() => isPaymentVoiceEnabled());
 
@@ -85,6 +99,7 @@ export const VietQrModal: FC<Props> = ({
     };
   }, []);
 
+  /** Lên lịch tự động xác nhận và mở hóa đơn in sau 1 giây khi SePay xác nhận đã chuyển đủ tiền. */
   const scheduleConfirmAndPrint = useCallback(() => {
     if (hasTriggeredConfirmRef.current) return;
     hasTriggeredConfirmRef.current = true;
@@ -130,6 +145,8 @@ export const VietQrModal: FC<Props> = ({
     setIsConfigLoading(true);
     setConfigError(null);
     setPartialPayment(null);
+    setOverpaidInfo(null);
+    setIsRefundingOverpayment(false);
     setBankCode('');
     setBankName('');
     setBankAccountNumber('');
@@ -190,13 +207,24 @@ export const VietQrModal: FC<Props> = ({
       try {
         const statusData = await posOrderApi.checkOrderPaymentStatus(orderCode);
         if (statusData?.isPaid) {
+          const expected = statusData.expectedBankAmount || amount;
+          const overpaid = Math.max(0, Number(statusData.overpaidAmount ?? 0));
           announcePaymentReceived({
             orderCode,
-            totalPaid: statusData.finalAmount || statusData.depositAmount || amount,
+            totalPaid: expected + overpaid,
             remainingAmount: 0,
             isFullPayment: true,
           });
-          scheduleConfirmAndPrint();
+          if (overpaid > 0 && !statusData.overpaidRefunded) {
+            setOverpaidInfo({
+              expectedAmount: expected,
+              totalPaid: expected + overpaid,
+              overpaidAmount: overpaid,
+            });
+            setIsSuccessPaid(true);
+          } else {
+            scheduleConfirmAndPrint();
+          }
         } else if (statusData?.paymentStatus === 'PARTIALLY_PAID') {
           const paidSoFar = statusData.depositAmount || 0;
           const remainingAmt = statusData.remainingAmount || 0;
@@ -277,7 +305,7 @@ export const VietQrModal: FC<Props> = ({
         )}&accountName=${encodeURIComponent(bankAccountName)}`
       : '';
 
-  // Thao tác kiểm tra thanh toán ngay
+  /** Gọi API kiểm tra trạng thái thanh toán VietQR tức thì (hỗ trợ phát hiện đủ tiền, chuyển thiếu và chuyển thừa). */
   const handleCheckPayment = async () => {
     unlockPaymentAudio();
     setIsChecking(true);
@@ -285,13 +313,24 @@ export const VietQrModal: FC<Props> = ({
     try {
       const statusData = await posOrderApi.checkOrderPaymentStatus(orderCode);
       if (statusData?.isPaid) {
+        const expected = statusData.expectedBankAmount || amount;
+        const overpaid = Math.max(0, Number(statusData.overpaidAmount ?? 0));
         announcePaymentReceived({
           orderCode,
-          totalPaid: statusData.finalAmount || statusData.depositAmount || amount,
+          totalPaid: expected + overpaid,
           remainingAmount: 0,
           isFullPayment: true,
         });
-        scheduleConfirmAndPrint();
+        if (overpaid > 0 && !statusData.overpaidRefunded) {
+          setOverpaidInfo({
+            expectedAmount: expected,
+            totalPaid: expected + overpaid,
+            overpaidAmount: overpaid,
+          });
+          setIsSuccessPaid(true);
+        } else {
+          scheduleConfirmAndPrint();
+        }
         return;
       }
       if (statusData?.paymentStatus === 'PARTIALLY_PAID') {
@@ -323,6 +362,7 @@ export const VietQrModal: FC<Props> = ({
     }
   };
 
+  /** Sao chép nội dung chuyển khoản chuẩn vào clipboard. */
   const handleCopyContent = () => {
     navigator.clipboard?.writeText(transferContent);
     setCopiedContent(true);
@@ -387,6 +427,56 @@ export const VietQrModal: FC<Props> = ({
               <RefreshCw size={24} className="animate-spin pos-vietqr-spinner" />
               Đang tải tài khoản nhận tiền của chi nhánh...
             </div>
+          ) : isSuccessPaid && overpaidInfo ? (
+            <div className="pos-vietqr-success-box" style={{ gap: 12 }}>
+              <AlertTriangle size={44} color="#d97706" />
+              <div className="pos-vietqr-success-title" style={{ color: '#b45309' }}>
+                Khách đã chuyển thừa {overpaidInfo.overpaidAmount.toLocaleString('vi-VN')} đ
+              </div>
+              <div className="pos-vietqr-success-sub">
+                Đơn <b>{orderCode}</b> cần chuyển <b>{overpaidInfo.expectedAmount.toLocaleString('vi-VN')} đ</b>,
+                khách đã chuyển <b>{overpaidInfo.totalPaid.toLocaleString('vi-VN')} đ</b>.
+                Thu ngân vui lòng lấy <b>{overpaidInfo.overpaidAmount.toLocaleString('vi-VN')} đ</b> tiền mặt trong két thối lại cho khách.
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, justifyContent: 'center', marginTop: 6 }}>
+                {onRefundOverpaymentAndPrint && (
+                  <button
+                    type="button"
+                    disabled={isRefundingOverpayment}
+                    onClick={async () => {
+                      if (hasTriggeredConfirmRef.current || isRefundingOverpayment) return;
+                      hasTriggeredConfirmRef.current = true;
+                      setIsRefundingOverpayment(true);
+                      try {
+                        await onRefundOverpaymentAndPrint();
+                      } finally {
+                        setIsRefundingOverpayment(false);
+                      }
+                    }}
+                    className="pos-vietqr-btn-primary"
+                  >
+                    <Check size={14} />
+                    <span>
+                      {isRefundingOverpayment
+                        ? 'Đang ghi nhận...'
+                        : `Đã thối ${overpaidInfo.overpaidAmount.toLocaleString('vi-VN')} đ tiền mặt & In bill`}
+                    </span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={isRefundingOverpayment}
+                  onClick={() => {
+                    if (hasTriggeredConfirmRef.current) return;
+                    hasTriggeredConfirmRef.current = true;
+                    onConfirmAndPrintRef.current();
+                  }}
+                  className="pos-vietqr-btn-secondary"
+                >
+                  Chưa thối ngay · In bill trước
+                </button>
+              </div>
+            </div>
           ) : isSuccessPaid ? (
             <div className="pos-vietqr-success-box">
               <CheckCircle2 size={46} className="pos-vietqr-success-icon" />
@@ -405,7 +495,7 @@ export const VietQrModal: FC<Props> = ({
                   <div className="pos-vietqr-partial-text">
                     <AlertTriangle size={14} />
                     <span>
-                      Khách chuyển thiếu tiền — Đã nhận: {partialPayment.paidAmount.toLocaleString('vi-VN')} đ · Còn thiếu: {partialPayment.remainingAmount.toLocaleString('vi-VN')} đ
+                      Khách chuyển thiếu tiền — Đã nhận: {partialPayment.paidAmount.toLocaleString('vi-VN')} đ · Còn thiếu: {partialPayment.remainingAmount.toLocaleString('vi-VN')} đ (Quét lại mã QR bên dưới hoặc thu tiền mặt phần thiếu)
                     </span>
                   </div>
                 </div>
@@ -586,6 +676,21 @@ export const VietQrModal: FC<Props> = ({
             >
               Đóng
             </button>
+            {partialPayment && partialPayment.remainingAmount > 0 && onSettleRemainingByCash && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (hasTriggeredConfirmRef.current) return;
+                  hasTriggeredConfirmRef.current = true;
+                  onSettleRemainingByCash();
+                }}
+                className="pos-vietqr-btn-outline-primary"
+                title="Thu phần chênh lệch còn thiếu bằng tiền mặt tại quầy và hoàn tất hóa đơn"
+              >
+                <Check size={14} />
+                <span>Thu {partialPayment.remainingAmount.toLocaleString('vi-VN')} đ tiền mặt &amp; In bill</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {

@@ -11,6 +11,7 @@ interface Props {
   onSave: (customer: Customer) => void;
 }
 
+/** Modal tạo mới khách hàng nhanh ngay trên màn hình bán hàng POS (gọi POST /api/customers). */
 export const AddCustomerModal: FC<Props> = ({ isOpen, onClose, onSave }) => {
   const [customerCode, setCustomerCode] = useState('');
   const [name, setName] = useState('');
@@ -29,6 +30,7 @@ export const AddCustomerModal: FC<Props> = ({ isOpen, onClose, onSave }) => {
 
   if (!isOpen) return null;
 
+  /** Kiểm tra dữ liệu đầu vào và gọi API tạo khách hàng mới, sau đó chọn luôn cho đơn hàng hiện tại. */
   const handleSubmit = async () => {
     if (isSubmitting) return;
     setErrorMessage(null);

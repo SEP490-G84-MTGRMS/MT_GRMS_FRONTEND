@@ -6,7 +6,6 @@ import {
   posOrderApi,
   extractPosApiError,
   type PosInventoryBatchDto,
-  type PosSellablePackageDto,
 } from '../../api/posOrderApi';
 import { PosProductSearchInput } from '../PosProductSearchInput';
 import { resolveCartItemConversionRate } from '../PosCartTable';
@@ -65,14 +64,6 @@ const formatBatchUnitBreakdown = (product: Product, availableQty: number): strin
     : `${formatQuantity(whole)} ${largeName}`;
 };
 
-const getLocalTodayYmd = (): string => {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-};
-
 export const PosInventoryLookupModal: FC<Props> = ({
   isOpen,
   onClose,
@@ -93,7 +84,7 @@ export const PosInventoryLookupModal: FC<Props> = ({
   const inCartBaseByBatch = useMemo(() => {
     const map = new Map<string, number>();
     for (const item of cart) {
-      if (!item.batchId || item.packageId || item.id.startsWith('manual-')) continue;
+      if (!item.batchId || item.id.startsWith('manual-')) continue;
       const rate = resolveCartItemConversionRate(item);
       const qtyBase = Math.max(0, Number(item.quantity) || 0) * rate;
       const key = `${item.product.id}::${item.batchId}`;
@@ -101,11 +92,6 @@ export const PosInventoryLookupModal: FC<Props> = ({
     }
     return map;
   }, [cart]);
-
-  type SellablePackage = PosSellablePackageDto;
-
-  const isSellablePackage = (item: { status: string; expiryDate?: string | null }) =>
-    item.status === 'AVAILABLE' && (!item.expiryDate || item.expiryDate.slice(0, 10) >= getLocalTodayYmd());
 
   useEffect(() => {
     if (!isOpen) {
@@ -126,11 +112,6 @@ export const PosInventoryLookupModal: FC<Props> = ({
 
   const requestKey = `${currentBranchId}:${selectedProduct?.id || ''}`;
   const batches = batchResult?.key === requestKey ? batchResult.items : [];
-  const [packageResult, setPackageResult] = useState<{
-    key: string;
-    items: Array<{ batch: InventoryBatch; packageItem: SellablePackage }>;
-  } | null>(null);
-  const availablePackages = packageResult?.key === requestKey ? packageResult.items : [];
 
   // Tải các lô mẫu của các sản phẩm tại chi nhánh khi mở modal (bỏ qua khi đang khóa theo 1 sản phẩm)
   useEffect(() => {
@@ -174,7 +155,6 @@ export const PosInventoryLookupModal: FC<Props> = ({
   useEffect(() => {
     setBatchResult(null);
     setError('');
-    setPackageResult(null);
     if (!isOpen || !currentBranchId || !selectedProduct?.id) return;
     const controller = new AbortController();
     setLoading(true);
@@ -201,31 +181,6 @@ export const PosInventoryLookupModal: FC<Props> = ({
       });
     return () => controller.abort();
   }, [isOpen, currentBranchId, selectedProduct?.id, requestKey]);
-
-  useEffect(() => {
-    if (!isOpen || loading || error || batches.length === 0) return;
-    let active = true;
-    Promise.allSettled(
-      batches
-        .filter((batch) => batch.daysLeft == null || batch.daysLeft >= 0)
-        .map(async (batch) => {
-          const packages = await posOrderApi.getBatchPackages(batch.batchId);
-          return packages
-            .filter(isSellablePackage)
-            .map((packageItem) => ({ batch, packageItem }));
-        })
-    ).then((groups) => {
-      if (active) {
-        setPackageResult({
-          key: requestKey,
-          items: groups.flatMap((group) => (group.status === 'fulfilled' ? group.value : [])),
-        });
-      }
-    });
-    return () => {
-      active = false;
-    };
-  }, [isOpen, loading, error, batches, requestKey]);
 
   if (!isOpen) return null;
 
@@ -399,40 +354,6 @@ export const PosInventoryLookupModal: FC<Props> = ({
                     ))}
                   </tbody>
                 </table>
-
-                {availablePackages.length > 0 && (
-                  <section className="pos-inv-lookup-packages" aria-label="Khay còn bán">
-                    <div className="pos-inv-lookup-packages-title">
-                      Khay còn bán ({availablePackages.length})
-                    </div>
-                    {availablePackages.map(({ batch, packageItem: pkg }) => (
-                      <div key={pkg.id} className="pos-inv-lookup-package-row">
-                        <span>
-                          {pkg.internalCode} · Lô {batch.batchCode} · {formatQuantity(pkg.netWeight)} kg ·{' '}
-                          {pkg.sellingPrice.toLocaleString('vi-VN')} đ
-                        </span>
-                        <button
-                          type="button"
-                          className="pos-btn-secondary"
-                          onClick={() => {
-                            onSelectBatchToCart?.(
-                              selectedProduct,
-                              batch.batchId,
-                              batch.batchCode,
-                              pkg.expiryDate || batch.expiryDate || undefined,
-                              0,
-                              pkg,
-                              pkg.netWeight
-                            );
-                            onClose();
-                          }}
-                        >
-                          Chọn khay
-                        </button>
-                      </div>
-                    ))}
-                  </section>
-                )}
               </>
             ) : (
               <table className="pos-shift-table pos-inv-lookup-table" aria-label="Danh sách lô mẫu">

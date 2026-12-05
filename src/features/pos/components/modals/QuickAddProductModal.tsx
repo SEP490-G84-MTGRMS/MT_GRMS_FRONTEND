@@ -1,49 +1,101 @@
 import { useState, useEffect } from 'react';
 import type { FC, FormEvent } from 'react';
-import { Loader2, AlertCircle, X } from 'lucide-react';
+import { Loader2, AlertCircle, Sparkles, X } from 'lucide-react';
 import type { Product } from '../../types/pos.types';
-import { productApi } from '../../../product/api/productApi';
-import { extractPosApiError } from '../../api/posOrderApi';
+import { posOrderApi, extractPosApiError } from '../../api/posOrderApi';
 
 interface Props {
   isOpen: boolean;
+  branchId: string;
   initialName?: string;
+  initialBarcode?: string;
   onClose: () => void;
   onCreated: (product: Product) => void;
 }
 
+/** Modal thêm nhanh hàng hóa ngay tại quầy POS kèm nhập tồn ban đầu (không cho bán âm) và tự gợi ý theo mã vạch. */
 export const QuickAddProductModal: FC<Props> = ({
   isOpen,
+  branchId,
   initialName = '',
+  initialBarcode = '',
   onClose,
   onCreated,
 }) => {
   const [name, setName] = useState(initialName);
   const [sku, setSku] = useState('');
-  const [barcode, setBarcode] = useState('');
+  const [barcode, setBarcode] = useState(initialBarcode);
   const [unit, setUnit] = useState('Cái');
   const [sellingPrice, setSellingPrice] = useState('');
   const [costPrice, setCostPrice] = useState('');
   const [initialStock, setInitialStock] = useState('10');
   const [hasBatches, setHasBatches] = useState(false);
   const [expiryDate, setExpiryDate] = useState('');
+  const [sellRawByWeight, setSellRawByWeight] = useState(false);
+  const [suggestedCategoryId, setSuggestedCategoryId] = useState<string | undefined>(undefined);
+  const [suggestionHint, setSuggestionHint] = useState<string | null>(null);
+  const [isLookingUpSuggestion, setIsLookingUpSuggestion] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (isOpen) {
-      setName(initialName.trim());
-      setSku('');
-      setBarcode('');
-      setUnit('Cái');
-      setSellingPrice('');
-      setCostPrice('');
-      setInitialStock('10');
-      setHasBatches(false);
-      setExpiryDate('');
-      setErrorMessage(null);
+  /** Gọi API gợi ý thông tin sản phẩm mẫu theo mã vạch từ dữ liệu chi nhánh khác trong gian hàng. */
+  const lookupBarcodeSuggestion = async (rawCode: string) => {
+    const trimmed = rawCode.trim();
+    if (!trimmed || !branchId) return;
+    try {
+      setIsLookingUpSuggestion(true);
+      const suggestion = await posOrderApi.suggestProductByBarcode(trimmed, branchId);
+      if (!suggestion) {
+        setSuggestionHint(null);
+        return;
+      }
+      if (!name.trim()) {
+        setName(suggestion.name);
+      }
+      setUnit(suggestion.baseUnit || 'Cái');
+      if (suggestion.sellingPrice > 0) {
+        setSellingPrice(String(suggestion.sellingPrice));
+      }
+      if (suggestion.costPrice > 0) {
+        setCostPrice(String(suggestion.costPrice));
+      }
+      setHasBatches(Boolean(suggestion.hasBatches));
+      setSellRawByWeight(Boolean(suggestion.sellRawByWeight));
+      setSuggestedCategoryId(suggestion.categoryId || undefined);
+      setSuggestionHint(`Đã tự động gợi ý "${suggestion.name}" từ dữ liệu mẫu hệ thống.`);
+    } catch {
+      setSuggestionHint(null);
+    } finally {
+      setIsLookingUpSuggestion(false);
     }
-  }, [isOpen, initialName]);
+  };
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const trimmedInitial = initialName.trim();
+    const looksLikeBarcode = Boolean(initialBarcode.trim()) || (/^[0-9A-Za-z-_]{6,}$/.test(trimmedInitial) && !/\s/.test(trimmedInitial));
+    const resolvedBarcode = initialBarcode.trim() || (looksLikeBarcode ? trimmedInitial : '');
+    const resolvedName = looksLikeBarcode && !initialBarcode.trim() ? '' : trimmedInitial;
+
+    setName(resolvedName);
+    setSku('');
+    setBarcode(resolvedBarcode);
+    setUnit('Cái');
+    setSellingPrice('');
+    setCostPrice('');
+    setInitialStock('10');
+    setHasBatches(false);
+    setExpiryDate('');
+    setSellRawByWeight(false);
+    setSuggestedCategoryId(undefined);
+    setSuggestionHint(null);
+    setErrorMessage(null);
+
+    if (resolvedBarcode) {
+      void lookupBarcodeSuggestion(resolvedBarcode);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, initialName, initialBarcode, branchId]);
 
   if (!isOpen) return null;
 
@@ -55,9 +107,16 @@ export const QuickAddProductModal: FC<Props> = ({
     const trimmedName = name.trim();
     const parsedPrice = Number(sellingPrice);
     const parsedCost = Number(costPrice) || 0;
-    const parsedStock = Math.max(0, Math.floor(Number(initialStock) || 0));
+    const rawStock = Number(initialStock);
+    const parsedStock = sellRawByWeight
+      ? Math.round(rawStock * 1000) / 1000
+      : Math.floor(rawStock);
     const trimmedUnit = unit.trim() || 'Cái';
 
+    if (!branchId) {
+      setErrorMessage('Không xác định được chi nhánh hiện tại để lưu sản phẩm.');
+      return;
+    }
     if (!trimmedName) {
       setErrorMessage('Vui lòng nhập tên sản phẩm.');
       return;
@@ -66,55 +125,32 @@ export const QuickAddProductModal: FC<Props> = ({
       setErrorMessage('Vui lòng nhập giá bán hợp lệ.');
       return;
     }
-
-    const generatedSku = sku.trim() || `SP-${Date.now().toString().slice(-6)}`;
-    const finalBarcode = barcode.trim() || generatedSku;
+    if (!Number.isFinite(parsedStock) || parsedStock <= 0) {
+      setErrorMessage('Hệ thống không cho phép bán âm. Vui lòng nhập số lượng tồn ban đầu lớn hơn 0.');
+      return;
+    }
 
     try {
       setIsSubmitting(true);
-      let createdId = `prod-${Date.now()}`;
-      try {
-        const res = await productApi.createProduct({
-          name: trimmedName,
-          sku: generatedSku,
-          barcode: finalBarcode,
-          baseUnit: trimmedUnit,
-          sellingPrice: parsedPrice,
-          costPrice: parsedCost,
-          status: 'Active',
-        } as any);
-        if (res?.id) createdId = res.id;
-      } catch {
-        // Fallback to local POS product if mock endpoint rejects partial payload
-      }
-
-      const newProduct: Product = {
-        id: createdId,
-        sku: generatedSku,
-        barcode: finalBarcode,
+      const createdProduct = await posOrderApi.quickCreateProduct({
+        branchId,
         name: trimmedName,
-        spec: '',
-        category: 'Khác',
+        sku: sku.trim() || undefined,
+        barcode: barcode.trim() || undefined,
         baseUnit: trimmedUnit,
-        basePrice: parsedPrice,
+        sellingPrice: parsedPrice,
         costPrice: parsedCost,
-        quantityOnHand: parsedStock,
+        initialStock: parsedStock,
+        categoryId: suggestedCategoryId,
         hasBatches,
-        expiryDate: hasBatches && expiryDate ? expiryDate : undefined,
-        unitPrices: [
-          {
-            unitName: trimmedUnit,
-            conversionRate: 1,
-            price: parsedPrice,
-            isBaseUnit: true,
-          },
-        ],
-      };
+        expiryDate: hasBatches && expiryDate ? expiryDate : null,
+        sellRawByWeight,
+      });
 
-      onCreated(newProduct);
+      onCreated(createdProduct);
       onClose();
     } catch (err: unknown) {
-      setErrorMessage(extractPosApiError(err, 'Không thể tạo sản phẩm mới.'));
+      setErrorMessage(extractPosApiError(err, 'Không thể tạo sản phẩm mới tại quầy.'));
     } finally {
       setIsSubmitting(false);
     }
@@ -124,7 +160,7 @@ export const QuickAddProductModal: FC<Props> = ({
     <div className="pos-modal-overlay" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div className="pos-modal-dialog pos-kv-clean-modal" style={{ maxWidth: 640 }}>
         <div className="pos-kv-clean-modal-header">
-          <h3>Thêm sản phẩm mới</h3>
+          <h3>Thêm nhanh hàng hóa &amp; Nhập tồn tại quầy</h3>
           <button type="button" className="pos-kv-clean-modal-close" onClick={onClose} aria-label="Đóng">
             <X size={18} />
           </button>
@@ -139,6 +175,26 @@ export const QuickAddProductModal: FC<Props> = ({
               </div>
             )}
 
+            {suggestionHint && (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  padding: '8px 12px',
+                  marginBottom: 14,
+                  borderRadius: 6,
+                  background: '#ecfdf5',
+                  color: '#065f46',
+                  fontSize: 13,
+                  border: '1px solid #a7f3d0',
+                }}
+              >
+                <Sparkles size={15} style={{ flexShrink: 0 }} />
+                <span>{suggestionHint}</span>
+              </div>
+            )}
+
             <div className="pos-kv-form-grid">
               <div className="pos-kv-form-col">
                 <div className="pos-kv-field">
@@ -147,12 +203,12 @@ export const QuickAddProductModal: FC<Props> = ({
                     type="text"
                     value={sku}
                     onChange={(e) => setSku(e.target.value)}
-                    placeholder="Mã tự động"
+                    placeholder="Tự động sinh nếu để trống"
                     className="pos-kv-line-input"
                   />
                 </div>
                 <div className="pos-kv-field">
-                  <label>Tên sản phẩm</label>
+                  <label>Tên sản phẩm *</label>
                   <input
                     type="text"
                     value={name}
@@ -163,16 +219,51 @@ export const QuickAddProductModal: FC<Props> = ({
                   />
                 </div>
                 <div className="pos-kv-field">
-                  <label>Mã vạch</label>
+                  <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span>Mã vạch</span>
+                    {barcode.trim() && (
+                      <button
+                        type="button"
+                        onClick={() => void lookupBarcodeSuggestion(barcode)}
+                        disabled={isLookingUpSuggestion}
+                        style={{
+                          border: 'none',
+                          background: 'transparent',
+                          color: '#0d7c66',
+                          fontSize: 12,
+                          cursor: 'pointer',
+                          padding: 0,
+                        }}
+                      >
+                        {isLookingUpSuggestion ? 'Đang gợi ý...' : 'Gợi ý từ mã'}
+                      </button>
+                    )}
+                  </label>
                   <input
                     type="text"
                     value={barcode}
                     onChange={(e) => setBarcode(e.target.value)}
+                    onBlur={() => {
+                      if (barcode.trim() && !name.trim()) {
+                        void lookupBarcodeSuggestion(barcode);
+                      }
+                    }}
                     placeholder="Quét hoặc nhập mã vạch"
                     className="pos-kv-line-input"
                   />
                 </div>
                 <div className="pos-kv-field" style={{ paddingTop: 4 }}>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={sellRawByWeight}
+                      onChange={(e) => setSellRawByWeight(e.target.checked)}
+                      style={{ accentColor: '#0d7c66' }}
+                    />
+                    <span>Cho phép bán số lẻ theo cân (VD: 0.5 kg)</span>
+                  </label>
+                </div>
+                <div className="pos-kv-field" style={{ paddingTop: 2 }}>
                   <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
                     <input
                       type="checkbox"
@@ -206,12 +297,12 @@ export const QuickAddProductModal: FC<Props> = ({
                     type="text"
                     value={unit}
                     onChange={(e) => setUnit(e.target.value)}
-                    placeholder="Cái, Hộp, Chai..."
+                    placeholder="Cái, Hộp, Chai, Kg..."
                     className="pos-kv-line-input"
                   />
                 </div>
                 <div className="pos-kv-field">
-                  <label>Giá bán</label>
+                  <label>Giá bán *</label>
                   <input
                     type="number"
                     min={0}
@@ -235,11 +326,11 @@ export const QuickAddProductModal: FC<Props> = ({
                   />
                 </div>
                 <div className="pos-kv-field">
-                  <label>Tồn ban đầu</label>
+                  <label>Số lượng nhập nhanh ban đầu *</label>
                   <input
                     type="number"
-                    min={0}
-                    step={1}
+                    min={sellRawByWeight ? 0.01 : 1}
+                    step={sellRawByWeight ? 'any' : 1}
                     value={initialStock}
                     onChange={(e) => setInitialStock(e.target.value)}
                     placeholder="10"

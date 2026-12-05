@@ -10,6 +10,11 @@ vi.mock('../../../api/httpClient', () => ({
 }));
 
 describe('posOrderApi Integration Tests', () => {
+  it('does not expose removed preorder operations', () => {
+    expect(posOrderApi).not.toHaveProperty('createPreOrder');
+    expect(posOrderApi).not.toHaveProperty('fulfillPreOrder');
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
   });
@@ -48,7 +53,7 @@ describe('posOrderApi Integration Tests', () => {
       });
 
       expect(httpClient.post).toHaveBeenCalledWith(
-        '/orders',
+        '/v1/pos/orders',
         expect.objectContaining({
           branchId: 'branch-1',
           paymentMethod: 'CASH',
@@ -106,7 +111,7 @@ describe('posOrderApi Integration Tests', () => {
       });
 
       expect(httpClient.post).toHaveBeenCalledWith(
-        '/orders',
+        '/v1/pos/orders',
         expect.objectContaining({
           customerId: '11111111-aaaa-aaaa-aaaa-111111111111',
           paymentMethod: 'CREDIT',

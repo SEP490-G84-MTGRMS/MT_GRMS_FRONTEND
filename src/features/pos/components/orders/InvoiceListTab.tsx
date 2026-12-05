@@ -77,9 +77,10 @@ interface InvoiceListTabProps {
   onOpenReturnExchange: (invoice: InvoiceDTO) => void;
   onOpenCancelInvoice: (invoice: InvoiceDTO) => void;
   onOpenReturnDetail: (record: ReturnRecord) => void;
+  onRefundOverpayment?: (invoice: InvoiceDTO) => void;
 }
 
-/** Tab danh sách Hóa đơn bán lẻ: tự quản lý sắp xếp, phân trang và đóng/mở chi tiết dòng. */
+/** Tab danh sách hóa đơn: tự quản lý sắp xếp, phân trang và đóng/mở chi tiết dòng. */
 export const InvoiceListTab: FC<InvoiceListTabProps> = ({
   invoices,
   returnRecordsByOrder,
@@ -91,6 +92,7 @@ export const InvoiceListTab: FC<InvoiceListTabProps> = ({
   onOpenReturnExchange,
   onOpenCancelInvoice,
   onOpenReturnDetail,
+  onRefundOverpayment,
 }) => {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(15);
@@ -141,7 +143,7 @@ export const InvoiceListTab: FC<InvoiceListTabProps> = ({
   return (
     <div className="inv-table-card">
       <div className="inv-card-header">
-        <h3 className="inv-card-title">Hóa đơn bán lẻ</h3>
+        <h3 className="inv-card-title">Danh sách hóa đơn</h3>
         <div className="inv-card-summary">
           <span>{invoices.length} hóa đơn</span>
           <span className="inv-card-summary-sep">·</span>
@@ -343,6 +345,19 @@ export const InvoiceListTab: FC<InvoiceListTabProps> = ({
                           <Printer size={13} />
                           <span>In</span>
                         </button>
+                        {isCompleted && (inv.overpaidAmount ?? 0) > 0 && !inv.overpaidRefunded && onRefundOverpayment && (
+                          <button
+                            type="button"
+                            className="inv-act-btn inv-act-btn--amber"
+                            title={`Thối lại ${Math.round(inv.overpaidAmount ?? 0).toLocaleString('vi-VN')} đ chuyển khoản dư`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onRefundOverpayment(inv);
+                            }}
+                          >
+                            Thối thừa
+                          </button>
+                        )}
                         {isCompleted && (
                           <button
                             type="button"

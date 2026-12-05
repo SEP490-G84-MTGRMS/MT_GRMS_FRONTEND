@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   collectReturnRecords,
-  isPreOrderRecord,
   isRetailInvoiceOrder,
   mapBackendOrderToInvoice,
-  parsePreOrderPickupAndNotes,
   type RawOrderDto,
 } from '../api/posOrderApi';
 import { parseCancelOrderNote } from '../components/orders/InvoiceListTab';
@@ -53,15 +51,6 @@ describe('invoiceOrderHelpers', () => {
     expect(parsed.previousNote).toBe('Giao gấp');
   });
 
-  it('parses pre-order pickup appointment and separates fulfillment note', () => {
-    const parsed = parsePreOrderPickupAndNotes(
-      'Hẹn nhận: 18:00 05/12/2026 | Xuất hàng: Giao đủ 2 thùng | Ghi chú riêng [ĐÃ VÀO KÉT SẮT]',
-      null
-    );
-    expect(parsed.pickupAppointment).toBe('18:00 05/12/2026');
-    expect(parsed.fulfillmentNote).toBe('Giao đủ 2 thùng');
-    expect(parsed.notes).toBe('Ghi chú riêng');
-  });
 
   it('classifies retail invoices vs pre-orders without overlap and maps mixed splits', () => {
     const retail: RawOrderDto = {
@@ -80,9 +69,7 @@ describe('invoiceOrderHelpers', () => {
     const pre: RawOrderDto = { id: 'o-2', orderCode: 'PO0001', status: 'PendingPickup', items: [] };
 
     expect(isRetailInvoiceOrder(retail)).toBe(true);
-    expect(isPreOrderRecord(retail)).toBe(false);
     expect(isRetailInvoiceOrder(pre)).toBe(false);
-    expect(isPreOrderRecord(pre)).toBe(true);
 
     const mapped = mapBackendOrderToInvoice(retail);
     expect(mapped.finalPaidAmount).toBe(60000);

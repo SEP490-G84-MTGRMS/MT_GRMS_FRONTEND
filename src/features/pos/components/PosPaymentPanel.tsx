@@ -56,6 +56,7 @@ interface Props {
 
 const FIXED_CASH_DENOMINATIONS = [50_000, 100_000, 200_000, 500_000];
 
+/** Tạo danh sách các nút gợi ý mệnh giá tiền mặt nhanh (Đủ tiền + các mệnh giá phổ biến). */
 function buildQuickCashOptions(finalAmount: number): Array<{ key: string; label: string; value: number; disabled?: boolean }> {
   const exact = Number.isFinite(finalAmount) && finalAmount > 0 ? Math.round(finalAmount) : 0;
   return [
@@ -68,6 +69,7 @@ function buildQuickCashOptions(finalAmount: number): Array<{ key: string; label:
   ];
 }
 
+/** Bảng thanh toán cột phải màn POS: khách hàng, giảm giá/voucher/điểm, phương thức (TM/VietQR/Ghi nợ/Kết hợp) và nút THANH TOÁN. */
 export const PosPaymentPanel: FC<Props> = ({
   customer,
   onSelectCustomer,
@@ -145,12 +147,7 @@ export const PosPaymentPanel: FC<Props> = ({
     externalOrderDiscount !== undefined
       ? externalOrderDiscount
       : Math.round((totalItemAmount * orderDiscountPercent) / 100);
-  const couponDiscountAmount =
-    externalCouponDiscount !== undefined
-      ? externalCouponDiscount
-      : couponCode.trim().toUpperCase() === 'VIP10'
-      ? 20000
-      : 0;
+  const couponDiscountAmount = externalCouponDiscount ?? 0;
   const totalDiscount = orderDiscountAmount + couponDiscountAmount;
   const subTotalBeforePoints = Math.max(0, totalItemAmount - totalDiscount);
 
@@ -175,6 +172,7 @@ export const PosPaymentPanel: FC<Props> = ({
   const splitCashChange =
     !splitNonCashExceeds && splitCash > 0 ? Math.max(0, splitAllocatedTotal - finalAmount) : 0;
 
+  /** Cập nhật một phần số tiền phân bổ (Tiền mặt / Chuyển khoản / Ghi nợ) trong chế độ Thanh toán kết hợp. */
   const updateSplit = (patch: Partial<SplitPaymentState>) => {
     onSplitPaymentChange?.({
       cashAmount: patch.cashAmount !== undefined ? Math.max(0, patch.cashAmount) : splitCash,
@@ -187,6 +185,7 @@ export const PosPaymentPanel: FC<Props> = ({
     });
   };
 
+  /** Kích hoạt chế độ Thanh toán kết hợp và tự điền phần tiền còn thiếu vào Chuyển khoản nếu đang trả dở bằng Tiền mặt. */
   const handleActivateSplitPayment = () => {
     setIsMoreMenuOpen(false);
     if (paymentMethod !== 'mixed') {
@@ -203,12 +202,19 @@ export const PosPaymentPanel: FC<Props> = ({
     }
   };
 
+  /** Focus nhanh vào ô tìm kiếm khách hàng (phím tắt F4). */
   const focusCustomerInput = () => {
     const el = document.getElementById('customer_search') as HTMLInputElement | null;
     el?.focus();
   };
 
-  const renderCustomerDebtLedger = (debtAddAmount: number) => {
+  const debtPrepaidCash = paymentMethod === 'debt'
+    ? Math.min(finalAmount, Math.max(0, cashTendered))
+    : 0;
+  const debtRemainingToRecord = Math.max(0, finalAmount - debtPrepaidCash);
+
+  /** Hiển thị thẻ đối chiếu công nợ khách hàng (Nợ hiện tại, Trả trước, Ghi nợ đơn này, Tổng nợ sau đơn). */
+  const renderCustomerDebtLedger = (debtAddAmount: number, prepaidCashAmount = 0) => {
     if (!customer || isWalkIn) {
       return (
         <div className="pos-kv-debt-empty">
@@ -239,8 +245,16 @@ export const PosPaymentPanel: FC<Props> = ({
               {currentDebt.toLocaleString('vi-VN')} đ
             </span>
           </div>
+          {prepaidCashAmount > 0 && (
+            <div className="pos-kv-debt-ledger-row">
+              <span>Khách trả trước (Tiền mặt)</span>
+              <span className="pos-kv-debt-val pos-kv-text-green">
+                {prepaidCashAmount.toLocaleString('vi-VN')} đ
+              </span>
+            </div>
+          )}
           <div className="pos-kv-debt-ledger-row">
-            <span>Ghi nợ đơn này</span>
+            <span>Tính vào công nợ đơn này</span>
             <span className="pos-kv-debt-val">+{debtAddAmount.toLocaleString('vi-VN')} đ</span>
           </div>
           <div className="pos-kv-debt-ledger-total">
@@ -428,7 +442,7 @@ export const PosPaymentPanel: FC<Props> = ({
           {/* Khách thanh toán */}
           <div className="pos-kv-sum-row">
             <span className="pos-kv-sum-label pos-kv-pay-label">
-              Khách thanh toán
+              {paymentMethod === 'debt' ? 'Khách trả trước' : 'Khách thanh toán'}
             </span>
             {paymentMethod === 'cash' ? (
               <input
@@ -442,12 +456,26 @@ export const PosPaymentPanel: FC<Props> = ({
                 }}
                 className="pos-kv-pay-input"
               />
+            ) : paymentMethod === 'debt' ? (
+              <input
+                type="text"
+                inputMode="numeric"
+                aria-label="Khách trả trước khi ghi nợ"
+                title="Để 0 nếu ghi nợ toàn bộ"
+                value={cashTendered > 0 ? cashTendered.toLocaleString('vi-VN') : ''}
+                placeholder="0"
+                onChange={(e) => {
+                  const digits = e.target.value.replace(/\D/g, '');
+                  onCashTenderedChange(digits ? Number(digits) : 0);
+                }}
+                className="pos-kv-pay-input"
+              />
             ) : paymentMethod === 'mixed' ? (
-              <span className="pos-kv-sum-val pos-kv-sum-underline pos-kv-font-bold">
+              <span className="pos-kv-pay-display">
                 {splitAllocatedTotal.toLocaleString('vi-VN')}
               </span>
             ) : (
-              <span className="pos-kv-sum-val pos-kv-sum-underline pos-kv-font-bold">
+              <span className="pos-kv-pay-display">
                 {finalAmount.toLocaleString('vi-VN')}
               </span>
             )}
@@ -574,7 +602,7 @@ export const PosPaymentPanel: FC<Props> = ({
           </div>
         )}
 
-        {isStoreOwner && paymentMethod === 'debt' && renderCustomerDebtLedger(finalAmount)}
+        {isStoreOwner && paymentMethod === 'debt' && renderCustomerDebtLedger(debtRemainingToRecord, debtPrepaidCash)}
 
         {paymentMethod === 'mixed' && (
           <div className="pos-kv-split-box">
