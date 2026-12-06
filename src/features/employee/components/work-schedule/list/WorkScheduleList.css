@@ -463,3 +463,144 @@
   color: #CBD5E1;
   font-style: italic;
 }
+
+/* ─── Responsive ─── */
+@media (max-width: 1024px) {
+  .emp-table-container:has(.wsl-table) {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .emp-table.wsl-table {
+    min-width: 860px;
+  }
+
+  .emp-table th.wsl-col-employee {
+    width: 168px;
+  }
+
+  .emp-table th.wsl-col-shift {
+    width: 180px;
+  }
+
+  .emp-search-box.wsl-search-box {
+    width: 240px;
+  }
+}
+
+@media (max-width: 768px) {
+  .wsl-page-header {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .wsl-header-right {
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 8px;
+  }
+
+  .wsl-filter-group {
+    width: 100%;
+    gap: 8px;
+  }
+
+  .emp-search-box.wsl-search-box,
+  .emp-filter-select.wsl-view-mode-select {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .wsl-branch-badge {
+    width: 100%;
+    height: auto;
+    min-height: 36px;
+    padding: 6px 12px;
+  }
+
+  .emp-table.wsl-table {
+    min-width: 780px;
+  }
+
+  .emp-table th.wsl-col-employee,
+  .emp-table td.wsl-emp-cell,
+  .emp-table th.wsl-col-shift,
+  .emp-table td.wsl-shift-cell {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    background: #FFFFFF;
+    box-shadow: 2px 0 6px -2px rgba(15, 23, 42, 0.08);
+  }
+
+  .emp-table th.wsl-col-employee {
+    width: 132px;
+    z-index: 3;
+    background: #F8FAFC;
+  }
+
+  .emp-table th.wsl-col-shift {
+    width: 140px;
+    z-index: 3;
+    background: #F8FAFC;
+  }
+
+  .emp-table td.wsl-shift-cell {
+    padding: 8px 10px;
+  }
+
+  .wsl-shift-name {
+    font-size: 12.5px;
+  }
+
+  .wsl-shift-chip-anchor,
+  .wsl-emp-card-anchor {
+    width: 100%;
+  }
+}
+
+@media (max-width: 480px) {
+  .wsl-header-right {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .emp-btn.wsl-action-btn,
+  .emp-btn.emp-btn-secondary.wsl-history-btn {
+    width: 100%;
+    min-width: 0;
+    justify-content: center;
+  }
+
+  .emp-btn.emp-btn-secondary.wsl-current-week-btn,
+  .wsl-reset-btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+
+  .emp-table.wsl-table {
+    min-width: 720px;
+  }
+
+  .emp-table th.wsl-col-employee {
+    width: 112px;
+  }
+
+  .emp-table th.wsl-col-shift {
+    width: 120px;
+  }
+
+  .wsl-emp-name {
+    font-size: 12px;
+  }
+
+  .wsl-col-day-date {
+    font-size: 13px;
+  }
+
+  .wsl-context-menu {
+    max-width: calc(100vw - 24px);
+    min-width: 180px;
+  }
+}

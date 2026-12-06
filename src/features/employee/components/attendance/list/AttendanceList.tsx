@@ -659,7 +659,7 @@ export const AttendanceTable: React.FC<AttendanceTableProps> = ({
                                           }}
                                         >
                                           <LogIn size={14} color="#0F766E" />
-                                          <span>Sự cố Check-in (Vào ca)</span>
+                                          <span>Yêu cầu Check-in (Vào ca)</span>
                                         </button>
 
                                         <button
@@ -674,7 +674,7 @@ export const AttendanceTable: React.FC<AttendanceTableProps> = ({
                                           }}
                                         >
                                           <LogOut size={14} color="#D97706" />
-                                          <span>Sự cố Check-out (Ra ca)</span>
+                                          <span>Yêu cầu Check-out (Ra ca)</span>
                                         </button>
 
                                         <button

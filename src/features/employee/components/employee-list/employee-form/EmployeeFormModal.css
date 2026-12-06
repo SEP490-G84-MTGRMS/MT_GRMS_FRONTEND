@@ -569,3 +569,122 @@
   font-size: 15px;
   font-weight: 700;
 }
+
+/* ─── 8. Responsive (Tablet & Mobile) ─── */
+@media (max-width: 1024px) {
+  .efm-init-layout {
+    gap: 18px;
+  }
+
+  .efm-avatar-col {
+    width: 150px;
+    flex-shrink: 0;
+  }
+
+  .efm-init-fields {
+    min-width: 0;
+  }
+}
+
+@media (max-width: 768px) {
+  .efm-form-error {
+    margin: 10px 16px 0;
+    padding: 8px 12px;
+  }
+
+  .efm-init-layout {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 16px;
+  }
+
+  .efm-avatar-col {
+    width: 100%;
+    align-items: center;
+  }
+
+  .efm-init-fields {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .efm-field-header,
+  .efm-field-header--flush {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .efm-gender-group {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 36px;
+    gap: 12px;
+  }
+
+  .emp-form-group.efm-insurance-group {
+    max-width: 100%;
+    width: 100%;
+  }
+
+  .efm-ot-header {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .emp-section-title.efm-section-title--between {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .efm-allowance-title-left {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .emp-table.efm-allowance-table {
+    display: block;
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .emp-table th.efm-col-amount {
+    width: 160px;
+    min-width: 140px;
+  }
+
+  .efm-allowance-summary {
+    justify-content: space-between;
+    flex-wrap: wrap;
+    padding: 8px 12px;
+  }
+
+  .efm-branch-menu {
+    max-height: 260px;
+  }
+}
+
+@media (max-width: 480px) {
+  .efm-form-error {
+    margin: 8px 12px 0;
+    font-size: 12px;
+  }
+
+  .efm-add-allowance-btn {
+    width: 100%;
+    text-align: center;
+  }
+
+  .efm-contract-label {
+    font-size: 13px;
+    align-items: flex-start;
+  }
+
+  .efm-allowance-summary {
+    font-size: 12.5px;
+  }
+
+  .efm-allowance-summary-value {
+    font-size: 14px;
+  }
+}

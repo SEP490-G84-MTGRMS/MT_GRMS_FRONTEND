@@ -289,8 +289,8 @@ export const ApprovalRequestsToolbar: React.FC<ApprovalRequestsToolbarProps> = (
             >
               <option value="ALL">Tất cả loại đơn</option>
               <option value={ScheduleRequestType.Overtime}>Làm thêm giờ (OT)</option>
-              <option value={ScheduleRequestType.CheckInIncident}>Sự cố Check-in (Vào ca)</option>
-              <option value={ScheduleRequestType.CheckOutIncident}>Sự cố Check-out (Ra ca)</option>
+              <option value={ScheduleRequestType.CheckInIncident}>Yêu cầu Check-in (Vào ca)</option>
+              <option value={ScheduleRequestType.CheckOutIncident}>Yêu cầu Check-out (Ra ca)</option>
               <option value={ScheduleRequestType.ShiftSwap}>Đổi ca làm việc</option>
               <option value={ScheduleRequestType.LeaveRequest}>Xin nghỉ ca</option>
             </select>

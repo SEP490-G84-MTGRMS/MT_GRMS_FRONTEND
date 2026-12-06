@@ -1080,7 +1080,7 @@ export const PayslipDetailModal: React.FC<PayslipDetailModalProps> = ({
             </button>
           )}
 
-          {!isPaid && effectivePayslip && (
+          {!isPaid && effectivePayslip && canManage && (
             <button
               type="button"
               className="emp-btn emp-btn-primary pdm-footer-btn-pay"

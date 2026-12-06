@@ -550,3 +550,129 @@
   padding: 0 18px;
   min-width: 120px;
 }
+
+/* ==========================================================================
+   Responsive Breakpoints (<=1024px, <=768px, <=640px, <=480px)
+   ========================================================================== */
+
+@media (max-width: 1024px) {
+  .emp-modal-overlay.csr-overlay {
+    padding: 16px;
+    box-sizing: border-box;
+  }
+
+  .emp-modal-box.csr-modal-box {
+    max-width: min(720px, calc(100vw - 32px));
+  }
+
+  .csr-ot-controls {
+    flex-wrap: wrap;
+  }
+
+  .csr-ot-presets {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 768px) {
+  .emp-modal-overlay.csr-overlay {
+    padding: 12px;
+  }
+
+  .emp-modal-box.csr-modal-box {
+    width: calc(100vw - 24px);
+    max-width: calc(100vw - 24px);
+    height: calc(100dvh - 24px);
+    max-height: calc(100dvh - 24px);
+    border-radius: 12px;
+  }
+
+  .emp-modal-header.csr-modal-header {
+    padding: 14px 16px;
+  }
+
+  .emp-modal-body.csr-modal-body {
+    padding: 14px 16px;
+    gap: 14px;
+  }
+
+  .csr-panel-row-header,
+  .csr-label-row {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .csr-ot-controls {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .csr-ot-presets {
+    margin-left: 0;
+    width: 100%;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .csr-ot-preset-btn {
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+
+  .emp-modal-footer.csr-modal-footer {
+    padding: 12px 16px;
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 640px) {
+  .csr-type-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .csr-type-option-desc {
+    white-space: normal;
+  }
+}
+
+@media (max-width: 480px) {
+  .emp-modal-overlay.csr-overlay {
+    padding: 8px;
+  }
+
+  .emp-modal-box.csr-modal-box {
+    width: calc(100vw - 16px);
+    max-width: calc(100vw - 16px);
+    height: calc(100dvh - 16px);
+    max-height: calc(100dvh - 16px);
+    border-radius: 10px;
+  }
+
+  .emp-modal-header.csr-modal-header {
+    padding: 12px 14px;
+  }
+
+  .emp-modal-body.csr-modal-body {
+    padding: 12px 14px;
+    gap: 12px;
+  }
+
+  .emp-form-input.csr-ot-input {
+    flex: 1 1 100px;
+    min-width: 90px;
+  }
+
+  .emp-modal-footer.csr-modal-footer {
+    padding: 10px 14px;
+    gap: 8px;
+  }
+
+  .emp-btn.csr-footer-btn,
+  .emp-btn.csr-footer-btn-submit {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 40px;
+    padding: 0 12px;
+    justify-content: center;
+  }
+}

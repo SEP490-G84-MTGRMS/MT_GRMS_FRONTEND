@@ -271,3 +271,111 @@
   font-size: 13px;
   color: #94A3B8;
 }
+
+/* ─── 8. Responsive (Tablet & Mobile) ─── */
+@media (max-width: 1024px) {
+  .elv-toolbar {
+    padding: 12px;
+  }
+
+  .emp-search-box.elv-search-box {
+    width: 100%;
+    flex: 1 1 240px;
+    min-width: 0;
+  }
+
+  .elv-status-filter {
+    flex: 0 1 180px;
+    min-width: 150px;
+  }
+
+  .emp-table-container.elv-table-container {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
+@media (max-width: 768px) {
+  .elv-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 12px;
+    gap: 10px;
+  }
+
+  .elv-filter-row {
+    width: 100%;
+    gap: 8px;
+  }
+
+  .emp-search-box.elv-search-box {
+    width: 100%;
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .elv-branch-badge {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex: 1 1 auto;
+  }
+
+  .elv-status-filter {
+    flex: 1 1 160px;
+    min-width: 0;
+  }
+
+  .emp-form-select.elv-status-select {
+    width: 100%;
+  }
+
+  .elv-reset-btn {
+    flex: 0 0 auto;
+    justify-content: center;
+  }
+
+  .elv-action-dropdown {
+    align-self: flex-end;
+  }
+
+  .elv-action-menu {
+    right: 0;
+    left: auto;
+    max-width: calc(100vw - 32px);
+  }
+
+  .emp-table td.elv-state-cell {
+    padding: 32px 16px;
+  }
+}
+
+@media (max-width: 480px) {
+  .elv-toolbar {
+    padding: 10px;
+  }
+
+  .elv-filter-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .elv-branch-badge,
+  .elv-status-filter,
+  .elv-reset-btn {
+    width: 100%;
+  }
+
+  .elv-branch-badge {
+    justify-content: flex-start;
+  }
+
+  .elv-reset-btn {
+    justify-content: center;
+  }
+
+  .elv-action-menu {
+    min-width: 160px;
+  }
+}

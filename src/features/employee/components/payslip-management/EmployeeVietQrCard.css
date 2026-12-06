@@ -195,3 +195,61 @@
   font-size: 13px;
   color: #475569;
 }
+
+/* ─── Responsive ─── */
+@media (max-width: 1024px) {
+  .emp-modal-card.evqr-zoom-card {
+    max-height: calc(100dvh - 32px);
+    overflow-y: auto;
+  }
+}
+
+@media (max-width: 768px) {
+  .evqr-card,
+  .evqr-card--compact {
+    padding: 12px;
+  }
+
+  .evqr-content {
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .evqr-details {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .emp-modal-card.evqr-zoom-card {
+    width: calc(100vw - 24px);
+    max-width: calc(100vw - 24px);
+    max-height: calc(100dvh - 24px);
+    padding: 16px;
+    overflow-y: auto;
+  }
+}
+
+@media (max-width: 480px) {
+  .evqr-qr-box,
+  .evqr-qr-box--compact {
+    width: 156px;
+    min-height: 156px;
+    max-width: 100%;
+  }
+
+  .evqr-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .emp-btn.evqr-action-btn {
+    width: 100%;
+    min-width: 0;
+    justify-content: center;
+  }
+
+  .evqr-zoom-img {
+    max-width: 280px;
+  }
+}

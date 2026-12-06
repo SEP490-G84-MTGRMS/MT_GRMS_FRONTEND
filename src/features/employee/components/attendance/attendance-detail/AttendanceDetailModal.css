@@ -1042,3 +1042,255 @@
   cursor: not-allowed;
   opacity: 0.7;
 }
+
+/* ==========================================================================
+   Responsive Breakpoints (<=1024px, <=768px, <=480px)
+   ========================================================================== */
+
+.adm-tabs {
+  -webkit-overflow-scrolling: touch;
+}
+
+.adm-tab-btn {
+  flex-shrink: 0;
+}
+
+.adm-adj-table-wrap {
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 1024px) {
+  .emp-modal-card.adm-card--owner {
+    max-width: calc(100vw - 32px);
+  }
+
+  .emp-modal-card.adm-card--staff {
+    max-width: calc(100vw - 32px);
+  }
+
+  .adm-adj-table {
+    min-width: 620px;
+  }
+}
+
+@media (max-width: 768px) {
+  .emp-modal-overlay.adm-overlay {
+    padding: 12px;
+  }
+
+  .emp-modal-card.adm-card {
+    max-height: calc(100dvh - 24px);
+    border-radius: 14px;
+  }
+
+  .emp-modal-card.adm-card--staff,
+  .emp-modal-card.adm-card--owner {
+    max-width: calc(100vw - 24px);
+    height: calc(100dvh - 24px);
+  }
+
+  .emp-modal-header.adm-header {
+    padding: 14px 16px;
+  }
+
+  .emp-modal-body.adm-body {
+    padding: 14px 16px;
+    gap: 14px;
+  }
+
+  .adm-tabs {
+    padding: 0 14px;
+    scrollbar-width: none;
+  }
+
+  .adm-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .adm-tab-btn {
+    padding: 10px 12px;
+    font-size: 13px;
+  }
+
+  .adm-plan-right,
+  .adm-summary-right {
+    text-align: left;
+  }
+
+  .adm-inout-grid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .adm-info-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+
+  .adm-info-label {
+    width: auto;
+  }
+
+  .adm-info-label--top {
+    padding-top: 0;
+  }
+
+  .adm-info-value,
+  .adm-info-branch,
+  .adm-info-field {
+    flex: 1 1 auto;
+    max-width: 100%;
+    width: 100%;
+  }
+
+  .adm-mode-card {
+    padding: 14px 16px;
+  }
+
+  .adm-radio-group {
+    flex-direction: column;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+
+  .adm-radio-option {
+    min-height: 28px;
+  }
+
+  .adm-time-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+
+  .adm-time-check-label {
+    width: auto;
+  }
+
+  .adm-time-input-wrap {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .emp-form-input.adm-time-input {
+    flex: 1 1 140px;
+    width: 100%;
+    height: 38px;
+  }
+
+  .adm-adj-table {
+    min-width: 560px;
+  }
+
+  .adm-adj-footer {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .adm-adj-add-btn {
+    justify-content: center;
+    min-height: 38px;
+  }
+
+  .adm-adj-summary {
+    justify-content: space-between;
+  }
+
+  .emp-modal-footer.adm-footer {
+    padding: 12px 16px;
+  }
+
+  .emp-modal-footer.adm-footer--owner {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .emp-modal-footer.adm-footer--owner > .emp-btn {
+    width: 100%;
+    justify-content: center;
+    min-height: 38px;
+  }
+
+  .adm-footer-actions {
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  .adm-footer-actions .emp-btn {
+    flex: 1 1 110px;
+    justify-content: center;
+    min-height: 38px;
+  }
+}
+
+@media (max-width: 480px) {
+  .emp-modal-overlay.adm-overlay {
+    padding: 8px;
+  }
+
+  .emp-modal-card.adm-card {
+    max-height: calc(100dvh - 16px);
+    border-radius: 12px;
+  }
+
+  .emp-modal-card.adm-card--staff,
+  .emp-modal-card.adm-card--owner {
+    max-width: calc(100vw - 16px);
+    height: calc(100dvh - 16px);
+  }
+
+  .emp-modal-header.adm-header {
+    padding: 12px 14px;
+  }
+
+  .emp-modal-header .adm-staff-title,
+  .emp-modal-header .adm-owner-title {
+    font-size: 16px;
+  }
+
+  .emp-modal-body.adm-body {
+    padding: 12px 14px;
+    gap: 12px;
+  }
+
+  .adm-tabs {
+    padding: 0 10px;
+  }
+
+  .adm-tab-btn {
+    padding: 10px 10px;
+    font-size: 12.5px;
+  }
+
+  .adm-mode-card {
+    padding: 12px 14px;
+  }
+
+  .adm-inout-card,
+  .adm-plan-card,
+  .adm-summary-card {
+    padding: 12px 14px;
+  }
+
+  .adm-inout-time {
+    font-size: 19px;
+  }
+
+  .emp-modal-footer.adm-footer {
+    padding: 10px 14px;
+  }
+
+  .emp-btn.adm-footer-btn {
+    min-width: 0;
+  }
+
+  .adm-footer-actions .emp-btn {
+    flex: 1 1 100px;
+    min-height: 40px;
+  }
+}

@@ -470,3 +470,94 @@
   color: #64748B;
   white-space: nowrap;
 }
+
+/* ─── Responsive ─── */
+@media (max-width: 1024px) {
+  .emp-table-container.psl-table-container {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .emp-search-box.psl-search-box {
+    width: 240px;
+  }
+}
+
+@media (max-width: 768px) {
+  .psl-top-actions {
+    width: 100%;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .psl-filter-group {
+    width: 100%;
+    gap: 8px;
+  }
+
+  .emp-search-box.psl-search-box,
+  .emp-filter-select.psl-status-select {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .psl-branch-badge {
+    width: 100%;
+    height: auto;
+    min-height: 36px;
+    padding: 6px 12px;
+  }
+
+  .psl-error-banner {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px 12px;
+  }
+
+  .emp-table-container.psl-table-container {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .emp-table.psl-table th.psl-col-code {
+    width: 124px;
+  }
+
+  .emp-table.psl-table th.psl-col-employee {
+    min-width: 165px;
+  }
+
+  .emp-table.psl-table th.psl-col-net,
+  .emp-table.psl-table th.psl-col-status {
+    width: 145px;
+  }
+}
+
+@media (max-width: 480px) {
+  .psl-top-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .emp-btn.psl-btn-inline,
+  .emp-btn.emp-btn-primary.psl-batch-pay-btn {
+    width: 100%;
+    min-width: 0;
+    justify-content: center;
+  }
+
+  .emp-btn.emp-btn-secondary.psl-current-month-btn,
+  .psl-reset-btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+
+  .psl-dropdown-menu {
+    min-width: 200px;
+    max-width: calc(100vw - 24px);
+  }
+
+  .psl-empty-actions {
+    flex-wrap: wrap;
+  }
+}

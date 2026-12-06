@@ -218,3 +218,78 @@
   cursor: pointer;
   font-weight: 600;
 }
+
+/* === 5. Responsive (Tablet & Mobile) === */
+@media (max-width: 1024px) {
+  .bmsd-list {
+    max-height: 200px;
+  }
+}
+
+@media (max-width: 768px) {
+  .bmsd-trigger {
+    min-height: 40px;
+    padding: 6px 8px;
+  }
+
+  .bmsd-chip {
+    max-width: 100%;
+    font-size: 12.5px;
+    padding: 3px 8px;
+    word-break: break-word;
+  }
+
+  .bmsd-menu {
+    max-width: 100%;
+  }
+
+  .bmsd-search-input {
+    font-size: 13px;
+    padding: 7px 45px 7px 10px;
+  }
+
+  .bmsd-actions {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 12px;
+  }
+
+  .bmsd-option {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+
+  .bmsd-option-label {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .bmsd-option-name {
+    word-break: break-word;
+  }
+
+  .bmsd-list {
+    max-height: 40dvh;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .bmsd-footer {
+    padding: 8px 12px;
+  }
+
+  .bmsd-done-btn {
+    padding: 6px 14px;
+    font-size: 13px;
+  }
+}
+
+@media (max-width: 480px) {
+  .bmsd-chip {
+    font-size: 12px;
+  }
+
+  .bmsd-done-btn {
+    width: 100%;
+    text-align: center;
+  }
+}

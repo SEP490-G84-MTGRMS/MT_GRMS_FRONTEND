@@ -833,3 +833,224 @@
   height: 36px;
   padding: 0 18px;
 }
+
+/* ==========================================================================
+   Responsive Breakpoints (<=1024px, <=768px, <=480px)
+   ========================================================================== */
+
+.emp-table-container.arl-table-container {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.arl-tabs-bar {
+  -webkit-overflow-scrolling: touch;
+}
+
+.arl-tab-btn {
+  flex-shrink: 0;
+}
+
+@media (max-width: 1024px) {
+  .emp-search-box.arl-search-box {
+    flex: 1 1 240px;
+    width: auto;
+    min-width: 200px;
+  }
+
+  .arl-select-type-wrap,
+  .arl-select-status-wrap {
+    flex: 1 1 150px;
+  }
+
+  .emp-form-select.arl-filter-select {
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .emp-table-container.arl-table-container .emp-table {
+    min-width: 860px;
+  }
+
+  .emp-table th.arl-col-code,
+  .arl-table-row td:first-child {
+    position: sticky;
+    left: 0;
+    box-shadow: 2px 0 6px -2px rgba(15, 23, 42, 0.08);
+  }
+
+  .emp-table th.arl-col-code {
+    z-index: 3;
+    background: #F8FAFC;
+  }
+
+  .arl-table-row td:first-child {
+    z-index: 2;
+    background: #FFFFFF;
+  }
+}
+
+@media (max-width: 768px) {
+  .arl-topbar {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .arl-filter-bar {
+    padding: 12px;
+    gap: 10px;
+  }
+
+  .arl-filter-group {
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .emp-search-box.arl-search-box {
+    width: 100%;
+    min-width: 0;
+    flex: 1 1 100%;
+  }
+
+  .arl-branch-chip {
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .arl-select-type-wrap,
+  .arl-select-status-wrap {
+    width: 100%;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .arl-reset-btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .arl-error-banner {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px 12px;
+  }
+
+  .emp-table-container.arl-table-container .emp-table {
+    min-width: 780px;
+  }
+
+  .emp-table th.arl-col-code {
+    width: 88px;
+  }
+
+  .arl-card-head {
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .arl-card-meta-row {
+    flex-wrap: wrap;
+  }
+
+  .arl-card-actions {
+    width: 100%;
+  }
+
+  .arl-card-reject-btn,
+  .arl-card-approve-btn {
+    flex: 1 1 0;
+    min-height: 36px;
+    text-align: center;
+  }
+
+  .emp-modal-overlay.arl-modal-overlay,
+  .emp-modal-overlay.arl-history-overlay {
+    padding: 12px;
+    box-sizing: border-box;
+  }
+
+  .emp-modal-box.arl-modal-box,
+  .emp-modal-box.arl-history-box {
+    width: calc(100vw - 24px);
+    max-width: calc(100vw - 24px);
+    max-height: calc(100dvh - 24px);
+    border-radius: 12px;
+  }
+
+  .arl-tabs-bar {
+    padding: 0 12px;
+    scrollbar-width: none;
+  }
+
+  .arl-tabs-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .arl-history-item-head {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .arl-history-item-left,
+  .arl-history-item-right {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 480px) {
+  .arl-topbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .emp-btn.emp-btn-secondary.arl-refresh-btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .emp-table th.arl-col-code {
+    width: 78px;
+  }
+
+  .arl-inline-actions {
+    gap: 6px;
+    font-size: 12.5px;
+  }
+
+  .emp-modal-overlay.arl-modal-overlay,
+  .emp-modal-overlay.arl-history-overlay {
+    padding: 8px;
+  }
+
+  .emp-modal-box.arl-modal-box,
+  .emp-modal-box.arl-history-box {
+    width: calc(100vw - 16px);
+    max-width: calc(100vw - 16px);
+    max-height: calc(100dvh - 16px);
+  }
+
+  .emp-modal-header.arl-modal-header,
+  .emp-modal-header.arl-history-header,
+  .emp-modal-body.arl-modal-body,
+  .emp-modal-footer.arl-modal-footer,
+  .emp-modal-footer.arl-history-footer {
+    padding: 12px 14px;
+  }
+
+  .arl-card {
+    padding: 10px 12px;
+  }
+
+  .arl-history-item {
+    padding: 10px 12px;
+  }
+
+  .emp-btn.emp-btn-secondary.arl-history-close-btn,
+  .emp-btn.arl-modal-close-text-btn {
+    width: 100%;
+    min-height: 40px;
+    justify-content: center;
+  }
+}

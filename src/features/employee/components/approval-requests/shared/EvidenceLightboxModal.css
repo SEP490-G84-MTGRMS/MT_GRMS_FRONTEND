@@ -73,3 +73,88 @@
   border: 2px solid #14B8A6;
   opacity: 1;
 }
+
+/* ==========================================================================
+   Responsive Breakpoints (<=1024px, <=768px, <=480px)
+   ========================================================================== */
+
+.elm-thumbs {
+  max-width: 100%;
+  -webkit-overflow-scrolling: touch;
+}
+
+.elm-thumb {
+  flex-shrink: 0;
+}
+
+@media (max-width: 1024px) {
+  .elm-overlay {
+    padding: 20px;
+    box-sizing: border-box;
+  }
+
+  .elm-content {
+    max-width: 94vw;
+    max-height: 88dvh;
+  }
+
+  .elm-image {
+    max-height: 76dvh;
+  }
+}
+
+@media (max-width: 768px) {
+  .elm-overlay {
+    padding: 56px 12px 16px;
+  }
+
+  .elm-content {
+    width: 100%;
+    max-width: 100%;
+    max-height: calc(100dvh - 72px);
+  }
+
+  .elm-close-btn {
+    position: fixed;
+    top: 12px;
+    right: 12px;
+    z-index: 1260;
+    min-height: 40px;
+    min-width: 40px;
+    padding: 8px 14px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.78);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    justify-content: center;
+  }
+
+  .elm-image {
+    max-height: calc(100dvh - 150px);
+    border-radius: 6px;
+  }
+
+  .elm-thumbs {
+    margin-top: 12px;
+    gap: 8px;
+  }
+
+  .elm-thumb {
+    width: 52px;
+    height: 52px;
+  }
+}
+
+@media (max-width: 480px) {
+  .elm-overlay {
+    padding: 54px 8px 12px;
+  }
+
+  .elm-image {
+    max-height: calc(100dvh - 140px);
+  }
+
+  .elm-thumb {
+    width: 46px;
+    height: 46px;
+  }
+}

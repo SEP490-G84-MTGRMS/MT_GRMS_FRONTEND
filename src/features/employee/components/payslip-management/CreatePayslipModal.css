@@ -144,3 +144,74 @@
   align-items: center;
   gap: 6px;
 }
+
+/* ─── Responsive ─── */
+@media (max-width: 1024px) {
+  .emp-modal-card.cpm-modal-card {
+    max-width: min(640px, calc(100vw - 32px));
+    max-height: calc(100dvh - 32px);
+    display: flex;
+    flex-direction: column;
+  }
+
+  .emp-modal-body.cpm-modal-body {
+    overflow-y: auto;
+    flex: 1;
+    min-height: 0;
+  }
+}
+
+@media (max-width: 768px) {
+  .emp-modal-card.cpm-modal-card {
+    width: calc(100vw - 24px);
+    max-width: calc(100vw - 24px);
+    max-height: calc(100dvh - 24px);
+  }
+
+  .cpm-salary-type-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .cpm-policy-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .cpm-policy-info {
+    flex-wrap: wrap;
+  }
+
+  .cpm-policy-feedback {
+    white-space: normal;
+  }
+
+  .emp-btn.emp-btn-secondary.cpm-config-btn {
+    width: 100%;
+    min-width: 0;
+    justify-content: center;
+  }
+
+  .cpm-modal-card .emp-modal-footer {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+}
+
+@media (max-width: 480px) {
+  .cpm-salary-type-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .cpm-modal-card .emp-modal-footer {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .cpm-modal-card .emp-modal-footer .emp-btn,
+  .emp-btn.emp-btn-primary.cpm-submit-btn {
+    width: 100%;
+    min-width: 0;
+    justify-content: center;
+  }
+}

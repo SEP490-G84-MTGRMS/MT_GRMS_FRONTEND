@@ -306,3 +306,106 @@
 .scl-action-btn--delete {
   color: #DC2626;
 }
+
+/* === 6. Responsive (Tablet & Mobile) === */
+@media (max-width: 1024px) {
+  .scl-toolbar {
+    padding: 12px;
+  }
+
+  .emp-search-box.scl-search-box {
+    width: 100%;
+    flex: 1 1 220px;
+    min-width: 0;
+  }
+
+  .scl-status-wrap {
+    flex: 0 1 170px;
+    min-width: 140px;
+  }
+
+  .emp-table th.scl-col-branch {
+    width: 260px;
+    max-width: 260px;
+  }
+}
+
+@media (max-width: 768px) {
+  .scl-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 12px;
+    gap: 10px;
+  }
+
+  .scl-filters {
+    width: 100%;
+    gap: 8px;
+  }
+
+  .emp-search-box.scl-search-box {
+    width: 100%;
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .scl-branch-badge {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex: 1 1 auto;
+  }
+
+  .scl-status-wrap {
+    flex: 1 1 150px;
+    min-width: 0;
+  }
+
+  .emp-form-select.scl-status-select {
+    width: 100%;
+  }
+
+  .scl-reset-btn {
+    flex: 0 0 auto;
+    justify-content: center;
+  }
+
+  .emp-table th.scl-col-branch {
+    width: 200px;
+    max-width: 200px;
+  }
+
+  .emp-table td.scl-cell-branch,
+  .scl-branch-text {
+    max-width: 190px;
+  }
+
+  .scl-loading,
+  .emp-empty-state.scl-empty-state {
+    padding: 40px 16px;
+  }
+}
+
+@media (max-width: 480px) {
+  .scl-toolbar {
+    padding: 10px;
+  }
+
+  .scl-filters {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .scl-branch-badge,
+  .scl-status-wrap,
+  .scl-reset-btn {
+    width: 100%;
+  }
+
+  .emp-btn.emp-btn-primary.scl-primary-btn,
+  .emp-btn.emp-btn-secondary.scl-config-btn {
+    width: 100%;
+    justify-content: center;
+  }
+}
