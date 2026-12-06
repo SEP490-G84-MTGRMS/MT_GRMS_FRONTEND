@@ -1,7 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import type { FC } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Boxes, Hourglass, Download, Printer, Loader2, Truck } from 'lucide-react';
+import { Boxes, Download, Printer, Loader2, Truck } from 'lucide-react';
 import { useBranchScope } from '../../../hooks/useBranchScope';
 import type { InventoryFilterState, InventoryItem } from '../types/inventory.types';
 import { DEFAULT_INVENTORY_FILTERS } from '../types/inventory.types';
@@ -34,21 +33,19 @@ function resolveUniqueBranchId(
 }
 
 export const InventoryListPage: FC = () => {
-  const navigate = useNavigate();
-  const { isBranchLocked, lockedBranchId, scopedBranchId, isEmployee } = useBranchScope();
+  const { isBranchLocked, lockedBranchId, scopedBranchId } = useBranchScope();
   const lockedBranch = lockedBranchId;
-  const batchBase = isEmployee ? '/employee/batches' : '/store-owner/batches';
   const [drawerItem, setDrawerItem] = useState<InventoryItem | null>(null);
 
   const [applied, setApplied] = useState<InventoryFilterState>(() => ({
     ...DEFAULT_INVENTORY_FILTERS,
     branchId: scopedBranchId,
-    pageSize: 15,
+    pageSize: 20,
   }));
 
   useEffect(() => {
-    if (![15, 20, 30, 50].includes(applied.pageSize)) {
-      setApplied((prev) => ({ ...prev, pageSize: 15, pageIndex: 1 }));
+    if (![20, 30, 50, 100].includes(applied.pageSize)) {
+      setApplied((prev) => ({ ...prev, pageSize: 20, pageIndex: 1 }));
     }
   }, [applied.pageSize]);
 
@@ -176,12 +173,10 @@ export const InventoryListPage: FC = () => {
       'Tên sản phẩm',
       'Ngành hàng',
       'Chi nhánh',
-      'Vị trí kệ',
       'ĐVT',
-      'Tồn',
-      'Cách ly/Giữ',
+      'Tồn thực tế',
+      'Hết hạn',
       'Khả dụng',
-      'Đang đặt',
       'Điểm đặt lại',
       'Giá vốn',
       'Tổng giá trị tồn',
@@ -194,16 +189,20 @@ export const InventoryListPage: FC = () => {
       `"${item.productName.replace(/"/g, '""')}"`,
       `"${item.categoryLabel}"`,
       `"${item.branchName}"`,
-      `"${item.location}"`,
       `"${item.unit}"`,
       item.onHand,
-      item.committed,
+      item.expiredQty ?? 0,
       item.available,
-      item.onOrder,
       item.reorderPoint,
       item.avgCost,
       item.totalValue,
-      item.status === 'Low' ? 'Sắp hết' : item.status === 'Out' ? 'Hết hàng' : 'Đủ hàng',
+      item.status === 'Low'
+        ? 'Sắp hết'
+        : item.status === 'Out'
+          ? 'Hết hàng'
+          : item.status === 'NearExpiry'
+            ? 'Cận hạn'
+            : 'Đủ hàng',
     ]);
 
     const csvContent = '\uFEFF' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\r\n');
@@ -325,14 +324,6 @@ export const InventoryListPage: FC = () => {
             <Printer size={14} />
             <span>In báo cáo</span>
           </button>
-          <button
-            type="button"
-            className="po-btn po-btn-secondary"
-            onClick={() => navigate(batchBase)}
-          >
-            <Hourglass size={14} />
-            <span>Quản lý lô &amp; HSD</span>
-          </button>
         </div>
       </div>
 
@@ -357,13 +348,6 @@ export const InventoryListPage: FC = () => {
           setApplied((prev) => ({ ...prev, pageSize: size, pageIndex: 1 }))
         }
         onRowClick={(item) => setDrawerItem(item)}
-        onViewBatches={(item) => {
-          const params = new URLSearchParams();
-          params.set('sku', item.sku);
-          if (item.branchId) params.set('branch', item.branchId);
-          params.set('from', 'inventory');
-          navigate(`${batchBase}?${params.toString()}`);
-        }}
       />
 
       <InventoryBatchDrawer

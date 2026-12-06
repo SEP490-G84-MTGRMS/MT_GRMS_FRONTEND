@@ -251,7 +251,7 @@ export const GoodsReceiptListPage: FC<{ defaultRole?: UserRole }> = ({
     ) {
       navigate(`${basePath}/${receipt.id}${roleQuery}`);
     } else if (action === 'VIEW_BATCH') {
-      navigate(`/store-owner/batches?keyword=${encodeURIComponent(receipt.code)}`);
+      navigate('/store-owner/inventory');
     } else if (action === 'PRINT_RECEIPT') {
       return;
     }

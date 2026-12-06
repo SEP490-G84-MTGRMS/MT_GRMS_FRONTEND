@@ -5,7 +5,6 @@ import {
   AlertCircle,
   Camera,
   ChevronDown,
-  Save,
   Search,
   Check,
   Folder,
@@ -22,8 +21,10 @@ import { readFileAsDataUrl } from "../../../utils/imageFile";
 import { productApi } from "../api/productApi";
 import {
   type FormUnitRow,
+  type InitialLotRow,
   isTrayUnitName,
   createUnitRow,
+  createInitialLotRow,
   resolveUnitChain,
   sectionCardStyle,
   sectionTitleStyle,
@@ -136,6 +137,11 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
     "Active",
   );
   const [hasBatches, setHasBatches] = useState<boolean>(false);
+  const [initialStock, setInitialStock] = useState<string>("0");
+  const [initialLots, setInitialLots] = useState<InitialLotRow[]>([
+    createInitialLotRow(),
+  ]);
+  const [lotAddError, setLotAddError] = useState<string | null>(null);
   /** Số ngày cận hạn; rỗng = mặc định 30. */
   const [nearExpiryThresholdDays, setNearExpiryThresholdDays] =
     useState<string>("");
@@ -198,6 +204,9 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
             : "Active",
         );
         setHasBatches(Boolean(productToEdit.hasBatches));
+        setInitialStock("0");
+        setInitialLots([createInitialLotRow()]);
+        setLotAddError(null);
         setNearExpiryThresholdDays(
           productToEdit.nearExpiryThresholdDays &&
             productToEdit.nearExpiryThresholdDays > 0
@@ -351,6 +360,9 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
         setIsFavorite(false);
         setProductStatus("Active");
         setHasBatches(false);
+        setInitialStock("0");
+        setInitialLots([createInitialLotRow()]);
+        setLotAddError(null);
         setNearExpiryThresholdDays("");
         setIsRawMaterial(false);
         setSellRawByWeight(false);
@@ -966,6 +978,36 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
           ? Math.max(0, base?.costPrice ?? 0)
           : (productToEdit?.costPrice ?? 0);
 
+      const parsedInitialStock = initialStock.trim() === "" ? 0 : Number(initialStock);
+      const validInitialLots: Array<{ expiryDate: string; quantity: number }> = [];
+      if (!isEditing) {
+        if (!hasBatches) {
+          if (!Number.isFinite(parsedInitialStock) || parsedInitialStock < 0) {
+            triggerValidationError("Tồn kho ban đầu phải là số không âm.");
+            return;
+          }
+        } else {
+          for (let i = 0; i < initialLots.length; i++) {
+            const lot = initialLots[i];
+            const rawQty = lot.quantity.trim();
+            const rawExp = lot.expiryDate.trim();
+            if (!rawQty && !rawExp) continue;
+            const qty = rawQty === "" ? 0 : Number(rawQty);
+            if (!Number.isFinite(qty) || qty < 0) {
+              triggerValidationError(`Lô ${i + 1}: số lượng tồn ban đầu phải là số không âm.`);
+              return;
+            }
+            if (qty > 0 && !rawExp) {
+              triggerValidationError(`Lô ${i + 1}: vui lòng chọn hạn sử dụng cho tồn kho ban đầu.`);
+              return;
+            }
+            if (qty > 0 && rawExp) {
+              validInitialLots.push({ expiryDate: rawExp, quantity: qty });
+            }
+          }
+        }
+      }
+
       const payload: ProductFormValues = {
         productCode: productCode.trim() || undefined,
         barcode: barcode.trim() || undefined,
@@ -980,6 +1022,9 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
         isFavorite,
         status: productStatus,
         hasBatches,
+        initialStock: !isEditing && !hasBatches && parsedInitialStock > 0 ? parsedInitialStock : null,
+        initialExpiryDate: null,
+        initialLots: !isEditing && hasBatches && validInitialLots.length > 0 ? validInitialLots : undefined,
         nearExpiryThresholdDays: (() => {
           if (!hasBatches) return null;
           const n = Number(nearExpiryThresholdDays);
@@ -1012,6 +1057,9 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
         setIsFavorite(false);
         setProductStatus("Active");
         setHasBatches(false);
+        setInitialStock("0");
+        setInitialLots([createInitialLotRow()]);
+        setLotAddError(null);
         setIsRawMaterial(false);
         setSellRawByWeight(false);
         setWarningMsg("");
@@ -2175,12 +2223,17 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                       }}
                     >
                       <th
-                        style={{ ...thStyle, textAlign: "left", minWidth: 165 }}
+                        style={{ ...thStyle, textAlign: "left", minWidth: 150 }}
                       >
                         Đơn vị
                       </th>
                       <th
-                        style={{ ...thStyle, textAlign: "left", minWidth: 210 }}
+                        style={{ ...thStyle, textAlign: "left", minWidth: 145 }}
+                      >
+                        Mã vạch
+                      </th>
+                      <th
+                        style={{ ...thStyle, textAlign: "left", minWidth: 200 }}
                       >
                         Quy đổi
                       </th>
@@ -2325,6 +2378,42 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                                 {rowErr.unitNameError || baseUnitError}
                               </div>
                             )}
+                          </td>
+                          <td style={tdStyle}>
+                            <div style={{ paddingTop: 20 }}>
+                              <input
+                                type="text"
+                                className="filter-input"
+                                placeholder={
+                                  row.isBaseUnit
+                                    ? "Mã vạch ĐV cơ bản..."
+                                    : "Mã vạch ĐV quy đổi..."
+                                }
+                                value={row.isBaseUnit ? barcode : row.barcode}
+                                disabled={isSubmitting}
+                                onChange={(e) => {
+                                  if (row.isBaseUnit) {
+                                    setBarcode(e.target.value);
+                                    setTouched((prev) => ({
+                                      ...prev,
+                                      barcode: true,
+                                    }));
+                                  } else {
+                                    handleUpdateUnitRow(
+                                      row.id,
+                                      "barcode",
+                                      e.target.value,
+                                    );
+                                  }
+                                }}
+                                style={{
+                                  ...cellInputStyle,
+                                  width: "100%",
+                                  boxSizing: "border-box",
+                                  fontFamily: "var(--font-mono, monospace)",
+                                }}
+                              />
+                            </div>
                           </td>
                           <td style={tdStyle}>
                             <div style={{ paddingTop: 20 }}>
@@ -2601,7 +2690,71 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
 
             <ProductInventoryAndNotesSection
               hasBatches={hasBatches}
-              onHasBatchesChange={setHasBatches}
+              onHasBatchesChange={(next) => {
+                setHasBatches(next);
+                setLotAddError(null);
+                if (next && initialLots.length === 0) {
+                  setInitialLots([createInitialLotRow()]);
+                }
+              }}
+              isEditing={isEditing}
+              baseUnitName={baseUnit}
+              initialStock={initialStock}
+              onInitialStockChange={(val) => {
+                setInitialStock(val);
+                setLotAddError(null);
+              }}
+              initialLots={initialLots}
+              onAddInitialLot={() => {
+                const incompleteIdx = initialLots.findIndex((lot) => {
+                  const qty = Number(lot.quantity);
+                  return !lot.expiryDate.trim() || !Number.isFinite(qty) || qty <= 0;
+                });
+                if (incompleteIdx !== -1) {
+                  setLotAddError(
+                    `Vui lòng nhập đầy đủ HSD và số lượng > 0 cho Lô ${incompleteIdx + 1} trước khi thêm lô mới.`,
+                  );
+                  return;
+                }
+                setLotAddError(null);
+                setInitialLots((prev) => [...prev, createInitialLotRow()]);
+              }}
+              onUpdateInitialLot={(id, field, value) => {
+                setLotAddError(null);
+                setInitialLots((prev) =>
+                  prev.map((l) => (l.id === id ? { ...l, [field]: value } : l)),
+                );
+              }}
+              onRemoveInitialLot={(id) => {
+                setLotAddError(null);
+                setInitialLots((prev) =>
+                  prev.length > 1 ? prev.filter((l) => l.id !== id) : prev,
+                );
+              }}
+              initialStockError={(() => {
+                if (lotAddError) return lotAddError;
+                if (!hasSubmitted || isEditing) return null;
+                if (!hasBatches) {
+                  if (
+                    initialStock.trim() !== "" &&
+                    (Number(initialStock) < 0 || !Number.isFinite(Number(initialStock)))
+                  ) {
+                    return "Tồn kho ban đầu phải là số không âm.";
+                  }
+                  return null;
+                }
+                for (let i = 0; i < initialLots.length; i++) {
+                  const lot = initialLots[i];
+                  const qty = lot.quantity.trim() === "" ? 0 : Number(lot.quantity);
+                  if (!Number.isFinite(qty) || qty < 0) {
+                    return `Lô ${i + 1}: số lượng tồn ban đầu phải là số không âm.`;
+                  }
+                  if (qty > 0 && !lot.expiryDate.trim()) {
+                    return `Lô ${i + 1}: vui lòng chọn hạn sử dụng cho tồn kho ban đầu.`;
+                  }
+                }
+                return null;
+              })()}
               nearExpiryThresholdDays={nearExpiryThresholdDays}
               onNearExpiryThresholdDaysChange={setNearExpiryThresholdDays}
               isRawMaterial={isRawMaterial}
@@ -2680,12 +2833,10 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                   display: "inline-flex",
                   alignItems: "center",
                   justifyContent: "center",
-                  gap: 6,
                 }}
                 disabled={isSubmitting}
                 onClick={() => handleSubmit(false)}
               >
-                <Save size={16} />
                 <span>
                   {isSubmitting
                     ? "Đang lưu..."

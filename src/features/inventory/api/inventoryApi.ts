@@ -17,7 +17,8 @@ export type InventoryBatchRow = {
   batchCode: string;
   mfgDate: string | null;
   expiryDate: string | null;
-  daysLeft: number;
+  daysLeft: number | null;
+  quantityOnHand: number;
   availableQty: number;
   status: string;
 };
@@ -31,15 +32,18 @@ export const inventoryApi = {
     if (!Array.isArray(rows)) {
       throw new Error(res.data?.message || 'Không tải được danh sách lô.');
     }
-    return rows.map((b: any) => ({
-      id: String(b.batchId ?? b.id ?? ''),
-      batchCode: b.batchCode || '—',
-      mfgDate: b.mfgDate ?? null,
-      expiryDate: b.expiryDate ?? null,
-      daysLeft: Number(b.daysLeft ?? 0),
-      availableQty: Number(b.availableQty ?? 0),
-      status: b.status || 'Normal',
-    }));
+    return rows
+      .map((b: any) => ({
+        id: String(b.batchId ?? b.id ?? ''),
+        batchCode: b.batchCode || '—',
+        mfgDate: b.mfgDate ?? null,
+        expiryDate: b.expiryDate ?? null,
+        daysLeft: b.daysLeft === null || b.daysLeft === undefined ? null : Number(b.daysLeft),
+        quantityOnHand: Number(b.quantityOnHand ?? b.availableQty ?? 0),
+        availableQty: Number(b.availableQty ?? 0),
+        status: b.status || 'Normal',
+      }))
+      .filter((b) => b.quantityOnHand > 0);
   },
 
   async getStockSummary(filters: InventoryFilterState): Promise<{

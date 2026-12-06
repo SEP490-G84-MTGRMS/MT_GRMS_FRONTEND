@@ -13,7 +13,6 @@ import {
   FilePlus,
   ClipboardCheck,
   Boxes,
-  Hourglass,
   ArrowLeftRight,
 } from 'lucide-react';
 import { useAuthStore } from '../../stores/useAuthStore';
@@ -165,7 +164,6 @@ export const AppTopNav: FC = () => {
 
   const isGoodsActive =
     location.pathname.startsWith('/employee/inventory') ||
-    location.pathname.startsWith('/employee/batches') ||
     location.pathname.startsWith('/employee/stocktakes') ||
     location.pathname.startsWith('/employee/transfers');
 
@@ -174,11 +172,6 @@ export const AppTopNav: FC = () => {
       label: 'Tồn kho cửa hàng',
       to: '/employee/inventory',
       icon: Boxes,
-    },
-    {
-      label: 'Chi tiết lô & Hạn sử dụng',
-      to: '/employee/batches',
-      icon: Hourglass,
     },
     {
       label: 'Kiểm kê hàng hóa',

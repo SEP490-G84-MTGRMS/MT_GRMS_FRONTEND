@@ -345,12 +345,17 @@ export const MasterProductTable: FC<MasterProductTableProps> = ({
         ref={bodyRef}
         className="so-list-table-body supplier-table-scroll-container"
         onScroll={handleBodyScroll}
+        style={
+          sortedProducts.length === 0
+            ? { display: 'flex', flexDirection: 'column' }
+            : undefined
+        }
       >
-        <table className="so-list-table" style={tableFitStyle}>
-          {tableColGroup}
-          <tbody>
-            {sortedProducts.length > 0 ? (
-              sortedProducts.map((p, idx) => {
+        {sortedProducts.length > 0 ? (
+          <table className="so-list-table" style={tableFitStyle}>
+            {tableColGroup}
+            <tbody>
+              {sortedProducts.map((p, idx) => {
                 const stt = (pageIndex - 1) * pageSize + idx + 1;
                 const isActive = p.status === 'Active';
                 const unitOptions = getProductUnits(p);
@@ -636,71 +641,57 @@ export const MasterProductTable: FC<MasterProductTableProps> = ({
                     </td>
                   </tr>
                 );
-              })
-            ) : (
-              <tr>
-                <td
-                  colSpan={colSpan}
-                  style={{
-                    padding: 0,
-                    borderBottom: '1px solid #f1f5f9',
-                    verticalAlign: 'middle',
-                  }}
-                >
-                  <div
-                    style={{
-                      position: 'sticky',
-                      left: 0,
-                      width: emptyViewportWidth || '100%',
-                      minHeight: 220,
-                      boxSizing: 'border-box',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: 8,
-                      padding: '48px 16px',
-                      color: '#64748b',
-                      fontSize: 13,
-                      textAlign: 'center',
-                    }}
-                  >
-                    <Package size={36} color="#cbd5e1" />
-                    <span style={{ fontWeight: 600, color: '#475569' }}>
-                      Chưa có sản phẩm nào phù hợp với bộ lọc
-                    </span>
-                    <span style={{ fontSize: 12, color: '#94a3b8' }}>
-                      Thử đặt lại bộ lọc hoặc thêm hàng hóa mới vào danh mục Master.
-                    </span>
-                    <button
-                      type="button"
-                      onClick={onOpenCreate}
-                      className="po-btn po-btn-primary"
-                      style={{
-                        marginTop: 8,
-                        height: 32,
-                        padding: '0 14px',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 6,
-                      }}
-                    >
-                      <Plus size={14} />
-                      <span>Thêm hàng hóa</span>
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
+              })}
+            </tbody>
+          </table>
+        ) : (
+          <div
+            style={{
+              flex: 1,
+              width: '100%',
+              minHeight: 280,
+              boxSizing: 'border-box',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 12,
+              padding: '32px 16px',
+              color: '#64748b',
+              fontSize: 14,
+              textAlign: 'center',
+            }}
+          >
+            <Package size={44} color="#cbd5e1" />
+            <span style={{ fontWeight: 600, color: '#475569', fontSize: 15 }}>
+              Chưa có sản phẩm nào phù hợp với bộ lọc
+            </span>
+            <button
+              type="button"
+              onClick={onOpenCreate}
+              className="po-btn po-btn-primary"
+              style={{
+                marginTop: 4,
+                height: 36,
+                padding: '0 16px',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                fontSize: 13,
+              }}
+            >
+              <Plus size={15} />
+              <span>Thêm hàng hóa</span>
+            </button>
+          </div>
+        )}
       </div>
 
       <TablePagination
         currentPage={pageIndex}
         pageSize={pageSize}
         totalItems={totalCount}
-        pageSizeOptions={[15, 20, 36, 48]}
+        pageSizeOptions={[20, 30, 50, 100]}
         onPageChange={onPageChange}
         onPageSizeChange={onPageSizeChange}
         itemLabel="hàng hóa"

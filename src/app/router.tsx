@@ -21,9 +21,6 @@ import {
   GoodsReceiptFormPage,
 } from '../features/goods-receipt';
 
-// 2c. Batch & Expiry Feature (FE-02 / UI-02-01)
-import { BatchListPage } from '../features/batch';
-
 // 2d. Store inventory list (FE-04)
 import { InventoryListPage } from '../features/inventory';
 
@@ -221,11 +218,11 @@ export const router = createBrowserRouter([
       },
       {
         path: 'batches/*',
-        element: <Navigate to="/store-owner/batches" replace />,
+        element: <Navigate to="/store-owner/inventory" replace />,
       },
       {
         path: 'expiry/*',
-        element: <Navigate to="/store-owner/batches" replace />,
+        element: <Navigate to="/store-owner/inventory" replace />,
       },
       {
         path: 'expenses/*',
@@ -461,11 +458,11 @@ export const router = createBrowserRouter([
       },
       {
         path: 'batches',
-        element: <BatchListPage defaultRole="store_owner" />,
+        element: <Navigate to="/store-owner/inventory" replace />,
       },
       {
         path: 'expiry',
-        element: <BatchListPage defaultRole="store_owner" />,
+        element: <Navigate to="/store-owner/inventory" replace />,
       },
       {
         path: 'stocktakes',
@@ -896,11 +893,7 @@ export const router = createBrowserRouter([
       },
       {
         path: 'batches',
-        element: (
-          <ProtectedRoute allowedRoles={['STAFF', 'Staff']}>
-            <BatchListPage defaultRole="employee" />
-          </ProtectedRoute>
-        ),
+        element: <Navigate to="/employee/inventory" replace />,
       },
       {
         path: 'stocktakes',
@@ -1225,28 +1218,14 @@ export const router = createBrowserRouter([
   },
   // /employee/goods-receipts đã gắn dưới EmployeeLayout — không dùng StoreOwnerLayout (staff bị redirect)
 
-  // ─── BATCH & EXPIRY MANAGEMENT SHORTCUTS (FE-02) ───
   {
     path: '/batches',
-    element: <StoreOwnerLayout />,
-    children: [
-      {
-        index: true,
-        element: <BatchListPage defaultRole="store_owner" />,
-      },
-    ],
+    element: <Navigate to="/store-owner/inventory" replace />,
   },
   {
     path: '/expiry',
-    element: <StoreOwnerLayout />,
-    children: [
-      {
-        index: true,
-        element: <BatchListPage defaultRole="store_owner" />,
-      },
-    ],
+    element: <Navigate to="/store-owner/inventory" replace />,
   },
-  // /employee/batches đã gắn dưới EmployeeLayout — không dùng StoreOwnerLayout (staff bị redirect)
   {
     path: '/stocktakes',
     element: <StoreOwnerLayout />,

@@ -41,6 +41,7 @@ import '../product.css';
 import { storeProductApi } from '../api/storeProductApi';
 
 const DEFAULT_PRODUCT_FILTERS: MasterProductFilterValues = {
+  searchTerm: '',
   skus: [],
   names: [],
   barcodes: [],
@@ -129,9 +130,7 @@ export const ProductListPage: React.FC = () => {
         ...(scopedBranchId ? { branchId: scopedBranchId } : {}),
         pageIndex,
         pageSize,
-        skus: appliedFilters.skus.length > 0 ? appliedFilters.skus : undefined,
-        names: appliedFilters.names.length > 0 ? appliedFilters.names : undefined,
-        barcodes: appliedFilters.barcodes.length > 0 ? appliedFilters.barcodes : undefined,
+        searchTerm: appliedFilters.searchTerm.trim() || undefined,
         categoryId:
           appliedFilters.categoryId !== 'ALL' ? appliedFilters.categoryId : undefined,
         categoryIds:
@@ -333,40 +332,32 @@ export const ProductListPage: React.FC = () => {
     const targetToEdit = overrideProductToEdit !== undefined ? overrideProductToEdit : productToEdit;
     try {
       if (targetToEdit) {
-        if (scopedBranchId) {
-          await storeProductApi.updateProduct(scopedBranchId, targetToEdit.id, {
-            name: data.productName || targetToEdit.productName,
-            retailPrice: data.sellingPrice ?? targetToEdit.sellingPrice,
-            status: (data.status ?? targetToEdit.status) === 'Active' ? 'Active' : 'Inactive',
-          });
-        } else {
-          // Cập nhật sản phẩm qua PUT /api/products/{id}
-          await productApi.updateProduct(targetToEdit.id, {
-            name: data.productName || targetToEdit.productName,
-            categoryId: data.categoryId || targetToEdit.categoryId,
-            sellingPrice: data.sellingPrice ?? targetToEdit.sellingPrice,
-            barcode: data.barcode?.trim() || undefined,
-            baseUnit: data.baseUnit?.trim() || targetToEdit.baseUnit || 'Cái',
-            costPrice: data.costPrice,
-            vatRate: data.vatRate ?? targetToEdit.vatRate ?? 0,
-            status: data.status ?? targetToEdit.status,
-            imageUrl: data.imageUrl,
-            imageUrls: data.imageUrls || (data.imageUrl ? [data.imageUrl] : []),
-            description: data.description,
-            internalNote: data.internalNote,
-            isFavorite: data.isFavorite ?? targetToEdit.isFavorite,
-            hasBatches: data.hasBatches !== undefined ? data.hasBatches : Boolean(targetToEdit.hasBatches),
-            nearExpiryThresholdDays:
-              data.nearExpiryThresholdDays !== undefined
-                ? data.nearExpiryThresholdDays
-                : targetToEdit.nearExpiryThresholdDays ?? null,
-            isRawMaterial: data.isRawMaterial !== undefined ? data.isRawMaterial : Boolean(targetToEdit.isRawMaterial),
-            eligibleForVatReduction: data.eligibleForVatReduction ?? targetToEdit.eligibleForVatReduction ?? false,
-            taxCategory: data.taxCategory ?? targetToEdit.taxCategory ?? 'STANDARD_1PCT',
-            sellRawByWeight: data.sellRawByWeight ?? targetToEdit.sellRawByWeight ?? true,
-            isBaseUnitPurchaseUnit: data.isBaseUnitPurchaseUnit ?? targetToEdit.isBaseUnitPurchaseUnit,
-          });
-        }
+        // Cập nhật đầy đủ sản phẩm (bao gồm ảnh Cloudinary, mã vạch, nhóm hàng, FEFO...) qua PUT /api/products/{id}
+        await productApi.updateProduct(targetToEdit.id, {
+          name: data.productName || targetToEdit.productName,
+          categoryId: data.categoryId || targetToEdit.categoryId,
+          sellingPrice: data.sellingPrice ?? targetToEdit.sellingPrice,
+          barcode: data.barcode?.trim() || undefined,
+          baseUnit: data.baseUnit?.trim() || targetToEdit.baseUnit || 'Cái',
+          costPrice: data.costPrice,
+          vatRate: data.vatRate ?? targetToEdit.vatRate ?? 0,
+          status: data.status ?? targetToEdit.status,
+          imageUrl: data.imageUrl,
+          imageUrls: data.imageUrls || (data.imageUrl ? [data.imageUrl] : []),
+          description: data.description,
+          internalNote: data.internalNote,
+          isFavorite: data.isFavorite ?? targetToEdit.isFavorite,
+          hasBatches: data.hasBatches !== undefined ? data.hasBatches : Boolean(targetToEdit.hasBatches),
+          nearExpiryThresholdDays:
+            data.nearExpiryThresholdDays !== undefined
+              ? data.nearExpiryThresholdDays
+              : targetToEdit.nearExpiryThresholdDays ?? null,
+          isRawMaterial: data.isRawMaterial !== undefined ? data.isRawMaterial : Boolean(targetToEdit.isRawMaterial),
+          eligibleForVatReduction: data.eligibleForVatReduction ?? targetToEdit.eligibleForVatReduction ?? false,
+          taxCategory: data.taxCategory ?? targetToEdit.taxCategory ?? 'STANDARD_1PCT',
+          sellRawByWeight: data.sellRawByWeight ?? targetToEdit.sellRawByWeight ?? true,
+          isBaseUnitPurchaseUnit: data.isBaseUnitPurchaseUnit ?? targetToEdit.isBaseUnitPurchaseUnit,
+        });
 
         // 1. Xóa các đơn vị quy đổi đã bị người dùng gỡ bỏ qua DELETE /api/product-units/{id}
         if (deletedUnitIds && deletedUnitIds.length > 0) {
@@ -663,9 +654,7 @@ export const ProductListPage: React.FC = () => {
 
   const buildExcelApiFilter = () => {
     return {
-      skus: appliedFilters.skus.length > 0 ? appliedFilters.skus : undefined,
-      names: appliedFilters.names.length > 0 ? appliedFilters.names : undefined,
-      barcodes: appliedFilters.barcodes.length > 0 ? appliedFilters.barcodes : undefined,
+      searchTerm: appliedFilters.searchTerm.trim() || undefined,
       categoryId: appliedFilters.categoryId !== 'ALL' ? appliedFilters.categoryId : undefined,
       categoryIds: appliedFilters.categoryId !== 'ALL' ? [appliedFilters.categoryId] : undefined,
       status: appliedFilters.statusFilter !== 'ALL' ? appliedFilters.statusFilter : undefined,

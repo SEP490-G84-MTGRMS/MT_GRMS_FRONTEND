@@ -204,7 +204,7 @@
 .filter-input {
   width: 100%;
   padding: 8px 12px;
-  border-radius: var(--radius-md, 18px);
+  border-radius: 8px;
   border: 1px solid #e2e8f0;
   font-size: 13px;
   box-sizing: border-box;
