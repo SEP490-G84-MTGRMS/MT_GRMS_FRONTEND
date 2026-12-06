@@ -294,7 +294,7 @@ export const EmployeeListTable: React.FC<EmployeeListTableProps> = ({
               <th>Tên nhân viên</th>
               <th>Chi nhánh</th>
               <th>Số điện thoại</th>
-              <th className="align-right">Nợ và tạm ứng</th>
+              <th className="align-right">Tạm ứng</th>
               <th>Trạng thái</th>
               <th className="elv-cell-center">Thao tác</th>
             </tr>
@@ -323,7 +323,7 @@ export const EmployeeListTable: React.FC<EmployeeListTableProps> = ({
                     <input
                       type="checkbox"
                       checked={selectedIds.includes(emp.id)}
-                      onChange={() => {}}
+                      onChange={() => { }}
                       className="elv-checkbox"
                     />
                   </td>

@@ -659,7 +659,12 @@ export const WorkScheduleGrid: React.FC<WorkScheduleGridProps> = ({
                                       : 'Bấm để gửi yêu cầu hoặc thao tác ca làm'
                                   }
                                 >
-                                  <span>{isOnLeave ? `[Nghỉ] ${item.shiftName}` : item.shiftName}</span>
+                                  <span>
+                                    {isOnLeave ? `[Nghỉ] ${item.shiftName}` : item.shiftName}
+                                    {item.approvalType === 'OVERTIME_SHIFT' && (
+                                      <span className="wsl-ot-badge">OT</span>
+                                    )}
+                                  </span>
                                   {!isEmployeeRole && !isOnLeave && (
                                     <button
                                       type="button"
@@ -832,6 +837,9 @@ export const WorkScheduleGrid: React.FC<WorkScheduleGridProps> = ({
                                   <User size={13} color={isOnLeave ? '#7E22CE' : '#0F766E'} />
                                   <span>
                                     {isOnLeave ? `[Nghỉ] ${item.employeeName || ''}` : item.employeeName || ''}
+                                    {item.approvalType === 'OVERTIME_SHIFT' && (
+                                      <span className="wsl-ot-badge">OT</span>
+                                    )}
                                   </span>
                                 </div>
                                 {sh.id === 'custom' && item.shiftTime && (

@@ -39,13 +39,7 @@ export interface PayPayslipRequest {
   paymentMethod: string;
   note?: string | null;
   cashbookAccountId?: string | null;
-}
-
-/** Dữ liệu gửi lên khi thanh toán hàng loạt nhiều phiếu lương */
-export interface BatchPayPayslipsRequest {
-  payslipIds: string[];
-  paymentMethod: string;
-  note?: string | null;
+  paidAt?: string | null;
 }
 
 /** Dữ liệu gửi lên khi tạo phiếu chi tạm ứng lương */
@@ -141,15 +135,6 @@ export interface PayslipResponse {
   userId?: string | null;
   otWeekday?: string | null;
   otSunday?: string | null;
-}
-
-/** Kết quả tổng hợp sau khi thanh toán hàng loạt nhiều phiếu lương */
-export interface BatchPayResultDto {
-  totalRequested: number;
-  successCount: number;
-  failedCount: number;
-  paidPayslipCodes: string[];
-  errors: string[];
 }
 
 // ─── Frontend ViewModels ───

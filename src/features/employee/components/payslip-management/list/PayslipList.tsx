@@ -10,7 +10,6 @@ import React from 'react';
 import {
   Search,
   Plus,
-  CreditCard,
   MoreHorizontal,
   Download,
   RefreshCw,
@@ -61,10 +60,6 @@ export interface PayslipToolbarProps {
   onRefresh: () => void;
   /** Callback mở modal khởi tạo bảng lương mới */
   onOpenCreate: () => void;
-  /** Số lượng phiếu lương đang được tick chọn để chi trả hàng loạt */
-  selectedCount: number;
-  /** Callback mở modal thanh toán hàng loạt cho các phiếu đã chọn */
-  onOpenBatchPay: () => void;
   /** Cờ đóng/mở menu dropdown thao tác mở rộng */
   showActionDropdown: boolean;
   /** Callback bật/tắt menu dropdown thao tác mở rộng */
@@ -99,8 +94,6 @@ export const PayslipToolbar: React.FC<PayslipToolbarProps> = ({
   onResetFilters,
   onRefresh,
   onOpenCreate,
-  selectedCount,
-  onOpenBatchPay,
   showActionDropdown,
   onToggleActionDropdown,
   actionDropdownRef,
@@ -234,19 +227,8 @@ export const PayslipToolbar: React.FC<PayslipToolbarProps> = ({
           )}
         </div>
 
-        {/* Nút hành động: Chi trả hàng loạt và dropdown Tính lại lương / Xuất Excel */}
+        {/* Dropdown Tính lại lương / Xuất Excel */}
         <div className="emp-header-actions">
-          {isOwnerOrAdmin && selectedCount > 0 && (
-            <button
-              type="button"
-              className="emp-btn emp-btn-primary psl-batch-pay-btn"
-              onClick={onOpenBatchPay}
-            >
-              <CreditCard size={15} />
-              <span>Chi trả đã chọn ({selectedCount})</span>
-            </button>
-          )}
-
           <div ref={actionDropdownRef} className="psl-dropdown-wrapper">
             <button
               type="button"
@@ -300,8 +282,6 @@ export interface PayslipTableProps {
   errorMessage: string | null;
   /** Danh sách phiếu lương hiển thị trong bảng */
   payslips: PayslipDetailedRecord[];
-  /** Danh sách ID các phiếu lương đang được chọn bằng checkbox */
-  selectedIds: string[];
   /** Kỳ lương đang xem (`YYYY-MM`) */
   periodMonth: string;
   /** Tháng hiện tại (`YYYY-MM`) để hiện nút quay nhanh ở trạng thái rỗng */
@@ -310,10 +290,6 @@ export interface PayslipTableProps {
   monthLabel: string;
   /** Callback thử tải lại dữ liệu khi có lỗi */
   onRetry: () => void;
-  /** Callback chọn hoặc bỏ chọn toàn bộ dòng trên bảng */
-  onSelectAll: (checked: boolean) => void;
-  /** Callback đảo trạng thái chọn checkbox của một phiếu lương */
-  onToggleRow: (id: string) => void;
   /** Callback mở modal xem chi tiết khi nhấn vào dòng phiếu lương */
   onViewDetail: (id: string) => void;
   /** Callback mở modal thanh toán nhanh cho phiếu lương chưa thanh toán */
@@ -361,13 +337,10 @@ export const PayslipTable: React.FC<PayslipTableProps> = ({
   isLoading,
   errorMessage,
   payslips,
-  selectedIds,
   periodMonth,
   currentMonthIso,
   monthLabel,
   onRetry,
-  onSelectAll,
-  onToggleRow,
   onViewDetail,
   onPayRow,
   onResetToCurrentMonth,
@@ -406,16 +379,6 @@ export const PayslipTable: React.FC<PayslipTableProps> = ({
         <table className="emp-table psl-table">
           <thead>
             <tr>
-              {isOwnerOrAdmin && (
-                <th className="psl-col-checkbox">
-                  <input
-                    type="checkbox"
-                    className="psl-checkbox"
-                    checked={payslips.length > 0 && selectedIds.length === payslips.length}
-                    onChange={(e) => onSelectAll(e.target.checked)}
-                  />
-                </th>
-              )}
               <th className="psl-col-code">Mã Payslip</th>
               <th className="psl-col-employee">Nhân viên</th>
               <th className="psl-col-period">Kỳ lương</th>
@@ -432,7 +395,7 @@ export const PayslipTable: React.FC<PayslipTableProps> = ({
             {payslips.length === 0 && !isLoading ? (
               <tr>
                 <td
-                  colSpan={isOwnerOrAdmin ? 9 : 8}
+                  colSpan={8}
                   className="psl-empty-cell"
                 >
                   <div className="psl-empty-icon">
@@ -468,7 +431,6 @@ export const PayslipTable: React.FC<PayslipTableProps> = ({
               </tr>
             ) : (
               payslips.map((item) => {
-                const isSelected = selectedIds.includes(item.id);
                 const isPaid = item.status === 'PAID';
                 const initials = item.employeeName.split(' ').pop()?.charAt(0).toUpperCase() || 'E';
 
@@ -477,21 +439,8 @@ export const PayslipTable: React.FC<PayslipTableProps> = ({
                     key={item.id}
                     onClick={() => onViewDetail(item.id)}
                     title="Nhấn để xem chi tiết phiếu lương"
-                    className={`psl-row${isSelected ? ' psl-row--selected' : ''}`}
+                    className="psl-row"
                   >
-                    {isOwnerOrAdmin && (
-                      <td
-                        className="psl-cell-checkbox"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <input
-                          type="checkbox"
-                          className="psl-checkbox"
-                          checked={isSelected}
-                          onChange={() => onToggleRow(item.id)}
-                        />
-                      </td>
-                    )}
                     <td className="psl-cell-code">
                       {item.payslipCode || `#${item.id.substring(0, 8)}`}
                     </td>

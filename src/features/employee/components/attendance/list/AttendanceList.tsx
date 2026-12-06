@@ -581,7 +581,10 @@ export const AttendanceTable: React.FC<AttendanceTableProps> = ({
                                   }
                                 >
                                   <div className="attl-card-name">
-                                    {att.employeeName}
+                                    <span>{att.employeeName}</span>
+                                    {att.approvalType === 'OVERTIME_SHIFT' && (
+                                      <span className="attl-ot-badge">OT</span>
+                                    )}
                                   </div>
                                   <div className="attl-card-time">
                                     {att.checkInTime

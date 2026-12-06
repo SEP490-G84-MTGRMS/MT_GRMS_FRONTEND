@@ -210,6 +210,7 @@ export const AddScheduleModal: React.FC<AddScheduleModalProps> = ({
   const [selectedShiftId, setSelectedShiftId] = useState<string>(
     editingAssignment?.shiftId || activeShifts[0]?.id || ''
   );
+  const [isOvertimeShift, setIsOvertimeShift] = useState<boolean>(false);
 
   /** Danh sách ca mẫu đã lọc tiếp theo từ khóa tìm kiếm trong dropdown chọn ca. */
   const filteredShifts = useMemo(
@@ -348,6 +349,7 @@ export const AddScheduleModal: React.FC<AddScheduleModalProps> = ({
     setIsShiftDropdownOpen(false);
     setShiftSearchKeyword('');
     setIsOtherEmpDropdownOpen(false);
+    setIsOvertimeShift(editingAssignment?.approvalType === 'OVERTIME_SHIFT');
 
     if (editingAssignment) {
       setEmployeeId(editingAssignment.employeeId);
@@ -792,6 +794,7 @@ export const AddScheduleModal: React.FC<AddScheduleModalProps> = ({
         plannedEndTime: rawEndTime.length === 5 ? `${rawEndTime}:00` : rawEndTime,
         durationHours: currentShift.totalHours,
         isCheckInNextDay: rawEndTime <= rawStartTime,
+        isOvertimeShift,
       };
 
       const resultAssignments = await scheduleApi.createRecurringSchedule(payload);
@@ -1157,37 +1160,37 @@ export const AddScheduleModal: React.FC<AddScheduleModalProps> = ({
                 <div className="asm-repeat-body">
                   {(isLoadingRecurringSeries ||
                     (recurringSeriesInfo && recurringSeriesInfo.schedules.length > 0)) && (
-                    <div
-                      data-testid="recurring-series-summary"
-                      className="asm-series-summary"
-                    >
-                      {isLoadingRecurringSeries ? (
-                        <span>Đang tải danh sách ca lặp lại hàng tuần...</span>
-                      ) : (
-                        <div>
-                          <span className="asm-series-count">
-                            Đang lặp {recurringSeriesInfo!.schedules.length} ca
-                          </span>
-                          {recurringSeriesInfo!.repeatDays.length > 0 && (
-                            <span> ({recurringSeriesInfo!.repeatDays.join(', ')})</span>
-                          )}
-                          {recurringSeriesInfo!.plannedStartTime && recurringSeriesInfo!.plannedEndTime && (
-                            <span>
-                              {' '}• {String(recurringSeriesInfo!.plannedStartTime).slice(0, 5)} -{' '}
-                              {String(recurringSeriesInfo!.plannedEndTime).slice(0, 5)}
+                      <div
+                        data-testid="recurring-series-summary"
+                        className="asm-series-summary"
+                      >
+                        {isLoadingRecurringSeries ? (
+                          <span>Đang tải danh sách ca lặp lại hàng tuần...</span>
+                        ) : (
+                          <div>
+                            <span className="asm-series-count">
+                              Đang lặp {recurringSeriesInfo!.schedules.length} ca
                             </span>
-                          )}
-                          {recurringSeriesInfo!.startDate && recurringSeriesInfo!.endDate && (
-                            <span>
-                              {' '}• Từ{' '}
-                              {String(recurringSeriesInfo!.startDate).slice(0, 10).split('-').reverse().join('/')} đến{' '}
-                              {String(recurringSeriesInfo!.endDate).slice(0, 10).split('-').reverse().join('/')}
-                            </span>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  )}
+                            {recurringSeriesInfo!.repeatDays.length > 0 && (
+                              <span> ({recurringSeriesInfo!.repeatDays.join(', ')})</span>
+                            )}
+                            {recurringSeriesInfo!.plannedStartTime && recurringSeriesInfo!.plannedEndTime && (
+                              <span>
+                                {' '}• {String(recurringSeriesInfo!.plannedStartTime).slice(0, 5)} -{' '}
+                                {String(recurringSeriesInfo!.plannedEndTime).slice(0, 5)}
+                              </span>
+                            )}
+                            {recurringSeriesInfo!.startDate && recurringSeriesInfo!.endDate && (
+                              <span>
+                                {' '}• Từ{' '}
+                                {String(recurringSeriesInfo!.startDate).slice(0, 10).split('-').reverse().join('/')} đến{' '}
+                                {String(recurringSeriesInfo!.endDate).slice(0, 10).split('-').reverse().join('/')}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
 
                   {/* Danh sách nút chọn thứ trong tuần */}
                   <div className="asm-days-row">
@@ -1422,6 +1425,43 @@ export const AddScheduleModal: React.FC<AddScheduleModalProps> = ({
                     )}
                   </div>
                 )}
+              </div>
+            )}
+
+            {/* Tùy chọn đánh dấu Ca làm thêm giờ (OT nguyên ca) */}
+            {!isEditMode && (
+              <div className="asm-section-divider">
+                <div className="asm-section-header">
+                  <div>
+                    <div className="asm-section-label">Ca làm thêm giờ (OT)</div>
+                    <div className="asm-repeat-hint asm-repeat-hint--single">
+                      Toàn bộ giờ làm thực tế của ca này sẽ tính theo hệ số OT
+                    </div>
+                  </div>
+                  <label className="asm-switch">
+                    <input
+                      type="checkbox"
+                      aria-label="Ca làm thêm giờ (OT)"
+                      checked={isOvertimeShift}
+                      onChange={(e) => setIsOvertimeShift(e.target.checked)}
+                      className="asm-switch-input"
+                    />
+                    <span
+                      className={
+                        isOvertimeShift
+                          ? 'asm-switch-track asm-switch-track--on'
+                          : 'asm-switch-track'
+                      }
+                    />
+                    <span
+                      className={
+                        isOvertimeShift
+                          ? 'asm-switch-thumb asm-switch-thumb--on'
+                          : 'asm-switch-thumb'
+                      }
+                    />
+                  </label>
+                </div>
               </div>
             )}
 

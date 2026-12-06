@@ -108,6 +108,7 @@ export interface CreateScheduleItemRequest {
   plannedEndTime?: string | null; // TimeSpan "HH:mm:ss"
   durationHours?: number | null;
   isCheckInNextDay?: boolean | null;
+  isOvertimeShift?: boolean;
 }
 
 /** Alias tương thích ngược với scheduleApi.ts */
@@ -158,6 +159,7 @@ export interface CreateRecurringScheduleRequest {
   plannedEndTime?: string | null; // TimeSpan "HH:mm:ss"
   durationHours?: number | null;
   isCheckInNextDay?: boolean | null;
+  isOvertimeShift?: boolean;
 }
 
 /** Alias tương thích ngược với scheduleApi.ts */
