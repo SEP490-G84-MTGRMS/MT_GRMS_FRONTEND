@@ -210,6 +210,7 @@ export const AddScheduleModal: React.FC<AddScheduleModalProps> = ({
   const [selectedShiftId, setSelectedShiftId] = useState<string>(
     editingAssignment?.shiftId || activeShifts[0]?.id || ''
   );
+  const [isOvertimeShift, setIsOvertimeShift] = useState<boolean>(false);
 
   /** Danh sách ca mẫu đã lọc tiếp theo từ khóa tìm kiếm trong dropdown chọn ca. */
   const filteredShifts = useMemo(
@@ -348,6 +349,7 @@ export const AddScheduleModal: React.FC<AddScheduleModalProps> = ({
     setIsShiftDropdownOpen(false);
     setShiftSearchKeyword('');
     setIsOtherEmpDropdownOpen(false);
+    setIsOvertimeShift(editingAssignment?.approvalType === 'OVERTIME_SHIFT');
 
     if (editingAssignment) {
       setEmployeeId(editingAssignment.employeeId);
@@ -792,6 +794,7 @@ export const AddScheduleModal: React.FC<AddScheduleModalProps> = ({
         plannedEndTime: rawEndTime.length === 5 ? `${rawEndTime}:00` : rawEndTime,
         durationHours: currentShift.totalHours,
         isCheckInNextDay: rawEndTime <= rawStartTime,
+        isOvertimeShift,
       };
 
       const resultAssignments = await scheduleApi.createRecurringSchedule(payload);
@@ -1422,6 +1425,43 @@ export const AddScheduleModal: React.FC<AddScheduleModalProps> = ({
                     )}
                   </div>
                 )}
+              </div>
+            )}
+
+            {/* Tùy chọn đánh dấu Ca làm thêm giờ (OT nguyên ca) */}
+            {!isEditMode && (
+              <div className="asm-section-divider">
+                <div className="asm-section-header">
+                  <div>
+                    <div className="asm-section-label">Ca làm thêm giờ (OT)</div>
+                    <div className="asm-repeat-hint asm-repeat-hint--single">
+                      Toàn bộ giờ làm thực tế của ca này sẽ tính theo hệ số OT (150% ngày thường / 200% Chủ nhật)
+                    </div>
+                  </div>
+                  <label className="asm-switch">
+                    <input
+                      type="checkbox"
+                      aria-label="Ca làm thêm giờ (OT)"
+                      checked={isOvertimeShift}
+                      onChange={(e) => setIsOvertimeShift(e.target.checked)}
+                      className="asm-switch-input"
+                    />
+                    <span
+                      className={
+                        isOvertimeShift
+                          ? 'asm-switch-track asm-switch-track--on'
+                          : 'asm-switch-track'
+                      }
+                    />
+                    <span
+                      className={
+                        isOvertimeShift
+                          ? 'asm-switch-thumb asm-switch-thumb--on'
+                          : 'asm-switch-thumb'
+                      }
+                    />
+                  </label>
+                </div>
               </div>
             )}
 
