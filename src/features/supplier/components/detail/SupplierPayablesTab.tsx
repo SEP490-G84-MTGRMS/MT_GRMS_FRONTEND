@@ -676,7 +676,6 @@ export const SupplierPayablesTab: FC<Props> = ({
         currentDebt={currentDebt}
         actorName={actorName}
         isSubmitting={isSubmittingPayment}
-        ledgers={ledgers}
         onClose={() => setIsPaymentModalOpen(false)}
         onConfirm={handleConfirmPayment}
       />
