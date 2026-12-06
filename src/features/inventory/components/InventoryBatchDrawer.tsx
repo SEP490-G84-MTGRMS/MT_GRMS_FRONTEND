@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState, type FC } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { X, Search, Tag, Maximize2 } from 'lucide-react';
+import { X, Search } from 'lucide-react';
 import type { InventoryItem } from '../types/inventory.types';
 import { inventoryApi, type InventoryBatchRow } from '../api/inventoryApi';
 import { PosSelectDropdown } from '../../pos/components/PosSelectDropdown';
@@ -30,12 +29,13 @@ const fmtDate = (v: string | null) => {
 };
 
 export const InventoryBatchDrawer: FC<Props> = ({ isOpen, onClose, item }) => {
-  const navigate = useNavigate();
   const [batches, setBatches] = useState<InventoryBatchRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<BatchStatusFilter>('all');
+  const [appliedSearchTerm, setAppliedSearchTerm] = useState('');
+  const [appliedStatusFilter, setAppliedStatusFilter] = useState<BatchStatusFilter>('all');
 
   useEffect(() => {
     if (!isOpen || !item?.branchId) {
@@ -43,6 +43,8 @@ export const InventoryBatchDrawer: FC<Props> = ({ isOpen, onClose, item }) => {
       setError('');
       setSearchTerm('');
       setStatusFilter('all');
+      setAppliedSearchTerm('');
+      setAppliedStatusFilter('all');
       return;
     }
     let cancelled = false;
@@ -72,22 +74,29 @@ export const InventoryBatchDrawer: FC<Props> = ({ isOpen, onClose, item }) => {
     };
   }, [isOpen, item]);
 
+  const handleApplyBatchFilter = () => {
+    setAppliedSearchTerm(searchTerm);
+    setAppliedStatusFilter(statusFilter);
+  };
+
   const filteredBatches = useMemo(() => {
-    const q = searchTerm.trim().toLowerCase();
+    const q = appliedSearchTerm.trim().toLowerCase();
     return batches.filter((b) => {
+      if (b.quantityOnHand <= 0) return false;
       if (q && !b.batchCode.toLowerCase().includes(q)) return false;
-      if (statusFilter === 'expired') return b.daysLeft <= 0;
-      if (statusFilter === 'critical') return b.daysLeft > 0 && b.daysLeft <= 7;
-      if (statusFilter === 'warning') return b.daysLeft > 7 && b.daysLeft <= 30;
-      if (statusFilter === 'safe') return b.daysLeft > 30;
+      if (appliedStatusFilter === 'expired') return b.daysLeft !== null && b.daysLeft < 0;
+      if (appliedStatusFilter === 'critical') return b.daysLeft !== null && b.daysLeft >= 0 && b.daysLeft <= 7;
+      if (appliedStatusFilter === 'warning') return b.daysLeft !== null && b.daysLeft > 7 && b.daysLeft <= 30;
+      if (appliedStatusFilter === 'safe') return b.daysLeft === null || b.daysLeft > 30;
       return true;
     });
-  }, [batches, searchTerm, statusFilter]);
+  }, [batches, appliedSearchTerm, appliedStatusFilter]);
 
   if (!isOpen || !item) return null;
 
-  const getRiskMeta = (daysLeft: number) => {
-    if (daysLeft <= 0) return { label: 'Đã hết hạn', color: '#b91c1c' };
+  const getRiskMeta = (daysLeft: number | null) => {
+    if (daysLeft === null) return { label: 'Không HSD', color: '#475569' };
+    if (daysLeft < 0) return { label: 'Đã hết hạn', color: '#b91c1c' };
     if (daysLeft <= 7) return { label: 'Khẩn cấp', color: '#dc2626' };
     if (daysLeft <= 14) return { label: 'Cận hạn', color: '#c2410c' };
     if (daysLeft <= 30) return { label: 'Cảnh báo', color: '#b45309' };
@@ -183,41 +192,51 @@ export const InventoryBatchDrawer: FC<Props> = ({ isOpen, onClose, item }) => {
           </button>
         </div>
 
-        {/* Product Stock Summary — chia 4 phần cách đều nhau */}
+        {/* Product Stock Summary — phản ánh đúng BranchStocks */}
         <div
           style={{
             padding: '8px 20px',
             background: '#f0fdfa',
             borderBottom: '1px solid #ccfbf1',
             display: 'grid',
-            gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+            gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
             alignItems: 'center',
             gap: 12,
             fontSize: 12,
           }}
         >
           <div style={{ display: 'inline-flex', alignItems: 'baseline', justifyContent: 'center', gap: 6 }}>
-            <span style={{ color: '#0f766e' }}>Tồn vật lý:</span>
+            <span style={{ color: '#0f766e' }}>Tồn thực tế:</span>
             <strong style={{ fontSize: 13, color: '#0f172a', fontVariantNumeric: 'tabular-nums' }}>
               {fmt(item.onHand)} {item.unit}
             </strong>
           </div>
           <div style={{ display: 'inline-flex', alignItems: 'baseline', justifyContent: 'center', gap: 6 }}>
-            <span style={{ color: '#0f766e' }}>Đã giữ / Chờ trả:</span>
-            <strong style={{ fontSize: 13, color: '#c2410c', fontVariantNumeric: 'tabular-nums' }}>
-              {fmt(item.committed)}
+            <span style={{ color: '#0f766e' }}>Khả dụng bán:</span>
+            <strong style={{ fontSize: 13, color: '#16a34a', fontVariantNumeric: 'tabular-nums' }}>
+              {fmt(item.available)} {item.unit}
             </strong>
           </div>
           <div style={{ display: 'inline-flex', alignItems: 'baseline', justifyContent: 'center', gap: 6 }}>
-            <span style={{ color: '#0f766e' }}>Khả dụng bán:</span>
-            <strong style={{ fontSize: 13, color: '#16a34a', fontVariantNumeric: 'tabular-nums' }}>
-              {fmt(item.available)}
+            <span style={{ color: '#0f766e' }}>Hết hạn:</span>
+            <strong
+              style={{
+                fontSize: 13,
+                color: (item.expiredQty ?? 0) > 0 ? '#b91c1c' : '#64748b',
+                fontVariantNumeric: 'tabular-nums',
+              }}
+            >
+              {fmt(item.expiredQty ?? 0)} {item.unit}
             </strong>
           </div>
         </div>
 
-        {/* Search & Filter Bar */}
-        <div
+        {/* Filter & Search Bar: Tìm kiếm -> Trạng thái -> Nút tìm kiếm */}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            handleApplyBatchFilter();
+          }}
           style={{
             padding: '12px 20px',
             borderBottom: '1px solid #e2e8f0',
@@ -230,7 +249,7 @@ export const InventoryBatchDrawer: FC<Props> = ({ isOpen, onClose, item }) => {
         >
           <div
             style={{
-              flex: '1 1 220px',
+              flex: '1 1 240px',
               display: 'flex',
               alignItems: 'center',
               gap: 8,
@@ -268,10 +287,26 @@ export const InventoryBatchDrawer: FC<Props> = ({ isOpen, onClose, item }) => {
             ariaLabel="Lọc trạng thái hạn sử dụng"
           />
 
-          <span style={{ fontSize: 12, color: '#64748b', marginLeft: 'auto', whiteSpace: 'nowrap' }}>
-            Hiển thị <strong>{filteredBatches.length}</strong> / {batches.length} lô
-          </span>
-        </div>
+          <button
+            type="submit"
+            className="po-btn po-btn-primary"
+            style={{
+              height: 34,
+              padding: '0 14px',
+              backgroundColor: '#0f766e',
+              color: '#ffffff',
+              border: 'none',
+              fontSize: 12.5,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              flexShrink: 0,
+            }}
+          >
+            <Search size={13} />
+            <span>Tìm kiếm</span>
+          </button>
+        </form>
 
         {/* Batch Table Body — chiều cao cố định, nhiều dòng sẽ cuộn */}
         <div style={{ padding: '14px 20px', height: 360, overflowY: 'auto', flexShrink: 0 }}>
@@ -316,18 +351,13 @@ export const InventoryBatchDrawer: FC<Props> = ({ isOpen, onClose, item }) => {
                     <th style={{ textAlign: 'left', padding: '10px 12px', fontSize: 11.5, fontWeight: 700, color: '#475569', textTransform: 'uppercase', whiteSpace: 'nowrap' }}>Mã lô</th>
                     <th style={{ textAlign: 'center', padding: '10px 10px', fontSize: 11.5, fontWeight: 700, color: '#475569', textTransform: 'uppercase', whiteSpace: 'nowrap' }}>ĐVT</th>
                     <th style={{ textAlign: 'center', padding: '10px 12px', fontSize: 11.5, fontWeight: 700, color: '#475569', textTransform: 'uppercase', whiteSpace: 'nowrap' }}>Hạn sử dụng</th>
-                    <th style={{ textAlign: 'right', padding: '10px 12px', fontSize: 11.5, fontWeight: 700, color: '#475569', textTransform: 'uppercase', whiteSpace: 'nowrap' }}>Đã giữ</th>
-                    <th style={{ textAlign: 'right', padding: '10px 12px', fontSize: 11.5, fontWeight: 700, color: '#475569', textTransform: 'uppercase', whiteSpace: 'nowrap' }}>Khả dụng</th>
-                    <th style={{ textAlign: 'right', padding: '10px 12px', fontSize: 11.5, fontWeight: 700, color: '#475569', textTransform: 'uppercase', whiteSpace: 'nowrap' }}>Đang đặt</th>
-                    <th style={{ textAlign: 'left', padding: '10px 12px', fontSize: 11.5, fontWeight: 700, color: '#475569', textTransform: 'uppercase', whiteSpace: 'nowrap' }}>Trạng thái</th>
-                    <th style={{ textAlign: 'right', padding: '10px 12px', fontSize: 11.5, fontWeight: 700, color: '#475569', textTransform: 'uppercase', whiteSpace: 'nowrap' }}>Thao tác</th>
+                    <th style={{ textAlign: 'center', padding: '10px 12px', fontSize: 11.5, fontWeight: 700, color: '#475569', textTransform: 'uppercase', whiteSpace: 'nowrap' }}>Tồn kho</th>
+                    <th style={{ textAlign: 'center', padding: '10px 12px', fontSize: 11.5, fontWeight: 700, color: '#475569', textTransform: 'uppercase', whiteSpace: 'nowrap' }}>Trạng thái</th>
                   </tr>
                 </thead>
                 <tbody>
                   {filteredBatches.map((batch, idx) => {
                     const risk = getRiskMeta(batch.daysLeft);
-                    const batchReserved = idx === 0 ? item.committed : 0;
-                    const batchOnOrder = idx === 0 ? item.onOrder : 0;
                     return (
                       <tr key={batch.id} style={{ borderTop: '1px solid #f1f5f9' }}>
                         <td style={{ textAlign: 'center', padding: '10px 8px', color: '#64748b', fontSize: 12.5 }}>
@@ -345,51 +375,27 @@ export const InventoryBatchDrawer: FC<Props> = ({ isOpen, onClose, item }) => {
                             padding: '10px 8px',
                             fontSize: 12.5,
                             fontWeight: 700,
-                            color: batch.daysLeft <= 14 ? '#dc2626' : '#0f172a',
+                            color: batch.daysLeft !== null && batch.daysLeft <= 14 ? '#dc2626' : '#0f172a',
                             fontVariantNumeric: 'tabular-nums',
                           }}
                         >
                           {fmtDate(batch.expiryDate)}
                         </td>
-                        <td style={{ textAlign: 'right', padding: '10px 10px', fontSize: 12.5, fontWeight: 600, color: batchReserved > 0 ? '#c2410c' : '#94a3b8', fontVariantNumeric: 'tabular-nums' }}>
-                          {fmt(batchReserved)}
+                        <td
+                          style={{
+                            textAlign: 'center',
+                            padding: '10px 10px',
+                            fontSize: 12.5,
+                            fontWeight: 700,
+                            color: batch.daysLeft !== null && batch.daysLeft < 0 ? '#b91c1c' : '#0f766e',
+                            fontVariantNumeric: 'tabular-nums',
+                          }}
+                          title={`Tồn thực tế: ${fmt(batch.quantityOnHand)} | Khả dụng bán: ${fmt(batch.availableQty)}`}
+                        >
+                          {fmt(batch.quantityOnHand)}
                         </td>
-                        <td style={{ textAlign: 'right', padding: '10px 10px', fontSize: 12.5, fontWeight: 700, color: '#0f766e', fontVariantNumeric: 'tabular-nums' }}>
-                          {fmt(batch.availableQty)}
-                        </td>
-                        <td style={{ textAlign: 'right', padding: '10px 10px', fontSize: 12.5, fontWeight: 600, color: batchOnOrder > 0 ? '#2563eb' : '#94a3b8', fontVariantNumeric: 'tabular-nums' }}>
-                          {fmt(batchOnOrder)}
-                        </td>
-                        <td style={{ padding: '10px 10px', fontSize: 12, fontWeight: 600, color: risk.color, whiteSpace: 'nowrap' }}>
+                        <td style={{ textAlign: 'center', padding: '10px 10px', fontSize: 12, fontWeight: 600, color: risk.color, whiteSpace: 'nowrap' }}>
                           {risk.label}
-                        </td>
-                        <td style={{ textAlign: 'right', padding: '10px 10px', whiteSpace: 'nowrap' }}>
-                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                onClose();
-                                navigate(`/store-owner/batches?sku=${item.sku}`);
-                              }}
-                              style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: 4,
-                                height: 26,
-                                padding: '0 8px',
-                                borderRadius: 4,
-                                fontSize: 11.5,
-                                fontWeight: 600,
-                                background: '#ffffff',
-                                border: '1px solid #cbd5e1',
-                                color: '#334155',
-                                cursor: 'pointer',
-                              }}
-                            >
-                              <Tag size={11} />
-                              <span>Xử lý</span>
-                            </button>
-                          </div>
                         </td>
                       </tr>
                     );
@@ -407,22 +413,10 @@ export const InventoryBatchDrawer: FC<Props> = ({ isOpen, onClose, item }) => {
             borderTop: '1px solid #e2e8f0',
             background: '#f8fafc',
             display: 'flex',
-            justifyContent: 'space-between',
+            justifyContent: 'flex-end',
             alignItems: 'center',
           }}
         >
-          <button
-            type="button"
-            className="po-btn po-btn-secondary"
-            onClick={() => {
-              onClose();
-              navigate(`/store-owner/batches?sku=${item.sku}`);
-            }}
-            style={{ height: 32, fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6 }}
-          >
-            <Maximize2 size={13} />
-            <span>Phóng to</span>
-          </button>
           <button
             type="button"
             className="po-btn po-btn-primary"

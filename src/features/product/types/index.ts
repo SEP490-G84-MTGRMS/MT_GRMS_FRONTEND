@@ -134,6 +134,11 @@ export interface ProductUnitUpdatePayload {
   isPurchaseUnit?: boolean;
 }
 
+export interface ProductInitialLot {
+  expiryDate: string;
+  quantity: number;
+}
+
 export interface ProductCreatePayload {
   name: string;
   categoryId: string;
@@ -162,6 +167,9 @@ export interface ProductCreatePayload {
   comboComponents?: ComboComponent[];
   branchId?: string;
   units?: ProductUnitCreatePayload[];
+  initialStock?: number | null;
+  initialExpiryDate?: string | null;
+  initialLots?: ProductInitialLot[];
 }
 
 export interface ProductUpdatePayload {
@@ -191,6 +199,9 @@ export interface ProductUpdatePayload {
   comboComponents?: ComboComponent[];
   branchId?: string;
   units?: ProductUnitCreatePayload[];
+  initialStock?: number | null;
+  initialExpiryDate?: string | null;
+  initialLots?: ProductInitialLot[];
 }
 
 export interface ComboComponent {
@@ -273,7 +284,11 @@ export type ProductFormValues = Pick<
   'isFavorite' | 'hasBatches' | 'nearExpiryThresholdDays' | 'isRawMaterial' |
   'eligibleForVatReduction' | 'taxCategory' | 'sellRawByWeight' |
   'isBaseUnitPurchaseUnit' | 'purchaseUnit' | 'uomConversions' | 'comboComponents'
->>;
+>> & {
+  initialStock?: number | null;
+  initialExpiryDate?: string | null;
+  initialLots?: ProductInitialLot[];
+};
 
 export interface ProductFilterState {
   search: string;
@@ -288,40 +303,3 @@ export interface ProductFilterState {
 }
 
 export * from './production.types';
-export interface ProductPriceHistoryDto {
-  id: string;
-  productId: string;
-  branchId?: string | null;
-  branchName?: string | null;
-  productUnitId?: string | null;
-  productUnitName?: string | null;
-  priceScope: 'MASTER' | 'BRANCH' | string;
-  priceType: 'SELLING_PRICE' | 'COST_PRICE' | string;
-  oldPrice: number;
-  newPrice: number;
-  costPriceSnapshot?: number | null;
-  isBelowCost: boolean;
-  managerApprovedBy?: string | null;
-  managerApprovalReason?: string | null;
-  changedByUserId: string;
-  changedByUserName: string;
-  reason: string;
-  createdAt: string;
-}
-
-export interface ProductPriceHistoryQuery {
-  productUnitId?: string;
-  priceScope?: 'MASTER' | 'BRANCH';
-  fromDate?: string;
-  toDate?: string;
-  searchTerm?: string;
-  page?: number;
-  pageSize?: number;
-}
-
-export interface ProductPriceHistoryPagedResult {
-  items: ProductPriceHistoryDto[];
-  page: number;
-  pageSize: number;
-  totalItems: number;
-}

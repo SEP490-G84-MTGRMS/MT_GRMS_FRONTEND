@@ -33,6 +33,7 @@ import {
 } from '../components/work-schedule/ScheduleScopeConfirmModal';
 import { TablePagination, NotificationModal } from '../../../components/common';
 import { CreateScheduleRequestModal } from '../components/approval-requests/CreateScheduleRequestModal';
+import { useActiveBranchStore } from '../../../stores/useActiveBranchStore';
 import { ScheduleRequestsHistoryModal } from '../components/approval-requests/ScheduleRequestsHistoryModal';
 import { ScheduleRequestType } from '../types/scheduleApprovalTypes';
 import { employeeApi } from '../api/employeeApi';
@@ -102,8 +103,6 @@ const getWeekDates = (offsetWeeks: number) => {
   return { label, days, monday, sunday, fromDateIso, toDateIso };
 };
 
-const ACTIVE_BRANCH_STORAGE_KEY = 'mtgrms_active_branch';
-
 export const WorkSchedulePage: React.FC = () => {
   const navigate = useNavigate();
   const { user } = useAuthStore();
@@ -122,45 +121,8 @@ export const WorkSchedulePage: React.FC = () => {
   const [shifts, setShifts] = useState<WorkShiftDefinition[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
 
-  // Lắng nghe thay đổi chi nhánh từ StoreOwnerLayout (BranchSelectorDropdown)
-  const [activeBranch, setActiveBranch] = useState<{ id: string; name: string } | null>(() => {
-    try {
-      const stored = localStorage.getItem(ACTIVE_BRANCH_STORAGE_KEY);
-      if (stored) {
-        return JSON.parse(stored);
-      }
-    } catch {
-      // ignore
-    }
-    return null;
-  });
-
-  useEffect(() => {
-    const handleBranchChanged = (e: Event) => {
-      const customEvent = e as CustomEvent<any>;
-      if (customEvent.detail) {
-        setActiveBranch(customEvent.detail);
-      }
-    };
-
-    const handleStorageChange = (e: StorageEvent) => {
-      if (e.key === ACTIVE_BRANCH_STORAGE_KEY && e.newValue) {
-        try {
-          const parsed = JSON.parse(e.newValue);
-          setActiveBranch(parsed);
-        } catch {
-          // ignore
-        }
-      }
-    };
-
-    window.addEventListener('mtgrms:branch-changed', handleBranchChanged);
-    window.addEventListener('storage', handleStorageChange);
-    return () => {
-      window.removeEventListener('mtgrms:branch-changed', handleBranchChanged);
-      window.removeEventListener('storage', handleStorageChange);
-    };
-  }, []);
+  // Chi nhánh đang chọn từ useActiveBranchStore (sessionStorage theo tab)
+  const activeBranch = useActiveBranchStore((s) => s.activeBranch);
   const [assignments, setAssignments] = useState<ScheduleAssignment[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(false);
 

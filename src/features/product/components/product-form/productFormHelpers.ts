@@ -142,10 +142,26 @@ export const thStyle: React.CSSProperties = {
 
 export const tdStyle: React.CSSProperties = { padding: "8px 10px" };
 
+export type InitialLotRow = {
+  id: string;
+  expiryDate: string;
+  quantity: string;
+};
+
+export const createInitialLotRow = (
+  partial?: Partial<InitialLotRow>,
+): InitialLotRow => ({
+  id: `lot-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+  expiryDate: "",
+  quantity: "0",
+  ...partial,
+});
+
 export const cellInputStyle: React.CSSProperties = {
   height: 34,
   padding: "6px 10px",
   fontSize: 13,
+  borderRadius: 8,
 };
 
 export const errorBorderStyle: React.CSSProperties = {

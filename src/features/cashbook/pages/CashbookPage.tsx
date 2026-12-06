@@ -25,6 +25,11 @@ import {
   getThisMonthRange,
   type CashbookDraftFilter,
 } from '../utils/cashbookFormatters';
+import {
+  BRANCH_CHANGED_EVENT,
+  readSessionActiveBranch,
+  useActiveBranchStore,
+} from '../../../stores/useActiveBranchStore';
 import './cashbook-funds.css';
 
 interface VoucherDialogState {
@@ -44,6 +49,7 @@ interface VoucherDialogState {
  *   3. Bảng sổ cái 7 cột + phân trang (CashbookLedgerTable)
  */
 export const CashbookPage: FC = () => {
+  const storeActiveBranch = useActiveBranchStore((s) => s.activeBranch);
   const [searchParams, setSearchParams] = useSearchParams();
   const urlSearch = searchParams.get('search') || searchParams.get('keyword') || '';
   const urlBranchId = searchParams.get('branchId') || undefined;
@@ -64,10 +70,13 @@ export const CashbookPage: FC = () => {
       endDate: urlSearch ? '' : monthRange.endDate,
     };
   });
-  const [appliedFilter, setAppliedFilter] = useState<CashbookAppliedFilter>(() => ({
-    branchId: urlBranchId || getStoredBranch().id || 'ALL',
-    ...draftFilter,
-  }));
+  const [appliedFilter, setAppliedFilter] = useState<CashbookAppliedFilter>(() => {
+    const sessionBranch = useActiveBranchStore.getState().activeBranch ?? readSessionActiveBranch();
+    return {
+      branchId: urlBranchId || sessionBranch?.id || getStoredBranch().id || 'ALL',
+      ...draftFilter,
+    };
+  });
 
   // --- State đóng/mở các hộp thoại nghiệp vụ & thông báo Toast ---
   const [voucherDialog, setVoucherDialog] = useState<VoucherDialogState | null>(null);
@@ -93,17 +102,28 @@ export const CashbookPage: FC = () => {
     []
   );
 
-  // Đồng bộ chi nhánh đang xem khi người dùng chuyển chi nhánh trên thanh topbar toàn cục
+  // Đồng bộ chi nhánh đang xem khi người dùng chuyển chi nhánh trên thanh topbar / session store
   useEffect(() => {
+    if (urlBranchId) return;
+    const initial = storeActiveBranch ?? readSessionActiveBranch();
+    if (!initial?.id) return;
+    setAppliedFilter((prev) =>
+      prev.branchId === initial.id ? prev : { ...prev, branchId: initial.id }
+    );
+    setPageIndex(1);
+  }, [urlBranchId, storeActiveBranch]);
+
+  useEffect(() => {
+    if (urlBranchId) return;
     const onBranchChanged = (event: Event) => {
       const branch = (event as CustomEvent<{ id?: string; name?: string }>).detail;
       if (!branch?.id) return;
       setAppliedFilter((prev) => ({ ...prev, branchId: branch.id! }));
       setPageIndex(1);
     };
-    window.addEventListener('mtgrms:branch-changed', onBranchChanged);
-    return () => window.removeEventListener('mtgrms:branch-changed', onBranchChanged);
-  }, []);
+    window.addEventListener(BRANCH_CHANGED_EVENT, onBranchChanged);
+    return () => window.removeEventListener(BRANCH_CHANGED_EVENT, onBranchChanged);
+  }, [urlBranchId]);
 
   /** Áp dụng từ khóa tìm kiếm & khoảng ngày, đồng bộ query `?search=` lên URL. */
   const handleApplySearch = () => {
@@ -136,7 +156,9 @@ export const CashbookPage: FC = () => {
     setSearchParams({}, { replace: true });
     setActiveFund('ALL');
     setDraftFilter(resetDraft);
-    setAppliedFilter({ branchId: getStoredBranch().id || 'ALL', ...resetDraft });
+    const activeBranchId =
+      urlBranchId || storeActiveBranch?.id || readSessionActiveBranch()?.id || getStoredBranch().id || 'ALL';
+    setAppliedFilter({ branchId: activeBranchId, ...resetDraft });
     setPageIndex(1);
   };
 
@@ -166,7 +188,6 @@ export const CashbookPage: FC = () => {
     showToast(`Đã hủy phiếu ${tx.transactionCode} qua bút toán ${comp.transactionCode}`);
     refreshAll();
   };
-
   return (
     <div className="cb-page">
       <AdminToast toast={toast} onClose={() => setToast(null)} />

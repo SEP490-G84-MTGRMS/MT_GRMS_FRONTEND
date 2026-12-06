@@ -6,10 +6,13 @@ import {
   BRANCH_CHANGED_EVENT,
 } from '../useBranchScope';
 import { useAuthStore } from '../../stores/useAuthStore';
+import { useActiveBranchStore } from '../../stores/useActiveBranchStore';
 
 describe('useBranchScope', () => {
   beforeEach(() => {
+    sessionStorage.clear();
     localStorage.clear();
+    useActiveBranchStore.getState().reset();
     useAuthStore.setState({ user: null });
   });
 
@@ -87,6 +90,37 @@ describe('useBranchScope', () => {
     });
 
     expect(result.current.scopedBranchId).toBe('br-own');
+    expect(result.current.topbarBranch.id).toBe('br-own');
+    expect(result.current.topbarBranch.name).not.toBe('Toàn hệ thống');
+  });
+
+  it('tracks session store updates and stays not ready until a branch is resolved', () => {
+    useAuthStore.setState({
+      user: {
+        id: 'owner-2',
+        role: 'STORE_OWNER',
+      } as any,
+    });
+
+    const { result } = renderHook(() => useBranchScope());
+
+    expect(result.current.isBranchReady).toBe(false);
+    expect(result.current.scopedBranchId).toBe('');
+
+    act(() => {
+      useActiveBranchStore.getState().selectBranch({
+        id: 'br-session-1',
+        code: 'CN01',
+        name: 'Chi nhánh Session 1',
+      });
+    });
+
+    expect(result.current.isBranchReady).toBe(true);
+    expect(result.current.scopedBranchId).toBe('br-session-1');
+    expect(result.current.topbarBranch.name).toBe('Chi nhánh Session 1');
+    expect(JSON.parse(sessionStorage.getItem(ACTIVE_BRANCH_STORAGE_KEY) || '{}').id).toBe(
+      'br-session-1'
+    );
   });
 });
 

@@ -25,62 +25,58 @@ import { GrnCostSummaryCard } from '../components/form/GrnCostSummaryCard';
 import { GrnPostSettingsCard } from '../components/detail/GrnPostSettingsCard';
 import { GrnDetailActionBar } from '../components/detail/GrnDetailActionBar';
 import { GrnDetailSuccessModal } from '../components/detail/GrnDetailSuccessModal';
-import { GrnMismatchConfirmModal } from '../components/form/GrnMismatchConfirmModal';
 import { GrnPrintPreviewModal } from '../components/form/GrnPrintPreviewModal';
 import { AdminToast, type ToastState } from '../../admin/components';
 import '../../purchase-order/purchase-order.css';
 
-const mapStatus = (status: string, hasMismatch: boolean): GrnStatus => {
-  if (status === 'CANCELLED') return 'CANCELED';
-  if (status === 'COMPLETED') return hasMismatch ? 'MISMATCH' : 'CONFIRMED';
+const mapStatus = (status: string): GrnStatus => {
+  if (status === 'COMPLETED') return 'CONFIRMED';
   return (status as GrnStatus) || 'DRAFT';
 };
 
-const mapDtoToReceipt = (dto: BackendGoodsReceiptDto): GoodsReceiptListItem => ({
-  id: dto.id,
-  code: dto.code,
-  type: 'FROM_PO',
-  typeLabel: 'Nhập trực tiếp',
-  receiveDate: new Date(dto.receivedAtUtc).toLocaleString('vi-VN'),
-  rawDate: dto.receivedAtUtc.slice(0, 10),
-  branchId: dto.branchId,
-  branchName: dto.branchName || dto.branchCode,
-  supplierId: dto.supplierId,
-  supplierName: dto.supplierName,
-  supplierCode: dto.supplierCode,
-  poReference: '-',
-  lineCount: dto.totalItems,
-  totalAmount: dto.grandTotal,
-  status: mapStatus(dto.status, false),
-  receiverName: dto.receiverName?.trim() || '—',
-  confirmedByName: dto.confirmedByName?.trim() || undefined,
-  cancelledByName: dto.cancelledByName?.trim() || undefined,
-  hasMismatch: false,
-  notes: dto.note,
-  cancelledReason: dto.cancellationReason,
-  items: (dto.lines ?? []).map((l) => ({
-    id: l.id,
-    productId: l.productId,
-    unitId: l.unitId,
-    conversionRate: l.conversionRate ?? 1,
-    productCode: l.productCode,
-    productName: l.productName,
-    unit: l.unitName || l.unit,
-    orderedQty: l.acceptedQty ?? l.deliveredQty,
-    receivedQty: l.deliveredQty,
-    acceptedQty: l.acceptedQty,
-    rejectedQty: 0,
-    shortageQty: 0,
-    differenceQty: 0,
-    unitPrice: l.unitPrice,
-    lineTotal: l.lineAmount,
-    batchCode: l.batchCode,
-    manufactureDate: l.manufactureDate,
-    expiryDate: l.expiryDate,
-    hasBatches: l.hasBatches,
-    note: l.note,
-  })),
-});
+const mapDtoToReceipt = (dto: BackendGoodsReceiptDto): GoodsReceiptListItem => {
+  const createdIso = dto.createdAt || new Date().toISOString();
+  const lines = dto.lines ?? [];
+  return {
+    id: dto.id,
+    code: dto.code,
+    type: 'FROM_PO',
+    typeLabel: 'Nhập trực tiếp',
+    receiveDate: new Date(createdIso).toLocaleString('vi-VN'),
+    rawDate: createdIso.slice(0, 10),
+    branchId: dto.branchId,
+    branchName: dto.branchName || '',
+    supplierId: dto.supplierId,
+    supplierName: dto.supplierName,
+    supplierCode: dto.supplierCode,
+    poReference: '-',
+    lineCount: lines.length,
+    totalAmount: dto.grandTotal,
+    status: mapStatus(dto.status === 'CANCELLED' ? 'COMPLETED' : dto.status),
+    receiverName: dto.createdByName?.trim() || '—',
+    notes: dto.note,
+    items: lines.map((l) => ({
+      id: l.id,
+      productId: l.productId,
+      unitId: l.unitId,
+      conversionRate: l.conversionRate ?? 1,
+      productCode: l.productCode,
+      productName: l.productName,
+      unit: l.unitName,
+      orderedQty: l.receivedQty,
+      receivedQty: l.receivedQty,
+      acceptedQty: l.receivedQty,
+      differenceQty: 0,
+      unitPrice: l.unitPrice,
+      discountAmount: l.discountAmount ?? 0,
+      lineTotal: l.lineAmount,
+      batchCode: l.batchCode,
+      expiryDate: l.expiryDate,
+      hasBatches: Boolean(l.hasBatches),
+      note: l.note,
+    })),
+  };
+};
 
 export const GoodsReceiptDetailPage: FC<{ defaultRole?: UserRole }> = ({
   defaultRole = 'store_owner',
@@ -116,7 +112,6 @@ export const GoodsReceiptDetailPage: FC<{ defaultRole?: UserRole }> = ({
   const [toast, setToast] = useState<ToastState | null>(null);
   const [isSuccessModalOpen, setIsSuccessModalOpen] = useState(false);
   const [isPrintLabelsModalOpen, setIsPrintLabelsModalOpen] = useState(false);
-  const [isMismatchModalOpen, setIsMismatchModalOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const showToast = (message: string, type: ToastState['type'] = 'success') => {
@@ -142,7 +137,7 @@ export const GoodsReceiptDetailPage: FC<{ defaultRole?: UserRole }> = ({
       setReceipt(mapped);
       setStatus(mapped.status);
       setDiscount(dto.discountAmount || 0);
-      setVatPercent(dto.vatPercent || 0);
+      setVatPercent((dto as { vatPercent?: number }).vatPercent || 0);
       setNotes(dto.note || '');
       setItems(
         mapped.items.map((it) => {
@@ -176,14 +171,12 @@ export const GoodsReceiptDetailPage: FC<{ defaultRole?: UserRole }> = ({
           const received = Number(value) || 0;
           updated.receivedQty = received;
           updated.acceptedQty = received;
-          updated.rejectedQty = 0;
           updated.differenceQty = received - updated.orderedQty;
           updated.lineTotal = received * updated.unitPrice;
         }
         if (field === 'acceptedQty') {
           const accepted = Number(value) || 0;
           updated.acceptedQty = accepted;
-          updated.rejectedQty = Math.max(0, (updated.receivedQty || 0) - accepted);
           updated.differenceQty = accepted - updated.orderedQty;
           updated.lineTotal = accepted * updated.unitPrice;
         }
@@ -208,11 +201,6 @@ export const GoodsReceiptDetailPage: FC<{ defaultRole?: UserRole }> = ({
 
   const totalLabels = useMemo(
     () => items.reduce((sum, it) => sum + Math.ceil(it.acceptedQty ?? it.receivedQty ?? 0), 0),
-    [items]
-  );
-
-  const mismatchedItems = useMemo(
-    () => items.filter((it) => it.differenceQty !== 0 || (it.rejectedQty || 0) > 0),
     [items]
   );
 
@@ -480,18 +468,7 @@ export const GoodsReceiptDetailPage: FC<{ defaultRole?: UserRole }> = ({
           onPrintLabels={() => setIsPrintLabelsModalOpen(true)}
         />
 
-        {/* ── 5. MISMATCH CONFIRMATION MODAL ── */}
-        <GrnMismatchConfirmModal
-          isOpen={isMismatchModalOpen}
-          mismatchedItems={mismatchedItems}
-          onClose={() => setIsMismatchModalOpen(false)}
-          onConfirm={() => {
-            setIsMismatchModalOpen(false);
-            void proceedCompleteGrn();
-          }}
-        />
-
-        {/* ── 6. SUCCESS RESULT MODAL ── */}
+        {/* ── 5. SUCCESS RESULT MODAL ── */}
         <GrnDetailSuccessModal
           isOpen={isSuccessModalOpen}
           grnNo={receipt.code}

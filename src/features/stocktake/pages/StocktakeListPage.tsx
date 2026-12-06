@@ -68,7 +68,7 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
   const location = useLocation();
   const { isStoreOwner, isEmployee, isBranchLocked, scopedBranchId } = useBranchScope(defaultRole);
   const basePath = isEmployee ? '/employee/stocktakes' : '/store-owner/stocktakes';
-  const batchPath = isEmployee ? '/employee/batches' : '/store-owner/batches';
+  const batchPath = isEmployee ? '/employee/inventory' : '/store-owner/inventory';
 
   const [draft, setDraft] = useState<StocktakeFilterState>(() => ({
     keyword: '',

@@ -139,8 +139,10 @@ export class InvoiceItemDTO {
   productName: string = '';
   sku: string = '';
   batchId?: string = '';
+  batchCode?: string = '';
   stockAllocations?: Array<{ branchStockId: string; batchCode?: string; quantityBase: number; returnedBase: number; costPerBase?: number }> = [];
   unitName: string = 'Hộp';
+  conversionRate?: number;
   quantity: number = 1;
   unitPrice: number = 0;
   actualPrice?: number;
@@ -219,6 +221,8 @@ export class InvoiceDTO {
   paymentMethodLabel: string = 'VietQR (MBBank)';
   paymentSplits?: Array<{ method: 'CASH' | 'BANK' | 'VIETQR' | 'CREDIT' | 'DEBT'; amount: number }> = [];
   referenceCode?: string = '';         // Mã tham chiếu giao dịch ngân hàng
+  overpaidAmount?: number = 0;         // Số tiền khách chuyển thừa VietQR
+  overpaidRefunded?: boolean = false;  // Đã thối tiền mặt phần chuyển thừa hay chưa
   
   // Trạng thái hóa đơn
   status: 'COMPLETED' | 'CANCELLED' | 'RETURNED' | 'DEBT' | 'PENDING_PAYMENT' = 'COMPLETED';
@@ -233,53 +237,6 @@ export class InvoiceDTO {
 
   constructor(init?: Partial<InvoiceDTO>) {
     Object.assign(this, init);
-  }
-}
-
-/**
- * C# Entity: PreOrder / ReservationOrder
- * Đơn đặt trước và giữ kho tại quầy (Store pickup)
- */
-export class PreOrderDTO {
-  orderUuid?: string = '';          // Guid gốc trên Backend
-  preOrderId: string = '';          // PRE-2026-008
-  createdAt: string = '';           // Ngày tạo
-  createdAtIso?: string = '';       // ISO datetime gốc
-  branchId: string = 'BR-01';
-  branchName: string = 'Chi nhánh Cầu Giấy (Trung tâm)';
-  cashierName: string = '';         // Người lập đơn cọc
-  fulfilledByCashierName?: string;  // Người giao hàng & hoàn tất
-  fulfilledAt?: string;             // Thời gian giao hàng
-  expectedPickupDate?: string | null = null; // ISO datetime hẹn nhận từ DB
-  pickupAppointment: string = '';   // Thời gian hẹn đến quầy lấy hàng
-  fulfillmentNote?: string | null = null; // Ghi chú xuất hàng / bàn giao
-  notes?: string | null = null;     // Ghi chú đơn hàng khác
-  paymentMethod?: 'VIETQR' | 'BANK' | 'CASH' | 'DEBT' | 'CREDIT' | 'MIXED' = 'CASH';
-  paymentMethodLabel?: string = 'Tiền mặt';
-  paymentSplits?: Array<{ method: 'CASH' | 'BANK' | 'VIETQR' | 'CREDIT' | 'DEBT'; amount: number }> = [];
-  customerName: string = '';
-  customerPhone: string = '';
-  
-  // Tiền đặt cọc & Thanh toán
-  totalMerchandiseAmount?: number = 0;
-  discountAmount?: number = 0;
-  appliedPromotionSummary?: string | null = null;
-  totalOrderAmount: number = 0;
-  depositAmount: number = 0;        // Tiền cọc trước
-  remainingAmount: number = 0;      // Tiền còn phải thu khi nhận
-  
-  // Trạng thái giữ hàng & Đơn
-  stockAllocated: boolean = true;   // Đã trích xuất & giữ kho lô FEFO
-  status: 'RESERVED' | 'READY_FOR_PICKUP' | 'COMPLETED' | 'CANCELLED' = 'RESERVED';
-  statusLabel: string = 'Đang giữ hàng tại quầy';
-  
-  items: InvoiceItemDTO[] = [];
-
-  constructor(init?: Partial<PreOrderDTO>) {
-    Object.assign(this, init);
-    if (init && init.remainingAmount === undefined) {
-      this.remainingAmount = Math.max(0, this.totalOrderAmount - this.depositAmount);
-    }
   }
 }
 
@@ -303,5 +260,4 @@ export class InvoiceFilterStateDTO {
 export type DebtPaymentRecord = DebtPaymentRecordDTO;
 export type Invoice = InvoiceDTO;
 export type InvoiceItem = InvoiceItemDTO;
-export type PreOrder = PreOrderDTO;
 

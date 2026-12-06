@@ -178,10 +178,9 @@ export const PosInlineCatalogPanel: FC<Props> = ({
                 <button
                   key={p.id}
                   type="button"
-                  disabled={outOfStock}
                   className={`pos-kv-prod-card ${outOfStock ? 'is-out' : ''}`}
                   onClick={() => onAddToCart(p)}
-                  title={outOfStock ? 'Hết hàng' : `Thêm ${p.name}`}
+                  title={outOfStock ? 'Hết hàng — bấm để nhập kho nhanh' : `Thêm ${p.name}`}
                 >
                   <div className="pos-kv-prod-thumb">
                     {p.imageUrl ? (

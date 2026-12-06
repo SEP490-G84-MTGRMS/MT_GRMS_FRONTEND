@@ -6,9 +6,7 @@ import {
   ArrowRightCircle,
   FileCheck2,
   FileEdit,
-  AlertCircle,
   Layers,
-  FileText,
 } from 'lucide-react';
 import type { GoodsReceiptListItem, GrnStatus } from '../types/grn.types';
 import { TablePagination } from '../../../components/common';
@@ -179,9 +177,6 @@ export const GrnTable: FC<GrnTableProps> = ({
       DRAFT: { bg: '#fffbeb', color: '#b45309', border: '#fde68a', label: 'Bản nháp' },
       CONFIRMED: { bg: '#f0fdf4', color: '#15803d', border: '#bbf7d0', label: 'Đã nhập kho' },
       COMPLETED: { bg: '#f0fdf4', color: '#15803d', border: '#bbf7d0', label: 'Đã nhập kho' },
-      MISMATCH: { bg: '#fef2f2', color: '#dc2626', border: '#fecaca', label: 'Chênh lệch' },
-      CANCELED: { bg: '#f8fafc', color: '#64748b', border: '#e2e8f0', label: 'Đã hủy' },
-      CANCELLED: { bg: '#f8fafc', color: '#64748b', border: '#e2e8f0', label: 'Đã hủy' },
     };
     const st = styles[status] || { bg: '#f8fafc', color: '#334155', border: '#e2e8f0', label: status };
 
@@ -428,35 +423,7 @@ export const GrnTable: FC<GrnTableProps> = ({
                           </>
                         )}
 
-                        {(row.status === 'MISMATCH' || (row.hasMismatch && row.status === 'CONFIRMED')) && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => onActionClick('RESOLVE_MISMATCH', row)}
-                              style={{
-                                ...actionBtnBase,
-                                fontWeight: 700,
-                                backgroundColor: '#fee2e2',
-                                color: '#dc2626',
-                                border: '1px solid #fca5a5',
-                              }}
-                              title="Xử lý lệch"
-                            >
-                              <AlertCircle size={12} />
-                            </button>
-                            <button
-                              type="button"
-                              className="so-list-action-btn"
-                              onClick={() => onSelectReceipt(row)}
-                              style={actionBtnBase}
-                              title="Chi tiết"
-                            >
-                              <FileText size={12} />
-                            </button>
-                          </>
-                        )}
-
-                        {(row.status === 'CONFIRMED' || row.status === 'COMPLETED') && !row.hasMismatch && (
+                        {(row.status === 'CONFIRMED' || row.status === 'COMPLETED') && (
                           <>
                             <button
                               type="button"
@@ -468,18 +435,6 @@ export const GrnTable: FC<GrnTableProps> = ({
                               <Layers size={12} />
                             </button>
                           </>
-                        )}
-
-                        {(row.status === 'CANCELED' || row.status === 'CANCELLED') && (
-                          <button
-                            type="button"
-                            className="so-list-action-btn"
-                            onClick={() => onSelectReceipt(row)}
-                            style={{ ...actionBtnBase, color: '#64748b' }}
-                            title="Chi tiết"
-                          >
-                            <FileText size={12} />
-                          </button>
                         )}
                       </div>
                     </td>

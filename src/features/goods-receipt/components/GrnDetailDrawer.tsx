@@ -5,7 +5,6 @@ import {
   Truck,
   Building2,
   Store,
-  AlertTriangle,
   Package,
   Printer,
   FileText,
@@ -126,24 +125,18 @@ export const GrnDetailDrawer: FC<GrnDetailDrawerProps> = ({
                     backgroundColor:
                       receipt.status === 'CONFIRMED'
                         ? '#f6ffed'
-                        : receipt.status === 'MISMATCH'
-                        ? '#fff2f0'
                         : receipt.status === 'TODAY'
                         ? '#e6f7ff'
                         : '#fffbe6',
                     color:
                       receipt.status === 'CONFIRMED'
                         ? '#389e0d'
-                        : receipt.status === 'MISMATCH'
-                        ? '#cf1322'
                         : receipt.status === 'TODAY'
                         ? '#0050b3'
                         : '#d48806',
                     border: `1px solid ${
                       receipt.status === 'CONFIRMED'
                         ? '#b7eb8f'
-                        : receipt.status === 'MISMATCH'
-                        ? '#ffccc7'
                         : receipt.status === 'TODAY'
                         ? '#91d5ff'
                         : '#ffe58f'
@@ -235,33 +228,7 @@ export const GrnDetailDrawer: FC<GrnDetailDrawerProps> = ({
             </div>
           </div>
 
-          {/* B. Mismatch Alert Callout if status === 'MISMATCH' */}
-          {receipt.status === 'MISMATCH' && (
-            <div
-              style={{
-                backgroundColor: '#fff2f0',
-                border: '1px solid #ffccc7',
-                borderRadius: 8,
-                padding: '10px 14px',
-                marginBottom: 16,
-                display: 'flex',
-                alignItems: 'flex-start',
-                gap: 10,
-              }}
-            >
-              <AlertTriangle size={18} style={{ color: '#cf1322', marginTop: 2, flexShrink: 0 }} />
-              <div>
-                <div style={{ fontSize: 13, fontWeight: 700, color: '#cf1322' }}>
-                  Cảnh báo: Phát hiện chênh lệch số lượng hàng giao!
-                </div>
-                <div style={{ fontSize: 12, color: '#434343', marginTop: 2 }}>
-                  {receipt.notes || 'Hàng thực nhận không khớp với số lượng trên đơn PO. Vui lòng kiểm tra biên bản.'}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* C. Items Table */}
+          {/* B. Items Table */}
           <div style={{ marginBottom: 16 }}>
             <div
               style={{
@@ -462,26 +429,6 @@ export const GrnDetailDrawer: FC<GrnDetailDrawerProps> = ({
               >
                 <Truck size={14} />
                 <span>Nhập kho ngay</span>
-              </button>
-            )}
-
-            {receipt.status === 'MISMATCH' && (
-              <button
-                type="button"
-                onClick={() => onAction?.('RESOLVE_MISMATCH', receipt)}
-                className="po-btn"
-                style={{
-                  height: 32,
-                  padding: '0 14px',
-                  fontSize: 12,
-                  fontWeight: 700,
-                  backgroundColor: '#fff1f0',
-                  color: '#cf1322',
-                  border: '1px solid #ffa39e',
-                }}
-              >
-                <AlertTriangle size={14} />
-                <span>Xử lý lệch</span>
               </button>
             )}
 

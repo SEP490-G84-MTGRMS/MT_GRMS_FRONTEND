@@ -28,9 +28,8 @@ import { ConfirmModal, NotificationModal } from '../../../components/common';
 import { getVietnamCurrentMonthIso, matchesAnyVietnameseSearch } from '../lib/vietnamTime';
 import { exportPayslipsToExcel } from '../lib/employeeExcelExporter';
 import { useAuthStore } from '../../../stores/useAuthStore';
+import { useActiveBranchStore } from '../../../stores/useActiveBranchStore';
 import '../employee.css';
-
-const ACTIVE_BRANCH_STORAGE_KEY = 'mtgrms_active_branch';
 
 export const PayslipManagementPage: React.FC = () => {
   const { user } = useAuthStore();
@@ -53,45 +52,7 @@ export const PayslipManagementPage: React.FC = () => {
   const [keyword, setKeyword] = useState<string>('');
   const [periodMonth, setPeriodMonth] = useState<string>(() => getVietnamCurrentMonthIso());
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'UNPAID' | 'PAID'>('ALL');
-  const [activeBranch, setActiveBranch] = useState<{ id: string; name: string } | null>(() => {
-    try {
-      const stored = localStorage.getItem(ACTIVE_BRANCH_STORAGE_KEY);
-      if (stored) {
-        return JSON.parse(stored);
-      }
-    } catch {
-      // ignore
-    }
-    return null;
-  });
-
-  // Lắng nghe thay đổi chi nhánh từ StoreOwnerLayout (BranchSelectorDropdown)
-  useEffect(() => {
-    const handleBranchChanged = (e: Event) => {
-      const customEvent = e as CustomEvent<any>;
-      if (customEvent.detail) {
-        setActiveBranch(customEvent.detail);
-      }
-    };
-
-    const handleStorageChange = (e: StorageEvent) => {
-      if (e.key === ACTIVE_BRANCH_STORAGE_KEY && e.newValue) {
-        try {
-          const parsed = JSON.parse(e.newValue);
-          setActiveBranch(parsed);
-        } catch {
-          // ignore
-        }
-      }
-    };
-
-    window.addEventListener('mtgrms:branch-changed', handleBranchChanged);
-    window.addEventListener('storage', handleStorageChange);
-    return () => {
-      window.removeEventListener('mtgrms:branch-changed', handleBranchChanged);
-      window.removeEventListener('storage', handleStorageChange);
-    };
-  }, []);
+  const activeBranch = useActiveBranchStore((s) => s.activeBranch);
 
   // Modals state
   const [isCreateOpen, setIsCreateOpen] = useState<boolean>(false);

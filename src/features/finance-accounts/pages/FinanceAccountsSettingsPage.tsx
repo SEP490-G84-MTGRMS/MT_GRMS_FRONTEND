@@ -30,8 +30,12 @@ import {
   createInitialAccountForm,
   extractApiErrorCode,
   extractApiErrorMessage,
-  readStoredActiveBranch,
 } from '../utils/financeAccountHelpers';
+import {
+  BRANCH_CHANGED_EVENT,
+  readSessionActiveBranch,
+  useActiveBranchStore,
+} from '../../../stores/useActiveBranchStore';
 import './finance-accounts-settings.css';
 
 type TabKey = 'accounts' | 'drawers' | 'guide' | 'history';
@@ -57,7 +61,13 @@ export function FinanceAccountsSettingsPage() {
   const [tab, setTab] = useState<TabKey>(
     subtabParam === 'guide' ? 'guide' : subtabParam === 'history' ? 'history' : 'accounts'
   );
-  const [activeBranch, setActiveBranch] = useState(readStoredActiveBranch);
+  const storeActiveBranch = useActiveBranchStore((s) => s.activeBranch);
+  const [activeBranch, setActiveBranch] = useState<{ id: string; name: string }>(() => {
+    const initial = useActiveBranchStore.getState().activeBranch ?? readSessionActiveBranch();
+    return initial
+      ? { id: initial.id || 'ALL', name: initial.name || 'Toàn hệ thống' }
+      : { id: 'ALL', name: 'Toàn hệ thống' };
+  });
   const [onlyActiveFilter, setOnlyActiveFilter] = useState(false);
 
   const [accounts, setAccounts] = useState<FinanceAccountItem[]>([]);
@@ -85,7 +95,14 @@ export function FinanceAccountsSettingsPage() {
   const [webhookUrl, setWebhookUrl] = useState('');
   const [guideModalOpen, setGuideModalOpen] = useState(false);
 
-  // Đồng bộ chi nhánh theo Topbar toàn cục
+  // Đồng bộ chi nhánh đang chọn từ useActiveBranchStore (sessionStorage theo tab)
+  useEffect(() => {
+    if (!storeActiveBranch) return;
+    setActiveBranch({
+      id: storeActiveBranch.id || 'ALL',
+      name: storeActiveBranch.name || 'Toàn hệ thống',
+    });
+  }, [storeActiveBranch]);
   useEffect(() => {
     const syncBranch = (next: { id?: string; name?: string }) => {
       setActiveBranch({ id: next.id || 'ALL', name: next.name || 'Toàn hệ thống' });
@@ -94,20 +111,11 @@ export function FinanceAccountsSettingsPage() {
       const detail = (e as CustomEvent<{ id?: string; name?: string }>).detail;
       if (detail) syncBranch(detail);
     };
-    const handleStorage = (e: StorageEvent) => {
-      if (e.key !== 'mtgrms_active_branch' || !e.newValue) return;
-      try {
-        syncBranch(JSON.parse(e.newValue));
-      } catch {
-        // Bỏ qua nếu dữ liệu lưu cục bộ không hợp lệ
-      }
-    };
 
-    window.addEventListener('mtgrms:branch-changed', handleBranchChanged);
-    window.addEventListener('storage', handleStorage);
+
+    window.addEventListener(BRANCH_CHANGED_EVENT, handleBranchChanged);
     return () => {
-      window.removeEventListener('mtgrms:branch-changed', handleBranchChanged);
-      window.removeEventListener('storage', handleStorage);
+      window.removeEventListener(BRANCH_CHANGED_EVENT, handleBranchChanged);
     };
   }, []);
 
