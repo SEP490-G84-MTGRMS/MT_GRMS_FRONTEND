@@ -33,32 +33,14 @@ import { employeeApi } from '../../employee/api/employeeApi';
 import '../../purchase-order/purchase-order.css';
 import '../../../styles/so-list-page.css';
 import '../cashbook.css';
-import { useAuthStore } from '../../../stores/useAuthStore';
-import { PosShiftPage } from '../../pos/pages/PosShiftPage';
+import {
+  BRANCH_CHANGED_EVENT,
+  readSessionActiveBranch,
+  useActiveBranchStore,
+} from '../../../stores/useActiveBranchStore';
 
 export const CashbookPage: FC = () => {
-  const { user } = useAuthStore();
-  const isEmployee = user?.role !== 'STORE_OWNER';
-  const [closingBranch, setClosingBranch] = useState<{ id: string; name: string } | null>(null);
-  const [operationBranch, setOperationBranch] = useState<{ id: string; code?: string; name: string }>(() => {
-    try {
-      const stored = localStorage.getItem('mtgrms_active_branch');
-      if (stored) return JSON.parse(stored);
-    } catch {
-      // Fallback về toàn hệ thống nếu dữ liệu lưu không hợp lệ.
-    }
-    return { id: 'ALL', code: 'ALL', name: 'Toàn hệ thống' };
-  });
-
-  useEffect(() => {
-    const handleBranchChange = (event: Event) => {
-      const branch = (event as CustomEvent).detail;
-      if (branch?.id) setOperationBranch(branch);
-    };
-    window.addEventListener('mtgrms:branch-changed', handleBranchChange);
-    return () => window.removeEventListener('mtgrms:branch-changed', handleBranchChange);
-  }, []);
-
+  const storeActiveBranch = useActiveBranchStore((s) => s.activeBranch);
   const [searchParams, setSearchParams] = useSearchParams();
   const urlSearch = searchParams.get('search') || searchParams.get('keyword') || '';
   const urlAccountId = searchParams.get('accountId') || 'ALL';
@@ -120,19 +102,17 @@ export const CashbookPage: FC = () => {
   });
 
   useEffect(() => {
-    // A direct account link keeps its branch; otherwise follow the active branch.
+    // A direct account link keeps its branch; otherwise follow the active session branch.
     if (urlBranchId) return;
-    try {
-      const stored = localStorage.getItem('mtgrms_active_branch');
-      if (stored) {
-        const b = JSON.parse(stored);
-        if (b?.id) {
-          setFilters((prev) => ({ ...prev, branchId: b.id }));
-          setCurrentPage(1);
-        }
-      }
-    } catch {}
+    const initial = storeActiveBranch ?? readSessionActiveBranch();
+    if (initial?.id) {
+      setFilters((prev) => ({ ...prev, branchId: initial.id }));
+      setCurrentPage(1);
+    }
+  }, [urlBranchId, storeActiveBranch]);
 
+  useEffect(() => {
+    if (urlBranchId) return;
     const handleGlobalBranchChange = (e: Event) => {
       const customEvent = e as CustomEvent<{ id?: string }>;
       const branch = customEvent.detail;
@@ -145,9 +125,9 @@ export const CashbookPage: FC = () => {
       }
     };
 
-    window.addEventListener('mtgrms:branch-changed', handleGlobalBranchChange);
+    window.addEventListener(BRANCH_CHANGED_EVENT, handleGlobalBranchChange);
     return () => {
-      window.removeEventListener('mtgrms:branch-changed', handleGlobalBranchChange);
+      window.removeEventListener(BRANCH_CHANGED_EVENT, handleGlobalBranchChange);
     };
   }, [urlBranchId]);
 
@@ -333,14 +313,6 @@ export const CashbookPage: FC = () => {
     [accounts, filters.accountId]
   );
 
-  const openOwnerDailySettlement = () => {
-    if (operationBranch.id === 'ALL') {
-      showToast('“Toàn hệ thống” chỉ dùng để xem báo cáo. Hãy chọn một chi nhánh cụ thể để chốt doanh thu.', 'warning');
-      return;
-    }
-    setClosingBranch(operationBranch);
-  };
-
   return (
     <div
       className="po-matrix-container"
@@ -460,17 +432,6 @@ export const CashbookPage: FC = () => {
                 <span>Xuất Excel</span>
               </button>
 
-              {!isEmployee && operationBranch.id !== 'ALL' && (
-                <button
-                  type="button"
-                  className="cb-menu-item"
-                  onClick={openOwnerDailySettlement}
-                  title={`Chốt doanh thu ${operationBranch.name}`}
-                >
-                  <Wallet size={14} />
-                  <span>Chốt doanh thu ngày</span>
-                </button>
-              )}
 
               <button
                 type="button"
@@ -533,16 +494,6 @@ export const CashbookPage: FC = () => {
       />
 
       {/* ── Modals ── */}
-      {!isEmployee && closingBranch && (
-        <PosShiftPage
-          dailyClosing={{
-            branchId: closingBranch.id,
-            branchName: closingBranch.name,
-            onClose: () => setClosingBranch(null),
-            onChange: loadData,
-          }}
-        />
-      )}
 
       <CreateReceiptModal
         isOpen={isReceiptModalOpen}

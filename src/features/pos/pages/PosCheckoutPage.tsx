@@ -1,14 +1,10 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import type { FC } from 'react';
-import { AlertTriangle, ShieldAlert, AlertOctagon, Zap, Clock } from 'lucide-react';
+import { HubConnectionBuilder, LogLevel } from '@microsoft/signalr';
+import { AlertOctagon, AlertTriangle, ShieldAlert, Zap, Clock } from 'lucide-react';
 import { AdminToast, type ToastState } from '../../admin/components';
 import { ConfirmDialog } from '../../../components/common';
 import type { OrderTab, CartItem, Product, Customer, ReceiptData, PaymentMethod, PaymentSplitItem } from '../types/pos.types';
-import {
-  mockCustomers,
-  mockCustomersAnNhien,
-  createInitialCartItem,
-} from '../mock/posMockData';
 import { PosHeader } from '../components/PosHeader';
 import {
   PosCartTable,
@@ -28,44 +24,69 @@ import {
 } from '../components/modals/PosUnitSelectModal';
 import { AddCustomerModal } from '../components/modals/AddCustomerModal';
 import { VietQrModal } from '../components/modals/VietQrModal';
-import { BelowCostWarningModal } from '../components/modals/BelowCostWarningModal';
 import { PosReceiptModal } from '../components/PosReceiptModal';
 import { PosInventoryLookupModal } from '../components/modals/PosInventoryLookupModal';
 import { useBarcodeScanner } from '../../../hooks/useBarcodeScanner';
-import { httpClient } from '../../../api/httpClient';
-import { posOrderApi } from '../api/posOrderApi';
+import { posOrderApi, extractPosApiError } from '../api/posOrderApi';
 import { posShiftApi } from '../api/posShiftApi';
 import type { ShiftDetailResponse, CashierShiftEligibilityDto } from '../types/posShift.types';
 import { OpenShiftModal } from '../components/modals/OpenShiftModal';
 import { CashMovementModal } from '../components/modals/CashMovementModal';
 import { CloseShiftModal } from '../components/modals/CloseShiftModal';
-type OwnerShiftMode = 'attach' | 'shiftless';
 import { storeProductApi } from '../../product/api/storeProductApi';
 import { promotionApi, type LoyaltyConfigDto, type CartGiftItemDto } from '../../promotion/api/promotionApi';
 import { employeeApi } from '../../employee/api/employeeApi';
 import { useAuthStore } from '../../../stores/useAuthStore';
-import { unlockPaymentAudio } from '../utils/paymentVoiceAlert';
+import {
+  announcePaymentReceived,
+  normalizeOrderCodeForVoice,
+  unlockPaymentAudio,
+} from '../lib/paymentVoiceAlert';
 import { printThermalElementById } from '../../../utils/printHtmlDocument';
-import { usePosPaymentVoiceListener } from '../hooks/usePosPaymentVoiceListener';
 import '../pos.css';
 
-const getPosStorageScope = (tenantId: string, userId: string) => `${tenantId}_${userId || 'anonymous'}`;
+type OwnerShiftMode = 'attach' | 'shiftless';
 
+const resolveNotificationHubUrl = (): string => {
+  const apiBase = import.meta.env.VITE_API_BASE_URL as string | undefined;
+  if (apiBase && /^https?:\/\//i.test(apiBase)) {
+    return `${apiBase.replace(/\/api\/?$/, '')}/hubs/notifications`;
+  }
+  return '/hubs/notifications';
+};
+
+/** Tạo key lưu trữ localStorage tách biệt theo tenant và người dùng. */
+const getPosStorageScope = (tenantId: string, userId: string): string =>
+  `${tenantId}_${userId || 'anonymous'}`;
+
+/** Tạo tab hóa đơn trống mặc định. */
+const createEmptyOrderTab = (id = 1, name = 'Hóa đơn 1'): OrderTab => ({
+  id,
+  name,
+  cart: [],
+  customer: null,
+  orderDiscountPercent: 0,
+  couponCode: '',
+  couponDiscount: 0,
+  usePoints: false,
+  note: '',
+  paymentMethod: 'cash',
+  cashTendered: 0,
+  createdAt: new Date().toISOString(),
+});
+
+/** Khôi phục danh sách tab hóa đơn đã lưu trên localStorage. */
 const getInitialTabs = (tenantId: string, userId: string): OrderTab[] => {
   try {
-    const key = `mtgrms_pos_tabs_${getPosStorageScope(tenantId, userId)}`;
-    const saved = localStorage.getItem(key);
+    const saved = localStorage.getItem(`mtgrms_pos_tabs_${getPosStorageScope(tenantId, userId)}`);
     if (saved) {
-      const parsed = JSON.parse(saved);
+      const parsed: unknown = JSON.parse(saved);
       if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed.map((tab: any) => ({
+        return (parsed as OrderTab[]).map((tab) => ({
           ...tab,
-          cart: (tab.cart || []).map((c: any) => ({
+          cart: (tab.cart || []).map((c) => ({
             ...c,
-            product: {
-              ...(c.product || {}),
-              spec: '',
-            },
+            product: { ...(c.product || ({} as Product)), spec: '' },
           })),
         }));
       }
@@ -73,59 +94,184 @@ const getInitialTabs = (tenantId: string, userId: string): OrderTab[] => {
   } catch (err) {
     console.warn('Failed to load saved tabs from localStorage:', err);
   }
-  return [
-    {
-      id: 1,
-      name: 'Hóa đơn 1',
-      cart: [],
-      customer: null,
-      orderDiscountPercent: 0,
-      couponCode: '',
-      couponDiscount: 0,
-      usePoints: false,
-      note: '',
-      paymentMethod: 'cash',
-      cashTendered: 0,
-      createdAt: new Date().toISOString(),
-    },
-  ];
+  return [createEmptyOrderTab(1, 'Hóa đơn 1')];
 };
 
+/** Khôi phục tab đang hoạt động từ localStorage. */
 const getInitialActiveTabId = (tenantId: string, userId: string, initialTabs: OrderTab[]): number => {
   try {
-    const key = `mtgrms_pos_active_tab_${getPosStorageScope(tenantId, userId)}`;
-    const saved = localStorage.getItem(key);
+    const saved = localStorage.getItem(`mtgrms_pos_active_tab_${getPosStorageScope(tenantId, userId)}`);
     if (saved) {
       const parsed = parseInt(saved, 10);
-      if (initialTabs.some((t) => t.id === parsed)) {
-        return parsed;
-      }
+      if (initialTabs.some((t) => t.id === parsed)) return parsed;
     }
   } catch {
-    // ignore
+    // ignore storage error
   }
   return initialTabs[0]?.id || 1;
 };
 
+/** Kiểm tra chuỗi có đúng định dạng GUID không. */
 const isValidGuid = (value?: string | null): boolean =>
   Boolean(value && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value));
 
+/** Tạo một dòng giỏ hàng khởi tạo từ sản phẩm. */
+const createInitialCartItem = (product: Product, quantity = 1, discountPerItem = 0): CartItem => {
+  const actualPrice = Math.max(0, product.basePrice - discountPerItem);
+  const baseUnitObj = product.unitPrices?.find((u) => u.isBaseUnit);
+  return {
+    id: product.id,
+    product,
+    unit: product.baseUnit,
+    unitId: baseUnitObj?.unitId,
+    quantity,
+    unitPrice: product.basePrice,
+    discountPerItem,
+    discountType: 'vnd',
+    actualPrice,
+    totalAmount: actualPrice * quantity,
+    isBelowCostApproved: false,
+  };
+};
+
+/** Kiểm tra dòng giỏ hàng có cùng ĐVT với ĐVT đang chọn không. */
+const isSameCartUnit = (item: CartItem, unitId?: string, unitName?: string): boolean => {
+  if (item.unitId && unitId) return item.unitId === unitId;
+  return item.unit.trim().toLowerCase() === (unitName || '').trim().toLowerCase();
+};
+
+/** Sinh ID duy nhất cho từng dòng trong giỏ hàng (theo sản phẩm, lô và ĐVT). */
+export const buildCartLineId = (
+  productId: string,
+  batchId: string | undefined,
+  unitId: string | undefined,
+  unitName: string,
+  isBaseUnit: boolean
+): string => {
+  const unitKey = unitId || unitName.trim().toLowerCase();
+  if (batchId) return `${productId}_batch_${batchId}_u_${unitKey}`;
+  if (!isBaseUnit) return `${productId}_u_${unitKey}`;
+  return productId;
+};
+
+/** Thêm mới hoặc cộng dồn số lượng sản phẩm vào giỏ hàng POS (hỗ trợ số lẻ với sản phẩm sellRawByWeight). */
+export const upsertCartItem = (
+  cart: CartItem[],
+  product: Product,
+  quantityToAdd: number,
+  batchId?: string,
+  batchCode?: string,
+  expiryDate?: string,
+  discountPercent = 0,
+  _unusedPackage?: unknown,
+  availableQty?: number,
+  selectedUnit?: PosUnitOption
+): { nextCart: CartItem[]; targetId: string } => {
+  const allowDecimal = Boolean(product.sellRawByWeight);
+  let safeAddQty = 1;
+  if (Number.isFinite(quantityToAdd) && quantityToAdd > 0) {
+    if (allowDecimal) {
+      safeAddQty = Math.max(0.01, Math.round(quantityToAdd * 1000) / 1000);
+    } else {
+      safeAddQty = Math.max(1, Math.floor(quantityToAdd));
+    }
+  }
+
+  let effectiveDiscountPercent = 0;
+  if (discountPercent > 0) {
+    effectiveDiscountPercent = discountPercent;
+  } else if (!batchId) {
+    effectiveDiscountPercent = product.fefoDiscountPercent || 0;
+  }
+
+  const targetBatch = batchId ? batchCode || product.batchCode : undefined;
+  const chosenUnitName = selectedUnit?.unitName || product.baseUnit;
+  const chosenUnitId = selectedUnit?.unitId;
+  const chosenConversionRate = selectedUnit?.conversionRate || 1;
+  const chosenUnitPrice = selectedUnit ? selectedUnit.price : product.basePrice;
+  const isBaseUnit = selectedUnit ? Boolean(selectedUnit.isBaseUnit) : true;
+
+  const existingIndex = cart.findIndex(
+    (item) =>
+      item.product.id === product.id &&
+      (item.batchId || null) === (batchId || null) &&
+      isSameCartUnit(item, chosenUnitId, chosenUnitName)
+  );
+
+  if (existingIndex >= 0) {
+    const nextCart = [...cart];
+    const target = nextCart[existingIndex];
+    const rawNewQty = target.quantity + safeAddQty;
+    const newQty = allowDecimal
+      ? Math.min(999, Math.round(rawNewQty * 1000) / 1000)
+      : Math.min(999, Math.floor(rawNewQty));
+    nextCart[existingIndex] = {
+      ...target,
+      quantity: newQty,
+      totalAmount: Math.round(target.actualPrice * newQty),
+    };
+    return { nextCart, targetId: target.id };
+  }
+
+  const prodToInsert: Product = targetBatch
+    ? { ...product, batchId, batchCode: targetBatch, expiryDate: expiryDate || product.expiryDate }
+    : { ...product, batchId: undefined, batchCode: undefined, expiryDate: undefined };
+  const lineId = buildCartLineId(product.id, batchId, chosenUnitId, chosenUnitName, isBaseUnit);
+  const baseLine = createInitialCartItem(prodToInsert, safeAddQty, 0);
+  const effectiveActualPrice = chosenUnitPrice * (1 - effectiveDiscountPercent / 100);
+  const newItem: CartItem = {
+    ...baseLine,
+    id: lineId,
+    batchId,
+    batchCode: targetBatch,
+    expiryDate: expiryDate || product.expiryDate,
+    availableQty,
+    fefoDiscountPercent: effectiveDiscountPercent,
+    discountType: 'percent',
+    discountPerItem: effectiveDiscountPercent,
+    unit: selectedUnit ? chosenUnitName : baseLine.unit,
+    unitId: selectedUnit ? chosenUnitId : baseLine.unitId,
+    conversionRate: selectedUnit ? chosenConversionRate : baseLine.conversionRate,
+    quantity: safeAddQty,
+    unitPrice: chosenUnitPrice,
+    actualPrice: effectiveActualPrice,
+    totalAmount: Math.round(effectiveActualPrice * safeAddQty),
+  };
+  return { nextCart: [...cart, newItem], targetId: newItem.id };
+};
+
+/** Chuẩn hóa phân bổ thanh toán kết hợp (Tiền mặt / VietQR / Ghi nợ). */
+export const computeNormalizedSplitPayments = (
+  splitPayment: OrderTab['splitPayment'],
+  targetTotal: number,
+  isStoreOwner: boolean
+): {
+  splits: PaymentSplitItem[];
+  cashTenderedForSplit: number;
+  bankAmount: number;
+  debtAmount: number;
+} => {
+  const rawCash = Math.max(0, Math.round(splitPayment?.cashAmount ?? 0));
+  const rawBank = Math.max(0, Math.round(splitPayment?.bankAmount ?? 0));
+  const rawDebt = isStoreOwner ? Math.max(0, Math.round(splitPayment?.debtAmount ?? 0)) : 0;
+  const effectiveCash = Math.max(0, Math.min(rawCash, Math.max(0, targetTotal - rawBank - rawDebt)));
+  const splits: PaymentSplitItem[] = [];
+  if (effectiveCash > 0) splits.push({ method: 'CASH', amount: effectiveCash });
+  if (rawBank > 0) splits.push({ method: 'BANK', amount: rawBank });
+  if (rawDebt > 0) splits.push({ method: 'CREDIT', amount: rawDebt });
+  return { splits, cashTenderedForSplit: rawCash, bankAmount: rawBank, debtAmount: rawDebt };
+};
+
 export const PosCheckoutPage: FC = () => {
+  // ── 1. State & Ref ──────────────────────────────────────────────────────────
   const { user } = useAuthStore();
   const currentTenantId = user?.tenantId || 'tenant_mt_mart_01';
   const currentUserId = user?.id || 'anonymous';
-  const isDefaultDemoStore = currentTenantId === 'tenant_mt_mart_01';
   const isAnNhienStore = currentTenantId === 'tenant_an_nhien_02';
-
-  const getInitialCustomers = () => {
-    if (isDefaultDemoStore) return mockCustomers;
-    if (isAnNhienStore) return mockCustomersAnNhien;
-    return [];
-  };
 
   // Danh mục sản phẩm khởi tạo rỗng [], chỉ nạp từ /api/branches/{branchId}/products của chi nhánh đang chọn
   const [products, setProducts] = useState<Product[]>([]);
-  const [customers, setCustomers] = useState<Customer[]>(getInitialCustomers);
+  const [customers, setCustomers] = useState<Customer[]>([]);
   const prevLoadedBranchIdRef = useRef<string | null>(null);
   /** Chặn gọi API sản phẩm với branchId mock/cũ trước khi load xong danh sách CN từ BE. */
   const [branchesReady, setBranchesReady] = useState(false);
@@ -159,6 +305,12 @@ export const PosCheckoutPage: FC = () => {
   const [inventoryLookupProduct, setInventoryLookupProduct] = useState<Product | null>(null);
   const [inventoryLookupCartItemId, setInventoryLookupCartItemId] = useState<string | null>(null);
   const [quickAddProductName, setQuickAddProductName] = useState<string | null>(null);
+  const [quickStockInTarget, setQuickStockInTarget] = useState<Product | null>(null);
+  const [quickStockInQty, setQuickStockInQty] = useState('10');
+  const [quickStockInCost, setQuickStockInCost] = useState('');
+  const [quickStockInExpiry, setQuickStockInExpiry] = useState('');
+  const [quickStockInError, setQuickStockInError] = useState<string | null>(null);
+  const [isQuickStockInSaving, setIsQuickStockInSaving] = useState(false);
   const [dbBranches, setDbBranches] = useState<Array<{ id: string; name: string; address?: string; phone?: string }>>([]);
 
   // Danh sách các chi nhánh có sẵn theo cửa hàng (chỉ dùng dữ liệu thật từ BE)
@@ -173,6 +325,8 @@ export const PosCheckoutPage: FC = () => {
   });
 
   // 1. Nạp danh sách chi nhánh & khách hàng thực tế từ Backend (không ghi đè khi người dùng đổi chi nhánh)
+  // ── 2. Effects tải dữ liệu & đồng bộ ────────────────────────────────────────
+  // Nạp danh sách chi nhánh & khách hàng thực tế từ Backend (không ghi đè khi người dùng đổi chi nhánh)
   useEffect(() => {
     let isMounted = true;
     const loadBranchesAndCustomers = async () => {
@@ -188,19 +342,19 @@ export const PosCheckoutPage: FC = () => {
         const normalizedBranches =
           Array.isArray(branchList) && branchList.length > 0
             ? branchList.map((b) => ({
-                id: b.id,
-                name: b.name,
-                address: b.address,
-                phone: b.phone,
-              }))
+              id: b.id,
+              name: b.name,
+              address: b.address,
+              phone: b.phone,
+            }))
             : Array.isArray(summaries) && summaries.length > 0
-            ? summaries.map((s) => ({
+              ? summaries.map((s) => ({
                 id: s.id,
                 name: s.name || s.code,
                 address: s.address,
                 phone: s.phone,
               }))
-            : [];
+              : [];
 
         if (normalizedBranches.length > 0) {
           setDbBranches(normalizedBranches);
@@ -224,7 +378,7 @@ export const PosCheckoutPage: FC = () => {
         if (Array.isArray(apiCusts) && apiCusts.length > 0) {
           setCustomers(apiCusts);
         } else {
-          setCustomers(getInitialCustomers());
+          setCustomers([]);
         }
       } catch {
         // Giữ nguyên state hiện tại nếu lỗi mạng tạm thời
@@ -250,7 +404,7 @@ export const PosCheckoutPage: FC = () => {
             ? freshCustomers.find((customer) => customer.id === tab.customer?.id) ?? tab.customer
             : null,
         })));
-      }).catch(() => {});
+      }).catch(() => { });
     };
     window.addEventListener('mtgrms:customer-debt-changed', refreshCustomerDebt);
     return () => window.removeEventListener('mtgrms:customer-debt-changed', refreshCustomerDebt);
@@ -309,6 +463,10 @@ export const PosCheckoutPage: FC = () => {
     }, 4000);
   };
 
+  useEffect(() => () => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+  }, []);
+
   // Kiểm tra ca làm việc & Chế độ bán hàng của Chủ cửa hàng (REQ-OWNER-SHIFT-MODE-01 & REQ-OWNER-SHIFTLESS-04)
   const checkShiftStatus = useCallback(async () => {
     if (!activeBranch?.id || !isValidGuid(activeBranch.id)) return;
@@ -366,9 +524,9 @@ export const PosCheckoutPage: FC = () => {
     setTabs(freshTabs);
     setActiveTabId(getInitialActiveTabId(currentTenantId, currentUserId, freshTabs));
     setProducts([]);
-    setCustomers(getInitialCustomers());
+    setCustomers([]);
     prevLoadedBranchIdRef.current = null;
-  }, [currentTenantId, currentUserId, isDefaultDemoStore]);
+  }, [currentTenantId, currentUserId]);
 
   // Tự động đồng bộ giỏ hàng và các hóa đơn vào localStorage theo TenantId
   useEffect(() => {
@@ -427,7 +585,6 @@ export const PosCheckoutPage: FC = () => {
     }
     return {};
   });
-  const [belowCostWarningItem, setBelowCostWarningItem] = useState<CartItem | null>(null);
   const [receiptData, setReceiptData] = useState<ReceiptData | null>(null);
   const [isReceiptModalOpen, setIsReceiptModalOpen] = useState(false);
   const autoPrint = typeof window !== 'undefined' && localStorage.getItem('mtgrms_pos_auto_print') === 'true';
@@ -464,13 +621,155 @@ export const PosCheckoutPage: FC = () => {
     setPendingPaymentOrdersByTab((prev) => ({ ...prev, [currentTab.id]: order }));
   };
 
-  usePosPaymentVoiceListener({
-    pendingOrdersByTab: pendingPaymentOrdersByTab,
-    tabs,
-    activeBranchId: activeBranch.id,
-    openModalOrderCode: isVietQrOpen ? pendingPaymentOrder?.orderCode : undefined,
-    onNotify: showToast,
-  });
+  // Lắng nghe xác nhận tiền về (SignalR + polling dự phòng) cho các đơn VietQR đang chờ ở nền
+  const bgNotifiedMilestoneRef = useRef<Map<string, number>>(new Map());
+  const bgPaidOrderCodesRef = useRef<Set<string>>(new Set());
+  const bgActiveBranchIdRef = useRef(activeBranch.id);
+  const bgShowToastRef = useRef(showToast);
+  bgActiveBranchIdRef.current = activeBranch.id;
+  bgShowToastRef.current = showToast;
+
+  const openQrOrderCode = isVietQrOpen ? pendingPaymentOrder?.orderCode : undefined;
+  const backgroundVietQrOrders = useMemo(() => {
+    const openCanonical = openQrOrderCode ? normalizeOrderCodeForVoice(openQrOrderCode) : '';
+    const result: Array<{ tabId: number; orderCode: string; canonicalCode: string; finalAmount: number }> = [];
+    for (const [rawTabId, entry] of Object.entries(pendingPaymentOrdersByTab)) {
+      if (!entry?.orderCode || entry.verificationMode === 'MANUAL') continue;
+      const canonicalCode = normalizeOrderCodeForVoice(entry.orderCode);
+      if (!canonicalCode || canonicalCode === openCanonical) continue;
+      result.push({
+        tabId: Number(rawTabId),
+        orderCode: entry.orderCode,
+        canonicalCode,
+        finalAmount: entry.finalAmount,
+      });
+    }
+    return result;
+  }, [pendingPaymentOrdersByTab, openQrOrderCode]);
+
+  const backgroundVietQrKey = useMemo(
+    () => backgroundVietQrOrders.map((o) => `${o.tabId}:${o.orderCode}:${o.finalAmount}`).join('|'),
+    [backgroundVietQrOrders]
+  );
+
+  useEffect(() => {
+    if (backgroundVietQrOrders.length === 0) return;
+
+    const notifyBackgroundUpdate = (
+      matched: { tabId: number; orderCode: string; canonicalCode: string; finalAmount: number },
+      params: { amountReceived?: number; totalPaid: number; remainingAmount: number; isFullPayment: boolean }
+    ) => {
+      announcePaymentReceived({ orderCode: matched.orderCode, ...params });
+      if (params.isFullPayment) bgPaidOrderCodesRef.current.add(matched.canonicalCode);
+
+      const prevToastPaid = bgNotifiedMilestoneRef.current.get(matched.canonicalCode) ?? 0;
+      if (params.totalPaid <= prevToastPaid) return;
+      bgNotifiedMilestoneRef.current.set(matched.canonicalCode, params.totalPaid);
+
+      const tabName = tabsRef.current.find((t) => t.id === matched.tabId)?.name || `Đơn ${matched.tabId}`;
+      if (params.isFullPayment) {
+        bgShowToastRef.current(
+          `Đã nhận đủ ${params.totalPaid.toLocaleString('vi-VN')} VNĐ chuyển khoản cho đơn ${matched.orderCode} (${tabName}). Mở lại tab để hoàn tất & in hóa đơn.`,
+          'success'
+        );
+      } else {
+        const receivedDisplay = params.amountReceived || params.totalPaid;
+        bgShowToastRef.current(
+          `Đơn ${matched.orderCode} (${tabName}) vừa nhận ${receivedDisplay.toLocaleString('vi-VN')} VNĐ, còn thiếu ${params.remainingAmount.toLocaleString('vi-VN')} VNĐ.`,
+          'warning'
+        );
+      }
+    };
+
+    const connection = new HubConnectionBuilder()
+      .withUrl(resolveNotificationHubUrl(), { withCredentials: true })
+      .withAutomaticReconnect()
+      .configureLogging(LogLevel.Warning)
+      .build();
+
+    let disposed = false;
+
+    connection.on(
+      'PaymentReceived',
+      (data: {
+        orderCode?: string;
+        branchId?: string;
+        isFullPayment?: boolean;
+        amountIn?: number;
+        totalPaid?: number;
+        remaining?: number;
+        finalAmount?: number;
+      }) => {
+        if (disposed || !data?.orderCode) return;
+        if (
+          data.branchId &&
+          bgActiveBranchIdRef.current &&
+          data.branchId.toLowerCase() !== bgActiveBranchIdRef.current.toLowerCase()
+        ) {
+          return;
+        }
+        const incomingCanonical = normalizeOrderCodeForVoice(data.orderCode);
+        const matched = backgroundVietQrOrders.find((o) => o.canonicalCode === incomingCanonical);
+        if (!matched) return;
+
+        const isFull = Boolean(data.isFullPayment);
+        const totalPaid =
+          data.totalPaid ?? (isFull ? data.finalAmount ?? matched.finalAmount : data.amountIn ?? 0);
+        notifyBackgroundUpdate(matched, {
+          amountReceived: data.amountIn,
+          totalPaid,
+          remainingAmount: data.remaining ?? 0,
+          isFullPayment: isFull,
+        });
+      }
+    );
+
+    connection
+      .start()
+      .then(() => {
+        if (disposed) return;
+        for (const ord of backgroundVietQrOrders) {
+          connection.invoke('JoinOrderGroup', ord.orderCode).catch(() => { });
+        }
+      })
+      .catch(() => { });
+
+    const pollTimer = window.setInterval(async () => {
+      if (disposed) return;
+      for (const ord of backgroundVietQrOrders) {
+        if (bgPaidOrderCodesRef.current.has(ord.canonicalCode)) continue;
+        try {
+          const statusData = await posOrderApi.checkOrderPaymentStatus(ord.orderCode);
+          if (disposed) return;
+          if (statusData?.isPaid) {
+            notifyBackgroundUpdate(ord, {
+              totalPaid: statusData.finalAmount || statusData.depositAmount || ord.finalAmount,
+              remainingAmount: 0,
+              isFullPayment: true,
+            });
+          } else if (statusData?.paymentStatus === 'PARTIALLY_PAID' && (statusData.depositAmount || 0) > 0) {
+            notifyBackgroundUpdate(ord, {
+              totalPaid: statusData.depositAmount || 0,
+              remainingAmount: statusData.remainingAmount || 0,
+              isFullPayment: false,
+            });
+          }
+        } catch {
+          // Bỏ qua lỗi mạng tạm thời
+        }
+      }
+    }, 3000);
+
+    return () => {
+      disposed = true;
+      window.clearInterval(pollTimer);
+      for (const ord of backgroundVietQrOrders) {
+        connection.invoke('LeaveOrderGroup', ord.orderCode).catch(() => { });
+      }
+      void connection.stop().catch(() => { });
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [backgroundVietQrKey]);
 
   // Danh mục lọc được lấy từ sản phẩm kinh doanh tại chi nhánh đang chọn.
   const branchCategories = useMemo(() => {
@@ -593,19 +892,20 @@ export const PosCheckoutPage: FC = () => {
         }
 
         prevLoadedBranchIdRef.current = activeBranch.id;
-      } catch (err: any) {
+      } catch (err: unknown) {
+        const errInfo = err as { name?: string; code?: string };
         if (
           isCancelled ||
           abortController.signal.aborted ||
-          err?.name === 'CanceledError' ||
-          err?.name === 'AbortError' ||
-          err?.code === 'ERR_CANCELED'
+          errInfo?.name === 'CanceledError' ||
+          errInfo?.name === 'AbortError' ||
+          errInfo?.code === 'ERR_CANCELED'
         ) {
           return;
         }
         console.error('Lỗi tải danh mục sản phẩm chi nhánh:', err);
         showToast(
-          err?.response?.data?.detail || err?.message || 'Không thể tải danh mục sản phẩm của chi nhánh',
+          extractPosApiError(err, 'Không thể tải danh mục sản phẩm của chi nhánh'),
           'error'
         );
       }
@@ -649,7 +949,6 @@ export const PosCheckoutPage: FC = () => {
         setIsCatalogModalOpen(false);
         setIsAddCustomerOpen(false);
         setIsVietQrOpen(false);
-        setBelowCostWarningItem(null);
         setIsReceiptModalOpen(false);
       }
     };
@@ -695,14 +994,17 @@ export const PosCheckoutPage: FC = () => {
         }
       }
 
+      setQuickAddProductName(trimmedBarcode);
       showToast(
-        `Sản phẩm với mã "${trimmedBarcode}" không kinh doanh tại ${activeBranch.name}!`,
-        'error'
+        `Chưa có mã "${trimmedBarcode}" tại ${activeBranch.name} — mở tạo nhanh sản phẩm.`,
+        'info'
       );
     },
   });
 
   // Tab management
+  // ── 3. Thao tác Tab & Giỏ hàng ──────────────────────────────────────────────
+  /** Tạo thêm tab hóa đơn mới. */
   const handleAddTab = () => {
     const newId = (tabs[tabs.length - 1]?.id || 0) + 1;
     const newTab: OrderTab = {
@@ -723,6 +1025,7 @@ export const PosCheckoutPage: FC = () => {
     setActiveTabId(newId);
   };
 
+  /** Đóng tab đơn hàng hiện tại (nếu chỉ còn 1 tab thì hỏi xác nhận làm mới giỏ hàng). */
   const handleCloseTab = (id: number) => {
     if (tabs.length <= 1) {
       if (currentTab.cart.length > 0) {
@@ -753,122 +1056,27 @@ export const PosCheckoutPage: FC = () => {
     }
   };
 
-  // Cart operations
-  const isSameCartUnit = (item: CartItem, unitId?: string, unitName?: string): boolean => {
-    if (item.unitId && unitId) return item.unitId === unitId;
-    return item.unit.trim().toLowerCase() === (unitName || '').trim().toLowerCase();
-  };
-
-  const buildCartLineId = (
-    productId: string,
-    batchId: string | undefined,
-    unitId: string | undefined,
-    unitName: string,
-    isBaseUnit: boolean,
-    packageId?: string
-  ): string => {
-    if (packageId) return `${productId}_pkg_${packageId}`;
-    const unitKey = unitId || unitName.trim().toLowerCase();
-    if (batchId) return `${productId}_batch_${batchId}_u_${unitKey}`;
-    return !isBaseUnit ? `${productId}_u_${unitKey}` : productId;
-  };
-
-  const upsertCartItem = (
-    cart: CartItem[],
-    product: Product,
-    quantityToAdd: number,
-    batchId?: string,
-    batchCode?: string,
-    expiryDate?: string,
-    discountPercent = 0,
-    packageItem?: { id: string; netWeight: number; sellingPrice: number },
-    availableQty?: number,
-    selectedUnit?: PosUnitOption
-  ): { nextCart: CartItem[]; targetId: string } => {
-    const safeAddQty = Math.max(1, Math.floor(quantityToAdd || 1));
-    // Chỉ coi là đã chọn lô khi có batchId thật. Hàng thêm trực tiếp từ
-    // danh mục sẽ để backend tự phân bổ FEFO lúc thanh toán, nhưng vẫn xem trước giảm giá cận date của lô FEFO ưu tiên.
-    const effectiveDiscountPercent = packageItem
-      ? 0
-      : discountPercent > 0
-        ? discountPercent
-        : (!batchId ? (product.fefoDiscountPercent || 0) : 0);
-    const targetBatch = batchId ? (batchCode || product.batchCode) : undefined;
-    const chosenUnitName = packageItem ? 'Khay' : (selectedUnit?.unitName || product.baseUnit);
-    const chosenUnitId = packageItem ? undefined : selectedUnit?.unitId;
-    const chosenConversionRate = packageItem ? 1 : (selectedUnit?.conversionRate || 1);
-    const chosenUnitPrice = packageItem?.sellingPrice ?? (selectedUnit ? selectedUnit.price : product.basePrice);
-    const isBaseUnit = packageItem ? true : (selectedUnit ? Boolean(selectedUnit.isBaseUnit) : true);
-
-    const existingIndex = packageItem
-      ? -1
-      : cart.findIndex(
-          (item) =>
-            item.product.id === product.id &&
-            (item.batchId || null) === (batchId || null) &&
-            isSameCartUnit(item, chosenUnitId, chosenUnitName)
-        );
-
-    if (existingIndex >= 0) {
-      const nextCart = [...cart];
-      const target = nextCart[existingIndex];
-      const newQty = Math.min(999, target.quantity + safeAddQty);
-      nextCart[existingIndex] = {
-        ...target,
-        quantity: newQty,
-        totalAmount: target.actualPrice * newQty,
-      };
-      return { nextCart, targetId: target.id };
-    }
-
-    const prodToInsert: Product = targetBatch
-      ? { ...product, batchId, batchCode: targetBatch, expiryDate: expiryDate || product.expiryDate }
-      : { ...product, batchId: undefined, batchCode: undefined, expiryDate: undefined };
-    const lineId = buildCartLineId(product.id, batchId, chosenUnitId, chosenUnitName, isBaseUnit, packageItem?.id);
-    const baseLine = createInitialCartItem(prodToInsert, safeAddQty, 0);
-    const effectiveActualPrice = packageItem
-      ? packageItem.sellingPrice
-      : chosenUnitPrice * (1 - effectiveDiscountPercent / 100);
-    const newItem: CartItem = {
-      ...baseLine,
-      id: lineId,
-      batchId,
-      packageId: packageItem?.id,
-      batchCode: targetBatch,
-      expiryDate: expiryDate || product.expiryDate,
-      availableQty: availableQty ?? (packageItem ? packageItem.netWeight : undefined),
-      fefoDiscountPercent: effectiveDiscountPercent,
-      discountType: 'percent' as const,
-      discountPerItem: effectiveDiscountPercent,
-      // Khay: ĐVT riêng, không gắn unitId KG để tránh BE quy đổi nhầm khi thiếu packageId
-      unit: packageItem ? 'Khay' : (selectedUnit ? chosenUnitName : baseLine.unit),
-      unitId: packageItem ? undefined : (selectedUnit ? chosenUnitId : baseLine.unitId),
-      conversionRate: packageItem ? 1 : (selectedUnit ? chosenConversionRate : baseLine.conversionRate),
-      quantity: packageItem ? 1 : safeAddQty,
-      unitPrice: chosenUnitPrice,
-      actualPrice: effectiveActualPrice,
-      totalAmount: effectiveActualPrice * (packageItem ? 1 : safeAddQty),
-    };
-    return { nextCart: [...cart, newItem], targetId: newItem.id };
-  };
-
+  /** Thêm 1 sản phẩm (hoặc đúng 1 lô/ĐVT) vào giỏ hàng; chặn thêm nếu tồn kho bằng 0 hoặc vượt tồn khả dụng. */
   const handleAddToCart = (
     product: Product,
     batchId?: string,
     batchCode?: string,
     expiryDate?: string,
     discountPercent = 0,
-    packageItem?: { id: string; netWeight: number; sellingPrice: number },
+    _unusedPackage?: unknown,
     availableQty?: number,
     selectedUnit?: PosUnitOption,
     quantity = 1
   ): boolean => {
-    if (packageItem && currentTab.cart.some((item) => item.packageId === packageItem.id)) {
-      showToast(`Khay của sản phẩm "${product.name}" đã có trong đơn.`, 'warning');
-      return false;
-    }
-    if ((batchId && availableQty !== undefined && availableQty <= 0) || (!batchId && !packageItem && product.quantityOnHand <= 0)) {
-      showToast(`Sản phẩm "${product.name}" đã hết tồn khả dụng tại chi nhánh, không thể thêm vào đơn.`, 'warning');
+    if ((batchId && availableQty !== undefined && availableQty <= 0) || (!batchId && product.quantityOnHand <= 0)) {
+      if (!batchId && isValidGuid(product.id)) {
+        setQuickStockInTarget(product);
+        setQuickStockInQty(product.sellRawByWeight ? '1' : '10');
+        setQuickStockInCost(product.costPrice > 0 ? String(product.costPrice) : '');
+        setQuickStockInExpiry('');
+        setQuickStockInError(null);
+      }
+      showToast(`Sản phẩm "${product.name}" đã hết tồn (không cho bán âm). Hãy nhập nhanh tồn kho để bán ngay.`, 'warning');
       return false;
     }
     if (!isStoreOwner && !currentShift) {
@@ -877,10 +1085,8 @@ export const PosCheckoutPage: FC = () => {
       return false;
     }
 
-    // Thêm trực tiếp vào giỏ hàng theo ĐVT mặc định (không tự bật popup chọn ĐVT khi quét mã vạch/chọn SP);
-    // Thu ngân bấm nút "Đơn vị tính" dưới dòng sản phẩm trong giỏ nếu muốn mở bảng chọn nhiều ĐVT.
     let resolvedUnit = selectedUnit;
-    if (!resolvedUnit && !packageItem) {
+    if (!resolvedUnit) {
       const unitOptions = getProductUnitOptions(product);
       resolvedUnit = unitOptions.find((u) => u.isBaseUnit) ?? unitOptions[0];
     }
@@ -893,16 +1099,14 @@ export const PosCheckoutPage: FC = () => {
       batchCode,
       expiryDate,
       discountPercent,
-      packageItem,
+      undefined,
       availableQty,
       resolvedUnit
     );
-    if (!packageItem) {
-      const violations = getCartStockViolations(nextCart);
-      if (violations[targetId]) {
-        showToast(violations[targetId].message, 'error');
-        return false;
-      }
+    const violations = getCartStockViolations(nextCart);
+    if (violations[targetId]) {
+      showToast(violations[targetId].message, 'error');
+      return false;
     }
     updateCurrentTab({ cart: nextCart });
     return true;
@@ -960,17 +1164,24 @@ export const PosCheckoutPage: FC = () => {
     return true;
   };
 
+  /** Cập nhật số lượng dòng hàng trong giỏ (cho phép nhập số lẻ nếu sản phẩm bật sellRawByWeight). */
   const handleUpdateQuantity = (id: string, quantity: number) => {
-    const safeQuantity = Number.isFinite(quantity) ? Math.min(999, Math.max(1, Math.floor(quantity))) : 1;
     const updatedCart = currentTab.cart.map((item) => {
-      if (item.id === id) {
-        return {
-          ...item,
-          quantity: item.packageId ? 1 : safeQuantity,
-          totalAmount: item.actualPrice * (item.packageId ? 1 : safeQuantity),
-        };
+      if (item.id !== id) return item;
+      const allowDecimal = Boolean(item.product.sellRawByWeight);
+      let safeQuantity = 1;
+      if (Number.isFinite(quantity) && quantity > 0) {
+        if (allowDecimal) {
+          safeQuantity = Math.min(999, Math.max(0.01, Math.round(quantity * 1000) / 1000));
+        } else {
+          safeQuantity = Math.min(999, Math.max(1, Math.floor(quantity)));
+        }
       }
-      return item;
+      return {
+        ...item,
+        quantity: safeQuantity,
+        totalAmount: Math.round(item.actualPrice * safeQuantity),
+      };
     });
     const violations = getCartStockViolations(updatedCart);
     if (violations[id]) {
@@ -979,19 +1190,15 @@ export const PosCheckoutPage: FC = () => {
     updateCurrentTab({ cart: updatedCart });
   };
 
+  /** Xóa 1 dòng sản phẩm khỏi giỏ hàng theo mã dòng. */
   const handleRemoveItem = (id: string) => {
     const updatedCart = currentTab.cart.filter((item) => item.id !== id);
     updateCurrentTab({ cart: updatedCart });
   };
 
-  const handleRemoveItems = (ids: string[]) => {
-    const removeSet = new Set(ids);
-    const updatedCart = currentTab.cart.filter((item) => !removeSet.has(item.id));
-    updateCurrentTab({ cart: updatedCart });
-  };
-
+  /** Nhân đôi dòng hàng để bán thêm một đơn vị tính khác trên cùng sản phẩm/lô. */
   const handleDuplicateCartLine = (sourceItem: CartItem) => {
-    if (sourceItem.packageId || sourceItem.id.startsWith('manual-')) return;
+    if (sourceItem.id.startsWith('manual-')) return;
     const allUnits = getProductUnitOptions(sourceItem.product);
     const usedUnitsOnSameBatch = currentTab.cart.filter(
       (it) =>
@@ -1035,10 +1242,10 @@ export const PosCheckoutPage: FC = () => {
     const nextCart =
       sourceIdx >= 0
         ? [
-            ...currentTab.cart.slice(0, sourceIdx + 1),
-            newItem,
-            ...currentTab.cart.slice(sourceIdx + 1),
-          ]
+          ...currentTab.cart.slice(0, sourceIdx + 1),
+          newItem,
+          ...currentTab.cart.slice(sourceIdx + 1),
+        ]
         : [...currentTab.cart, newItem];
 
     const violations = getCartStockViolations(nextCart);
@@ -1048,6 +1255,7 @@ export const PosCheckoutPage: FC = () => {
     updateCurrentTab({ cart: nextCart });
   };
 
+  /** Gỡ lô đã chọn đích danh trên dòng hàng để quay về cơ chế xuất tự động FEFO. */
   const handleClearItemBatch = (id: string) => {
     const updatedCart = currentTab.cart.map((item) => {
       if (item.id !== id) return item;
@@ -1075,6 +1283,7 @@ export const PosCheckoutPage: FC = () => {
     updateCurrentTab({ cart: updatedCart });
   };
 
+  /** Đổi đơn vị tính (Lon/Thùng...) cho 1 dòng hàng và tính lại đơn giá, hệ số quy đổi cùng cảnh báo tồn. */
   const handleUpdateItemUnit = (id: string, unitName: string, price: number, unitId?: string) => {
     const sourceItem = currentTab.cart.find((item) => item.id === id);
     if (!sourceItem) return;
@@ -1091,8 +1300,7 @@ export const PosCheckoutPage: FC = () => {
       sourceItem.batchId,
       unitId,
       unitName,
-      isBaseUnit,
-      sourceItem.packageId
+      isBaseUnit
     );
     const hasIdCollision = currentTab.cart.some((item) => item.id !== id && item.id === naturalNextId);
     const nextId = hasIdCollision ? id : naturalNextId;
@@ -1125,31 +1333,7 @@ export const PosCheckoutPage: FC = () => {
     updateCurrentTab({ cart: updatedCart });
   };
 
-  const handleUpdateItemDiscount = (id: string, discount: number, type: 'vnd' | 'percent') => {
-    if (!Number.isFinite(discount)) return;
-    const updatedCart = currentTab.cart.map((item) => {
-      if (item.id === id) {
-        const safeDiscount = Math.min(
-          type === 'percent' ? 100 : Math.max(0, item.unitPrice),
-          Math.max(0, discount)
-        );
-        const discountVnd =
-          type === 'vnd' ? safeDiscount : Math.round((item.unitPrice * safeDiscount) / 100);
-        const actualPrice = Math.max(0, item.unitPrice - discountVnd);
-        return {
-          ...item,
-          discountPerItem: safeDiscount,
-          discountType: type,
-          actualPrice,
-          totalAmount: actualPrice * item.quantity,
-        };
-      }
-      return item;
-    });
-    updateCurrentTab({ cart: updatedCart });
-  };
-
-  // Barcode search submit
+  /** Xử lý nhấn Enter/quét mã vạch ở thanh tìm kiếm; nếu mã chưa có tại chi nhánh thì mở ngay Thêm nhanh hàng hóa. */
   const handleBarcodeSubmit = async () => {
     if (!searchQuery.trim()) return;
     const query = searchQuery.trim().toLowerCase();
@@ -1179,7 +1363,9 @@ export const PosCheckoutPage: FC = () => {
 
     const rawKeyword = searchQuery.trim();
     setSearchQuery('');
-    showToast(`Không tìm thấy sản phẩm nào khớp với từ khóa "${rawKeyword}". Vui lòng thử lại với tên hoặc mã vạch khác!`, 'warning');
+    // Nếu mã vừa quét/nhập chưa có trong chi nhánh -> mở ngay form Thêm nhanh hàng hóa & tự gợi ý theo mã
+    showToast(`Mã hàng "${rawKeyword}" chưa có tại chi nhánh — mở Thêm nhanh hàng hóa.`, 'info');
+    setQuickAddProductName(rawKeyword);
   };
 
   // Tải cấu hình tích điểm thành viên từ Backend
@@ -1188,7 +1374,7 @@ export const PosCheckoutPage: FC = () => {
       .then((cfg) => {
         if (cfg) setLoyaltyConfig(cfg);
       })
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   // Tổng hợp tiền & Chiết khấu (tự động trừ khuyến mãi chống conflict Best-Offer)
@@ -1232,21 +1418,21 @@ export const PosCheckoutPage: FC = () => {
   );
   const maxPointsCanUse =
     isLoyaltyEnabled &&
-    !isPointsBlockedByPromo &&
-    !isWalkInCustomer &&
-    currentTab.customer &&
-    currentTab.customer.loyaltyPoints >= minPointsRequired
+      !isPointsBlockedByPromo &&
+      !isWalkInCustomer &&
+      currentTab.customer &&
+      currentTab.customer.loyaltyPoints >= minPointsRequired
       ? Math.max(0, Math.min(currentTab.customer.loyaltyPoints, maxPointsByInvoiceCap))
       : 0;
   const isPointsEligible = maxPointsCanUse >= minPointsRequired && maxPointsCanUse > 0;
   const rawPointsInput = currentTab.pointsToRedeem ?? maxPointsCanUse;
   const effectivePointsToRedeem =
     isLoyaltyEnabled &&
-    !isPointsBlockedByPromo &&
-    !isWalkInCustomer &&
-    currentTab.usePoints &&
-    currentTab.customer &&
-    isPointsEligible
+      !isPointsBlockedByPromo &&
+      !isWalkInCustomer &&
+      currentTab.usePoints &&
+      currentTab.customer &&
+      isPointsEligible
       ? Math.max(0, Math.min(Math.floor(rawPointsInput), maxPointsCanUse))
       : 0;
   const isCustomPointsBelowMin =
@@ -1323,7 +1509,7 @@ export const PosCheckoutPage: FC = () => {
             }
           }
         })
-        .catch(() => {});
+        .catch(() => { });
     }, 350);
 
     return () => {
@@ -1333,6 +1519,8 @@ export const PosCheckoutPage: FC = () => {
   }, [activeTabId, currentTab.cart, currentTab.couponCode, currentTab.customer?.id, totalItemAmount, activeBranch.id]);
 
   // Handler thẩm định mã Voucher độc lập
+  // ── 4. Khuyến mãi, Voucher & Thanh toán ─────────────────────────────────────
+  /** Kiểm tra và áp dụng mã voucher cho đơn hàng hiện tại. */
   const handleValidateCoupon = async () => {
     if (!currentTab.couponCode.trim()) return;
     try {
@@ -1354,20 +1542,11 @@ export const PosCheckoutPage: FC = () => {
         showToast(msg, 'error');
       }
     } catch (err: unknown) {
-      const axiosErr = err as {
-        response?: {
-          status?: number;
-          data?: { message?: string; errors?: Record<string, string[]> };
-        };
-      };
-      const validationErrors = axiosErr?.response?.data?.errors
-        ? Object.values(axiosErr.response.data.errors).flat().filter(Boolean)
-        : [];
-      const serverMsg =
-        axiosErr?.response?.data?.message ||
-        validationErrors[0] ||
-        (axiosErr?.response?.status === 404 ? 'Mã voucher không tồn tại' : undefined);
-      const displayMsg = serverMsg || 'Không thể kiểm tra mã voucher lúc này, vui lòng thử lại';
+      const status = (err as { response?: { status?: number } })?.response?.status;
+      const fallback = status === 404
+        ? 'Mã voucher không tồn tại'
+        : 'Không thể kiểm tra mã voucher lúc này, vui lòng thử lại';
+      const displayMsg = extractPosApiError(err, fallback);
       setVoucherDiscount(0);
       setCouponStatusText(displayMsg);
       showToast(displayMsg, 'error');
@@ -1376,41 +1555,96 @@ export const PosCheckoutPage: FC = () => {
     }
   };
 
-  // Tạo dữ liệu hóa đơn in POS-58 (Loại bỏ VAT, nạp động Tenant/Chi nhánh)
-  const computeNormalizedSplitPayments = (targetTotal: number): {
-    splits: PaymentSplitItem[];
-    cashTenderedForSplit: number;
-    bankAmount: number;
-    debtAmount: number;
-  } => {
-    const rawCash = Math.max(0, Math.round(currentTab.splitPayment?.cashAmount ?? 0));
-    const rawBank = Math.max(0, Math.round(currentTab.splitPayment?.bankAmount ?? 0));
-    const rawDebt = isStoreOwner ? Math.max(0, Math.round(currentTab.splitPayment?.debtAmount ?? 0)) : 0;
-    const effectiveCash = Math.max(0, Math.min(rawCash, Math.max(0, targetTotal - rawBank - rawDebt)));
-    const splits: PaymentSplitItem[] = [];
-    if (effectiveCash > 0) splits.push({ method: 'CASH', amount: effectiveCash });
-    if (rawBank > 0) splits.push({ method: 'BANK', amount: rawBank });
-    if (rawDebt > 0) splits.push({ method: 'CREDIT', amount: rawDebt });
-    return {
-      splits,
-      cashTenderedForSplit: rawCash,
-      bankAmount: rawBank,
-      debtAmount: rawDebt,
-    };
-  };
+  // Tạo dữ liệu hóa đơn in POS-58 và payload tạo đơn
+  const getSplitSummary = (targetTotal: number) =>
+    computeNormalizedSplitPayments(currentTab.splitPayment, targetTotal, isStoreOwner);
 
+  /** Dựng đối tượng dữ liệu hóa đơn nhiệt POS-58 từ kết quả BE hoặc giỏ hàng hiện tại. */
   const buildReceiptData = (
     debtNote?: string,
     backendOrder?: Awaited<ReturnType<typeof posOrderApi.createOrder>>
   ): ReceiptData => {
     const resolvedFinalAmount = backendOrder?.finalAmount ?? finalAmount;
     const isMixedPayment = currentTab.paymentMethod === 'mixed' || backendOrder?.paymentMethod === 'MIXED';
-    const computedSplit = computeNormalizedSplitPayments(resolvedFinalAmount);
+    const computedSplit = getSplitSummary(resolvedFinalAmount);
     const receiptSplits: PaymentSplitItem[] | undefined = isMixedPayment
-      ? (backendOrder?.paymentSplits && backendOrder.paymentSplits.length > 0
-          ? backendOrder.paymentSplits
-          : computedSplit.splits)
+      ? (backendOrder?.paymentSplits?.length ? backendOrder.paymentSplits : computedSplit.splits)
       : undefined;
+    const receiptBankAmount = isMixedPayment
+      ? (receiptSplits?.filter((s) => s.method === 'BANK').reduce((sum, s) => sum + s.amount, 0) ?? 0)
+      : 0;
+    const receiptDebtAmount = isMixedPayment
+      ? (receiptSplits?.filter((s) => s.method === 'CREDIT').reduce((sum, s) => sum + s.amount, 0) ?? 0)
+      : 0;
+    const receiptCashAllocated = isMixedPayment
+      ? (receiptSplits?.filter((s) => s.method === 'CASH').reduce((sum, s) => sum + s.amount, 0) ?? 0)
+      : 0;
+
+    let cashTenderedVal = resolvedFinalAmount;
+    if (isMixedPayment) {
+      cashTenderedVal = Math.max(computedSplit.cashTenderedForSplit, receiptCashAllocated);
+    } else if (currentTab.paymentMethod === 'cash') {
+      cashTenderedVal = currentTab.cashTendered >= resolvedFinalAmount ? currentTab.cashTendered : resolvedFinalAmount;
+    } else if (currentTab.paymentMethod === 'debt') {
+      cashTenderedVal = Math.min(resolvedFinalAmount, Math.max(0, backendOrder?.cashTendered ?? currentTab.cashTendered ?? 0));
+    }
+
+    const receiptItems = backendOrder?.items?.length
+      ? backendOrder.items.map((bi, idx) => ({
+        stt: idx + 1,
+        name: bi.productName,
+        unit: bi.unitName || 'Cái',
+        quantity: bi.quantity,
+        unitPrice: bi.isGift ? 0 : bi.unitPrice,
+        totalAmount: bi.isGift ? 0 : bi.totalLineAmount,
+        isGift: Boolean(bi.isGift),
+      }))
+      : [
+        ...currentTab.cart.map((c, idx) => ({
+          stt: idx + 1,
+          name: c.product.name,
+          unit: c.unit,
+          quantity: c.quantity,
+          unitPrice: c.unitPrice,
+          totalAmount: c.totalAmount,
+          isGift: false,
+        })),
+        ...effectiveGiftItems.map((g, idx) => ({
+          stt: currentTab.cart.length + idx + 1,
+          name: g.productName,
+          unit: 'Cái',
+          quantity: g.quantity,
+          unitPrice: 0,
+          totalAmount: 0,
+          isGift: true,
+        })),
+      ];
+
+    const earnedPoints =
+      isLoyaltyEnabled && !isWalkInCustomer && currentTab.customer && currentTab.paymentMethod !== 'debt'
+        ? Math.floor(resolvedFinalAmount / (loyaltyConfig?.earningRateAmount || 10000)) *
+        (loyaltyConfig?.earningPoints || 1)
+        : 0;
+
+    const receiptCustomer = currentTab.customer
+      ? {
+        name: currentTab.customer.name,
+        phone: currentTab.customer.phone,
+        address: currentTab.customer.address,
+        loyaltyPoints: Math.max(0, currentTab.customer.loyaltyPoints - effectivePointsToRedeem) + earnedPoints,
+      }
+      : null;
+
+    let debtAmount = 0;
+    if (backendOrder?.debtAmount !== undefined && backendOrder.debtAmount > 0) {
+      debtAmount = backendOrder.debtAmount;
+    } else if (currentTab.paymentMethod === 'debt') {
+      const prepaid = Math.min(resolvedFinalAmount, Math.max(0, currentTab.cashTendered || 0));
+      debtAmount = Math.max(0, resolvedFinalAmount - prepaid);
+    } else if (isMixedPayment) {
+      debtAmount = receiptDebtAmount;
+    }
+    const remainingDebt = currentTab.customer ? currentTab.customer.currentDebt + debtAmount : debtAmount;
 
     let paymentMethodText = 'Tiền mặt';
     if (isMixedPayment) {
@@ -1418,211 +1652,159 @@ export const PosCheckoutPage: FC = () => {
     } else if (currentTab.paymentMethod === 'vietqr') {
       paymentMethodText = 'Chuyển khoản VietQR';
     } else if (currentTab.paymentMethod === 'debt') {
-      paymentMethodText = 'Ghi nợ (Bán nợ)';
+      paymentMethodText = cashTenderedVal > 0 ? 'Ghi nợ (trả trước một phần)' : 'Ghi nợ';
     }
 
-    const tenantOrStoreName = user?.tenantName ? user.tenantName.toUpperCase() : (activeBranch.name || 'SIÊU THỊ MINI');
-    const storeAddress = activeBranch.address || (isAnNhienStore ? '120 Hoàng Hoa Thám, Ba Đình, Hà Nội' : '123 Xuân Thủy, Cầu Giấy, Hà Nội');
-    const storePhone = activeBranch.phone || (isAnNhienStore ? '024 3822 9988' : '0987.654.321');
-    const hotline = activeBranch.phone || (user as any)?.tenantHotline || storePhone;
+    const receiptSubTotal =
+      backendOrder?.totalAmount ??
+      currentTab.cart.reduce((sum, item) => sum + item.totalAmount, 0);
+    const manualDisc = isManualDiscountWinning ? manualOrderDiscount : 0;
+    const promoDisc = backendOrder?.promotionDiscountAmount ?? (isManualDiscountWinning ? 0 : autoPromoDiscount);
+    const voucherDisc = backendOrder?.voucherDiscountAmount ?? couponDiscountAmount;
+    const pointsDisc = backendOrder?.pointsDiscountAmount ?? pointsDeduction;
 
-    const cashierDisplayName = user?.role === 'STORE_OWNER'
-      ? `Chủ cửa hàng: ${user.fullName || 'Admin'}`
-      : (user?.fullName || 'Thu ngân POS');
-
-    const receiptItems = backendOrder?.items?.length
-      ? backendOrder.items.map((it, i) => ({
-          stt: i + 1,
-          name: it.productName,
-          unitPrice: it.isGift ? 0 : it.unitPrice,
-          batchCode: it.batchCode || undefined,
-          quantity: it.quantity,
-          totalAmount: it.isGift ? 0 : (it.unitPrice * it.quantity),
-          isGift: Boolean(it.isGift),
-        }))
-      : [
-          ...currentTab.cart.map((c, i) => ({
-            stt: i + 1,
-            name: c.product.name,
-            unitPrice: c.unitPrice,
-            batchCode: c.batchCode || c.product.batchCode || undefined,
-            quantity: c.quantity,
-            totalAmount: c.unitPrice * c.quantity,
-            isGift: false,
-          })),
-          ...effectiveGiftItems.map((g, gi) => ({
-            stt: currentTab.cart.length + gi + 1,
-            name: g.productName,
-            unitPrice: 0,
-            quantity: g.quantity,
-            totalAmount: 0,
-            isGift: true,
-          })),
-        ];
-
-    const effectiveVoucherCode =
-      couponDiscountAmount > 0 && currentTab.couponCode?.trim() ? currentTab.couponCode.trim().toUpperCase() : undefined;
+    let resolvedDebtNote = debtNote || backendOrder?.note || undefined;
+    if (!resolvedDebtNote && isMixedPayment && receiptBankAmount > 0 && receiptDebtAmount > 0) {
+      resolvedDebtNote = `Thanh toán kết hợp: TM ${receiptCashAllocated.toLocaleString('vi-VN')}đ + CK ${receiptBankAmount.toLocaleString('vi-VN')}đ + Nợ ${receiptDebtAmount.toLocaleString('vi-VN')}đ`;
+    } else if (!resolvedDebtNote) {
+      resolvedDebtNote = currentTab.note || undefined;
+    }
 
     return {
-      storeName: tenantOrStoreName,
-      storeAddress,
-      storePhone,
-      hotline,
+      orderId: backendOrder?.id,
       orderCode: backendOrder?.orderCode || `HD${Math.floor(100000 + Math.random() * 900000)}`,
       createdAt: new Date().toLocaleString('vi-VN'),
-      cashierName: cashierDisplayName,
-      posMachine: 'POS#01',
+      storeName: user?.tenantName || (isAnNhienStore ? 'TẠP HÓA AN NHIÊN' : 'SIÊU THỊ MINI MT-MART'),
+      storeAddress: activeBranch.address || (isAnNhienStore ? 'Số 88 Đường Láng, Đống Đa, Hà Nội' : '123 Xuân Thủy, Cầu Giấy, Hà Nội'),
+      storePhone: activeBranch.phone || (user as { tenantHotline?: string } | null)?.tenantHotline || '0987.654.321',
+      hotline: (user as { tenantHotline?: string } | null)?.tenantHotline || activeBranch.phone || '0987.654.321',
       branchName: activeBranch.name,
-      customer: currentTab.customer && !isWalkInCustomer
-        ? {
-            name: currentTab.customer.name,
-            phone: currentTab.customer.phone,
-            address: currentTab.customer.address,
-            loyaltyPoints:
-              (currentTab.customer.loyaltyPoints -
-                (backendOrder?.pointsRedeemed ?? (pointsDeduction > 0 ? effectivePointsToRedeem : 0))) +
-              (isLoyaltyEnabled
-                ? Math.floor((backendOrder?.finalAmount ?? finalAmount) / (loyaltyConfig?.earningRateAmount || 10000)) * (loyaltyConfig?.earningPoints || 1)
-                : 0),
-          }
-        : null,
+      posMachine: 'Quầy #01',
+      cashierName:
+        user?.role === 'STORE_OWNER'
+          ? `Chủ cửa hàng: ${user?.fullName || 'Chủ cửa hàng'}`
+          : user?.fullName || 'Thu ngân POS',
+      customer: receiptCustomer,
       items: receiptItems,
-      totalItemAmount: backendOrder?.totalAmount ?? currentTab.cart.reduce((sum, item) => sum + (item.unitPrice * item.quantity), 0),
-      itemDiscountAmount: backendOrder?.items?.length
-        ? backendOrder.items
-            .filter((it) => !it.isGift)
-            .reduce((sum, it) => sum + (it.discountAmount || 0), 0)
-        : currentTab.cart.reduce((sum, c) => sum + Math.max(0, (c.unitPrice - c.actualPrice) * c.quantity), 0),
-      orderDiscountAmount:
-        backendOrder?.promotionDiscountAmount ??
-        (isManualDiscountWinning ? manualOrderDiscount : autoPromoDiscount),
-      voucherDiscountAmount: backendOrder?.voucherDiscountAmount ?? couponDiscountAmount,
-      appliedVoucherCode: backendOrder?.appliedVoucherCode || effectiveVoucherCode,
-      appliedPromotionSummary:
-        backendOrder?.appliedPromotionSummary ||
-        (effectivePromoLabels.length > 0 ? effectivePromoLabels.join('; ') : undefined),
-      pointsDiscountAmount: backendOrder?.pointsDiscountAmount ?? pointsDeduction,
-      pointsRedeemed: backendOrder?.pointsRedeemed ?? (pointsDeduction > 0 ? effectivePointsToRedeem : undefined),
+      totalItemAmount: receiptSubTotal,
+      orderDiscountAmount: manualDisc + promoDisc,
+      voucherDiscountAmount: voucherDisc,
+      appliedVoucherCode: backendOrder?.appliedVoucherCode || currentTab.couponCode?.trim() || undefined,
+      pointsRedeemed: backendOrder?.pointsRedeemed ?? effectivePointsToRedeem,
+      pointsDiscountAmount: pointsDisc,
+      earnedPoints,
+      appliedPromotionSummary: backendOrder?.appliedPromotionSummary || effectivePromoLabels.join('; ') || undefined,
       vatAmount: 0,
       finalAmount: resolvedFinalAmount,
       finalAmountInWords: '',
       paymentMethodText,
       paymentSplits: receiptSplits,
-      cashTendered: isMixedPayment
-        ? computedSplit.cashTenderedForSplit
-        : (currentTab.cashTendered || resolvedFinalAmount),
-      debtAmount: isMixedPayment
-        ? (receiptSplits?.filter((s) => s.method === 'CREDIT').reduce((sum, s) => sum + s.amount, 0) || undefined)
-        : currentTab.paymentMethod === 'debt'
-        ? resolvedFinalAmount
-        : undefined,
-      debtNote,
-      earnedPoints:
-        isLoyaltyEnabled && !isWalkInCustomer && currentTab.customer
-          ? Math.floor((backendOrder?.finalAmount ?? finalAmount) / (loyaltyConfig?.earningRateAmount || 10000)) * (loyaltyConfig?.earningPoints || 1)
-          : 0,
+      cashTendered: cashTenderedVal,
+      debtAmount: debtAmount > 0 ? debtAmount : undefined,
+      remainingDebt: debtAmount > 0 ? remainingDebt : undefined,
+      debtNote: resolvedDebtNote,
       giftStockWarning: backendOrder?.giftStockWarning || undefined,
     };
   };
 
+  /** Dựng payload chuẩn OrderCreateRequest gửi lên API POST /api/v1/pos/orders. */
   const buildCreateOrderPayload = (
     debtNote?: string,
     managerBypass = false,
     isPendingPayment = false,
-    paymentMethodOverride?: PaymentMethod,
+    paymentMethodOverride?: PaymentMethod
   ) => {
-    const effectiveMethod = paymentMethodOverride ?? currentTab.paymentMethod;
-    const isMixed = effectiveMethod === 'mixed';
-    const isDebt = effectiveMethod === 'debt';
-    const isBank = effectiveMethod === 'vietqr';
-    const splitSummary = isMixed ? computeNormalizedSplitPayments(finalAmount) : null;
-    const paymentMethod = isMixed ? 'MIXED' : isDebt ? 'CREDIT' : isBank ? 'BANK' : 'CASH';
+    const resolvedMethod: PaymentMethod = paymentMethodOverride ?? currentTab.paymentMethod;
+    const isMixed = resolvedMethod === 'mixed';
 
-    const branchId = activeBranch.id;
-    if (!isValidGuid(branchId)) {
-      throw new Error('Chưa chọn chi nhánh hợp lệ. Vui lòng chọn chi nhánh trước khi thanh toán.');
+    let paymentMethodBackend = 'CASH';
+    if (resolvedMethod === 'vietqr') {
+      paymentMethodBackend = 'VIETQR';
+    } else if (resolvedMethod === 'debt') {
+      paymentMethodBackend = 'CREDIT';
+    } else if (isMixed) {
+      paymentMethodBackend = 'MIXED';
     }
 
-    const paidItems = currentTab.cart.map((c) => {
-      const isPackage = Boolean(c.packageId);
-      const isAutoFefoOnlyDiscount =
-        !c.batchId &&
-        !isPackage &&
-        (c.fefoDiscountPercent || 0) > 0 &&
-        c.discountType === 'percent' &&
-        c.discountPerItem === c.fefoDiscountPercent;
-      // Với hàng phân bổ FEFO tự động không chọn lô tay, để BE tự tính chính xác giảm giá theo từng lô thực xuất
-      const manualDiscount = isAutoFefoOnlyDiscount
-        ? 0
-        : Math.max(0, (c.unitPrice - c.actualPrice) * (isPackage ? 1 : c.quantity));
+    const normalizedSplit = isMixed ? getSplitSummary(finalAmount) : null;
+    let cashTenderedVal = finalAmount;
+    if (isMixed) {
+      cashTenderedVal = normalizedSplit?.cashTenderedForSplit ?? 0;
+    } else if (resolvedMethod === 'cash') {
+      cashTenderedVal = currentTab.cashTendered >= finalAmount ? currentTab.cashTendered : finalAmount;
+    } else if (resolvedMethod === 'debt') {
+      cashTenderedVal = Math.max(0, Math.round(currentTab.cashTendered || 0));
+    }
+
+    const effectiveCustomerId =
+      currentTab.customer?.id && isValidGuid(currentTab.customer.id) ? currentTab.customer.id : null;
+    const totalOrderDiscount = orderDiscountAmount + couponDiscountAmount + pointsDeduction;
+
+    const purchasedItems = currentTab.cart.map((c) => {
+      const unitObj = c.product.unitPrices?.find((u) => u.unitName === c.unit || (c.unitId && u.unitId === c.unitId));
+      let resolvedUnitId: string | undefined;
+      if (c.unitId && isValidGuid(c.unitId)) {
+        resolvedUnitId = c.unitId;
+      } else if (unitObj?.unitId && isValidGuid(unitObj.unitId)) {
+        resolvedUnitId = unitObj.unitId;
+      }
 
       return {
-        productId: c.matchedProductId || c.product.id || 'aaaaaaaa-1111-1111-1111-111111111111',
-        productName: c.product.name,
+        productId: c.matchedProductId || c.product.id,
+        quantity: c.quantity,
         unitPrice: c.unitPrice,
-        quantity: isPackage ? 1 : c.quantity,
-        discountAmount: manualDiscount,
-        unitId: isPackage ? undefined : c.unitId,
-        unitName: isPackage ? 'Khay' : c.unit,
+        discountAmount: (c.unitPrice - c.actualPrice) * c.quantity,
+        productName: c.product.name,
+        unitId: resolvedUnitId,
+        unitName: c.unit,
         isGift: false,
-        batchId: c.batchId || undefined,
-        packageId: c.packageId || undefined,
-        expiryDate: c.product.hasBatches && c.expiryDate ? c.expiryDate : undefined,
+        batchId: c.batchId && isValidGuid(c.batchId) ? c.batchId : null,
+        expiryDate: c.expiryDate || undefined,
       };
     });
 
-    const giftOrderItems = effectiveGiftItems
-      .filter((g) => g.productId && g.productId !== '00000000-0000-0000-0000-000000000000' && g.quantity > 0)
-      .map((g) => ({
-        productId: g.productId,
-        productName: g.productName,
-        unitPrice: 0,
-        quantity: g.quantity,
-        discountAmount: 0,
-        unitName: g.unitName || 'Cái',
-        isGift: true,
-        promotionId: g.promotionId || effectivePromoId || null,
-      }));
-
-    const items = [...paidItems, ...giftOrderItems];
-    const effectiveVoucherCode =
-      couponDiscountAmount > 0 && currentTab.couponCode?.trim() ? currentTab.couponCode.trim() : undefined;
-
-    const isOwnerAttachingToShift = isStoreOwner && ownerShiftMode === 'attach' && Boolean(currentShift?.id);
-    const effectiveShiftId = isStoreOwner
-      ? (isOwnerAttachingToShift ? currentShift?.id : undefined)
-      : (currentShift?.id || undefined);
+    const giftOrderItems = effectiveGiftItems.map((g) => ({
+      productId: g.productId,
+      quantity: g.quantity,
+      unitPrice: 0,
+      discountAmount: 0,
+      productName: g.productName,
+      unitId: undefined,
+      unitName: 'Cái',
+      isGift: true,
+      promotionId: g.promotionId || null,
+    }));
 
     return {
-      branchId,
-      customerId: currentTab.customer?.id || null,
-      paymentMethod,
-      paymentSplits: isMixed && splitSummary ? splitSummary.splits : undefined,
-      cashTendered:
-        effectiveMethod === 'cash'
-          ? currentTab.cashTendered
-          : isMixed && splitSummary && splitSummary.cashTenderedForSplit > 0
-          ? splitSummary.cashTenderedForSplit
-          : undefined,
-      discountAmount: orderDiscountAmount + couponDiscountAmount + pointsDeduction,
-      items,
-      managerBypassCode: managerBypass ? 'MGR-BYPASS-2026' : undefined,
-      note: currentTab.note || debtNote || undefined,
-      creatorRole: user?.role,
-      cashierName: isStoreOwner ? `Chủ cửa hàng: ${user?.fullName || 'Admin'}` : (user?.fullName || 'Thu ngân POS'),
-      shiftId: effectiveShiftId,
-      pointsRedeemed: pointsDeduction > 0 && currentTab.usePoints && currentTab.customer ? effectivePointsToRedeem : undefined,
-      voucherCode: effectiveVoucherCode,
-      appliedPromotionId: effectivePromoId || null,
+      branchId: activeBranch.id,
+      customerId: effectiveCustomerId,
+      paymentMethod: paymentMethodBackend,
+      paymentSplits: isMixed ? normalizedSplit?.splits : undefined,
+      items: [...purchasedItems, ...giftOrderItems],
+      cashTendered: cashTenderedVal,
+      discountAmount: totalOrderDiscount,
+      managerBypassCode: managerBypass ? 'OWNER_OVERRIDE' : null,
+      note: debtNote || currentTab.note || null,
+      creatorRole: user?.role || 'STAFF',
+      cashierName:
+        user?.role === 'STORE_OWNER'
+          ? `Chủ cửa hàng: ${user?.fullName || 'Chủ cửa hàng'}`
+          : user?.fullName || 'Thu ngân POS',
+      pointsRedeemed: effectivePointsToRedeem,
+      shiftId: isStoreOwner
+        ? (ownerShiftMode === 'attach' ? currentShift?.id || null : null)
+        : currentShift?.id || null,
+      voucherCode: currentTab.couponCode.trim() || null,
+      appliedPromotionId: !isManualDiscountWinning ? effectivePromoId : null,
       appliedPromotionSummary: effectivePromoLabels.length > 0 ? effectivePromoLabels.join('; ') : null,
-      promotionDiscountAmount: isManualDiscountWinning ? 0 : orderDiscountAmount,
+      promotionDiscountAmount: !isManualDiscountWinning ? orderDiscountAmount : 0,
       voucherDiscountAmount: couponDiscountAmount,
       pointsDiscountAmount: pointsDeduction,
       isPendingPayment,
     };
   };
 
-  // Tạo đơn giữ hàng chờ thanh toán (PendingPayment) trước khi mở mã QR chuyển khoản
+  /** Kiểm tra cấu hình ngân hàng chi nhánh, tạo đơn giữ kho PendingPayment và mở modal mã VietQR động. */
   const handleStartVietQrPayment = async (qrAmountOverride?: number, methodOverride?: PaymentMethod) => {
     const effectiveQrMethod: PaymentMethod = methodOverride ?? (currentTab.paymentMethod === 'mixed' ? 'mixed' : 'vietqr');
     const targetQrAmount = qrAmountOverride !== undefined ? qrAmountOverride : finalAmount;
@@ -1654,10 +1836,10 @@ export const PosCheckoutPage: FC = () => {
     // Kiểm tra cấu hình VietQR của chi nhánh TRƯỚC khi tạo đơn PendingPayment (tránh sinh đơn rác & giữ tồn sai - DEF-SC19-002)
     let resolvedVerificationMode: 'SEPAY_AUTO' | 'MANUAL' = 'SEPAY_AUTO';
     try {
-      const qrRes = await httpClient.get('/payments/public-qr-config', {
-        params: { tenantId: user?.tenantId, branchId: activeBranch.id },
+      const qrData = await posOrderApi.getPublicQrConfig({
+        tenantId: user?.tenantId,
+        branchId: activeBranch.id,
       });
-      const qrData = qrRes.data;
       if (!qrData?.paymentAccountId || !qrData?.bankCode || !qrData?.bankAccountNumber || qrData?.isActive === false) {
         showToast('Chi nhánh chưa có tài khoản VietQR đang hoạt động. Vui lòng liên hệ chủ cửa hàng.', 'error');
         return;
@@ -1666,11 +1848,14 @@ export const PosCheckoutPage: FC = () => {
         qrData.verificationMode === 'MANUAL' || qrData.isSepayEnabled === false
           ? 'MANUAL'
           : 'SEPAY_AUTO';
-    } catch (cfgErr: any) {
-      const cfgMsg =
-        cfgErr?.response?.data?.message ||
-        'Chi nhánh chưa cấu hình tài khoản nhận VietQR hợp lệ. Không tạo đơn chờ để tránh giữ tồn sai.';
-      showToast(cfgMsg, 'error');
+    } catch (cfgErr: unknown) {
+      showToast(
+        extractPosApiError(
+          cfgErr,
+          'Chi nhánh chưa cấu hình tài khoản nhận VietQR hợp lệ. Không tạo đơn chờ để tránh giữ tồn sai.'
+        ),
+        'error'
+      );
       return;
     }
 
@@ -1683,9 +1868,9 @@ export const PosCheckoutPage: FC = () => {
 
       if (isPendingNotExpired && isSameBranch && isSameShift) {
         try {
-          const statusRes = await httpClient.get(`/payments/check-order/${encodeURIComponent(pendingPaymentOrder.orderCode)}`);
-          const serverStatus = String(statusRes.data?.status || '').toLowerCase();
-          isServerStillPending = serverStatus === 'pendingpayment' && !statusRes.data?.isPaid;
+          const statusData = await posOrderApi.checkOrderPaymentStatus(pendingPaymentOrder.orderCode);
+          const serverStatus = String(statusData?.status || '').toLowerCase();
+          isServerStillPending = serverStatus === 'pendingpayment' && !statusData?.isPaid;
         } catch {
           isServerStillPending = false;
         }
@@ -1735,13 +1920,12 @@ export const PosCheckoutPage: FC = () => {
           : `Đã giữ hàng cho đơn ${heldOrder.orderCode} chờ xác nhận thanh toán VietQR!`,
         'info'
       );
-    } catch (apiErr: any) {
-      const errMsg = apiErr?.response?.data?.message || apiErr?.message || String(apiErr);
-      showToast('Không thể giữ kho chờ thanh toán: ' + errMsg, 'error');
+    } catch (apiErr: unknown) {
+      showToast('Không thể giữ kho chờ thanh toán: ' + extractPosApiError(apiErr, 'Lỗi hệ thống'), 'error');
     }
   };
 
-  // Ẩn tạm modal QR để thu ngân có thể sang tab khác quét bán cho khách tiếp theo trong lúc đợi tiền về
+  /** Ẩn tạm modal VietQR (vẫn giữ đơn chờ chuyển khoản và nghe tiền về ngầm) để chuyển tab bán khách khác. */
   const handleDismissVietQrModal = () => {
     setIsVietQrOpen(false);
     if (pendingPaymentOrder) {
@@ -1752,7 +1936,7 @@ export const PosCheckoutPage: FC = () => {
     }
   };
 
-  // Hủy đơn chờ thanh toán khi khách chủ động hủy / đổi ý -> hoàn trả 100% tồn kho về BranchStocks
+  /** Hủy đơn chờ chuyển khoản VietQR (gọi PUT /api/v1/pos/orders/{id}/cancel) và hoàn 100% tồn kho về BranchStocks. */
   const handleCancelPendingVietQrPayment = async () => {
     setIsVietQrOpen(false);
     if (!pendingPaymentOrder) return;
@@ -1768,11 +1952,14 @@ export const PosCheckoutPage: FC = () => {
       if (isValidGuid(activeBranch.id)) {
         posOrderApi.getAllProducts(activeBranch.id).then((fresh) => {
           if (fresh && fresh.length > 0) setProducts(fresh);
-        }).catch(() => {});
+        }).catch(() => { });
       }
-    } catch (err: any) {
-      const statusCode = err?.response?.status;
-      const msg = err?.response?.data?.message || 'Không thể hủy đơn chờ thanh toán. Vui lòng kiểm tra quyền hoặc thử lại.';
+    } catch (err: unknown) {
+      const statusCode = (err as { response?: { status?: number } })?.response?.status;
+      const msg = extractPosApiError(
+        err,
+        'Không thể hủy đơn chờ thanh toán. Vui lòng kiểm tra quyền hoặc thử lại.'
+      );
       const lowerMsg = String(msg).toLowerCase();
       const isStaleOrder =
         lowerMsg.includes('đã bị hủy') ||
@@ -1785,7 +1972,7 @@ export const PosCheckoutPage: FC = () => {
         if (isValidGuid(activeBranch.id)) {
           posOrderApi.getAllProducts(activeBranch.id).then((fresh) => {
             if (fresh && fresh.length > 0) setProducts(fresh);
-          }).catch(() => {});
+          }).catch(() => { });
         }
         return;
       }
@@ -1794,7 +1981,15 @@ export const PosCheckoutPage: FC = () => {
     }
   };
 
-  const executeCompleteCheckout = async (debtNote?: string, managerBypass = false) => {
+  /** Thực thi chốt đơn hàng lên BE (tạo mới, xác nhận VietQR, thu thiếu tiền mặt hoặc ghi nhận thối tiền thừa) và mở in bill. */
+  const executeCompleteCheckout = async (
+    debtNote?: string,
+    managerBypass = false,
+    options?: {
+      remainingSettlementMethod?: 'BANK' | 'CASH';
+      refundOverpayment?: boolean;
+    }
+  ) => {
     let createdOrderId: string | undefined;
     let createdOrderCode: string | undefined;
 
@@ -1802,18 +1997,32 @@ export const PosCheckoutPage: FC = () => {
       const isMixed = currentTab.paymentMethod === 'mixed';
       const isDebt = currentTab.paymentMethod === 'debt';
       const isBank = currentTab.paymentMethod === 'vietqr';
-      const splitSummary = isMixed ? computeNormalizedSplitPayments(finalAmount) : null;
+      const splitSummary = isMixed ? getSplitSummary(finalAmount) : null;
       const paymentMethod = isMixed ? 'MIXED' : isDebt ? 'CREDIT' : isBank ? 'BANK' : 'CASH';
       const isOwnerAttachingToShift = isStoreOwner && ownerShiftMode === 'attach' && Boolean(currentShift?.id);
 
       let backendOrder: Awaited<ReturnType<typeof posOrderApi.createOrder>>;
       if ((isBank || (isMixed && (splitSummary?.bankAmount ?? 0) > 0)) && pendingPaymentOrder) {
         try {
-          backendOrder = await posOrderApi.confirmOrderPayment(pendingPaymentOrder.id);
+          if (options?.refundOverpayment) {
+            backendOrder = await posOrderApi.refundOverpayment(pendingPaymentOrder.id);
+          } else {
+            backendOrder = await posOrderApi.confirmOrderPayment(
+              pendingPaymentOrder.id,
+              options?.remainingSettlementMethod
+                ? { remainingSettlementMethod: options.remainingSettlementMethod }
+                : undefined
+            );
+          }
           setPendingPaymentOrder(null);
-        } catch (confirmErr: any) {
-          const confirmStatus = confirmErr?.response?.status;
-          if (confirmStatus === 400 || confirmStatus === 404) {
+        } catch (confirmErr: unknown) {
+          const confirmStatus = (confirmErr as { response?: { status?: number } })?.response?.status;
+          const errCode = String(
+            (confirmErr as { response?: { data?: { errorCode?: string; code?: string } } })?.response?.data?.errorCode
+            || (confirmErr as { response?: { data?: { code?: string } } })?.response?.data?.code
+            || ''
+          ).toUpperCase();
+          if (confirmStatus === 404 || errCode === 'ORDER_CANCELLED' || errCode === 'ORDER_EXPIRED') {
             setPendingPaymentOrder(null);
             showToast('Đơn chờ chuyển khoản đã hết hạn hoặc bị hủy. Vui lòng bấm THANH TOÁN để tạo mã QR mới.', 'warning');
             return;
@@ -1828,13 +2037,17 @@ export const PosCheckoutPage: FC = () => {
       createdOrderId = backendOrder.id;
       createdOrderCode = backendOrder.orderCode;
 
-      const addedDebt = isMixed
-        ? (backendOrder.paymentSplits
-            ?.filter((s) => s.method === 'CREDIT')
-            .reduce((sum, s) => sum + s.amount, 0) ?? splitSummary?.debtAmount ?? 0)
-        : isDebt
-        ? backendOrder.finalAmount
-        : 0;
+      let addedDebt = 0;
+      if (backendOrder.debtAmount !== undefined && backendOrder.debtAmount > 0) {
+        addedDebt = backendOrder.debtAmount;
+      } else if (isMixed) {
+        addedDebt = backendOrder.paymentSplits
+          ?.filter((s) => s.method === 'CREDIT')
+          .reduce((sum, s) => sum + s.amount, 0) ?? splitSummary?.debtAmount ?? 0;
+      } else if (isDebt) {
+        const prepaid = Math.min(backendOrder.finalAmount, Math.max(0, currentTab.cashTendered || 0));
+        addedDebt = Math.max(0, backendOrder.finalAmount - prepaid);
+      }
 
       if (addedDebt > 0 && currentTab.customer) {
         const updatedDebt = currentTab.customer.currentDebt + addedDebt;
@@ -1891,7 +2104,7 @@ export const PosCheckoutPage: FC = () => {
             createdAt: new Date().toISOString(),
           });
           localStorage.setItem(shiftKey, JSON.stringify(currentList));
-        } catch {}
+        } catch { }
       }
 
       // Đồng bộ lại trạng thái ca và tiền lý thuyết
@@ -1903,7 +2116,7 @@ export const PosCheckoutPage: FC = () => {
           if (fresh && fresh.length > 0) {
             setProducts(fresh);
           }
-        }).catch(() => {});
+        }).catch(() => { });
       }
 
       // Làm mới danh sách khách hàng (số dư điểm tích lũy & công nợ mới nhất) sau khi chốt đơn
@@ -1911,7 +2124,7 @@ export const PosCheckoutPage: FC = () => {
         if (freshCustomers && freshCustomers.length > 0) {
           setCustomers(freshCustomers);
         }
-      }).catch(() => {});
+      }).catch(() => { });
 
       setIsReceiptModalOpen(true);
     } catch (apiErr: unknown) {
@@ -1941,6 +2154,7 @@ export const PosCheckoutPage: FC = () => {
     }
   };
 
+  /** Kiểm tra điều kiện hợp lệ của ca, tồn kho, tiền mặt/nợ/kết hợp trước khi điều phối tạo QR hoặc chốt đơn ngay. */
   const handleCheckoutSubmit = () => {
     if (!isStoreOwner && !currentShift) {
       showToast('Quầy hiện chưa có ca làm việc nào đang mở. Vui lòng mở ca làm việc và kiểm đếm tiền đầu ca trước khi thanh toán đơn hàng!', 'warning');
@@ -2010,6 +2224,10 @@ export const PosCheckoutPage: FC = () => {
         showToast('Vui lòng tìm và chọn khách hàng định danh trước khi thực hiện bán nợ!', 'warning');
         return;
       }
+      if (currentTab.cashTendered >= finalAmount && finalAmount > 0) {
+        showToast('Tiền khách trả trước đã đủ tổng đơn. Vui lòng chọn phương thức Tiền mặt thay vì Ghi nợ!', 'warning');
+        return;
+      }
     }
 
     if (currentTab.paymentMethod === 'mixed') {
@@ -2033,19 +2251,462 @@ export const PosCheckoutPage: FC = () => {
         );
         return;
       }
-      if (bankAmt > 0 && !pendingPaymentOrder) {
-        handleStartVietQrPayment(bankAmt, 'mixed');
+      if (bankAmt > 0) {
+        if (!pendingPaymentOrder) {
+          handleStartVietQrPayment(bankAmt, 'mixed');
+          return;
+        }
+        const expectedExisting = pendingPaymentOrder.qrAmount ?? pendingPaymentOrder.finalAmount;
+        if (Math.abs(expectedExisting - bankAmt) > 1) {
+          showToast(
+            `Đơn chờ QR ${pendingPaymentOrder.orderCode} đang có số tiền chuyển khoản ${expectedExisting.toLocaleString('vi-VN')} đ. Hãy hủy đơn QR cũ trong màn QR trước khi đổi số tiền.`,
+            'warning'
+          );
+        }
+        setIsVietQrOpen(true);
         return;
       }
     }
 
-    if (currentTab.paymentMethod === 'vietqr' && !pendingPaymentOrder) {
-      handleStartVietQrPayment();
+    if (currentTab.paymentMethod === 'vietqr') {
+      if (!pendingPaymentOrder) {
+        handleStartVietQrPayment();
+        return;
+      }
+      setIsVietQrOpen(true);
       return;
     }
 
     executeCompleteCheckout();
   };
+
+  // ── 5. Thao tác dòng nhập tay & Modal ───────────────────────────────────────
+  /** Thêm một dòng bán hàng nhập tay mới vào giỏ hàng hiện tại. */
+  const handleAddManualSalesLine = () => {
+    const manualId = `manual-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const blankItem: CartItem = {
+      id: manualId,
+      product: {
+        id: manualId,
+        sku: '',
+        barcode: '',
+        name: '',
+        category: 'Khác',
+        baseUnit: 'Cái',
+        basePrice: 0,
+        costPrice: 0,
+        quantityOnHand: 9999,
+        hasBatches: false,
+      },
+      unit: 'Cái',
+      quantity: 1,
+      unitPrice: 0,
+      discountPerItem: 0,
+      discountType: 'vnd',
+      actualPrice: 0,
+      totalAmount: 0,
+    };
+    updateCurrentTab({ cart: [...currentTab.cart, blankItem] });
+  };
+
+  /** Tự động tra cứu sản phẩm trên hệ thống khi nhập mã vạch/SKU ở dòng nhập tay. */
+  const handleManualSkuLookup = async (id: string, rawCode: string) => {
+    const code = rawCode.trim().toLowerCase();
+    if (!code) return;
+    try {
+      const found = await posOrderApi.getProductByBarcode(rawCode.trim(), activeBranch.id);
+      if (!found) return;
+
+      const resolvedFoundId = found.id || found.productId || id;
+      const rawUnitList = Array.isArray(found.unitPrices)
+        ? found.unitPrices
+        : Array.isArray(found.units)
+          ? found.units
+          : [];
+      const unitPrices = rawUnitList.length > 0
+        ? rawUnitList.map((u, idx) => ({
+          unitId: u.unitId || u.id || `${resolvedFoundId}-u-${idx}`,
+          unitName: u.unitName,
+          conversionRate: Number((u as { conversionFactor?: number | string }).conversionFactor ?? u.conversionRate ?? 1) || 1,
+          price: Number(u.price ?? 0),
+          barcode: u.barcode || undefined,
+          isBaseUnit: Boolean(u.isBaseUnit),
+        }))
+        : [
+          {
+            unitId: `${resolvedFoundId}-base`,
+            unitName: found.baseUnit || 'Cái',
+            conversionRate: 1,
+            price: Number(found.basePrice ?? found.retailPrice ?? 0),
+            barcode: found.barcode || undefined,
+            isBaseUnit: true,
+          },
+        ];
+
+      let matchedUnit = unitPrices.find((u) => found.matchedUnitId && u.unitId === found.matchedUnitId);
+      if (!matchedUnit) {
+        matchedUnit = unitPrices.find((u) => u.barcode && u.barcode.trim().toLowerCase() === code);
+      }
+      if (!matchedUnit) {
+        matchedUnit = unitPrices.find((u) => u.isBaseUnit) || unitPrices[0];
+      }
+
+      const resolvedUnitName = matchedUnit?.unitName || found.baseUnit || 'Cái';
+      const resolvedPrice = Number(matchedUnit?.price ?? found.basePrice ?? found.retailPrice ?? 0);
+      const resolvedCost = Number(found.costPrice ?? 0);
+      const nearestExpiry = found.nearestExpiryDate || found.expiryDate || undefined;
+      const nearestBatch = found.nearestBatchCode || found.batchCode || undefined;
+      const resolvedHasBatches = found.hasBatches !== false && Boolean(found.hasBatches || nearestExpiry);
+      let resolvedCategory = 'Khác';
+      if (found.categoryName) {
+        resolvedCategory = found.categoryName;
+      } else if (typeof found.category === 'string' && found.category) {
+        resolvedCategory = found.category;
+      } else if (found.category && typeof found.category === 'object' && found.category.name) {
+        resolvedCategory = found.category.name;
+      }
+
+      setTabs((prevTabs) =>
+        prevTabs.map((tab) =>
+          tab.id !== activeTabId
+            ? tab
+            : {
+              ...tab,
+              cart: tab.cart.map((item) => {
+                if (item.id !== id) return item;
+                return {
+                  ...item,
+                  matchedProductId: resolvedFoundId,
+                  unit: resolvedUnitName,
+                  unitId: matchedUnit?.unitId,
+                  conversionRate: matchedUnit?.conversionRate || 1,
+                  unitPrice: resolvedPrice,
+                  actualPrice: resolvedPrice,
+                  totalAmount: resolvedPrice * item.quantity,
+                  expiryDate: resolvedHasBatches ? (nearestExpiry || '') : undefined,
+                  batchCode: nearestBatch,
+                  product: {
+                    ...item.product,
+                    id: resolvedFoundId,
+                    sku: rawCode.trim(),
+                    barcode: found.barcode || rawCode.trim(),
+                    name: found.name || item.product.name,
+                    category: resolvedCategory,
+                    categoryName: resolvedCategory,
+                    costPrice: resolvedCost,
+                    baseUnit: found.baseUnit || resolvedUnitName,
+                    basePrice: Number(found.basePrice ?? found.retailPrice ?? resolvedPrice),
+                    quantityOnHand: Number(found.quantityOnHand ?? found.stockQuantity ?? 0),
+                    hasBatches: resolvedHasBatches,
+                    sellRawByWeight: Boolean(found.sellRawByWeight),
+                    fefoDiscountPercent: Number(found.fefoDiscountPercent ?? 0),
+                    expiryDate: nearestExpiry,
+                    unitPrices,
+                  },
+                };
+              }),
+            }
+        )
+      );
+      showToast(`Đã tự động điền thông tin "${found.name}" từ hệ thống`, 'info');
+    } catch {
+      // Không tồn tại trong hệ thống -> giữ nguyên là sản phẩm nhập tay mới
+    }
+  };
+
+  /** Cập nhật thông tin dòng hàng nhập tay và tự khớp nếu mã trùng danh mục chi nhánh. */
+  const handleUpdateManualItem = (
+    id: string,
+    patch: Partial<{
+      sku: string;
+      name: string;
+      category: string;
+      unit: string;
+      unitId?: string;
+      conversionRate?: number;
+      unitPrice: number;
+      costPrice: number;
+      hasBatches: boolean;
+      expiryDate?: string;
+    }>
+  ) => {
+    const findLocalProductByCode = (
+      rawCode: string
+    ): { product: Product; matchedUnit?: NonNullable<Product['unitPrices']>[number] } | null => {
+      const code = rawCode.trim().toLowerCase();
+      if (!code) return null;
+      for (const p of products) {
+        if (p.barcode?.trim().toLowerCase() === code || p.sku?.trim().toLowerCase() === code) {
+          const baseUnitOpt = p.unitPrices?.find((u) => u.isBaseUnit) || p.unitPrices?.[0];
+          return { product: p, matchedUnit: baseUnitOpt };
+        }
+        const unitMatch = p.unitPrices?.find(
+          (u) => u.barcode && u.barcode.trim().toLowerCase() === code
+        );
+        if (unitMatch) return { product: p, matchedUnit: unitMatch };
+      }
+      return null;
+    };
+
+    let autoMappedName: string | null = null;
+    const nextCart = currentTab.cart.map((item) => {
+      if (item.id !== id) return item;
+
+      if (patch.sku !== undefined) {
+        const hit = findLocalProductByCode(patch.sku);
+        if (hit) {
+          const matched = hit.product;
+          const chosenUnit = hit.matchedUnit;
+          const resolvedUnit = chosenUnit?.unitName || matched.baseUnit || 'Cái';
+          const resolvedPrice = chosenUnit ? chosenUnit.price : matched.basePrice;
+          const resolvedHasBatches = Boolean(matched.hasBatches);
+          if (item.matchedProductId !== matched.id) {
+            autoMappedName = matched.name;
+          }
+          return {
+            ...item,
+            matchedProductId: matched.id,
+            unit: resolvedUnit,
+            unitId: chosenUnit?.unitId,
+            conversionRate: chosenUnit?.conversionRate ?? 1,
+            unitPrice: resolvedPrice,
+            actualPrice: resolvedPrice,
+            totalAmount: resolvedPrice * item.quantity,
+            batchId: matched.batchId,
+            batchCode: matched.batchCode,
+            expiryDate: resolvedHasBatches ? (matched.expiryDate || item.expiryDate || '') : undefined,
+            product: {
+              ...matched,
+              sku: patch.sku,
+              category: matched.categoryName || matched.category || 'Khác',
+            },
+          };
+        }
+      }
+
+      const nextPrice = patch.unitPrice !== undefined ? Math.max(0, patch.unitPrice) : item.unitPrice;
+      const nextCostPrice = patch.costPrice !== undefined ? Math.max(0, patch.costPrice) : item.product.costPrice;
+      const nextCategory = patch.category !== undefined ? patch.category : item.product.category;
+      const nextUnit = patch.unit !== undefined ? patch.unit : item.unit;
+      const nextUnitId = patch.unitId !== undefined ? patch.unitId : item.unitId;
+      const nextConversionRate =
+        patch.conversionRate !== undefined ? patch.conversionRate : item.conversionRate;
+      const nextName = patch.name !== undefined ? patch.name : item.product.name;
+      const nextSku = patch.sku !== undefined ? patch.sku : item.product.sku;
+      const nextHasBatches =
+        patch.hasBatches !== undefined ? patch.hasBatches : item.product.hasBatches;
+      const nextExpiryDate =
+        patch.expiryDate !== undefined
+          ? patch.expiryDate || undefined
+          : nextHasBatches === false
+            ? undefined
+            : item.expiryDate;
+      const clearMatch = patch.sku !== undefined && Boolean(item.matchedProductId);
+
+      return {
+        ...item,
+        matchedProductId: clearMatch ? undefined : item.matchedProductId,
+        unit: nextUnit,
+        unitId: clearMatch ? undefined : nextUnitId,
+        conversionRate: clearMatch ? 1 : nextConversionRate,
+        unitPrice: nextPrice,
+        actualPrice: nextPrice,
+        totalAmount: nextPrice * item.quantity,
+        expiryDate: nextExpiryDate,
+        product: {
+          ...item.product,
+          id: clearMatch ? item.id : item.product.id,
+          sku: nextSku,
+          name: nextName,
+          category: nextCategory,
+          costPrice: nextCostPrice,
+          baseUnit: nextUnit,
+          basePrice: nextPrice,
+          hasBatches: nextHasBatches,
+          expiryDate: nextExpiryDate,
+          unitPrices: clearMatch ? undefined : item.product.unitPrices,
+        },
+      };
+    });
+
+    updateCurrentTab({ cart: nextCart });
+    if (autoMappedName) {
+      showToast(`Đã tự động điền thông tin "${autoMappedName}" từ hệ thống`, 'info');
+    }
+  };
+
+  /** Mở modal chọn ĐVT cho 1 dòng sản phẩm trong giỏ hàng. */
+  const handleOpenUnitSelectForItem = (item: CartItem) => {
+    setUnitSelectContext({
+      product: item.product,
+      batchContext: item.batchId
+        ? {
+          batchId: item.batchId,
+          batchCode: item.batchCode,
+          expiryDate: item.expiryDate,
+          discountPercent: item.fefoDiscountPercent,
+          availableQty: item.availableQty,
+        }
+        : item.fefoDiscountPercent && item.fefoDiscountPercent > 0
+          ? { discountPercent: item.fefoDiscountPercent }
+          : undefined,
+    });
+  };
+
+  /** Thêm sản phẩm đã chọn ĐVT từ modal vào giỏ hàng. */
+  const handleSelectUnitFromModal = (prod: Product, unit: PosUnitOption) => {
+    const bc = unitSelectContext?.batchContext;
+    setUnitSelectContext(null);
+    const added = handleAddToCart(
+      prod,
+      bc?.batchId,
+      bc?.batchCode,
+      bc?.expiryDate,
+      bc?.discountPercent || 0,
+      undefined,
+      bc?.availableQty,
+      unit
+    );
+    if (added && bc?.batchCode) {
+      const unitClean = unit.unitName.replace(/\s*\([^)]*\)/g, '').trim();
+      showToast(
+        `Đã thêm 1 ${unitClean} "${prod.name}" từ lô ${bc.batchCode}${bc.discountPercent ? `, giảm ${bc.discountPercent}%` : ''}`,
+        'success'
+      );
+    }
+  };
+
+  /** Gán lô cho dòng hàng đang chọn hoặc thêm sản phẩm theo lô từ modal Tra cứu lô. */
+  const handleSelectBatchFromLookup = (
+    prod: Product,
+    batchId?: string,
+    batchCode?: string,
+    expDate?: string,
+    discountPercent?: number,
+    _unusedPackage?: unknown,
+    availableQty?: number
+  ) => {
+    const closeLookup = () => {
+      setIsInventoryLookupOpen(false);
+      setInventoryLookupProduct(null);
+      setInventoryLookupCartItemId(null);
+    };
+
+    if (inventoryLookupCartItemId && batchId) {
+      const appliedDiscount = discountPercent && discountPercent > 0 ? discountPercent : 0;
+      const proposedCart = currentTab.cart.map((item) => {
+        if (item.id !== inventoryLookupCartItemId) return item;
+        const nextActualPrice = item.unitPrice * (1 - appliedDiscount / 100);
+        return {
+          ...item,
+          batchId,
+          batchCode,
+          expiryDate: expDate || item.expiryDate,
+          availableQty,
+          fefoDiscountPercent: appliedDiscount,
+          discountType: 'percent' as const,
+          discountPerItem: appliedDiscount,
+          actualPrice: nextActualPrice,
+          totalAmount: Math.round(nextActualPrice * item.quantity),
+          product: {
+            ...item.product,
+            batchId,
+            batchCode,
+            expiryDate: expDate || item.product.expiryDate,
+          },
+        };
+      });
+      const violations = getCartStockViolations(proposedCart);
+      if (violations[inventoryLookupCartItemId]) {
+        showToast(violations[inventoryLookupCartItemId].message, 'error');
+        return;
+      }
+      updateCurrentTab({ cart: proposedCart });
+      closeLookup();
+      showToast(
+        `Đã chọn lô ${batchCode} cho "${prod.name}"${appliedDiscount ? ` (-${appliedDiscount}%)` : ''}`,
+        'success'
+      );
+      return;
+    }
+
+    const added = handleAddToCart(prod, batchId, batchCode, expDate, discountPercent, undefined, availableQty);
+    closeLookup();
+    if (!added) return;
+    let appliedDiscount = 0;
+    if (discountPercent && discountPercent > 0) {
+      appliedDiscount = discountPercent;
+    } else if (!batchId) {
+      appliedDiscount = prod.fefoDiscountPercent || 0;
+    }
+    showToast(
+      batchCode
+        ? `Đã thêm "${prod.name}" từ lô ${batchCode}${appliedDiscount ? `, giảm ${appliedDiscount}%` : ''}`
+        : `Đã thêm "${prod.name}" theo FEFO tự động${appliedDiscount ? ` (-${appliedDiscount}%)` : ''}`,
+      'success'
+    );
+  };
+
+  /** Đóng modal hóa đơn sau khi thanh toán xong và làm mới giỏ hàng cho đơn tiếp theo. */
+  const handleCloseReceiptModal = () => {
+    setIsReceiptModalOpen(false);
+    updateCurrentTab({
+      cart: [],
+      customer: null,
+      orderDiscountPercent: 0,
+      couponCode: '',
+      usePoints: false,
+      note: '',
+      cashTendered: 0,
+      paymentMethod: 'cash',
+      splitPayment: undefined,
+    });
+  };
+
+  // ── 6. Dữ liệu hiển thị & JSX ───────────────────────────────────────────────
+  const cartStockViolations = getCartStockViolations(currentTab.cart);
+  const totalItemQuantity = currentTab.cart.reduce((sum, item) => sum + item.quantity, 0);
+  const shiftBlockedReason = !isStoreOwner
+    ? isShiftClosing
+      ? 'Ca đang kiểm đếm chốt ca'
+      : cashierEligibility && !cashierEligibility.isAllowed
+        ? 'Ngoài lịch trực ca hiện tại'
+        : undefined
+    : undefined;
+  const shiftBlockedTooltip = !isStoreOwner
+    ? isShiftClosing
+      ? 'Ca bán hàng đang trong trạng thái kiểm đếm chốt ca (Closing).'
+      : cashierEligibility && !cashierEligibility.isAllowed
+        ? cashierEligibility.reason || 'Bạn không có lịch làm việc trong ca hiện tại của chi nhánh.'
+        : undefined
+    : undefined;
+
+  const unitSelectModalState = useMemo(() => {
+    const ctx = unitSelectContext;
+    if (!ctx) return { effectiveBatchContext: undefined, alreadyInCartBaseQty: 0 };
+
+    const allProdInCart = currentTab.cart.reduce((sum, item) => {
+      if (item.id.startsWith('manual-') || item.product.id !== ctx.product.id) return sum;
+      return sum + Math.max(0, Number(item.quantity) || 0) * resolveCartItemConversionRate(item);
+    }, 0);
+
+    if (ctx.batchContext?.batchId) {
+      const sameBatchInCart = currentTab.cart.reduce((sum, item) => {
+        if (item.id.startsWith('manual-')) return sum;
+        if (item.product.id !== ctx.product.id || item.batchId !== ctx.batchContext?.batchId) return sum;
+        return sum + Math.max(0, Number(item.quantity) || 0) * resolveCartItemConversionRate(item);
+      }, 0);
+      const otherBatchesInCart = Math.max(0, allProdInCart - sameBatchInCart);
+      const rawBatchAvail = ctx.batchContext.availableQty ?? ctx.product.quantityOnHand;
+      const cappedAvail = Math.min(rawBatchAvail, Math.max(0, ctx.product.quantityOnHand - otherBatchesInCart));
+      return {
+        effectiveBatchContext: { ...ctx.batchContext, availableQty: cappedAvail },
+        alreadyInCartBaseQty: sameBatchInCart,
+      };
+    }
+
+    return { effectiveBatchContext: ctx.batchContext, alreadyInCartBaseQty: allProdInCart };
+  }, [unitSelectContext, currentTab.cart]);
 
   return (
     <div className="pos-page-wrapper">
@@ -2080,147 +2741,56 @@ export const PosCheckoutPage: FC = () => {
         }}
       />
 
-      {/* Cảnh báo chưa mở ca làm việc (Shift Guard — chỉ áp dụng cho nhân viên) */}
+      {/* Cảnh báo trạng thái ca làm việc cho nhân viên thu ngân */}
       {!isStoreOwner && !currentShift && (
-        <div
-          style={{
-            backgroundColor: '#fffbe6',
-            border: '1px solid #ffe58f',
-            color: '#d46b08',
-            padding: '10px 16px',
-            borderRadius: '8px',
-            margin: '10px 16px 0 16px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            fontSize: '14px',
-            boxShadow: '0 2px 4px rgba(212, 107, 8, 0.08)',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <AlertTriangle size={20} color="#d46b08" style={{ flexShrink: 0 }} />
+        <div className="pos-shift-banner pos-shift-banner--warning">
+          <div className="pos-shift-banner-content">
+            <AlertTriangle size={20} className="pos-shift-banner-icon" />
             <div>
-              <strong style={{ display: 'block' }}>Quầy bán hàng hiện chưa có ca làm việc nào đang mở</strong>
-              <span style={{ fontSize: '12px', color: '#873800' }}>
+              <strong className="pos-shift-banner-title">Quầy bán hàng hiện chưa có ca làm việc nào đang mở</strong>
+              <span className="pos-shift-banner-sub">
                 Bắt buộc phải mở ca làm việc và kiểm đếm tiền đầu ca trước khi thực hiện bán hàng hoặc thanh toán.
               </span>
             </div>
           </div>
           {(!cashierEligibility || cashierEligibility.isAllowed) && (
-            <button
-              type="button"
-              className="pos-btn-primary"
-              style={{ padding: '6px 14px', fontSize: '13px' }}
-              onClick={() => setIsOpenShiftModalOpen(true)}
-            >
+            <button type="button" className="pos-btn-primary pos-shift-banner-action" onClick={() => setIsOpenShiftModalOpen(true)}>
               + Mở ca làm việc ngay
             </button>
           )}
         </div>
       )}
 
-      {/* Cảnh báo nếu thu ngân không có lịch trực ca hợp lệ (REQ-POS-UI-SCHEDULE-ALERT) */}
       {!isStoreOwner && cashierEligibility && !cashierEligibility.isAllowed && (
-        <div
-          style={{
-            backgroundColor: '#fff1f0',
-            border: '1px solid #ffa39e',
-            color: '#cf1322',
-            padding: '10px 16px',
-            borderRadius: '8px',
-            margin: '10px 16px 0 16px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            fontSize: '14px',
-            boxShadow: '0 2px 4px rgba(207, 19, 34, 0.08)',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <ShieldAlert size={20} color="#cf1322" style={{ flexShrink: 0 }} />
+        <div className="pos-shift-banner pos-shift-banner--danger">
+          <div className="pos-shift-banner-content">
+            <ShieldAlert size={20} className="pos-shift-banner-icon" />
             <div>
-              <strong style={{ display: 'block' }}>Không đủ điều kiện bán hàng trong ca hiện tại</strong>
-              <span style={{ fontSize: '12px', color: '#a8071a' }}>
+              <strong className="pos-shift-banner-title">Không đủ điều kiện bán hàng trong ca hiện tại</strong>
+              <span className="pos-shift-banner-sub">
                 {cashierEligibility.reason || 'Bạn không có lịch làm việc trong ca hiện tại của chi nhánh.'}
               </span>
             </div>
           </div>
-          <span
-            style={{
-              backgroundColor: '#ffccc7',
-              color: '#820014',
-              fontSize: '12px',
-              fontWeight: 600,
-              padding: '4px 10px',
-              borderRadius: '4px',
-            }}
-          >
-            Khóa thanh toán POS
-          </span>
+          <span className="pos-shift-banner-lock-badge">Khóa thanh toán POS</span>
         </div>
       )}
 
-      {/* Cảnh báo khóa chốt ca bán hàng (Closing Lockdown) */}
       {!isStoreOwner && isShiftClosing && (
-        <div
-          style={{
-            backgroundColor: '#fef2f2',
-            borderBottom: '2px solid #ef4444',
-            color: '#991b1b',
-            padding: '10px 20px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            fontWeight: 500,
-            fontSize: '14px',
-            boxShadow: '0 1px 3px rgba(0,0,0,0.1)',
-            zIndex: 10,
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <AlertOctagon size={20} color="#dc2626" style={{ flexShrink: 0 }} />
+        <div className="pos-shift-lockdown-bar">
+          <div className="pos-shift-banner-content">
+            <AlertOctagon size={20} className="pos-shift-banner-icon" />
             <span>
               <strong>Ca bán hàng đang được kiểm đếm chốt ca (Closing).</strong> Hệ thống tạm thời khóa thanh toán đơn hàng trên mọi máy quầy để bảo toàn số liệu tiền két.
             </span>
           </div>
-          <button
-            type="button"
-            onClick={() => setIsCloseShiftModalOpen(true)}
-            style={{
-              padding: '6px 14px',
-              backgroundColor: '#dc2626',
-              color: '#ffffff',
-              border: 'none',
-              borderRadius: '6px',
-              fontWeight: 600,
-              cursor: 'pointer',
-              fontSize: '13px',
-              flexShrink: 0,
-            }}
-          >
+          <button type="button" className="pos-shift-lockdown-btn" onClick={() => setIsCloseShiftModalOpen(true)}>
             Xem bảng kiểm đếm &amp; Chốt ca
           </button>
         </div>
       )}
 
       {/* 2. Main Body Split */}
-      {(() => {
-        const cartStockViolations = getCartStockViolations(currentTab.cart);
-        const shiftBlockedReason = !isStoreOwner
-          ? isShiftClosing
-            ? 'Ca đang kiểm đếm chốt ca'
-            : cashierEligibility && !cashierEligibility.isAllowed
-            ? 'Ngoài lịch trực ca hiện tại'
-            : undefined
-          : undefined;
-        const shiftBlockedTooltip = !isStoreOwner
-          ? isShiftClosing
-            ? 'Ca bán hàng đang trong trạng thái kiểm đếm chốt ca (Closing).'
-            : cashierEligibility && !cashierEligibility.isAllowed
-            ? cashierEligibility.reason || 'Bạn không có lịch làm việc trong ca hiện tại của chi nhánh.'
-            : undefined
-          : undefined;
-        return (
       <div className={`pos-main-body ${isCatalogModalOpen ? 'is-normal-mode' : ''}`}>
         {/* Cột trái: Giỏ hàng */}
         <div className="pos-left-column">
@@ -2228,11 +2798,7 @@ export const PosCheckoutPage: FC = () => {
             cart={currentTab.cart}
             onUpdateQuantity={handleUpdateQuantity}
             onRemoveItem={handleRemoveItem}
-            onRemoveItems={handleRemoveItems}
-            onUpdateItemDiscount={handleUpdateItemDiscount}
             onUpdateItemUnit={handleUpdateItemUnit}
-            onOpenBelowCostWarning={(item) => setBelowCostWarningItem(item)}
-            onOpenCatalogModal={() => setIsCatalogModalOpen(true)}
             onOpenInventoryLookup={(product, cartItemId) => {
               setInventoryLookupProduct(product ?? null);
               setInventoryLookupCartItemId(cartItemId ?? null);
@@ -2240,238 +2806,13 @@ export const PosCheckoutPage: FC = () => {
             }}
             onDuplicateItemLine={handleDuplicateCartLine}
             onClearItemBatch={handleClearItemBatch}
-            onOpenUnitSelect={(item) => {
-              setUnitSelectContext({
-                product: item.product,
-                batchContext: item.batchId
-                  ? {
-                      batchId: item.batchId,
-                      batchCode: item.batchCode,
-                      expiryDate: item.expiryDate,
-                      discountPercent: item.fefoDiscountPercent,
-                      availableQty: item.availableQty,
-                    }
-                  : item.fefoDiscountPercent && item.fefoDiscountPercent > 0
-                    ? { discountPercent: item.fefoDiscountPercent }
-                    : undefined,
-              });
-            }}
-            onAddSalesLine={() => {
-              const manualId = `manual-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-              const blankItem: CartItem = {
-                id: manualId,
-                product: {
-                  id: manualId,
-                  sku: '',
-                  barcode: '',
-                  name: '',
-                  category: 'Khác',
-                  baseUnit: 'Cái',
-                  basePrice: 0,
-                  costPrice: 0,
-                  quantityOnHand: 9999,
-                  hasBatches: false,
-                },
-                unit: 'Cái',
-                quantity: 1,
-                unitPrice: 0,
-                discountPerItem: 0,
-                discountType: 'vnd',
-                actualPrice: 0,
-                totalAmount: 0,
-              };
-              updateCurrentTab({ cart: [...currentTab.cart, blankItem] });
-            }}
-            onOpenProductSearch={() => window.dispatchEvent(new CustomEvent('pos:open-product-search'))}
+            onOpenUnitSelect={handleOpenUnitSelectForItem}
+            onAddSalesLine={handleAddManualSalesLine}
             categories={branchCategories}
-            onManualSkuLookup={async (id, rawCode) => {
-              const code = rawCode.trim().toLowerCase();
-              if (!code) return;
-              try {
-                const found = await posOrderApi.getProductByBarcode(rawCode.trim());
-                if (!found) return;
-                const foundUnits = Array.isArray(found.units) ? found.units : [];
-                const matchedConvUnit = foundUnits.find(
-                  (u: any) => String(u.barcode || '').trim().toLowerCase() === code
-                );
-                const resolvedUnitName = matchedConvUnit?.unitName || found.baseUnit || 'Cái';
-                const resolvedPrice = Number(matchedConvUnit?.price ?? found.retailPrice ?? found.basePrice ?? 0);
-                const resolvedCost = Number(found.costPrice ?? 0);
-                const resolvedHasBatches = found.hasBatches !== false && Boolean(found.hasBatches || found.expiryDate);
-                const unitPrices = [
-                  {
-                    unitId: `${found.id}-base`,
-                    unitName: found.baseUnit || 'Cái',
-                    conversionRate: 1,
-                    price: Number(found.retailPrice ?? found.basePrice ?? 0),
-                    barcode: found.barcode || undefined,
-                    isBaseUnit: true,
-                  },
-                  ...foundUnits.map((u: any, idx: number) => ({
-                    unitId: u.unitId || `${found.id}-u-${idx}`,
-                    unitName: u.unitName,
-                    conversionRate: Number(u.conversionFactor ?? u.conversionRate ?? 1) || 1,
-                    price: Number(u.price ?? 0),
-                    barcode: u.barcode || undefined,
-                    isBaseUnit: false,
-                  })),
-                ];
-
-                setTabs((prevTabs) =>
-                  prevTabs.map((tab) =>
-                    tab.id !== activeTabId
-                      ? tab
-                      : {
-                          ...tab,
-                          cart: tab.cart.map((item) => {
-                            if (item.id !== id) return item;
-                            return {
-                              ...item,
-                              matchedProductId: found.id,
-                              unit: resolvedUnitName,
-                              unitId: matchedConvUnit
-                                ? unitPrices.find((u) => u.unitName === resolvedUnitName)?.unitId
-                                : unitPrices[0]?.unitId,
-                              conversionRate: Number(matchedConvUnit?.conversionFactor ?? 1) || 1,
-                              unitPrice: resolvedPrice,
-                              actualPrice: resolvedPrice,
-                              totalAmount: resolvedPrice * item.quantity,
-                              expiryDate: resolvedHasBatches ? (found.expiryDate || '') : undefined,
-                              batchCode: found.batchCode || undefined,
-                              product: {
-                                ...item.product,
-                                id: found.id,
-                                sku: rawCode.trim(),
-                                barcode: found.barcode || rawCode.trim(),
-                                name: found.name || item.product.name,
-                                category: found.categoryName || found.category || 'Khác',
-                                categoryName: found.categoryName || found.category || 'Khác',
-                                costPrice: resolvedCost,
-                                baseUnit: found.baseUnit || resolvedUnitName,
-                                basePrice: Number(found.retailPrice ?? found.basePrice ?? resolvedPrice),
-                                quantityOnHand: Number(found.stockQuantity ?? found.quantityOnHand ?? 0),
-                                hasBatches: resolvedHasBatches,
-                                expiryDate: found.expiryDate || undefined,
-                                unitPrices,
-                              },
-                            };
-                          }),
-                        }
-                  )
-                );
-                showToast(`Đã tự động điền thông tin "${found.name}" từ hệ thống`, 'info');
-              } catch {
-                // Không tồn tại trong hệ thống -> giữ nguyên là sản phẩm nhập tay mới
-              }
-            }}
-            onUpdateManualItem={(id, patch) => {
-              const findLocalProductByCode = (rawCode: string): { product: Product; matchedUnit?: NonNullable<Product['unitPrices']>[number] } | null => {
-                const code = rawCode.trim().toLowerCase();
-                if (!code) return null;
-                for (const p of products) {
-                  if (p.barcode?.trim().toLowerCase() === code || p.sku?.trim().toLowerCase() === code) {
-                    const baseUnitOpt = p.unitPrices?.find((u) => u.isBaseUnit) || p.unitPrices?.[0];
-                    return { product: p, matchedUnit: baseUnitOpt };
-                  }
-                  const unitMatch = p.unitPrices?.find(
-                    (u) => u.barcode && u.barcode.trim().toLowerCase() === code
-                  );
-                  if (unitMatch) {
-                    return { product: p, matchedUnit: unitMatch };
-                  }
-                }
-                return null;
-              };
-
-              let autoMappedName: string | null = null;
-              const nextCart = currentTab.cart.map((item) => {
-                if (item.id !== id) return item;
-
-                if (patch.sku !== undefined) {
-                  const hit = findLocalProductByCode(patch.sku);
-                  if (hit) {
-                    const matched = hit.product;
-                    const chosenUnit = hit.matchedUnit;
-                    const resolvedUnit = chosenUnit?.unitName || matched.baseUnit || 'Cái';
-                    const resolvedPrice = chosenUnit ? chosenUnit.price : matched.basePrice;
-                    const resolvedHasBatches = Boolean(matched.hasBatches);
-                    if (item.matchedProductId !== matched.id) {
-                      autoMappedName = matched.name;
-                    }
-                    return {
-                      ...item,
-                      matchedProductId: matched.id,
-                      unit: resolvedUnit,
-                      unitId: chosenUnit?.unitId,
-                      conversionRate: chosenUnit?.conversionRate ?? 1,
-                      unitPrice: resolvedPrice,
-                      actualPrice: resolvedPrice,
-                      totalAmount: resolvedPrice * item.quantity,
-                      batchId: matched.batchId,
-                      batchCode: matched.batchCode,
-                      expiryDate: resolvedHasBatches ? (matched.expiryDate || item.expiryDate || '') : undefined,
-                      product: {
-                        ...matched,
-                        sku: patch.sku,
-                        category: matched.categoryName || matched.category || 'Khác',
-                      },
-                    };
-                  }
-                }
-
-                const nextPrice = patch.unitPrice !== undefined ? Math.max(0, patch.unitPrice) : item.unitPrice;
-                const nextCostPrice = patch.costPrice !== undefined ? Math.max(0, patch.costPrice) : item.product.costPrice;
-                const nextCategory = patch.category !== undefined ? patch.category : item.product.category;
-                const nextUnit = patch.unit !== undefined ? patch.unit : item.unit;
-                const nextUnitId = patch.unitId !== undefined ? patch.unitId : item.unitId;
-                const nextConversionRate =
-                  patch.conversionRate !== undefined ? patch.conversionRate : item.conversionRate;
-                const nextName = patch.name !== undefined ? patch.name : item.product.name;
-                const nextSku = patch.sku !== undefined ? patch.sku : item.product.sku;
-                const nextHasBatches =
-                  patch.hasBatches !== undefined ? patch.hasBatches : item.product.hasBatches;
-                const nextExpiryDate =
-                  patch.expiryDate !== undefined
-                    ? patch.expiryDate || undefined
-                    : nextHasBatches === false
-                    ? undefined
-                    : item.expiryDate;
-                const clearMatch = patch.sku !== undefined && Boolean(item.matchedProductId);
-
-                return {
-                  ...item,
-                  matchedProductId: clearMatch ? undefined : item.matchedProductId,
-                  unit: nextUnit,
-                  unitId: clearMatch ? undefined : nextUnitId,
-                  conversionRate: clearMatch ? 1 : nextConversionRate,
-                  unitPrice: nextPrice,
-                  actualPrice: nextPrice,
-                  totalAmount: nextPrice * item.quantity,
-                  expiryDate: nextExpiryDate,
-                  product: {
-                    ...item.product,
-                    id: clearMatch ? item.id : item.product.id,
-                    sku: nextSku,
-                    name: nextName,
-                    category: nextCategory,
-                    costPrice: nextCostPrice,
-                    baseUnit: nextUnit,
-                    basePrice: nextPrice,
-                    hasBatches: nextHasBatches,
-                    expiryDate: nextExpiryDate,
-                    unitPrices: clearMatch ? undefined : item.product.unitPrices,
-                  },
-                };
-              });
-
-              updateCurrentTab({ cart: nextCart });
-              if (autoMappedName) {
-                showToast(`Đã tự động điền thông tin "${autoMappedName}" từ hệ thống`, 'info');
-              }
-            }}
+            onManualSkuLookup={handleManualSkuLookup}
+            onUpdateManualItem={handleUpdateManualItem}
             orderNote={currentTab.note}
             onOrderNoteChange={(note) => updateCurrentTab({ note })}
-            appliedPromotions={effectivePromoLabels}
             stockViolations={cartStockViolations}
           />
         </div>
@@ -2484,7 +2825,7 @@ export const PosCheckoutPage: FC = () => {
               categories={branchCategories}
               onAddToCart={handleAddToCart}
               finalAmount={finalAmount}
-              totalItemQuantity={currentTab.cart.reduce((sum, item) => sum + item.quantity, 0)}
+              totalItemQuantity={totalItemQuantity}
               onProceedToPayment={() => setIsCatalogModalOpen(false)}
               customer={currentTab.customer}
               onSelectCustomer={(cust) => updateCurrentTab({ customer: cust })}
@@ -2497,7 +2838,7 @@ export const PosCheckoutPage: FC = () => {
               onSelectCustomer={(cust) => updateCurrentTab({ customer: cust })}
               onOpenAddCustomerModal={() => setIsAddCustomerOpen(true)}
               totalItemAmount={totalItemAmount}
-              totalItemQuantity={currentTab.cart.reduce((sum, item) => sum + item.quantity, 0)}
+              totalItemQuantity={totalItemQuantity}
               orderDiscountPercent={currentTab.orderDiscountPercent}
               orderDiscountAmount={orderDiscountAmount}
               couponCode={currentTab.couponCode}
@@ -2529,7 +2870,13 @@ export const PosCheckoutPage: FC = () => {
               appliedPromotions={effectivePromoLabels}
               giftItems={effectiveGiftItems}
               paymentMethod={currentTab.paymentMethod}
-              onPaymentMethodChange={(pm) => updateCurrentTab({ paymentMethod: pm })}
+              onPaymentMethodChange={(pm) => {
+                if (pm === 'debt') {
+                  updateCurrentTab({ paymentMethod: pm, cashTendered: 0 });
+                } else {
+                  updateCurrentTab({ paymentMethod: pm });
+                }
+              }}
               cashTendered={currentTab.cashTendered}
               onCashTenderedChange={(val) => updateCurrentTab({ cashTendered: val })}
               splitPayment={currentTab.splitPayment}
@@ -2544,8 +2891,6 @@ export const PosCheckoutPage: FC = () => {
           )}
         </div>
       </div>
-        );
-      })()}
 
       {/* 2b. Bottom Footer Bar (Chế độ bán & Chi nhánh) */}
       <footer className="pos-kv-footer">
@@ -2579,83 +2924,230 @@ export const PosCheckoutPage: FC = () => {
         </div>
       </footer>
 
+      {/* Modal nhập nhanh tồn kho tại quầy cho sản phẩm đã có nhưng đang hết tồn (tự lấy giá vốn từ Products.CostPrice) */}
+      {quickStockInTarget && (
+        <div
+          className="pos-modal-overlay"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !isQuickStockInSaving) {
+              setQuickStockInTarget(null);
+              setQuickStockInError(null);
+            }
+          }}
+        >
+          <div className="pos-modal-dialog pos-kv-clean-modal" style={{ maxWidth: 420 }}>
+            <div className="pos-kv-clean-modal-header">
+              <h3>Nhập nhanh tồn kho</h3>
+              <button
+                type="button"
+                className="pos-kv-clean-modal-close"
+                onClick={() => {
+                  setQuickStockInTarget(null);
+                  setQuickStockInError(null);
+                }}
+                disabled={isQuickStockInSaving}
+                aria-label="Đóng"
+              >
+                ×
+              </button>
+            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (isQuickStockInSaving) return;
+                setQuickStockInError(null);
+                const rawQty = Number(quickStockInQty);
+                const parsedQty = quickStockInTarget.sellRawByWeight
+                  ? Math.round(rawQty * 1000) / 1000
+                  : Math.floor(rawQty);
+                if (!Number.isFinite(parsedQty) || parsedQty <= 0) {
+                  const errMsg = 'Số lượng nhập phải lớn hơn 0.';
+                  setQuickStockInError(errMsg);
+                  showToast(errMsg, 'error');
+                  return;
+                }
+                const parsedCost = quickStockInCost.trim() === '' ? undefined : Number(quickStockInCost);
+                if (parsedCost !== undefined && (!Number.isFinite(parsedCost) || parsedCost < 0)) {
+                  const errMsg = 'Giá vốn không hợp lệ.';
+                  setQuickStockInError(errMsg);
+                  showToast(errMsg, 'error');
+                  return;
+                }
+                const trimmedExpiry = quickStockInExpiry.trim();
+                try {
+                  setIsQuickStockInSaving(true);
+                  const updatedProd = await posOrderApi.quickStockInProduct(quickStockInTarget.id, {
+                    branchId: activeBranch.id,
+                    quantity: parsedQty,
+                    costPrice: parsedCost,
+                    expiryDate: quickStockInTarget.hasBatches && trimmedExpiry ? trimmedExpiry : null,
+                  });
+                  setProducts((prev) => [updatedProd, ...prev.filter((p) => p.id !== updatedProd.id)]);
+                  setQuickStockInTarget(null);
+                  setQuickStockInError(null);
+                  handleAddToCart(updatedProd);
+                  showToast(`Đã nhập ${parsedQty} ${updatedProd.baseUnit} "${updatedProd.name}" và thêm vào đơn.`, 'success');
+                } catch (err: unknown) {
+                  const errMsg = extractPosApiError(err, 'Không thể nhập tồn kho.');
+                  setQuickStockInError(errMsg);
+                  showToast(errMsg, 'error');
+                } finally {
+                  setIsQuickStockInSaving(false);
+                }
+              }}
+            >
+              <div className="pos-kv-clean-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                <div style={{ fontSize: 13, lineHeight: 1.5, color: '#475569' }}>
+                  <b>{quickStockInTarget.name}</b> hiện đã hết hàng.
+                </div>
+                {quickStockInError && (
+                  <div
+                    role="alert"
+                    style={{
+                      padding: '10px 12px',
+                      borderRadius: 6,
+                      border: '1px solid #fecaca',
+                      backgroundColor: '#fef2f2',
+                      color: '#b91c1c',
+                      fontSize: 13,
+                      lineHeight: 1.45,
+                    }}
+                  >
+                    {quickStockInError}
+                  </div>
+                )}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <label htmlFor="quick-stock-in-qty" style={{ fontSize: 13, fontWeight: 600, color: '#1e293b' }}>
+                    Số lượng ({quickStockInTarget.baseUnit}) *
+                  </label>
+                  <input
+                    id="quick-stock-in-qty"
+                    type="number"
+                    min={quickStockInTarget.sellRawByWeight ? 0.01 : 1}
+                    step={quickStockInTarget.sellRawByWeight ? 'any' : 1}
+                    value={quickStockInQty}
+                    onChange={(e) => {
+                      setQuickStockInQty(e.target.value);
+                      if (quickStockInError) setQuickStockInError(null);
+                    }}
+                    style={{
+                      width: '100%',
+                      height: 36,
+                      padding: '6px 10px',
+                      border: '1px solid #cbd5e1',
+                      borderRadius: 6,
+                      fontSize: 13,
+                      color: '#0f172a',
+                      backgroundColor: '#ffffff',
+                      boxSizing: 'border-box',
+                    }}
+                    autoFocus
+                  />
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <label htmlFor="quick-stock-in-cost" style={{ fontSize: 13, fontWeight: 600, color: '#1e293b' }}>
+                    Giá vốn / {quickStockInTarget.baseUnit}
+                  </label>
+                  <input
+                    id="quick-stock-in-cost"
+                    type="number"
+                    min={0}
+                    step={1}
+                    value={quickStockInCost}
+                    onChange={(e) => {
+                      setQuickStockInCost(e.target.value);
+                      if (quickStockInError) setQuickStockInError(null);
+                    }}
+                    placeholder={quickStockInTarget.costPrice > 0 ? String(quickStockInTarget.costPrice) : '0'}
+                    style={{
+                      width: '100%',
+                      height: 36,
+                      padding: '6px 10px',
+                      border: '1px solid #cbd5e1',
+                      borderRadius: 6,
+                      fontSize: 13,
+                      color: '#0f172a',
+                      backgroundColor: '#ffffff',
+                      boxSizing: 'border-box',
+                    }}
+                  />
+                </div>
+                {quickStockInTarget.hasBatches && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <label htmlFor="quick-stock-in-expiry" style={{ fontSize: 13, fontWeight: 600, color: '#1e293b' }}>
+                      Hạn sử dụng
+                    </label>
+                    <input
+                      id="quick-stock-in-expiry"
+                      type="date"
+                      value={quickStockInExpiry}
+                      onChange={(e) => {
+                        setQuickStockInExpiry(e.target.value);
+                        if (quickStockInError) setQuickStockInError(null);
+                      }}
+                      style={{
+                        width: '100%',
+                        height: 36,
+                        padding: '6px 10px',
+                        border: '1px solid #cbd5e1',
+                        borderRadius: 6,
+                        fontSize: 13,
+                        color: '#0f172a',
+                        backgroundColor: '#ffffff',
+                        boxSizing: 'border-box',
+                      }}
+                    />
+                  </div>
+                )}
+              </div>
+              <div className="pos-kv-clean-modal-footer">
+                <button
+                  type="button"
+                  className="pos-kv-btn-cancel"
+                  onClick={() => {
+                    setQuickStockInTarget(null);
+                    setQuickStockInError(null);
+                  }}
+                  disabled={isQuickStockInSaving}
+                >
+                  Đóng
+                </button>
+                <button type="submit" className="pos-kv-btn-save" disabled={isQuickStockInSaving}>
+                  {isQuickStockInSaving ? 'Đang nhập...' : 'Nhập & thêm'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* 3. Các Modals Nghiệp Vụ */}
       <QuickAddProductModal
         isOpen={quickAddProductName !== null}
+        branchId={activeBranch.id}
         initialName={quickAddProductName ?? ''}
         onClose={() => setQuickAddProductName(null)}
         onCreated={(newProd) => {
           setProducts((prev) => [newProd, ...prev.filter((p) => p.id !== newProd.id)]);
           setSearchQuery('');
           handleAddToCart(newProd);
-          showToast(`Đã thêm sản phẩm "${newProd.name}" vào đơn hàng!`);
+          showToast(`Đã thêm nhanh "${newProd.name}" (tồn ${newProd.quantityOnHand}) vào đơn hàng!`);
         }}
       />
-      {(() => {
-        const ctx = unitSelectContext;
-        let effectiveBatchContext = ctx?.batchContext;
-        let alreadyInCartBaseQty = 0;
-        if (ctx) {
-          const allProdInCart = currentTab.cart.reduce((sum, item) => {
-            if (item.packageId || item.id.startsWith('manual-')) return sum;
-            if (item.product.id !== ctx.product.id) return sum;
-            return sum + Math.max(0, Number(item.quantity) || 0) * resolveCartItemConversionRate(item);
-          }, 0);
-          if (ctx.batchContext?.batchId) {
-            const sameBatchInCart = currentTab.cart.reduce((sum, item) => {
-              if (item.packageId || item.id.startsWith('manual-')) return sum;
-              if (item.product.id !== ctx.product.id || item.batchId !== ctx.batchContext?.batchId) return sum;
-              return sum + Math.max(0, Number(item.quantity) || 0) * resolveCartItemConversionRate(item);
-            }, 0);
-            const otherBatchesInCart = Math.max(0, allProdInCart - sameBatchInCart);
-            const rawBatchAvail = ctx.batchContext.availableQty ?? ctx.product.quantityOnHand;
-            const cappedAvail = Math.min(
-              rawBatchAvail,
-              Math.max(0, ctx.product.quantityOnHand - otherBatchesInCart)
-            );
-            effectiveBatchContext = { ...ctx.batchContext, availableQty: cappedAvail };
-            alreadyInCartBaseQty = sameBatchInCart;
-          } else {
-            alreadyInCartBaseQty = allProdInCart;
+
+      <PosUnitSelectModal
+        isOpen={Boolean(unitSelectContext)}
+        product={unitSelectContext?.product ?? null}
+        batchContext={unitSelectModalState.effectiveBatchContext}
+        alreadyInCartBaseQty={unitSelectModalState.alreadyInCartBaseQty}
+        onClose={() => setUnitSelectContext(null)}
+        onSelectUnit={handleSelectUnitFromModal}
+        onSelectMultipleUnits={(prod, selections) => {
+          if (handleAddMultipleUnitsToCart(prod, selections, unitSelectContext?.batchContext)) {
+            setUnitSelectContext(null);
           }
-        }
-        return (
-          <PosUnitSelectModal
-            isOpen={Boolean(ctx)}
-            product={ctx?.product ?? null}
-            batchContext={effectiveBatchContext}
-            alreadyInCartBaseQty={alreadyInCartBaseQty}
-            onClose={() => setUnitSelectContext(null)}
-            onSelectUnit={(prod, unit) => {
-              const bc = ctx?.batchContext;
-              setUnitSelectContext(null);
-              const added = handleAddToCart(
-                prod,
-                bc?.batchId,
-                bc?.batchCode,
-                bc?.expiryDate,
-                bc?.discountPercent || 0,
-                undefined,
-                bc?.availableQty,
-                unit
-              );
-              if (added && bc?.batchCode) {
-                const unitClean = unit.unitName.replace(/\s*\([^)]*\)/g, '').trim();
-                showToast(
-                  `Đã thêm 1 ${unitClean} "${prod.name}" từ lô ${bc.batchCode}${bc.discountPercent ? `, giảm ${bc.discountPercent}%` : ''}`,
-                  'success'
-                );
-              }
-            }}
-            onSelectMultipleUnits={(prod, selections) => {
-              const bc = ctx?.batchContext;
-              if (handleAddMultipleUnitsToCart(prod, selections, bc)) {
-                setUnitSelectContext(null);
-              }
-            }}
-          />
-        );
-      })()}
+        }}
+      />
 
       <AddCustomerModal
         isOpen={isAddCustomerOpen}
@@ -2665,10 +3157,8 @@ export const PosCheckoutPage: FC = () => {
           updateCurrentTab({ customer: newCust });
           showToast(`Đã lưu khách hàng "${newCust.name}" vào CSDL thành công!`);
           posOrderApi.getAllCustomers().then((apiCusts) => {
-            if (apiCusts && apiCusts.length > 0) {
-              setCustomers(apiCusts);
-            }
-          }).catch(() => {});
+            if (apiCusts && apiCusts.length > 0) setCustomers(apiCusts);
+          }).catch(() => { });
         }}
       />
 
@@ -2684,19 +3174,13 @@ export const PosCheckoutPage: FC = () => {
           setIsVietQrOpen(false);
           executeCompleteCheckout();
         }}
-      />
-
-      
-      <BelowCostWarningModal
-        isOpen={Boolean(belowCostWarningItem)}
-        item={belowCostWarningItem}
-        onClose={() => setBelowCostWarningItem(null)}
-        onApprove={(itemId) => {
-          const updated = currentTab.cart.map((item) =>
-            item.id === itemId ? { ...item, isBelowCostApproved: true } : item
-          );
-          updateCurrentTab({ cart: updated });
-          showToast('Quản lý đã phê duyệt thành công xuất đơn dưới giá vốn!', 'success');
+        onSettleRemainingByCash={() => {
+          setIsVietQrOpen(false);
+          executeCompleteCheckout(undefined, false, { remainingSettlementMethod: 'CASH' });
+        }}
+        onRefundOverpaymentAndPrint={async () => {
+          setIsVietQrOpen(false);
+          await executeCompleteCheckout(undefined, false, { refundOverpayment: true });
         }}
       />
 
@@ -2712,83 +3196,13 @@ export const PosCheckoutPage: FC = () => {
         products={products}
         lockedProduct={inventoryLookupProduct}
         cart={currentTab.cart}
-        onSelectBatchToCart={(prod, batchId, batchCode, expDate, discountPercent, packageItem, availableQty) => {
-          // Nếu bấm "Chọn lô" trực tiếp từ 1 dòng hàng đang có trong giỏ -> gán/đổi lô ngay cho dòng đó
-          if (inventoryLookupCartItemId && !packageItem && batchId) {
-            const appliedDiscount = discountPercent && discountPercent > 0 ? discountPercent : 0;
-            const proposedCart = currentTab.cart.map((item) => {
-              if (item.id !== inventoryLookupCartItemId) return item;
-              const nextActualPrice = item.unitPrice * (1 - appliedDiscount / 100);
-              return {
-                ...item,
-                batchId,
-                batchCode,
-                expiryDate: expDate || item.expiryDate,
-                availableQty,
-                fefoDiscountPercent: appliedDiscount,
-                discountType: 'percent' as const,
-                discountPerItem: appliedDiscount,
-                actualPrice: nextActualPrice,
-                totalAmount: nextActualPrice * item.quantity,
-                product: {
-                  ...item.product,
-                  batchId,
-                  batchCode,
-                  expiryDate: expDate || item.product.expiryDate,
-                },
-              };
-            });
-            const violations = getCartStockViolations(proposedCart);
-            if (violations[inventoryLookupCartItemId]) {
-              showToast(violations[inventoryLookupCartItemId].message, 'error');
-              return;
-            }
-            updateCurrentTab({ cart: proposedCart });
-            setIsInventoryLookupOpen(false);
-            setInventoryLookupProduct(null);
-            setInventoryLookupCartItemId(null);
-            showToast(
-              `Đã chọn lô ${batchCode} cho "${prod.name}"${appliedDiscount ? ` (-${appliedDiscount}%)` : ''}`,
-              'success'
-            );
-            return;
-          }
-
-          const added = handleAddToCart(prod, batchId, batchCode, expDate, discountPercent, packageItem, availableQty);
-          setIsInventoryLookupOpen(false);
-          setInventoryLookupProduct(null);
-          setInventoryLookupCartItemId(null);
-          if (!added) return;
-          const appliedDiscount = packageItem
-            ? 0
-            : (discountPercent && discountPercent > 0 ? discountPercent : (!batchId ? (prod.fefoDiscountPercent || 0) : 0));
-          showToast(
-            batchCode
-              ? `Đã thêm "${prod.name}" từ lô ${batchCode}${appliedDiscount ? `, giảm ${appliedDiscount}%` : ''}`
-              : `Đã thêm "${prod.name}" theo FEFO tự động${appliedDiscount ? ` (-${appliedDiscount}%)` : ''}`,
-            'success'
-          );
-        }}
+        onSelectBatchToCart={handleSelectBatchFromLookup}
       />
 
       <PosReceiptModal
         isOpen={isReceiptModalOpen}
         receiptData={receiptData}
-        onClose={() => {
-          setIsReceiptModalOpen(false);
-          // Tự động làm mới giỏ hàng để phục vụ đơn hàng tiếp theo
-          updateCurrentTab({
-            cart: [],
-            customer: null,
-            orderDiscountPercent: 0,
-            couponCode: '',
-            usePoints: false,
-            note: '',
-            cashTendered: 0,
-            paymentMethod: 'cash',
-            splitPayment: undefined,
-          });
-        }}
+        onClose={handleCloseReceiptModal}
       />
 
       {/* 4. Modals Quản lý Ca POS & Phân Quyền (ẩn đối với Chủ cửa hàng / Admin) */}

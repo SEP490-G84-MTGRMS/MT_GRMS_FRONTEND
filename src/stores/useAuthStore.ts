@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { ApiError } from '../features/auth/authTypes';
 import type { UserProfile } from '../features/auth/authTypes';
 import { authService } from '../features/auth/authService';
+import { useActiveBranchStore } from './useActiveBranchStore';
 
 interface AuthState {
   user: UserProfile | null;
@@ -45,7 +46,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     } else {
       localStorage.removeItem('auth_user');
       localStorage.removeItem('tenant_id');
-      localStorage.removeItem('mtgrms_active_branch');
+      useActiveBranchStore.getState().reset();
     }
     set({ user: user || null, token: null, isAuthenticated: Boolean(user) });
   },
@@ -87,7 +88,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       localStorage.removeItem('access_token');
       localStorage.removeItem('auth_user');
       localStorage.removeItem('tenant_id');
-      localStorage.removeItem('mtgrms_active_branch');
+      useActiveBranchStore.getState().reset();
       set({ user: null, token: null, isAuthenticated: false });
     }
   },

@@ -32,6 +32,7 @@ import { NotificationModal } from '../../../components/common';
 import { ScheduleRequestType } from '../types/scheduleApprovalTypes';
 import { getVietnamToday, matchesAnyVietnameseSearch } from '../lib/vietnamTime';
 import { useAuthStore } from '../../../stores/useAuthStore';
+import { useActiveBranchStore } from '../../../stores/useActiveBranchStore';
 import '../employee.css';
 
 interface ShiftRowItem {
@@ -275,8 +276,6 @@ const mapScheduleToAttendanceRecord = (
   };
 };
 
-const ACTIVE_BRANCH_STORAGE_KEY = 'mtgrms_active_branch';
-
 export const AttendancePage: React.FC = () => {
   const { user } = useAuthStore();
   const location = useLocation();
@@ -305,45 +304,8 @@ export const AttendancePage: React.FC = () => {
     message: string;
   } | null>(null);
 
-  // Lắng nghe thay đổi chi nhánh từ StoreOwnerLayout (BranchSelectorDropdown)
-  const [activeBranch, setActiveBranch] = useState<{ id: string; name: string } | null>(() => {
-    try {
-      const stored = localStorage.getItem(ACTIVE_BRANCH_STORAGE_KEY);
-      if (stored) {
-        return JSON.parse(stored);
-      }
-    } catch {
-      // ignore
-    }
-    return null;
-  });
-
-  useEffect(() => {
-    const handleBranchChanged = (e: Event) => {
-      const customEvent = e as CustomEvent<any>;
-      if (customEvent.detail) {
-        setActiveBranch(customEvent.detail);
-      }
-    };
-
-    const handleStorageChange = (e: StorageEvent) => {
-      if (e.key === ACTIVE_BRANCH_STORAGE_KEY && e.newValue) {
-        try {
-          const parsed = JSON.parse(e.newValue);
-          setActiveBranch(parsed);
-        } catch {
-          // ignore
-        }
-      }
-    };
-
-    window.addEventListener('mtgrms:branch-changed', handleBranchChanged);
-    window.addEventListener('storage', handleStorageChange);
-    return () => {
-      window.removeEventListener('mtgrms:branch-changed', handleBranchChanged);
-      window.removeEventListener('storage', handleStorageChange);
-    };
-  }, []);
+  // Chi nhánh đang chọn từ useActiveBranchStore (sessionStorage theo tab)
+  const activeBranch = useActiveBranchStore((s) => s.activeBranch);
 
   // Loading & error states
   const [isLoading, setIsLoading] = useState<boolean>(false);

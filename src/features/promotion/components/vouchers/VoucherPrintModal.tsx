@@ -11,6 +11,10 @@ import type { VoucherBatchItem, VoucherCodeItem } from '../../types/promotion.ty
 import { promotionApi } from '../../api/promotionApi';
 import { printThermalElementById } from '../../../../utils/printHtmlDocument';
 import { useAuthStore } from '../../../../stores/useAuthStore';
+import {
+  readSessionActiveBranch,
+  useActiveBranchStore,
+} from '../../../../stores/useActiveBranchStore';
 
 interface VoucherPrintModalProps {
   isOpen: boolean;
@@ -48,19 +52,12 @@ export const VoucherPrintModal: FC<VoucherPrintModalProps> = ({
 
   const storeDisplayName = tenantName.toUpperCase();
 
-  // Lấy thông tin chi nhánh hiện tại đang chọn làm việc (nếu có)
+  // Lấy thông tin chi nhánh hiện tại đang chọn làm việc (từ useActiveBranchStore / sessionStorage)
+  const storeActiveBranch = useActiveBranchStore((s) => s.activeBranch);
   const activeBranch = useMemo(() => {
-    try {
-      const stored = localStorage.getItem('mtgrms_active_branch');
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (parsed && parsed.id && parsed.id !== 'ALL') {
-          return parsed;
-        }
-      }
-    } catch {}
-    return null;
-  }, []);
+    const resolved = storeActiveBranch ?? readSessionActiveBranch();
+    return resolved && resolved.id && resolved.id !== 'ALL' ? resolved : null;
+  }, [storeActiveBranch]);
 
   // Xác định phạm vi chi nhánh áp dụng của đợt voucher:
   // - Nếu batch.targetBranches hoặc batch.branches là ALL, rỗng hoặc chứa ALL -> Áp dụng Toàn hệ thống chi nhánh
@@ -519,15 +516,17 @@ export const VoucherPrintModal: FC<VoucherPrintModalProps> = ({
               </div>
             ) : (
               <div id="voucher-thermal-print-area" style={{ display: 'contents' }}>
-              {codesToPrint.slice(0, 3).map((codeItem, index) => {
+              {codesToPrint.map((codeItem, index) => {
                 const isUsed = codeItem.status === 'USED';
                 const isExpired = codeItem.status === 'EXPIRED';
+                const isHiddenInPreview = index >= 3;
 
                 return (
                   <div
                     key={codeItem.id || index}
                     className="pos-58-voucher-paper printable-receipt"
                     style={{
+                      display: isHiddenInPreview ? 'none' : undefined,
                       width: 290,
                       backgroundColor: '#ffffff',
                       boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1), 0 2px 4px -2px rgba(0,0,0,0.1)',
@@ -703,7 +702,7 @@ export const VoucherPrintModal: FC<VoucherPrintModalProps> = ({
             )}
 
             {codesToPrint.length > 3 && (
-              <div style={{ fontSize: 11, color: '#64748b', fontStyle: 'italic' }}>
+              <div className="no-print" style={{ fontSize: 11, color: '#64748b', fontStyle: 'italic' }}>
                 ... và {codesToPrint.length - 3} phiếu voucher khác sẽ được in liên tục ra cuộn giấy máy POS-58.
               </div>
             )}

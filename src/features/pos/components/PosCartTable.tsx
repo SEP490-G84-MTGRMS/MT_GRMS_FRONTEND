@@ -4,8 +4,10 @@ import type { CartItem, Product } from '../types/pos.types';
 import { PosSelectDropdown } from './PosSelectDropdown';
 import { formatPosStockByUnit } from '../api/posOrderApi';
 
+/** Bỏ phần chú thích trong ngoặc của tên đơn vị tính để hiển thị gọn trên giỏ hàng. */
 const cleanUnitName = (name: string) => name.replace(/\s*\([^)]*\)/g, '').trim() || name.trim();
 
+/** Định dạng ngày ISO (YYYY-MM-DD) sang định dạng dd/MM/yyyy của Việt Nam. */
 const formatIsoDateVi = (value?: string): string => {
   if (!value) return '';
   const match = value.slice(0, 10).match(/^(\d{4})-(\d{2})-(\d{2})$/);
@@ -22,6 +24,7 @@ export interface CartStockViolation {
   message: string;
 }
 
+/** Xác định hệ số quy đổi về ĐVT cơ bản cho một dòng hàng trong giỏ POS. */
 export function resolveCartItemConversionRate(item: CartItem): number {
   const matchedUnit = item.product.unitPrices?.find(
     (u) => (item.unitId && u.unitId === item.unitId) || u.unitName === item.unit
@@ -38,13 +41,14 @@ export function resolveCartItemConversionRate(item: CartItem): number {
   return 1;
 }
 
+/** Kiểm tra toàn bộ dòng hàng trong giỏ để phát hiện vượt tồn kho (cả theo tổng sản phẩm lẫn theo từng lô) nhằm chặn bán âm. */
 export function getCartStockViolations(cart: CartItem[]): Record<string, CartStockViolation> {
   const violations: Record<string, CartStockViolation> = {};
   const productTotalBase = new Map<string, number>();
   const batchTotalBase = new Map<string, number>();
 
   for (const item of cart) {
-    if (item.packageId || item.id.startsWith('manual-')) continue;
+    if (item.id.startsWith('manual-')) continue;
     const rate = resolveCartItemConversionRate(item);
     const reqBase = Math.max(0, Number(item.quantity) || 0) * rate;
     productTotalBase.set(item.product.id, (productTotalBase.get(item.product.id) ?? 0) + reqBase);
@@ -55,7 +59,7 @@ export function getCartStockViolations(cart: CartItem[]): Record<string, CartSto
   }
 
   for (const item of cart) {
-    if (item.packageId || item.id.startsWith('manual-')) continue;
+    if (item.id.startsWith('manual-')) continue;
     const rate = resolveCartItemConversionRate(item);
     const lineReqBase = Math.max(0, Number(item.quantity) || 0) * rate;
     const matchedUnit = item.product.unitPrices?.find(
@@ -101,47 +105,16 @@ export function getCartStockViolations(cart: CartItem[]): Record<string, CartSto
   return violations;
 }
 
-export interface CartItemGroup {
-  key: string;
-  items: CartItem[];
-}
-
-export function groupCartItemsByBatch(cart: CartItem[]): CartItemGroup[] {
-  const groups: CartItemGroup[] = [];
-  const byKey = new Map<string, CartItemGroup>();
-
-  for (const item of cart) {
-    const isStandalone = Boolean(item.packageId) || item.id.startsWith('manual-');
-    const key = isStandalone ? item.id : `${item.product.id}::${item.batchId || '__AUTO__'}`;
-    const existing = byKey.get(key);
-    if (existing) {
-      existing.items.push(item);
-    } else {
-      const next: CartItemGroup = { key, items: [item] };
-      byKey.set(key, next);
-      groups.push(next);
-    }
-  }
-
-  return groups;
-}
-
 interface Props {
   cart: CartItem[];
   onUpdateQuantity: (id: string, quantity: number) => void;
   onRemoveItem: (id: string) => void;
-  onRemoveItems?: (ids: string[]) => void;
-  onUpdateItemDiscount: (id: string, discount: number, type: 'vnd' | 'percent') => void;
   onUpdateItemUnit?: (id: string, unitName: string, price: number, unitId?: string) => void;
-  onOpenBelowCostWarning: (item: CartItem) => void;
-  onOpenCatalogModal?: () => void;
   onOpenInventoryLookup?: (product?: Product, cartItemId?: string) => void;
-  onAddAnotherUnitForItem?: (item: CartItem) => void;
   onOpenUnitSelect?: (item: CartItem) => void;
   onDuplicateItemLine?: (item: CartItem) => void;
   onClearItemBatch?: (id: string) => void;
   onAddSalesLine?: () => void;
-  onOpenProductSearch?: () => void;
   onUpdateManualItem?: (
     id: string,
     patch: {
@@ -161,7 +134,6 @@ interface Props {
   categories?: Array<string | { id: string; name: string }>;
   orderNote: string;
   onOrderNoteChange: (note: string) => void;
-  appliedPromotions?: string[];
   stockViolations?: Record<string, CartStockViolation>;
 }
 
@@ -171,7 +143,6 @@ export const PosCartTable: FC<Props> = ({
   onRemoveItem,
   onUpdateItemUnit,
   onOpenInventoryLookup,
-  onAddAnotherUnitForItem,
   onOpenUnitSelect,
   onDuplicateItemLine,
   onClearItemBatch,
@@ -187,7 +158,7 @@ export const PosCartTable: FC<Props> = ({
 
   const distinctUnitsByProduct = new Map<string, Set<string>>();
   for (const cartItem of cart) {
-    if (cartItem.packageId || cartItem.id.startsWith('manual-')) continue;
+    if (cartItem.id.startsWith('manual-')) continue;
     const unitKey = (cartItem.unitId || cartItem.unit || '').trim().toLowerCase();
     let unitSet = distinctUnitsByProduct.get(cartItem.product.id);
     if (!unitSet) {
@@ -219,20 +190,28 @@ export const PosCartTable: FC<Props> = ({
               const baseAvailableQty =
                 item.batchId && item.availableQty != null ? item.availableQty : item.product.quantityOnHand;
               const selectedUnitRate = resolveCartItemConversionRate(item);
-              const stockQtyInSelectedUnit = Math.max(
-                0,
-                Math.floor((baseAvailableQty + 1e-6) / Math.max(1, selectedUnitRate))
-              );
-              const stockQtyText = stockQtyInSelectedUnit.toLocaleString('vi-VN');
+              const allowDecimal = Boolean(item.product.sellRawByWeight);
+              const stepValue = allowDecimal ? 0.5 : 1;
+              const minQty = allowDecimal ? 0.01 : 1;
+              let stockQtyInSelectedUnit: number;
+              if (allowDecimal) {
+                stockQtyInSelectedUnit = Math.max(
+                  0,
+                  Math.round((baseAvailableQty / Math.max(1, selectedUnitRate)) * 1000) / 1000
+                );
+              } else {
+                stockQtyInSelectedUnit = Math.max(
+                  0,
+                  Math.floor((baseAvailableQty + 1e-6) / Math.max(1, selectedUnitRate))
+                );
+              }
+              const stockQtyText = stockQtyInSelectedUnit.toLocaleString('vi-VN', { maximumFractionDigits: 3 });
               const stockViolation = stockViolations[item.id];
               const isManual = item.id.startsWith('manual-');
-              const canDuplicateLine = Boolean(
-                !isManual && !item.packageId && (onDuplicateItemLine || onAddAnotherUnitForItem)
-              );
+              const canDuplicateLine = Boolean(!isManual && onDuplicateItemLine);
               const distinctUnitsInCart = distinctUnitsByProduct.get(item.product.id)?.size ?? 0;
               const canChangeUnit = Boolean(
-                !item.packageId &&
-                  item.product.unitPrices &&
+                item.product.unitPrices &&
                   item.product.unitPrices.length > 1 &&
                   distinctUnitsInCart < 2
               );
@@ -378,13 +357,7 @@ export const PosCartTable: FC<Props> = ({
                       <button
                         type="button"
                         className="pos-kv-item-plus"
-                        onClick={() => {
-                          if (onDuplicateItemLine) {
-                            onDuplicateItemLine(item);
-                          } else {
-                            onAddAnotherUnitForItem?.(item);
-                          }
-                        }}
+                        onClick={() => onDuplicateItemLine?.(item)}
                         title="Thêm 1 dòng mới cho sản phẩm này"
                         aria-label="Thêm dòng sản phẩm"
                       >
@@ -399,9 +372,12 @@ export const PosCartTable: FC<Props> = ({
                       <button
                         type="button"
                         className="pos-kv-qty-step-btn"
-                        disabled={Boolean(item.packageId) || item.quantity <= 1}
-                        onClick={() => onUpdateQuantity(item.id, Math.max(1, item.quantity - 1))}
-                        title="Giảm số lượng (-1)"
+                        disabled={item.quantity <= minQty}
+                        onClick={() => {
+                          const nextQty = Math.round((item.quantity - stepValue) * 1000) / 1000;
+                          onUpdateQuantity(item.id, Math.max(minQty, nextQty));
+                        }}
+                        title={allowDecimal ? 'Giảm số lượng (-0.5)' : 'Giảm số lượng (-1)'}
                         aria-label="Giảm số lượng"
                       >
                         <Minus size={13} />
@@ -410,17 +386,16 @@ export const PosCartTable: FC<Props> = ({
                       <div className="pos-kv-item-qty">
                         <input
                           type="number"
-                          min={1}
+                          min={minQty}
                           max={999}
-                          step={1}
+                          step={allowDecimal ? 'any' : 1}
                           value={item.quantity}
                           onChange={(e) => {
                             const val = Number(e.target.value);
                             if (Number.isFinite(val)) onUpdateQuantity(item.id, val);
                           }}
                           className={`pos-kv-underline-input ${stockViolation ? 'is-error' : ''}`}
-                          disabled={Boolean(item.packageId)}
-                          title={stockViolation ? stockViolation.message : 'Số lượng'}
+                          title={stockViolation ? stockViolation.message : allowDecimal ? 'Số lượng (hỗ trợ số lẻ)' : 'Số lượng'}
                           aria-label="Số lượng"
                         />
                       </div>
@@ -428,9 +403,12 @@ export const PosCartTable: FC<Props> = ({
                       <button
                         type="button"
                         className="pos-kv-qty-step-btn"
-                        disabled={Boolean(item.packageId) || item.quantity >= 999}
-                        onClick={() => onUpdateQuantity(item.id, Math.min(999, item.quantity + 1))}
-                        title="Tăng số lượng (+1)"
+                        disabled={item.quantity >= 999}
+                        onClick={() => {
+                          const nextQty = Math.round((item.quantity + stepValue) * 1000) / 1000;
+                          onUpdateQuantity(item.id, Math.min(999, nextQty));
+                        }}
+                        title={allowDecimal ? 'Tăng số lượng (+0.5)' : 'Tăng số lượng (+1)'}
                         aria-label="Tăng số lượng"
                       >
                         <Plus size={13} />
@@ -566,7 +544,7 @@ export const PosCartTable: FC<Props> = ({
                               {item.batchCode}
                               {item.expiryDate ? ` - ${formatIsoDateVi(item.expiryDate)}` : ''}
                             </span>
-                            {onClearItemBatch && !item.packageId && (
+                            {onClearItemBatch && (
                               <button
                                 type="button"
                                 className="pos-kv-batch-chip-clear"
@@ -590,14 +568,13 @@ export const PosCartTable: FC<Props> = ({
                           </button>
                         )}
 
-                        {!item.packageId &&
-                          (onOpenUnitSelect || onAddAnotherUnitForItem) &&
+                        {onOpenUnitSelect &&
                           item.product.unitPrices &&
                           item.product.unitPrices.length > 1 && (
                             <button
                               type="button"
                               className="pos-kv-batch-link"
-                              onClick={() => (onOpenUnitSelect ?? onAddAnotherUnitForItem)?.(item)}
+                              onClick={() => onOpenUnitSelect(item)}
                               title="Chọn hoặc thêm đơn vị tính khác cho sản phẩm này"
                             >
                               Đơn vị tính

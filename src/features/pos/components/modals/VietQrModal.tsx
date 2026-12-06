@@ -15,14 +15,14 @@ import {
   X,
 } from 'lucide-react';
 import { useAuthStore } from '../../../../stores/useAuthStore';
-import { httpClient } from '../../../../api/httpClient';
+import { posOrderApi, extractPosApiError } from '../../api/posOrderApi';
 import {
   announcePaymentReceived,
   isPaymentVoiceEnabled,
   setPaymentVoiceEnabled,
   subscribePaymentVoiceSetting,
   unlockPaymentAudio,
-} from '../../utils/paymentVoiceAlert';
+} from '../../lib/paymentVoiceAlert';
 import { resolveBankDisplayName } from '../../../../utils/vietQrHelper';
 
 interface Props {
@@ -34,8 +34,13 @@ interface Props {
   onClose: () => void;
   onCancelOrder?: () => void;
   onConfirmAndPrint: () => void;
+  /** Khi khách chuyển khoản thiếu -> thu phần còn thiếu bằng tiền mặt tại quầy và hoàn tất đơn. */
+  onSettleRemainingByCash?: () => void;
+  /** Khi khách chuyển khoản thừa -> ghi nhận lấy tiền mặt trong két thối lại phần dư và in bill. */
+  onRefundOverpaymentAndPrint?: () => Promise<void> | void;
 }
 
+/** Modal thanh toán chuyển khoản VietQR động (hỗ trợ cả xác nhận thủ công MANUAL và SePay tự động, xử lý chuyển thiếu & chuyển thừa). */
 export const VietQrModal: FC<Props> = ({
   isOpen,
   branchId,
@@ -45,10 +50,13 @@ export const VietQrModal: FC<Props> = ({
   onClose,
   onCancelOrder,
   onConfirmAndPrint,
+  onSettleRemainingByCash,
+  onRefundOverpaymentAndPrint,
 }) => {
   const { user } = useAuthStore();
   const currentTenantId = user?.tenantId;
 
+  /** Tính số giây đếm ngược còn lại trước khi đơn chờ VietQR hết hạn. */
   const getRemainingSeconds = () => {
     if (!expiresAtMs) return 300;
     return Math.max(0, Math.ceil((expiresAtMs - Date.now()) / 1000));
@@ -65,6 +73,12 @@ export const VietQrModal: FC<Props> = ({
     paidAmount: number;
     remainingAmount: number;
   } | null>(null);
+  const [overpaidInfo, setOverpaidInfo] = useState<{
+    expectedAmount: number;
+    totalPaid: number;
+    overpaidAmount: number;
+  } | null>(null);
+  const [isRefundingOverpayment, setIsRefundingOverpayment] = useState(false);
   const [qrTemplate, setQrTemplate] = useState<'qr_only' | 'compact2'>('qr_only');
   const [isVoiceEnabled, setIsVoiceEnabled] = useState<boolean>(() => isPaymentVoiceEnabled());
 
@@ -85,6 +99,7 @@ export const VietQrModal: FC<Props> = ({
     };
   }, []);
 
+  /** Lên lịch tự động xác nhận và mở hóa đơn in sau 1 giây khi SePay xác nhận đã chuyển đủ tiền. */
   const scheduleConfirmAndPrint = useCallback(() => {
     if (hasTriggeredConfirmRef.current) return;
     hasTriggeredConfirmRef.current = true;
@@ -130,6 +145,8 @@ export const VietQrModal: FC<Props> = ({
     setIsConfigLoading(true);
     setConfigError(null);
     setPartialPayment(null);
+    setOverpaidInfo(null);
+    setIsRefundingOverpayment(false);
     setBankCode('');
     setBankName('');
     setBankAccountNumber('');
@@ -145,11 +162,10 @@ export const VietQrModal: FC<Props> = ({
     }
 
     // Đồng bộ cấu hình QR công khai từ Backend (An toàn cho mọi nhân viên thu ngân, không lộ API Key)
-    httpClient
-      .get('/payments/public-qr-config', { params: { tenantId: currentTenantId, branchId, orderCode } })
-      .then((res) => {
+    posOrderApi
+      .getPublicQrConfig({ tenantId: currentTenantId, branchId, orderCode })
+      .then((data) => {
         if (cancelled) return;
-        const data = res.data;
         if (!data?.paymentAccountId || !data.bankCode || !data.bankAccountNumber || data.isActive === false) {
           setConfigError('Chi nhánh chưa có tài khoản nhận chuyển khoản đang hoạt động. Vui lòng liên hệ chủ cửa hàng.');
           return;
@@ -165,9 +181,14 @@ export const VietQrModal: FC<Props> = ({
             : 'SEPAY_AUTO';
         setVerificationMode(resolvedMode);
       })
-      .catch((error) => {
+      .catch((error: unknown) => {
         if (cancelled) return;
-        setConfigError(error?.response?.data?.message || 'Không thể tải tài khoản nhận tiền của chi nhánh. Không tạo mã QR để tránh chuyển nhầm tiền.');
+        setConfigError(
+          extractPosApiError(
+            error,
+            'Không thể tải tài khoản nhận tiền của chi nhánh. Không tạo mã QR để tránh chuyển nhầm tiền.'
+          )
+        );
       })
       .finally(() => {
         if (!cancelled) setIsConfigLoading(false);
@@ -184,18 +205,29 @@ export const VietQrModal: FC<Props> = ({
 
     const pollTimer = setInterval(async () => {
       try {
-        const res = await httpClient.get(`/payments/check-order/${encodeURIComponent(orderCode)}`);
-        if (res.data?.isPaid) {
+        const statusData = await posOrderApi.checkOrderPaymentStatus(orderCode);
+        if (statusData?.isPaid) {
+          const expected = statusData.expectedBankAmount || amount;
+          const overpaid = Math.max(0, Number(statusData.overpaidAmount ?? 0));
           announcePaymentReceived({
             orderCode,
-            totalPaid: res.data.finalAmount || res.data.depositAmount || amount,
+            totalPaid: expected + overpaid,
             remainingAmount: 0,
             isFullPayment: true,
           });
-          scheduleConfirmAndPrint();
-        } else if (res.data?.paymentStatus === 'PARTIALLY_PAID') {
-          const paidSoFar = res.data.depositAmount || 0;
-          const remainingAmt = res.data.remainingAmount || 0;
+          if (overpaid > 0 && !statusData.overpaidRefunded) {
+            setOverpaidInfo({
+              expectedAmount: expected,
+              totalPaid: expected + overpaid,
+              overpaidAmount: overpaid,
+            });
+            setIsSuccessPaid(true);
+          } else {
+            scheduleConfirmAndPrint();
+          }
+        } else if (statusData?.paymentStatus === 'PARTIALLY_PAID') {
+          const paidSoFar = statusData.depositAmount || 0;
+          const remainingAmt = statusData.remainingAmount || 0;
           announcePaymentReceived({
             orderCode,
             totalPaid: paidSoFar,
@@ -237,14 +269,14 @@ export const VietQrModal: FC<Props> = ({
   if (configError) {
     return (
       <div className="pos-modal-overlay" role="dialog" aria-modal="true" onClick={(e) => e.target === e.currentTarget && onClose()}>
-        <div className="pos-modal-dialog" style={{ maxWidth: 460, padding: 24, textAlign: 'center' }}>
-          <ShieldCheck size={38} color="#b86712" style={{ margin: '0 auto 8px' }} />
-          <h3 style={{ margin: '0 0 8px', fontSize: 17, fontWeight: 700, color: '#0f172a' }}>Chưa thể nhận VietQR</h3>
-          <p style={{ color: '#64748b', fontSize: 13, margin: '0 0 14px' }}>{configError}</p>
+        <div className="pos-modal-dialog pos-vietqr-error-dialog">
+          <ShieldCheck size={38} className="pos-vietqr-error-icon" />
+          <h3 className="pos-vietqr-error-title">Chưa thể nhận VietQR</h3>
+          <p className="pos-vietqr-error-desc">{configError}</p>
           <button
             type="button"
             onClick={onClose}
-            style={{ marginTop: 4, padding: '9px 18px', border: 0, borderRadius: 8, background: '#0f766e', color: '#fff', fontWeight: 700, cursor: 'pointer' }}
+            className="pos-vietqr-error-btn"
           >
             Đóng
           </button>
@@ -273,26 +305,37 @@ export const VietQrModal: FC<Props> = ({
         )}&accountName=${encodeURIComponent(bankAccountName)}`
       : '';
 
-  // Thao tác kiểm tra thanh toán ngay
+  /** Gọi API kiểm tra trạng thái thanh toán VietQR tức thì (hỗ trợ phát hiện đủ tiền, chuyển thiếu và chuyển thừa). */
   const handleCheckPayment = async () => {
     unlockPaymentAudio();
     setIsChecking(true);
     setCheckNotice(null);
     try {
-      const res = await httpClient.get(`/payments/check-order/${encodeURIComponent(orderCode)}`);
-      if (res.data?.isPaid) {
+      const statusData = await posOrderApi.checkOrderPaymentStatus(orderCode);
+      if (statusData?.isPaid) {
+        const expected = statusData.expectedBankAmount || amount;
+        const overpaid = Math.max(0, Number(statusData.overpaidAmount ?? 0));
         announcePaymentReceived({
           orderCode,
-          totalPaid: res.data.finalAmount || res.data.depositAmount || amount,
+          totalPaid: expected + overpaid,
           remainingAmount: 0,
           isFullPayment: true,
         });
-        scheduleConfirmAndPrint();
+        if (overpaid > 0 && !statusData.overpaidRefunded) {
+          setOverpaidInfo({
+            expectedAmount: expected,
+            totalPaid: expected + overpaid,
+            overpaidAmount: overpaid,
+          });
+          setIsSuccessPaid(true);
+        } else {
+          scheduleConfirmAndPrint();
+        }
         return;
       }
-      if (res.data?.paymentStatus === 'PARTIALLY_PAID') {
-        const paidSoFar = res.data.depositAmount || 0;
-        const remainingAmt = res.data.remainingAmount || 0;
+      if (statusData?.paymentStatus === 'PARTIALLY_PAID') {
+        const paidSoFar = statusData.depositAmount || 0;
+        const remainingAmt = statusData.remainingAmount || 0;
         announcePaymentReceived({
           orderCode,
           totalPaid: paidSoFar,
@@ -319,6 +362,7 @@ export const VietQrModal: FC<Props> = ({
     }
   };
 
+  /** Sao chép nội dung chuyển khoản chuẩn vào clipboard. */
   const handleCopyContent = () => {
     navigator.clipboard?.writeText(transferContent);
     setCopiedContent(true);
@@ -327,69 +371,20 @@ export const VietQrModal: FC<Props> = ({
 
   return (
     <div className="pos-modal-overlay" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div
-        className="pos-modal-dialog"
-        style={{
-          maxWidth: 640,
-          width: '95%',
-          maxHeight: '92vh',
-          display: 'flex',
-          flexDirection: 'column',
-          padding: 0,
-          overflow: 'hidden',
-          borderRadius: 10,
-          fontFamily: 'var(--font-sans)',
-        }}
-      >
+      <div className="pos-modal-dialog pos-vietqr-dialog">
         {/* Header theo mẫu thiết kế */}
-        <div
-          style={{
-            padding: '12px 18px',
-            backgroundColor: '#ffffff',
-            borderBottom: '1px solid #e2e8f0',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexShrink: 0,
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <div className="pos-vietqr-header">
+          <div className="pos-vietqr-header-left">
             <QrCode size={17} color="#0f766e" />
-            <span style={{ fontSize: 15, fontWeight: 600, color: '#0f172a', letterSpacing: '-0.01em' }}>
-              Thanh toán chuyển khoản VietQR
-            </span>
+            <span className="pos-vietqr-title">Thanh toán chuyển khoản VietQR</span>
             {!isConfigLoading && !configError && (
-              <span
-                style={{
-                  fontSize: 11.5,
-                  fontWeight: 500,
-                  padding: '2px 8px',
-                  borderRadius: 5,
-                  backgroundColor: '#f8fafc',
-                  color: '#475569',
-                  border: '1px solid #e2e8f0',
-                }}
-              >
+              <span className="pos-vietqr-mode-badge">
                 {isManualMode ? 'Xác nhận thủ công' : 'SePay tự động'}
               </span>
             )}
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <div
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 4,
-                backgroundColor: countdown === 0 ? '#fef2f2' : '#f8fafc',
-                border: countdown === 0 ? '1px solid #fecaca' : '1px solid #e2e8f0',
-                padding: '3px 9px',
-                borderRadius: 6,
-                fontSize: 12.5,
-                color: countdown === 0 ? '#dc2626' : '#334155',
-                fontWeight: 600,
-                fontVariantNumeric: 'tabular-nums',
-              }}
-            >
+          <div className="pos-vietqr-header-right">
+            <div className={`pos-vietqr-timer ${countdown === 0 ? 'is-expired' : ''}`}>
               <Clock size={13} color={countdown === 0 ? '#dc2626' : '#64748b'} />
               <span>{timerText}</span>
             </div>
@@ -408,18 +403,7 @@ export const VietQrModal: FC<Props> = ({
                     : 'Đang tắt loa đọc số tiền chuyển khoản (Bấm để bật)'
                 }
                 aria-label={isVoiceEnabled ? 'Tắt loa thông báo' : 'Bật loa thông báo'}
-                style={{
-                  width: 30,
-                  height: 30,
-                  background: isVoiceEnabled ? '#f0fdfa' : '#ffffff',
-                  border: isVoiceEnabled ? '1px solid #99f6e4' : '1px solid #e2e8f0',
-                  borderRadius: 6,
-                  color: isVoiceEnabled ? 'var(--blue-primary, #0f766e)' : '#94a3b8',
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
+                className={`pos-vietqr-icon-btn ${isVoiceEnabled ? 'is-voice-on' : ''}`}
               >
                 {isVoiceEnabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
               </button>
@@ -429,98 +413,113 @@ export const VietQrModal: FC<Props> = ({
               onClick={onClose}
               aria-label="Đóng"
               title="Đóng tạm thời (giữ đơn chờ chuyển khoản)"
-              style={{
-                width: 30,
-                height: 30,
-                background: '#ffffff',
-                border: '1px solid #e2e8f0',
-                borderRadius: 6,
-                color: '#64748b',
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
+              className="pos-vietqr-icon-btn"
             >
               <X size={16} />
             </button>
           </div>
         </div>
 
-        {/* Thân Modal theo bố cục dọc chuẩn mẫu thiết kế */}
-        <div style={{ padding: '12px 16px', overflowY: 'auto', flex: 1, backgroundColor: '#ffffff' }}>
+        {/* Thân Modal theo bố cục dọc */}
+        <div className="pos-vietqr-body">
           {isConfigLoading ? (
-            <div style={{ padding: '36px 20px', textAlign: 'center', color: '#64748b', fontSize: 13 }}>
-              <RefreshCw size={24} className="animate-spin" style={{ margin: '0 auto 10px', color: 'var(--blue-primary, #0f766e)' }} />
+            <div className="pos-vietqr-loading">
+              <RefreshCw size={24} className="animate-spin pos-vietqr-spinner" />
               Đang tải tài khoản nhận tiền của chi nhánh...
             </div>
-          ) : configError ? (
-            <div style={{ padding: '24px 20px', textAlign: 'center', backgroundColor: '#fff7ed', border: '1px solid #fdba74', borderRadius: 8 }}>
-              <div style={{ fontSize: 15, fontWeight: 600, color: '#9a3412' }}>Không thể tạo mã QR</div>
-              <div style={{ fontSize: 13, color: '#7c2d12', marginTop: 6 }}>{configError}</div>
+          ) : isSuccessPaid && overpaidInfo ? (
+            <div className="pos-vietqr-success-box" style={{ gap: 12 }}>
+              <AlertTriangle size={44} color="#d97706" />
+              <div className="pos-vietqr-success-title" style={{ color: '#b45309' }}>
+                Khách đã chuyển thừa {overpaidInfo.overpaidAmount.toLocaleString('vi-VN')} đ
+              </div>
+              <div className="pos-vietqr-success-sub">
+                Đơn <b>{orderCode}</b> cần chuyển <b>{overpaidInfo.expectedAmount.toLocaleString('vi-VN')} đ</b>,
+                khách đã chuyển <b>{overpaidInfo.totalPaid.toLocaleString('vi-VN')} đ</b>.
+                Thu ngân vui lòng lấy <b>{overpaidInfo.overpaidAmount.toLocaleString('vi-VN')} đ</b> tiền mặt trong két thối lại cho khách.
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, justifyContent: 'center', marginTop: 6 }}>
+                {onRefundOverpaymentAndPrint && (
+                  <button
+                    type="button"
+                    disabled={isRefundingOverpayment}
+                    onClick={async () => {
+                      if (hasTriggeredConfirmRef.current || isRefundingOverpayment) return;
+                      hasTriggeredConfirmRef.current = true;
+                      setIsRefundingOverpayment(true);
+                      try {
+                        await onRefundOverpaymentAndPrint();
+                      } finally {
+                        setIsRefundingOverpayment(false);
+                      }
+                    }}
+                    className="pos-vietqr-btn-primary"
+                  >
+                    <Check size={14} />
+                    <span>
+                      {isRefundingOverpayment
+                        ? 'Đang ghi nhận...'
+                        : `Đã thối ${overpaidInfo.overpaidAmount.toLocaleString('vi-VN')} đ tiền mặt & In bill`}
+                    </span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={isRefundingOverpayment}
+                  onClick={() => {
+                    if (hasTriggeredConfirmRef.current) return;
+                    hasTriggeredConfirmRef.current = true;
+                    onConfirmAndPrintRef.current();
+                  }}
+                  className="pos-vietqr-btn-secondary"
+                >
+                  Chưa thối ngay · In bill trước
+                </button>
+              </div>
             </div>
           ) : isSuccessPaid ? (
-            <div
-              style={{
-                padding: '30px 20px',
-                textAlign: 'center',
-                backgroundColor: '#f0fdf4',
-                borderRadius: 8,
-                border: '1px solid #bbf7d0',
-              }}
-            >
-              <CheckCircle2 size={46} color="#15803d" style={{ margin: '0 auto 10px' }} />
-              <div style={{ fontSize: 16, fontWeight: 700, color: '#166534' }}>
-                Thanh toán thành công
-              </div>
-              <div style={{ fontSize: 13, color: '#15803d', marginTop: 6 }}>
+            <div className="pos-vietqr-success-box">
+              <CheckCircle2 size={46} className="pos-vietqr-success-icon" />
+              <div className="pos-vietqr-success-title">Thanh toán thành công</div>
+              <div className="pos-vietqr-success-sub">
                 Đã ghi nhận chuyển khoản <b>{amount.toLocaleString('vi-VN')} đ</b> cho đơn <b>{orderCode}</b>.
               </div>
-              <div style={{ fontSize: 12, color: '#64748b', marginTop: 6 }}>
+              <div className="pos-vietqr-success-hint">
                 Hệ thống đang tiến hành in hóa đơn bán lẻ cho khách...
               </div>
             </div>
           ) : (
-            <div style={{ border: '1px solid #e2e8f0', borderRadius: 8, overflow: 'hidden' }}>
-              {/* Cảnh báo khách chuyển thiếu tiền */}
+            <div className="pos-vietqr-card">
               {partialPayment && partialPayment.remainingAmount > 0 && (
-                <div
-                  style={{
-                    padding: '6px 12px',
-                    backgroundColor: '#fffbeb',
-                    borderBottom: '1px solid #fde68a',
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#b45309', fontWeight: 600, fontSize: 12 }}>
+                <div className="pos-vietqr-partial-banner">
+                  <div className="pos-vietqr-partial-text">
                     <AlertTriangle size={14} />
-                    <span>Khách chuyển thiếu tiền — Đã nhận: {partialPayment.paidAmount.toLocaleString('vi-VN')} đ · Còn thiếu: {partialPayment.remainingAmount.toLocaleString('vi-VN')} đ</span>
+                    <span>
+                      Khách chuyển thiếu tiền — Đã nhận: {partialPayment.paidAmount.toLocaleString('vi-VN')} đ · Còn thiếu: {partialPayment.remainingAmount.toLocaleString('vi-VN')} đ (Quét lại mã QR bên dưới hoặc thu tiền mặt phần thiếu)
+                    </span>
                   </div>
                 </div>
               )}
 
               {/* Dòng 1: Tài khoản nhận tiền */}
-              <div style={{ display: 'grid', gridTemplateColumns: '172px 1fr', borderBottom: '1px solid #e2e8f0', alignItems: 'center' }}>
-                <div style={{ padding: '7px 12px', fontSize: 12.5, color: '#64748b', fontWeight: 500, borderRight: '1px solid #e2e8f0', backgroundColor: '#f8fafc', height: '100%', display: 'flex', alignItems: 'center', whiteSpace: 'nowrap' }}>
-                  Tài khoản nhận tiền:
-                </div>
-                <div style={{ padding: '6px 10px' }}>
-                  <div style={{ padding: '4px 8px', border: '1px solid #e2e8f0', borderRadius: 5, backgroundColor: '#ffffff', fontSize: 12.5, fontWeight: 600, color: '#0f172a', fontVariantNumeric: 'tabular-nums' }}>
+              <div className="pos-vietqr-info-row">
+                <div className="pos-vietqr-info-label">Tài khoản nhận tiền:</div>
+                <div className="pos-vietqr-info-value-wrap">
+                  <div className="pos-vietqr-account-box">
                     {resolveBankDisplayName(bankCode, bankName)} - {bankAccountNumber} - {bankAccountName}
                   </div>
                 </div>
               </div>
 
               {/* Dòng 2: Số tiền thanh toán */}
-              <div style={{ display: 'grid', gridTemplateColumns: '172px 1fr', borderBottom: '1px solid #e2e8f0', alignItems: 'center' }}>
-                <div style={{ padding: '7px 12px', fontSize: 12.5, color: '#64748b', fontWeight: 500, borderRight: '1px solid #e2e8f0', backgroundColor: '#f8fafc', height: '100%', display: 'flex', alignItems: 'center', whiteSpace: 'nowrap' }}>
-                  Số tiền thanh toán:
-                </div>
-                <div style={{ padding: '7px 12px', display: 'flex', alignItems: 'baseline', gap: 8 }}>
-                  <span style={{ fontSize: 15, fontWeight: 700, color: '#0f172a', fontVariantNumeric: 'tabular-nums' }}>
+              <div className="pos-vietqr-info-row">
+                <div className="pos-vietqr-info-label">Số tiền thanh toán:</div>
+                <div className="pos-vietqr-amount-cell">
+                  <span className="pos-vietqr-amount-value">
                     {currentPayAmount.toLocaleString('vi-VN')} đ
                   </span>
                   {partialPayment && (
-                    <span style={{ fontSize: 11.5, color: '#64748b' }}>
+                    <span className="pos-vietqr-amount-orig">
                       (Tổng đơn gốc: {amount.toLocaleString('vi-VN')} đ)
                     </span>
                   )}
@@ -528,30 +527,14 @@ export const VietQrModal: FC<Props> = ({
               </div>
 
               {/* Dòng 3: Nội dung chuyển khoản */}
-              <div style={{ display: 'grid', gridTemplateColumns: '172px 1fr', borderBottom: '1px solid #e2e8f0', alignItems: 'center' }}>
-                <div style={{ padding: '7px 12px', fontSize: 12.5, color: '#64748b', fontWeight: 500, borderRight: '1px solid #e2e8f0', backgroundColor: '#f8fafc', height: '100%', display: 'flex', alignItems: 'center', whiteSpace: 'nowrap' }}>
-                  Nội dung chuyển khoản:
-                </div>
-                <div style={{ padding: '6px 12px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                  <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--blue-primary, #0f766e)', letterSpacing: '0.01em' }}>
-                    {transferContent}
-                  </span>
+              <div className="pos-vietqr-info-row">
+                <div className="pos-vietqr-info-label">Nội dung chuyển khoản:</div>
+                <div className="pos-vietqr-content-cell">
+                  <span className="pos-vietqr-content-code">{transferContent}</span>
                   <button
                     type="button"
                     onClick={handleCopyContent}
-                    style={{
-                      padding: '3px 8px',
-                      borderRadius: 5,
-                      border: copiedContent ? '1px solid #bbf7d0' : '1px solid #e2e8f0',
-                      backgroundColor: copiedContent ? '#f0fdf4' : '#ffffff',
-                      color: copiedContent ? '#15803d' : '#475569',
-                      fontSize: 11.5,
-                      fontWeight: 500,
-                      cursor: 'pointer',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 4,
-                    }}
+                    className={`pos-vietqr-copy-btn ${copiedContent ? 'is-copied' : ''}`}
                   >
                     {copiedContent ? <Check size={11} /> : <Copy size={11} />}
                     <span>{copiedContent ? 'Đã copy' : 'Copy'}</span>
@@ -559,73 +542,36 @@ export const VietQrModal: FC<Props> = ({
                 </div>
               </div>
 
-              {/* Khung trung tâm hiển thị mã QR to rõ */}
-              <div style={{ padding: '12px 16px', backgroundColor: '#f8fafc', textAlign: 'center', borderBottom: '1px solid #e2e8f0' }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
-                  <div style={{ fontSize: 12.5, fontWeight: 600, color: '#334155', fontVariantNumeric: 'tabular-nums' }}>
+              {/* Khung trung tâm hiển thị mã QR */}
+              <div className="pos-vietqr-qr-section">
+                <div className="pos-vietqr-qr-top">
+                  <div className="pos-vietqr-qr-bank-line">
                     {bankAccountName} &bull; {resolveBankDisplayName(bankCode, bankName)} - {bankAccountNumber}
                   </div>
-                  <div style={{ display: 'inline-flex', gap: 4 }}>
+                  <div className="pos-vietqr-template-switch">
                     <button
                       type="button"
                       onClick={() => setQrTemplate('qr_only')}
-                      style={{
-                        padding: '3px 9px',
-                        borderRadius: 5,
-                        border: qrTemplate === 'qr_only' ? '1px solid #94a3b8' : '1px solid #e2e8f0',
-                        backgroundColor: qrTemplate === 'qr_only' ? '#ffffff' : 'transparent',
-                        color: qrTemplate === 'qr_only' ? '#0f172a' : '#64748b',
-                        fontSize: 11.5,
-                        fontWeight: qrTemplate === 'qr_only' ? 600 : 500,
-                        cursor: 'pointer',
-                      }}
+                      className={`pos-vietqr-template-btn ${qrTemplate === 'qr_only' ? 'is-active' : ''}`}
                     >
                       Mã QR to
                     </button>
                     <button
                       type="button"
                       onClick={() => setQrTemplate('compact2')}
-                      style={{
-                        padding: '3px 9px',
-                        borderRadius: 5,
-                        border: qrTemplate === 'compact2' ? '1px solid #94a3b8' : '1px solid #e2e8f0',
-                        backgroundColor: qrTemplate === 'compact2' ? '#ffffff' : 'transparent',
-                        color: qrTemplate === 'compact2' ? '#0f172a' : '#64748b',
-                        fontSize: 11.5,
-                        fontWeight: qrTemplate === 'compact2' ? 600 : 500,
-                        cursor: 'pointer',
-                      }}
+                      className={`pos-vietqr-template-btn ${qrTemplate === 'compact2' ? 'is-active' : ''}`}
                     >
                       Thẻ đầy đủ
                     </button>
                   </div>
                 </div>
 
-                {/* Khung ảnh QR lớn, nổi bật */}
-                <div
-                  style={{
-                    width: 280,
-                    height: 280,
-                    margin: '0 auto',
-                    backgroundColor: '#ffffff',
-                    border: '1px solid #e2e8f0',
-                    borderRadius: 8,
-                    padding: 6,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    overflow: 'hidden',
-                  }}
-                >
+                <div className="pos-vietqr-image-frame">
                   {qrUrl ? (
                     <img
                       src={qrUrl}
                       alt={`VietQR Napas 247 - ${amount} VND`}
-                      style={{
-                        width: '100%',
-                        height: '100%',
-                        objectFit: 'contain',
-                      }}
+                      className="pos-vietqr-image"
                       onError={(e) => {
                         (e.target as HTMLElement).style.display = 'none';
                       }}
@@ -633,60 +579,34 @@ export const VietQrModal: FC<Props> = ({
                   ) : null}
                 </div>
 
-                {/* Số tiền đậm bên dưới QR giống mẫu */}
-                <div style={{ fontSize: 17, fontWeight: 700, color: '#0f172a', marginTop: 8, fontVariantNumeric: 'tabular-nums' }}>
+                <div className="pos-vietqr-big-amount">
                   {currentPayAmount.toLocaleString('vi-VN')} đ
                 </div>
 
-                {/* Trạng thái chờ & tải ảnh */}
                 {countdown === 0 ? (
-                  <div
-                    style={{
-                      marginTop: 6,
-                      padding: '5px 10px',
-                      borderRadius: 6,
-                      backgroundColor: '#fffbeb',
-                      border: '1px solid #fde68a',
-                      color: '#b45309',
-                      fontSize: 11.5,
-                      fontWeight: 500,
-                    }}
-                  >
+                  <div className="pos-vietqr-expired-notice">
                     {isManualMode
                       ? 'Đã hết thời gian chờ 5 phút. Bấm "Đã nhận tiền & In bill" nếu khách vừa chuyển hoặc "Hủy đơn chờ".'
                       : 'Đã hết thời gian chờ 5 phút. Bấm "Kiểm tra tiền về" nếu khách vừa chuyển hoặc "Hủy đơn chờ".'}
                   </div>
                 ) : (
-                  <div
-                    style={{
-                      marginTop: 6,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: 10,
-                      flexWrap: 'wrap',
-                    }}
-                  >
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#475569', fontSize: 12, fontWeight: 500 }}>
-                      {isManualMode ? <QrCode size={12} color="#64748b" /> : <RefreshCw size={12} className="animate-spin" style={{ color: 'var(--blue-primary, #0f766e)' }} />}
-                      <span>{isManualMode ? 'Đang đợi khách quét mã (xác nhận thủ công)...' : 'Đang đợi khách quét mã...'}</span>
+                  <div className="pos-vietqr-wait-row">
+                    <span className="pos-vietqr-wait-status">
+                      {isManualMode ? (
+                        <QrCode size={12} color="#64748b" />
+                      ) : (
+                        <RefreshCw size={12} className="animate-spin pos-vietqr-spinner-inline" />
+                      )}
+                      <span>
+                        {isManualMode
+                          ? 'Đang đợi khách quét mã (xác nhận thủ công)...'
+                          : 'Đang đợi khách quét mã...'}
+                      </span>
                     </span>
                     <button
                       type="button"
                       onClick={() => window.open(qrUrl, '_blank')}
-                      style={{
-                        padding: '2px 8px',
-                        fontSize: 11.5,
-                        borderRadius: 5,
-                        border: '1px solid #e2e8f0',
-                        backgroundColor: '#ffffff',
-                        cursor: 'pointer',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 4,
-                        color: '#475569',
-                        fontWeight: 500,
-                      }}
+                      className="pos-vietqr-mini-btn"
                     >
                       <Download size={11} /> Tải ảnh
                     </button>
@@ -697,40 +617,21 @@ export const VietQrModal: FC<Props> = ({
                         setCopiedLink(true);
                         setTimeout(() => setCopiedLink(false), 2000);
                       }}
-                      style={{
-                        padding: '2px 8px',
-                        fontSize: 11.5,
-                        borderRadius: 5,
-                        border: copiedLink ? '1px solid #bbf7d0' : '1px solid #e2e8f0',
-                        backgroundColor: copiedLink ? '#f0fdf4' : '#ffffff',
-                        cursor: 'pointer',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 4,
-                        color: copiedLink ? '#15803d' : '#475569',
-                        fontWeight: 500,
-                      }}
+                      className={`pos-vietqr-mini-btn ${copiedLink ? 'is-copied' : ''}`}
                     >
-                      {copiedLink ? <Check size={11} /> : <Copy size={11} />} {copiedLink ? 'Đã copy link' : 'Copy link'}
+                      {copiedLink ? <Check size={11} /> : <Copy size={11} />}{' '}
+                      {copiedLink ? 'Đã copy link' : 'Copy link'}
                     </button>
                   </div>
                 )}
               </div>
 
-              {/* Ghi chú ngắn gọn */}
-              <div style={{ padding: '7px 14px', fontSize: 12, color: '#64748b', backgroundColor: '#ffffff' }}>
+              <div className="pos-vietqr-note-bar">
                 {checkNotice && (
                   <div
-                    style={{
-                      marginBottom: 6,
-                      padding: '6px 10px',
-                      borderRadius: 6,
-                      fontSize: 11.5,
-                      fontWeight: 500,
-                      backgroundColor: checkNotice.tone === 'error' ? '#fef2f2' : '#fffbeb',
-                      border: `1px solid ${checkNotice.tone === 'error' ? '#fecaca' : '#fde68a'}`,
-                      color: checkNotice.tone === 'error' ? '#b91c1c' : '#92400e',
-                    }}
+                    className={`pos-vietqr-check-notice ${
+                      checkNotice.tone === 'error' ? 'is-error' : 'is-warning'
+                    }`}
                   >
                     {checkNotice.text}
                   </div>
@@ -743,39 +644,15 @@ export const VietQrModal: FC<Props> = ({
           )}
         </div>
 
-        {/* Footer hành động căn lề phải chuẩn mẫu thiết kế */}
+        {/* Footer hành động */}
         {!isConfigLoading && !configError && !isSuccessPaid && (
-          <div
-            style={{
-              padding: '10px 16px',
-              backgroundColor: '#f8fafc',
-              borderTop: '1px solid #e2e8f0',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'flex-end',
-              gap: 8,
-              flexWrap: 'wrap',
-              flexShrink: 0,
-            }}
-          >
+          <div className="pos-vietqr-footer">
             {!isManualMode && (
               <button
                 type="button"
                 onClick={handleCheckPayment}
                 disabled={isChecking || isSuccessPaid}
-                style={{
-                  padding: '7px 12px',
-                  backgroundColor: '#ffffff',
-                  color: 'var(--blue-primary, #0f766e)',
-                  border: '1px solid var(--blue-primary, #0f766e)',
-                  fontWeight: 600,
-                  fontSize: 12.5,
-                  borderRadius: 6,
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 5,
-                }}
+                className="pos-vietqr-btn-outline-primary"
               >
                 <RefreshCw size={13} className={isChecking ? 'animate-spin' : ''} />
                 <span>{isChecking ? 'Đang đối soát...' : 'Kiểm tra tiền về'}</span>
@@ -785,16 +662,7 @@ export const VietQrModal: FC<Props> = ({
               <button
                 type="button"
                 onClick={onCancelOrder}
-                style={{
-                  padding: '7px 12px',
-                  backgroundColor: '#ffffff',
-                  color: '#dc2626',
-                  border: '1px solid #fecaca',
-                  fontWeight: 600,
-                  fontSize: 12.5,
-                  borderRadius: 6,
-                  cursor: 'pointer',
-                }}
+                className="pos-vietqr-btn-danger"
                 title="Hủy đơn chờ chuyển khoản và hoàn tồn kho"
               >
                 Hủy đơn chờ
@@ -803,20 +671,26 @@ export const VietQrModal: FC<Props> = ({
             <button
               type="button"
               onClick={onClose}
-              style={{
-                padding: '7px 14px',
-                backgroundColor: '#ffffff',
-                color: '#334155',
-                border: '1px solid #cbd5e1',
-                fontWeight: 600,
-                fontSize: 12.5,
-                borderRadius: 6,
-                cursor: 'pointer',
-              }}
+              className="pos-vietqr-btn-secondary"
               title="Đóng tạm thời để bán đơn khác (giữ nguyên đơn chờ chuyển khoản)"
             >
               Đóng
             </button>
+            {partialPayment && partialPayment.remainingAmount > 0 && onSettleRemainingByCash && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (hasTriggeredConfirmRef.current) return;
+                  hasTriggeredConfirmRef.current = true;
+                  onSettleRemainingByCash();
+                }}
+                className="pos-vietqr-btn-outline-primary"
+                title="Thu phần chênh lệch còn thiếu bằng tiền mặt tại quầy và hoàn tất hóa đơn"
+              >
+                <Check size={14} />
+                <span>Thu {partialPayment.remainingAmount.toLocaleString('vi-VN')} đ tiền mặt &amp; In bill</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
@@ -824,19 +698,7 @@ export const VietQrModal: FC<Props> = ({
                 hasTriggeredConfirmRef.current = true;
                 onConfirmAndPrintRef.current();
               }}
-              style={{
-                padding: '7px 14px',
-                backgroundColor: 'var(--blue-primary, #0f766e)',
-                color: '#ffffff',
-                fontWeight: 600,
-                fontSize: 12.5,
-                borderRadius: 6,
-                border: 'none',
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 5,
-              }}
+              className="pos-vietqr-btn-primary"
             >
               <Check size={14} />
               <span>Đã nhận tiền &amp; In bill</span>

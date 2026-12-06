@@ -19,24 +19,19 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { posShiftApi } from '../api/posShiftApi';
-import { posOrderApi, type OwnerUnsettledSummaryResponse } from '../api/posOrderApi';
-import type { ShiftDetailResponse, ConfirmHandoverRequest, BusinessDayClosingPreview, BusinessDayClosingVersion } from '../types/posShift.types';
+import type { ShiftDetailResponse, ConfirmHandoverRequest } from '../types/posShift.types';
 import { employeeApi } from '../../employee/api/employeeApi';
 import { TablePagination, SortableHeader, useTableSort } from '../../../components/common';
 import { AdminToast, type ToastState } from '../../admin/components';
 import { useAuthStore } from '../../../stores/useAuthStore';
+import {
+  BRANCH_CHANGED_EVENT,
+  readSessionActiveBranch,
+  useActiveBranchStore,
+} from '../../../stores/useActiveBranchStore';
 import '../pos.css';
 
-type PosShiftPageProps = {
-  dailyClosing?: {
-    branchId: string;
-    branchName: string;
-    onClose: () => void;
-    onChange: () => void;
-  };
-};
-
-export const PosShiftPage: FC<PosShiftPageProps> = ({ dailyClosing }) => {
+export const PosShiftPage: FC = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { user } = useAuthStore();
@@ -44,14 +39,13 @@ export const PosShiftPage: FC<PosShiftPageProps> = ({ dailyClosing }) => {
 
   // Quay về trang Lịch Làm Việc của chủ cửa hàng
   const branchFromUrl = searchParams.get('branchId');
-  const linkedShiftId = dailyClosing ? null : searchParams.get('shiftId');
+  const linkedShiftId = searchParams.get('shiftId');
   const returnPath = '/store-owner/employees/schedule';
 
   // Chi nhánh đang chọn (GUID hợp lệ)
   const [selectedBranchId, setSelectedBranchId] = useState<string>(
-    dailyClosing?.branchId || branchFromUrl || user?.branchId || ''
+    branchFromUrl || user?.branchId || ''
   );
-  const [selectedBranchName, setSelectedBranchName] = useState('');
 
   // Bộ lọc dải thời gian & tìm kiếm (tách Mã ca & Thu ngân)
   const [timePreset, setTimePreset] = useState<'today' | '7days' | '30days' | 'all'>('7days');
@@ -109,30 +103,6 @@ export const PosShiftPage: FC<PosShiftPageProps> = ({ dailyClosing }) => {
     }
   };
 
-  // Chốt doanh thu bán lẻ cuối ngày của Chủ cửa hàng (tách riêng Đơn Chủ tự bán & Duyệt ca theo Ngày nghiệp vụ)
-  const [ownerUnsettled, setOwnerUnsettled] = useState<OwnerUnsettledSummaryResponse | null>(null);
-  const [isOwnerEodModalOpen, setIsOwnerEodModalOpen] = useState(Boolean(dailyClosing));
-  const [isConfirmCloseDayOpen, setIsConfirmCloseDayOpen] = useState(false);
-  const closeDailyClosing = () => {
-    if (isSettlingOwnerEod) return;
-    setIsConfirmCloseDayOpen(false);
-    dailyClosing?.onClose();
-    setIsOwnerEodModalOpen(false);
-  };
-  const [ownerEodNote, setOwnerEodNote] = useState('');
-  const [isSettlingOwnerEod, setIsSettlingOwnerEod] = useState(false);
-  const [eodBranchScope] = useState<'CURRENT' | 'ALL'>('CURRENT');
-  const [eodBusinessDate, setEodBusinessDate] = useState<string>(() => {
-    const vnNow = new Date(Date.now() + 7 * 3600 * 1000);
-    return vnNow.toISOString().slice(0, 10);
-  });
-  const [businessDayPreview, setBusinessDayPreview] = useState<BusinessDayClosingPreview | null>(null);
-  const [previewRevision, setPreviewRevision] = useState(0);
-  const [isLoadingBusinessDayPreview, setIsLoadingBusinessDayPreview] = useState(false);
-  const [businessDayPreviewError, setBusinessDayPreviewError] = useState<string | null>(null);
-  const [businessDayFundCounts, setBusinessDayFundCounts] = useState<Record<string, string>>({});
-  const [businessDayHistory, setBusinessDayHistory] = useState<BusinessDayClosingVersion[]>([]);
-
   const repairLegacyUtf8 = (value?: string | null) => {
     if (!value || !/[ÃÂÄÅÆáºá»]/.test(value)) return value || '';
     const windows1252: Record<number, number> = {
@@ -164,43 +134,22 @@ export const PosShiftPage: FC<PosShiftPageProps> = ({ dailyClosing }) => {
 
   // Tải danh sách chi nhánh thực tế từ CSDL & Đồng bộ với TopNav
   useEffect(() => {
-    if (!isOwnerEodModalOpen || eodBranchScope !== 'CURRENT' || !selectedBranchId || selectedBranchId === 'ALL') return;
-    let cancelled = false;
-    posShiftApi.getCurrentBusinessDate(selectedBranchId)
-      .then((result) => {
-        if (!cancelled) setEodBusinessDate(result.businessDate);
-      })
-      .catch(() => {
-        // Keep the selected date so historical closing remains available when current-date lookup fails.
-      });
-    return () => { cancelled = true; };
-  }, [isOwnerEodModalOpen, eodBranchScope, selectedBranchId]);
-
-  useEffect(() => {
-    if (dailyClosing) return;
     let isMounted = true;
     employeeApi.getBranches().then((list) => {
       if (!isMounted) return;
       if (list && list.length > 0) {
-        // Khởi tạo chi nhánh: Nhân viên luôn khóa theo user.branchId; Chủ cửa hàng lấy từ mtgrms_active_branch
+        // Khởi tạo chi nhánh: Nhân viên luôn khóa theo user.branchId; Chủ cửa hàng lấy từ useActiveBranchStore / sessionStorage
         let initialId = '';
         if (!isOwnerOrAdmin) {
           const staffBranch = list.find((b) => b.id === user?.branchId);
           initialId = staffBranch ? staffBranch.id : list[0].id;
         } else {
-          try {
-            const stored = localStorage.getItem('mtgrms_active_branch');
-            if (stored) {
-              const b = JSON.parse(stored);
-              if (b?.id === 'ALL') {
-                initialId = 'ALL';
-              } else if (b?.id) {
-                const matched = list.find((item) => item.id === b.id || item.name === b.name);
-                if (matched) initialId = matched.id;
-              }
-            }
-          } catch {
-            // fallback
+          const b = useActiveBranchStore.getState().activeBranch ?? readSessionActiveBranch();
+          if (b?.id === 'ALL') {
+            initialId = 'ALL';
+          } else if (b?.id) {
+            const matched = list.find((item) => item.id === b.id || item.name === b.name);
+            if (matched) initialId = matched.id;
           }
 
           if (!initialId) {
@@ -212,7 +161,6 @@ export const PosShiftPage: FC<PosShiftPageProps> = ({ dailyClosing }) => {
         }
 
         setSelectedBranchId(initialId);
-        setSelectedBranchName(list.find((branch) => branch.id === initialId)?.name || 'Chi nhánh đang chọn');
         setSearchParams({ branchId: initialId });
       }
     });
@@ -224,17 +172,16 @@ export const PosShiftPage: FC<PosShiftPageProps> = ({ dailyClosing }) => {
       const branch = customEvent.detail;
       if (branch?.id) {
         setSelectedBranchId(branch.id);
-        setSelectedBranchName(branch.name || 'Chi nhánh đang chọn');
         setSearchParams({ branchId: branch.id });
       }
     };
 
-    window.addEventListener('mtgrms:branch-changed', handleGlobalBranchChange);
+    window.addEventListener(BRANCH_CHANGED_EVENT, handleGlobalBranchChange);
     return () => {
       isMounted = false;
-      window.removeEventListener('mtgrms:branch-changed', handleGlobalBranchChange);
+      window.removeEventListener(BRANCH_CHANGED_EVENT, handleGlobalBranchChange);
     };
-  }, [branchFromUrl, user?.branchId, isOwnerOrAdmin, dailyClosing?.branchId]);
+  }, [branchFromUrl, user?.branchId, isOwnerOrAdmin]);
 
   // Tải danh sách lịch sử ca từ Backend API
   const fetchShiftHistory = useCallback(async () => {
@@ -263,316 +210,17 @@ export const PosShiftPage: FC<PosShiftPageProps> = ({ dailyClosing }) => {
       setShifts(res || []);
       setCurrentPage(1);
 
-      if (isOwnerOrAdmin) {
-        posOrderApi
-          .getOwnerUnsettledSummary(eodBranchScope === 'ALL' ? undefined : selectedBranchId)
-          .then((summary) => setOwnerUnsettled(summary))
-          .catch(() => setOwnerUnsettled(null));
-      }
     } catch (err: any) {
       console.error('Lỗi tải lịch sử ca:', err);
       setErrorMessage(err?.response?.data?.message || err?.message || 'Không thể tải lịch sử ca làm việc.');
     } finally {
       setIsLoading(false);
     }
-  }, [selectedBranchId, timePreset, isOwnerOrAdmin, eodBranchScope]);
+  }, [selectedBranchId, timePreset, isOwnerOrAdmin]);
 
   useEffect(() => {
     fetchShiftHistory();
   }, [fetchShiftHistory]);
-
-  // Backend là nguồn xác định BusinessDate theo cutoff riêng của chi nhánh.
-  // Chỉ fallback cho dữ liệu lịch sử cũ chưa có businessDate.
-  const getBusinessDateStr = useCallback((isoString?: string | null): string => {
-    if (!isoString) return '';
-    const d = new Date(isoString);
-    if (isNaN(d.getTime())) return '';
-    const vnTime = new Date(d.getTime() + 7 * 3600 * 1000);
-    return vnTime.toISOString().slice(0, 10);
-  }, []);
-  const getShiftBusinessDate = useCallback(
-    (shiftItem: ShiftDetailResponse): string => shiftItem.businessDate || getBusinessDateStr(shiftItem.openedAtUtc),
-    [getBusinessDateStr]
-  );
-
-  useEffect(() => {
-    setBusinessDayFundCounts({});
-  }, [selectedBranchId, eodBusinessDate]);
-
-  useEffect(() => {
-    if (!isOwnerEodModalOpen || eodBranchScope !== 'CURRENT' || !selectedBranchId || selectedBranchId === 'ALL') {
-      setBusinessDayPreview(null);
-      return;
-    }
-    let cancelled = false;
-    setIsLoadingBusinessDayPreview(true);
-    setBusinessDayPreviewError(null);
-    posShiftApi.previewBusinessDay(selectedBranchId, eodBusinessDate)
-      .then((preview) => {
-        if (!cancelled) {
-          setBusinessDayPreview(preview);
-          setBusinessDayFundCounts((current) => Object.fromEntries(
-            preview.funds
-              .filter((fund) => fund.requiresPhysicalCount)
-              .map((fund) => [fund.fundId, current[fund.fundId] ?? ''])
-          ));
-        }
-      })
-      .catch((error: any) => {
-        if (!cancelled) {
-          setBusinessDayPreview(null);
-          setBusinessDayPreviewError(error.response?.data?.detail || error.response?.data?.message || 'Không tải được số liệu tạm tính của ngày kinh doanh.');
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setIsLoadingBusinessDayPreview(false);
-      });
-    return () => { cancelled = true; };
-  }, [isOwnerEodModalOpen, eodBranchScope, selectedBranchId, eodBusinessDate, previewRevision]);
-
-  useEffect(() => {
-    if (!isOwnerEodModalOpen || eodBranchScope !== 'CURRENT' || !selectedBranchId || selectedBranchId === 'ALL') {
-      setBusinessDayHistory([]);
-      return;
-    }
-    let cancelled = false;
-    posShiftApi.getBusinessDayHistory(selectedBranchId, eodBusinessDate)
-      .then((items) => { if (!cancelled) setBusinessDayHistory(items); })
-      .catch(() => { if (!cancelled) setBusinessDayHistory([]); });
-    return () => { cancelled = true; };
-  }, [isOwnerEodModalOpen, eodBranchScope, selectedBranchId, eodBusinessDate]);
-
-
-  // Danh sách tất cả các ca của Nhân viên đã đóng nhưng đang chờ Chủ cửa hàng duyệt bàn giao (tiền đang lơ lửng chưa vào Két sắt)
-  const pendingEmployeeShifts = useMemo(() => {
-    return shifts.filter(
-      (s) =>
-        (s.status === 2 || s.status === 'Closed' || Boolean(s.closedAtUtc)) &&
-        (s.handoverStatus === 1 || s.handoverStatus === 'PENDING' || !s.handoverStatus)
-    );
-  }, [shifts]);
-
-  const pendingEmployeeCashDrop = useMemo(
-    () =>
-      pendingEmployeeShifts.reduce(
-        (sum, s) => sum + (s.droppedToSafeAmount ?? s.actualCashCounted ?? s.expectedCash ?? 0),
-        0
-      ),
-    [pendingEmployeeShifts]
-  );
-
-  // Thống kê các ngày nghiệp vụ đang có ca chờ duyệt để Chủ cửa hàng chọn nhanh
-  const pendingDatesSummary = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const s of pendingEmployeeShifts) {
-      const d = getShiftBusinessDate(s);
-      if (d) {
-        map.set(d, (map.get(d) || 0) + 1);
-      }
-    }
-    return Array.from(map.entries()).map(([date, count]) => ({ date, count }));
-  }, [pendingEmployeeShifts, getShiftBusinessDate]);
-
-  // Các ca thuộc BusinessDate do backend trả về.
-  const shiftsForBusinessDate = useMemo(
-    () => shifts.filter((s) => getShiftBusinessDate(s) === eodBusinessDate),
-    [shifts, eodBusinessDate, getShiftBusinessDate]
-  );
-
-  // Các ca mở trong Ngày nghiệp vụ đang chọn mà nhân viên quên chưa chốt (Ca của ngày hôm sau đang mở sẽ KHÔNG nằm trong danh sách này và KHÔNG chặn khóa sổ ngày cũ)
-  const openShiftsForBusinessDate = useMemo(
-    () =>
-      shiftsForBusinessDate.filter(
-        (s) =>
-          !s.closedAtUtc &&
-          s.status !== 2 &&
-          s.status !== 'Closed' &&
-          s.cashierUserId !== user?.id
-      ),
-    [shiftsForBusinessDate, user?.id]
-  );
-
-  const pendingShiftsForBusinessDate = useMemo(
-    () =>
-      shiftsForBusinessDate.filter(
-        (s) =>
-          (s.status === 2 || s.status === 'Closed' || Boolean(s.closedAtUtc)) &&
-          (s.handoverStatus === 1 || s.handoverStatus === 'PENDING' || !s.handoverStatus)
-      ),
-    [shiftsForBusinessDate]
-  );
-
-  const businessDateMetrics = useMemo(() => {
-    const totalCashDrop = shiftsForBusinessDate.reduce(
-      (sum, s) => sum + (s.droppedToSafeAmount ?? 0),
-      0
-    );
-    const pendingCashDrop = pendingShiftsForBusinessDate.reduce(
-      (sum, s) => sum + (s.droppedToSafeAmount ?? s.actualCashCounted ?? s.expectedCash ?? 0),
-      0
-    );
-    const totalBankRev = shiftsForBusinessDate.reduce(
-      (sum, s) => sum + (s.totalBankRevenue || 0),
-      0
-    );
-    const totalDiscrepancy = shiftsForBusinessDate.reduce(
-      (sum, s) => sum + (s.discrepancy ?? 0),
-      0
-    );
-    return {
-      totalShifts: shiftsForBusinessDate.length,
-      openCount: openShiftsForBusinessDate.length,
-      pendingCount: pendingShiftsForBusinessDate.length,
-      totalCashDrop,
-      pendingCashDrop,
-      totalBankRev,
-      totalDiscrepancy,
-    };
-  }, [shiftsForBusinessDate, openShiftsForBusinessDate, pendingShiftsForBusinessDate]);
-
-  // Thao tác 1 (Độc lập 24/7): Kết toán đơn Chủ tự bán (ShiftId = null) tính đến thời điểm hiện tại (Không bị chặn bởi ca nhân viên đang mở)
-  // Thao tác 2: Duyệt bàn giao & Khóa sổ các ca nhân viên đã đóng thuộc Ngày nghiệp vụ đang chọn
-  const handleApproveBusinessDateShifts = async () => {
-    const blockersOtherThanPendingHandover = businessDayPreview?.blockers.filter(
-      (blocker) => blocker.code !== 'UNCONFIRMED_HANDOVER'
-    ) ?? [];
-    if (blockersOtherThanPendingHandover.length) {
-      showToast(`Chưa thể khóa sổ: còn ${blockersOtherThanPendingHandover.length} việc cần xử lý.`, 'warning');
-      return;
-    }
-    if (openShiftsForBusinessDate.length > 0) {
-      showToast(`Chưa thể khóa sổ ngày ${eodBusinessDate}: còn ${openShiftsForBusinessDate.length} ca đang mở.`, 'warning');
-      return;
-    }
-    if (pendingShiftsForBusinessDate.length === 0) {
-      if (openShiftsForBusinessDate.length > 0) {
-        showToast(
-          `Ngày ${eodBusinessDate} hiện không có ca đã đóng nào chờ duyệt (còn ${openShiftsForBusinessDate.length} ca đang mở). Nếu nhân viên quên chốt ca, vui lòng bấm "Buộc đóng ca này"!`,
-          'warning'
-        );
-      }
-      if (!businessDayPreview) return;
-    }
-
-    const invalidFund = businessDayPreview?.funds
-      .filter((fund) => fund.requiresPhysicalCount)
-      .find((fund) => {
-        const raw = businessDayFundCounts[fund.fundId];
-        const value = Number(raw);
-        return raw == null || raw.trim() === '' || !Number.isFinite(value) || value < 0 || value > 999_999_999_999;
-      });
-    if (pendingShiftsForBusinessDate.length === 0 && invalidFund) {
-      showToast(`Vui lòng nhập số tiền thực đếm hợp lệ cho quỹ ${invalidFund.fundName}.`, 'warning');
-      return;
-    }
-
-    // Nếu không còn ca chờ duyệt bàn giao -> mở hộp thoại xác nhận khóa sổ ngày trước khi chốt cứng
-    if (pendingShiftsForBusinessDate.length === 0) {
-      setIsConfirmCloseDayOpen(true);
-      return;
-    }
-
-    setIsSettlingOwnerEod(true);
-    try {
-      let approvedShiftsCount = 0;
-      for (const sh of pendingShiftsForBusinessDate) {
-        await posShiftApi.confirmHandover(sh.id, {
-          status: 2,
-          disputeReason: null,
-        });
-        approvedShiftsCount++;
-        dailyClosing?.onChange();
-      }
-
-      // Xác nhận bàn giao là một thay đổi dữ liệu nguồn, vì vậy preview/token cũ
-      // không còn hợp lệ. Tải lại để chủ cửa hàng kiểm tra trước khi khóa sổ.
-      if (approvedShiftsCount > 0) {
-        const refreshedPreview = await posShiftApi.previewBusinessDay(selectedBranchId, eodBusinessDate);
-        setBusinessDayPreview(refreshedPreview);
-        setBusinessDayFundCounts(Object.fromEntries(
-          refreshedPreview.funds
-            .filter((fund) => fund.requiresPhysicalCount)
-            .map((fund) => [fund.fundId, ''])
-        ));
-        await fetchShiftHistory();
-        showToast(`Đã xác nhận bàn giao ${approvedShiftsCount} ca. Vui lòng kiểm tra số liệu tạm tính rồi bấm Khóa sổ ngày.`, 'success');
-      }
-    } catch (err: any) {
-      showToast(err?.response?.data?.message || err?.message || 'Lỗi khi xác nhận bàn giao ca trong ngày.', 'error');
-    } finally {
-      setIsSettlingOwnerEod(false);
-    }
-  };
-
-  const handleConfirmCloseBusinessDay = async () => {
-    if (!businessDayPreview || isSettlingOwnerEod) return;
-    setIsConfirmCloseDayOpen(false);
-    setIsSettlingOwnerEod(true);
-    try {
-      const closing = await posShiftApi.closeBusinessDay({
-        branchId: selectedBranchId,
-        businessDate: eodBusinessDate,
-        fundCounts: (businessDayPreview?.funds ?? [])
-          .filter((fund) => fund.requiresPhysicalCount)
-          .map((fund) => ({ fundId: fund.fundId, actualCashCounted: Number(businessDayFundCounts[fund.fundId]) })),
-        previewToken: businessDayPreview?.previewToken ?? '',
-        note: ownerEodNote.trim() || undefined,
-      });
-      dailyClosing?.onChange();
-      showToast(
-        `Đã khóa sổ ngày ${eodBusinessDate}. Mã chốt ngày: ${closing.referenceCode}.`,
-        'success'
-      );
-      setBusinessDayHistory(await posShiftApi.getBusinessDayHistory(selectedBranchId, eodBusinessDate));
-      await fetchShiftHistory();
-    } catch (err: any) {
-      const errorCode = err?.response?.data?.errorCode || err?.response?.data?.code;
-      if (errorCode === 'STALE_PREVIEW' && selectedBranchId && selectedBranchId !== 'ALL') {
-        try {
-          const refreshedPreview = await posShiftApi.previewBusinessDay(selectedBranchId, eodBusinessDate);
-          setBusinessDayPreview(refreshedPreview);
-          setBusinessDayFundCounts((current) => Object.fromEntries(
-            refreshedPreview.funds
-              .filter((fund) => fund.requiresPhysicalCount)
-              .map((fund) => [fund.fundId, current[fund.fundId] ?? ''])
-          ));
-          showToast('Số liệu hệ thống đã thay đổi. Bản nháp kiểm đếm được giữ lại; vui lòng kiểm tra và xác nhận lại.', 'warning');
-          return;
-        } catch {
-          // Fall through to the original server error when refresh also fails.
-        }
-      }
-      showToast(err?.response?.data?.message || err?.message || 'Lỗi khi khóa sổ ngày nghiệp vụ.', 'error');
-    } finally {
-      setIsSettlingOwnerEod(false);
-    }
-  };
-
-  // Thao tác 2b: Duyệt toàn bộ các ca đã đóng đang chờ bàn giao (tất cả các ngày trong bộ lọc)
-  const handleApproveAllPendingShifts = async () => {
-    if (pendingEmployeeShifts.length === 0) return;
-
-    setIsSettlingOwnerEod(true);
-    try {
-      let approvedShiftsCount = 0;
-      for (const sh of pendingEmployeeShifts) {
-        await posShiftApi.confirmHandover(sh.id, {
-          status: 2,
-          disputeReason: null,
-        });
-        approvedShiftsCount++;
-      }
-      showToast(
-        `Đã xác nhận bàn giao ${approvedShiftsCount} ca. Các khoản chưa ghi sổ sẽ được ghi nhận khi khóa sổ ngày.`,
-        'success'
-      );
-      await fetchShiftHistory();
-    } catch (err: any) {
-      showToast(err?.response?.data?.message || err?.message || 'Lỗi khi duyệt tất cả các ca chờ bàn giao.', 'error');
-    } finally {
-      setIsSettlingOwnerEod(false);
-    }
-  };
 
   // Mở Modal Buộc đóng ca (Force Close) cho Chủ cửa hàng
   const handleOpenForceCloseModal = (shift: ShiftDetailResponse) => {
@@ -602,12 +250,7 @@ export const PosShiftPage: FC<PosShiftPageProps> = ({ dailyClosing }) => {
         reason: forceReason.trim(),
         notes: `Chủ cửa hàng buộc đóng ca: ${forceReason.trim()}`,
       });
-      if (dailyClosing) {
-        setBusinessDayPreview(null);
-        setPreviewRevision((revision) => revision + 1);
-        dailyClosing.onChange();
-      }
-      showToast(`Đã buộc đóng ca #${forceCloseTargetShift.shiftCode}. Các khoản chưa ghi sổ sẽ được ghi nhận khi khóa sổ ngày.`, 'success');
+      showToast(`Đã buộc đóng ca #${forceCloseTargetShift.shiftCode}. Đã ghi nhận vào sổ quỹ.`, 'success');
       setForceCloseTargetShift(null);
       setForceReason('');
       await fetchShiftHistory();
@@ -792,7 +435,7 @@ export const PosShiftPage: FC<PosShiftPageProps> = ({ dailyClosing }) => {
   return (
     <div
       className="so-list-page pos-shift-page"
-      style={dailyClosing ? { display: 'contents' } : {
+      style={{
         width: '100%',
         height: '100%',
         maxHeight: '100%',
@@ -803,7 +446,6 @@ export const PosShiftPage: FC<PosShiftPageProps> = ({ dailyClosing }) => {
         overflow: 'hidden',
       }}
     >
-      {!dailyClosing && <>
         {/* ─── 1. HEADER CHUẨN SO-LIST-HEADER (ĐỒNG BỘ STORE PRODUCT) ─── */}
         <div className="so-list-header" style={{ flexShrink: 0, marginBottom: 12 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -1776,449 +1418,6 @@ export const PosShiftPage: FC<PosShiftPageProps> = ({ dailyClosing }) => {
               </div>
             </div>
         )}
-
-          </>}
-        {/* ─── 5. MODAL BÁO CÁO CUỐI NGÀY & KẾT TOÁN CHO CHỦ TIỆM (TÁCH ĐƠN CHỦ 24/7 & KHÓA SỔ CA THEO NGÀY NGHIỆP VỤ) ─── */}
-        {isOwnerEodModalOpen && !forceCloseTargetShift && (
-          <div
-            className="pos-modal-overlay"
-            onClick={(e) => e.target === e.currentTarget && closeDailyClosing()}
-          >
-            <div className="pos-modal-dialog" role="dialog" aria-modal="true" aria-label="Chốt doanh thu ngày" style={{ maxWidth: 740, maxHeight: '90vh', overflowY: 'auto', padding: 20, fontSize: 13 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingBottom: 12, borderBottom: '1px solid #E2E8F0' }}>
-                <h3 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: '#0F172A' }}>
-                  Chốt doanh thu ngày
-                </h3>
-                <button
-                  type="button"
-                  onClick={closeDailyClosing}
-                  style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748B', padding: 4 }}
-                >
-                  <X size={18} />
-                </button>
-              </div>
-
-              <div style={{ marginTop: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
-                {/* Chi nhánh & Ngày nghiệp vụ */}
-                <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 170px', gap: 10, padding: '10px 12px', backgroundColor: '#F8FAFC', borderRadius: 8, border: '1px solid #E2E8F0', fontSize: 13 }}>
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: 12, fontWeight: 600, color: '#475569', marginBottom: 5 }}>
-                      Chi nhánh
-                    </div>
-                    <div style={{ padding: '7px 10px', border: '1px solid #E2E8F0', borderRadius: 6, background: '#FFFFFF', color: '#0F172A', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {dailyClosing?.branchName || selectedBranchName || 'Chi nhánh đang chọn'}
-                    </div>
-                  </div>
-
-                  <div>
-                    <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#475569', marginBottom: 5 }}>
-                      Ngày nghiệp vụ
-                    </label>
-                    <input
-                      type="date"
-                      className="pos-input"
-                      value={eodBusinessDate}
-                      onChange={(e) => setEodBusinessDate(e.target.value)}
-                      style={{ width: '100%', height: 34, fontSize: 13, padding: '0 8px', boxSizing: 'border-box' }}
-                    />
-                  </div>
-                </div>
-
-                {/* Thanh chọn nhanh các ngày đang có ca đã đóng chờ duyệt */}
-                {pendingDatesSummary.length > 0 && (
-                  <div style={{ padding: '8px 12px', backgroundColor: '#FFFFFF', border: '1px solid #E2E8F0', borderLeft: '3px solid #D97706', borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, fontSize: 12 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
-                      <span style={{ fontWeight: 600, color: '#334155' }}>Ngày có ca chờ duyệt:</span>
-                      {pendingDatesSummary.map((item) => (
-                        <button
-                          key={item.date}
-                          type="button"
-                          onClick={() => setEodBusinessDate(item.date)}
-                          style={{
-                            padding: '3px 8px',
-                            borderRadius: 6,
-                            fontSize: 11.5,
-                            fontWeight: 600,
-                            cursor: 'pointer',
-                            border: eodBusinessDate === item.date ? '1.5px solid #0F766E' : '1px solid #CBD5E1',
-                            backgroundColor: eodBusinessDate === item.date ? '#F8FAFC' : '#FFFFFF',
-                            color: eodBusinessDate === item.date ? '#0F766E' : '#334155',
-                          }}
-                        >
-                          {item.date} ({item.count} ca)
-                        </button>
-                      ))}
-                    </div>
-                    <button
-                      type="button"
-                      disabled={isSettlingOwnerEod}
-                      onClick={handleApproveAllPendingShifts}
-                      style={{
-                        padding: '5px 10px',
-                        borderRadius: 6,
-                        border: 'none',
-                        backgroundColor: '#0F766E',
-                        color: '#FFFFFF',
-                        fontSize: 11.5,
-                        fontWeight: 600,
-                        cursor: isSettlingOwnerEod ? 'not-allowed' : 'pointer',
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      {isSettlingOwnerEod
-                        ? 'Đang xử lý...'
-                        : `Duyệt tất cả ${pendingEmployeeShifts.length} ca (${formatVND(pendingEmployeeCashDrop)})`}
-                    </button>
-                  </div>
-                )}
-
-                {/* MỤC 1: ĐƠN CHỦ TỰ BÁN */}
-                <details style={{ backgroundColor: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '10px 14px', fontSize: 13 }}>
-                  <summary style={{ cursor: 'pointer', fontWeight: 700, color: '#0F172A', fontVariantNumeric: 'tabular-nums' }}>
-                    Đơn Chủ tự bán: {ownerUnsettled?.unsettledOrdersCount || 0} đơn · {formatVND(ownerUnsettled?.totalRevenue || 0)}
-                  </summary>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 10, paddingTop: 8, borderTop: '1px solid #F1F5F9' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5 }}>
-                      <span style={{ color: '#475569' }}>Tiền mặt</span>
-                      <strong style={{ color: '#0F172A', fontVariantNumeric: 'tabular-nums' }}>{formatVND(ownerUnsettled?.cashRevenue || 0)}</strong>
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5 }}>
-                      <span style={{ color: '#475569' }}>Chuyển khoản</span>
-                      <strong style={{ color: '#0F172A', fontVariantNumeric: 'tabular-nums' }}>{formatVND(ownerUnsettled?.bankRevenue || 0)}</strong>
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 4, paddingTop: 6, borderTop: '1px dashed #E2E8F0', fontSize: 12.5 }}>
-                      <span style={{ fontWeight: 600, color: '#334155' }}>Tổng chờ kết toán</span>
-                      <strong style={{ color: '#0F766E', fontVariantNumeric: 'tabular-nums' }}>{formatVND(ownerUnsettled?.totalRevenue || 0)}</strong>
-                    </div>
-                  </div>
-                </details>
-
-                {isLoadingBusinessDayPreview && (
-                  <div role="status" style={{ padding: 12, borderRadius: 8, background: '#F8FAFC', color: '#475569', border: '1px solid #E2E8F0' }}>
-                    Đang tải số liệu...
-                  </div>
-                )}
-                {businessDayPreviewError && (
-                  <div role="alert" style={{ padding: 12, borderRadius: 8, background: '#FEF2F2', color: '#B91C1C', border: '1px solid #FECACA' }}>
-                    {businessDayPreviewError}
-                  </div>
-                )}
-                {businessDayPreview && (
-                  <div style={{ backgroundColor: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, display: 'grid', gap: 12, fontSize: 13 }}>
-                    <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13.5 }}>Tổng quan trong ngày</div>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 8 }}>
-                      {[
-                        ['Tiền mặt', businessDayPreview.totalCashSales],
-                        ['Chuyển khoản', businessDayPreview.totalBankSales],
-                        ['Thu khác', businessDayPreview.totalCashIn],
-                        ['Chi từ ca', businessDayPreview.totalCashOut],
-                      ].map(([label, amount]) => (
-                        <div key={String(label)} style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '9px 10px' }}>
-                          <div style={{ color: '#64748B', fontSize: 12, marginBottom: 4 }}>{label}</div>
-                          <b style={{ color: '#0F172A', fontSize: 14, fontVariantNumeric: 'tabular-nums' }}>{formatVND(Number(amount))}</b>
-                        </div>
-                      ))}
-                    </div>
-                    <div style={{ color: '#64748B', fontSize: 12.5, fontVariantNumeric: 'tabular-nums' }}>
-                      Hoàn từ két quầy: <b style={{ color: '#334155' }}>{formatVND(businessDayPreview.shiftReturnRefunds ?? 0)}</b>
-                      {' · '}Hoàn từ két sắt: <b style={{ color: '#334155' }}>{formatVND(businessDayPreview.safeReturnRefunds ?? 0)}</b>
-                    </div>
-                    <div style={{ borderTop: '1px dashed #CBD5E1', paddingTop: 10 }}>
-                      <div style={{ fontWeight: 700, marginBottom: 8, color: '#0F172A', fontSize: 13 }}>Tiền thực đếm</div>
-                      {businessDayPreview.funds.length === 0
-                        ? <span style={{ color: '#64748B' }}>Chưa có quỹ hoạt động tại chi nhánh.</span>
-                        : businessDayPreview.funds.map((fund) => (
-                          <div key={fund.fundId} style={{ display: 'grid', gridTemplateColumns: 'minmax(140px, 1fr) auto minmax(150px, 190px)', alignItems: 'center', gap: 12, padding: '4px 0' }}>
-                            <span style={{ color: '#334155', fontWeight: 500 }}>{fund.fundName}</span>
-                            <span style={{ color: '#475569', fontSize: 12.5, fontVariantNumeric: 'tabular-nums' }}>Dự kiến: <b style={{ color: '#0F172A' }}>{formatVND(fund.expectedCash)}</b></span>
-                            {fund.requiresPhysicalCount ? (
-                              <label style={{ display: 'grid', gap: 3, fontSize: 11.5, color: '#475569' }}>
-                                Thực tế (VNĐ)
-                                <input
-                                  aria-label={`Tiền thực đếm quỹ ${fund.fundName}`}
-                                  type="number"
-                                  min="0"
-                                  step="any"
-                                  value={businessDayFundCounts[fund.fundId] ?? ''}
-                                  onChange={(event) => setBusinessDayFundCounts((current) => ({ ...current, [fund.fundId]: event.target.value }))}
-                                  style={{ padding: '7px 9px', border: '1px solid #CBD5E1', borderRadius: 6, background: '#FFFFFF', color: '#0F172A', fontVariantNumeric: 'tabular-nums' }}
-                                />
-                              </label>
-                            ) : <span style={{ color: '#64748B', fontSize: 12 }}>Không cần đếm</span>}
-                          </div>
-                        ))}
-                    </div>
-                    {businessDayPreview.blockers.length > 0 && (
-                      <div role="alert" style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderLeft: '3px solid #D97706', borderRadius: 8, padding: 10 }}>
-                        <div style={{ fontWeight: 700, color: '#0F172A', marginBottom: 6, fontSize: 12.5 }}>Việc cần xử lý trước khi khóa sổ</div>
-                        {businessDayPreview.blockers.map((blocker) => (
-                          <div key={`${blocker.code}-${blocker.entityId}`} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '3px 0', fontSize: 12.5, color: '#334155' }}>
-                            <span>{blocker.displayName} — {blocker.status}{blocker.amount != null ? ` — ${formatVND(blocker.amount)}` : ''}</span>
-                            {blocker.actionPath && <button type="button" onClick={() => navigate(blocker.actionPath!)} style={{ border: 0, background: 'none', color: '#0F766E', fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap' }}>Xem/Xử lý</button>}
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* MỤC 2: TÌNH TRẠNG CA BÁN HÀNG */}
-                <div style={{ backgroundColor: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: 14, display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ fontWeight: 700, color: '#0F172A' }}>
-                      Tình trạng ca bán hàng ({eodBusinessDate})
-                    </span>
-                    <span style={{ fontSize: 12.5, fontWeight: 600, color: '#475569' }}>
-                      {businessDateMetrics.totalShifts} ca · {businessDateMetrics.pendingCount} chờ duyệt
-                    </span>
-                  </div>
-
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5 }}>
-                    <span style={{ color: '#475569' }}>Tiền mặt bàn giao (chờ duyệt)</span>
-                    <strong style={{ color: '#0F172A', fontVariantNumeric: 'tabular-nums' }}>{formatVND(businessDateMetrics.pendingCashDrop)}</strong>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5 }}>
-                    <span style={{ color: '#475569' }}>Doanh thu chuyển khoản</span>
-                    <strong style={{ color: '#0F172A', fontVariantNumeric: 'tabular-nums' }}>{formatVND(businessDateMetrics.totalBankRev)}</strong>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5 }}>
-                    <span style={{ color: '#475569' }}>Tổng chênh lệch két</span>
-                    <strong style={{ color: businessDateMetrics.totalDiscrepancy < 0 ? '#DC2626' : '#0F172A', fontVariantNumeric: 'tabular-nums' }}>
-                      {businessDateMetrics.totalDiscrepancy > 0
-                        ? `+${formatVND(businessDateMetrics.totalDiscrepancy)}`
-                        : formatVND(businessDateMetrics.totalDiscrepancy)}
-                    </strong>
-                  </div>
-
-                  {openShiftsForBusinessDate.length > 0 && (
-                    <div style={{ marginTop: 4, padding: '8px 10px', backgroundColor: '#FEF2F2', border: '1px solid #FECACA', borderRadius: 6, color: '#991B1B', fontSize: 12 }}>
-                      <div style={{ fontWeight: 600, marginBottom: 6 }}>
-                        Đang có {openShiftsForBusinessDate.length} ca chưa đóng:
-                      </div>
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                        {openShiftsForBusinessDate.map((os) => (
-                          <div key={os.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, backgroundColor: '#FFFFFF', padding: '5px 8px', borderRadius: 4, border: '1px solid #FECACA', color: '#0F172A' }}>
-                            <span>
-                              <b>#{os.shiftCode}</b> ({os.shiftName}) · Mở lúc {formatDate(os.openedAtUtc)}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                handleOpenForceCloseModal(os);
-                              }}
-                              style={{
-                                padding: '3px 8px',
-                                borderRadius: 4,
-                                border: '1px solid #DC2626',
-                                backgroundColor: '#FFFFFF',
-                                color: '#DC2626',
-                                fontSize: 11.5,
-                                fontWeight: 600,
-                                cursor: 'pointer',
-                                whiteSpace: 'nowrap',
-                              }}
-                            >
-                              Buộc đóng ca này
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginTop: 4, paddingTop: 8, borderTop: '1px dashed #E2E8F0' }}>
-                    <span style={{ fontSize: 12, color: '#64748B' }}>
-                      {pendingShiftsForBusinessDate.length > 0
-                        ? `Còn ${pendingShiftsForBusinessDate.length} ca chờ xác nhận bàn giao.`
-                        : openShiftsForBusinessDate.length > 0
-                          ? 'Cần đóng các ca đang mở trước khi khóa sổ.'
-                          : 'Các ca đã duyệt xong.'}
-                    </span>
-                    {(() => {
-                      const isCurrentDayClosed = businessDayHistory.some(
-                        (h) => String(h.status || '').toUpperCase() === 'CLOSED'
-                      );
-                      const isButtonDisabled =
-                        isSettlingOwnerEod ||
-                        isLoadingBusinessDayPreview ||
-                        !businessDayPreview ||
-                        (isCurrentDayClosed && pendingShiftsForBusinessDate.length === 0);
-                      return (
-                        <button
-                          type="button"
-                          disabled={isButtonDisabled}
-                          title={
-                            isCurrentDayClosed && pendingShiftsForBusinessDate.length === 0
-                              ? 'Ngày nghiệp vụ này đã được khóa sổ'
-                              : businessDayPreview?.blockers.length
-                                ? 'Bấm để xem lý do chưa thể khóa sổ'
-                                : 'Khóa sổ ngày nghiệp vụ'
-                          }
-                          onClick={handleApproveBusinessDateShifts}
-                          style={{
-                            padding: '7px 14px',
-                            borderRadius: 6,
-                            border: 'none',
-                            backgroundColor: isButtonDisabled ? '#94A3B8' : '#0F766E',
-                            color: '#FFFFFF',
-                            fontSize: 12.5,
-                            fontWeight: 600,
-                            cursor: isButtonDisabled ? 'not-allowed' : 'pointer',
-                            whiteSpace: 'nowrap',
-                          }}
-                        >
-                          {isSettlingOwnerEod
-                            ? 'Đang xử lý...'
-                            : isCurrentDayClosed && pendingShiftsForBusinessDate.length === 0
-                              ? 'Đã khóa sổ ngày'
-                              : pendingShiftsForBusinessDate.length > 0
-                                ? `Xác nhận bàn giao (${pendingShiftsForBusinessDate.length} ca)`
-                                : 'Khóa sổ ngày'}
-                        </button>
-                      );
-                    })()}
-                  </div>
-                </div>
-
-                {businessDayHistory.length > 0 && (
-                  <details style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: '10px 14px', fontSize: 13, backgroundColor: '#FFFFFF' }}>
-                    <summary style={{ color: '#0F172A', fontWeight: 700, cursor: 'pointer' }}>Lịch sử khóa sổ ({businessDayHistory.length})</summary>
-                    {businessDayHistory.map((closing) => (
-                      <div key={closing.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center', padding: '8px 0', borderTop: '1px solid #F1F5F9', fontSize: 12.5, color: '#334155' }}>
-                        <span><b>Phiên bản {closing.version}</b> · {closing.referenceCode} · {closing.status}{closing.reopenReason ? ` · ${closing.reopenReason}` : ''}</span>
-                      </div>
-                    ))}
-                  </details>
-                )}
-
-                <div>
-                  <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#475569', marginBottom: 4 }}>
-                    Ghi chú (tùy chọn)
-                  </label>
-                  <input
-                    type="text"
-                    className="pos-input"
-                    value={ownerEodNote}
-                    onChange={(e) => setOwnerEodNote(e.target.value)}
-                    placeholder="Nhập ghi chú kết toán..."
-                    style={{ width: '100%', height: 36, fontSize: 13, boxSizing: 'border-box' }}
-                  />
-                </div>
-
-                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 4 }}>
-                  <button
-                    type="button"
-                    className="pos-btn-secondary"
-                    onClick={closeDailyClosing}
-                  >
-                    Đóng
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* ─── 5B. HỘP THOẠI XÁC NHẬN KHÓA SỔ NGÀY NGHIỆP VỤ ─── */}
-        {isConfirmCloseDayOpen && businessDayPreview && (() => {
-          const countableFunds = businessDayPreview.funds.filter((f) => f.requiresPhysicalCount);
-          const totalExpected = countableFunds.reduce((sum, f) => sum + (f.expectedCash || 0), 0);
-          const totalActual = countableFunds.reduce((sum, f) => sum + (Number(businessDayFundCounts[f.fundId]) || 0), 0);
-          const diff = totalActual - totalExpected;
-          return (
-            <div
-              className="pos-modal-overlay"
-              style={{ zIndex: 10050 }}
-              onClick={(e) => e.target === e.currentTarget && !isSettlingOwnerEod && setIsConfirmCloseDayOpen(false)}
-            >
-              <div className="pos-modal-dialog" style={{ maxWidth: 480, maxHeight: '90vh', overflowY: 'auto', padding: 20 }}>
-                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, paddingBottom: 12, borderBottom: '1px solid #E2E8F0' }}>
-                  <div style={{ width: 32, height: 32, borderRadius: 8, backgroundColor: '#F1F5F9', border: '1px solid #E2E8F0', color: '#334155', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                    <AlertTriangle size={16} />
-                  </div>
-                  <div style={{ flex: 1 }}>
-                    <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#0F172A' }}>
-                      Xác nhận khóa sổ ngày {eodBusinessDate}
-                    </h3>
-                    <div style={{ fontSize: 12.5, color: '#64748B', marginTop: 2 }}>
-                      {dailyClosing?.branchName || selectedBranchName || 'Chi nhánh đang chọn'}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={isSettlingOwnerEod}
-                    onClick={() => setIsConfirmCloseDayOpen(false)}
-                    style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748B' }}
-                  >
-                    <X size={18} />
-                  </button>
-                </div>
-
-                <div style={{ marginTop: 14, display: 'flex', flexDirection: 'column', gap: 12, fontSize: 13 }}>
-                  <div style={{ padding: '10px 12px', borderRadius: 8, backgroundColor: '#FFFFFF', border: '1px solid #E2E8F0', borderLeft: '3px solid #DC2626', color: '#334155', lineHeight: 1.5 }}>
-                    Sau khi khóa sổ, không thể mở ca mới, bán hàng, đặt trước hoặc đổi trả trong ngày <b>{eodBusinessDate}</b> và <b>không thể mở lại</b>.
-                  </div>
-
-                  {countableFunds.length > 0 && (
-                    <div style={{ padding: '10px 12px', borderRadius: 8, backgroundColor: '#F8FAFC', border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: 6 }}>
-                      <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 12.5 }}>Đối chiếu tiền mặt kiểm đếm</div>
-                      {countableFunds.map((fund) => {
-                        const actual = Number(businessDayFundCounts[fund.fundId]) || 0;
-                        const fundDiff = actual - (fund.expectedCash || 0);
-                        return (
-                          <div key={fund.fundId} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5 }}>
-                            <span style={{ color: '#475569' }}>{fund.fundName}</span>
-                            <span style={{ fontWeight: 600, color: '#0F172A', fontVariantNumeric: 'tabular-nums' }}>
-                              {formatVND(actual)}{' '}
-                              <span style={{ fontWeight: 600, color: fundDiff === 0 ? '#0F766E' : '#DC2626' }}>
-                                ({fundDiff === 0 ? 'Khớp sổ' : `${fundDiff > 0 ? '+' : ''}${formatVND(fundDiff)}`})
-                              </span>
-                            </span>
-                          </div>
-                        );
-                      })}
-                      <div style={{ borderTop: '1px dashed #CBD5E1', paddingTop: 6, marginTop: 2, display: 'flex', justifyContent: 'space-between', fontSize: 12.5 }}>
-                        <span style={{ color: '#334155', fontWeight: 600 }}>Tổng chênh lệch két</span>
-                        <strong style={{ color: diff === 0 ? '#0F766E' : '#DC2626', fontVariantNumeric: 'tabular-nums' }}>
-                          {diff > 0 ? `+${formatVND(diff)}` : formatVND(diff)}
-                        </strong>
-                      </div>
-                    </div>
-                  )}
-
-                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 4 }}>
-                    <button
-                      type="button"
-                      className="pos-btn-secondary"
-                      disabled={isSettlingOwnerEod}
-                      onClick={() => setIsConfirmCloseDayOpen(false)}
-                    >
-                      Quay lại
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isSettlingOwnerEod}
-                      onClick={handleConfirmCloseBusinessDay}
-                      style={{
-                        padding: '8px 16px',
-                        borderRadius: 6,
-                        border: 'none',
-                        backgroundColor: '#0F766E',
-                        color: '#FFFFFF',
-                        fontSize: 13,
-                        fontWeight: 600,
-                        cursor: isSettlingOwnerEod ? 'not-allowed' : 'pointer',
-                      }}
-                    >
-                      {isSettlingOwnerEod ? 'Đang khóa sổ...' : 'Xác nhận khóa sổ ngày'}
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          );
-        })()}
-
 
         {/* ─── 6. MODAL BUỘC ĐÓNG CA (FORCE CLOSE) DÀNH CHO CHỦ CỬA HÀNG KHI NHÂN VIÊN QUÊN CHỐT CA ─── */}
         {forceCloseTargetShift && (
