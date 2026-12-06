@@ -30,12 +30,11 @@ describe('Sổ quỹ dùng dữ liệu từ API', () => {
     expect(result.totalItems).toBe(28);
   });
 
-  it('chuyển tiếp lỗi khi tải sổ hoặc tải tổng hợp', async () => {
+  it('chuyển tiếp lỗi khi tải sổ quỹ', async () => {
     const failure = new Error('API unavailable');
     vi.spyOn(financeHttpClient, 'get').mockRejectedValue(failure);
 
     await expect(cashbookService.getTransactions()).rejects.toBe(failure);
-    await expect(cashbookService.getSummaryKPI()).rejects.toBe(failure);
   });
 
   it('chuyển tiếp lỗi chuyển quỹ và gạch bỏ, không ghi dữ liệu cục bộ', async () => {
@@ -111,39 +110,5 @@ describe('Sổ quỹ dùng dữ liệu từ API', () => {
     expect(result.items[0].sourceType).toBe('MANUAL');
     expect(result.items[0].category).toBe('Thu nhập khác');
     expect(result.items[0].counterpartyType).toBeNull();
-  });
-
-  it('getAllTransactionsForExport tải đủ tất cả các trang 500 bản ghi khớp bộ lọc hiện tại', async () => {
-    const makeBatch = (startIdx: number, count: number) =>
-      Array.from({ length: count }, (_, idx) => ({
-        id: `tx-${startIdx + idx}`,
-        entryCode: `PT-${startIdx + idx}`,
-        accountId: 'safe-1',
-        accountType: 'Safe',
-        accountName: 'Két sắt CN1',
-        entryType: 'Receipt',
-        amount: 100_000,
-        balanceAfter: 1_000_000,
-        sourceType: 'MANUAL',
-        referenceCode: `REF-${startIdx + idx}`,
-        description: 'Thu bán hàng',
-        occurredAtUtc: '2026-12-04T08:00:00Z',
-      }));
-
-    const get = vi
-      .spyOn(financeHttpClient, 'get')
-      .mockResolvedValueOnce({ data: { data: makeBatch(1, 500), totalItems: 620 } })
-      .mockResolvedValueOnce({ data: { data: makeBatch(501, 120), totalItems: 620 } });
-
-    const allItems = await cashbookService.getAllTransactionsForExport({ fundType: 'SAFE' });
-
-    expect(get).toHaveBeenCalledTimes(2);
-    expect(get).toHaveBeenNthCalledWith(1, '/cashbook/entries', {
-      params: { page: 1, pageSize: 500, fundType: 'SAFE' },
-    });
-    expect(get).toHaveBeenNthCalledWith(2, '/cashbook/entries', {
-      params: { page: 2, pageSize: 500, fundType: 'SAFE' },
-    });
-    expect(allItems).toHaveLength(620);
   });
 });

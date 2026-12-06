@@ -1,20 +1,16 @@
 import type {
   CashAccount,
   CashbookFilterParams,
-  CashbookSummaryKPI,
   CounterpartyType,
   CreatePaymentDTO,
   CreateReceiptDTO,
   CreateVoucherDTO,
-  DrawerTransferContext,
-  DrawerTransferRequest,
-  DrawerTransferResult,
   FundTransferDTO,
+  FundTransferResult,
   LedgerTransaction,
 } from '../types/cashbook.types';
 import { financeHttpClient } from '../../../api/financeHttpClient';
 import { generateUuidV7 } from '../../../utils/uuid';
-import { buildCashbookCsv } from '../utils/cashbookCsv';
 
 // =============================================================================
 // 1. KIỂU DỮ LIỆU RESPONSE TỪ BACKEND (khớp 1-1 với CashbookDtos.cs)
@@ -63,29 +59,6 @@ export interface BackendCashAccountResponse {
   isSafeDeposit: boolean;
 }
 
-export interface BackendCashbookSummaryResponse {
-  totalOpeningBalance: number;
-  totalReceipts: number;
-  totalPayments: number;
-  totalClosingBalance: number;
-  totalCashInDrawers: number;
-  totalBankDeposits: number;
-  totalSafeDepositBalance: number;
-}
-
-interface BackendDrawerTransferContextResponse {
-  branchId: string;
-  mode: 'SETUP' | 'TILL_TOP_UP' | 'BLOCKED';
-  statusMessage: string;
-  canTransfer: boolean;
-  allowReverseDirection: boolean;
-  safeAccount?: BackendCashAccountResponse | null;
-  tillAccount?: BackendCashAccountResponse | null;
-  activeShiftId?: string | null;
-  activeShiftCode?: string | null;
-  isEmployeeShift: boolean;
-}
-
 const VALID_COUNTERPARTY_TYPES = new Set<CounterpartyType>([
   'CUSTOMER',
   'SUPPLIER',
@@ -94,10 +67,6 @@ const VALID_COUNTERPARTY_TYPES = new Set<CounterpartyType>([
   'INTERNAL',
   'OTHER',
 ]);
-
-/** Kích thước mỗi lô tải khi Xuất Excel toàn kỳ (khớp giới hạn tối đa 500 bản ghi/trang ở Backend). */
-const EXPORT_BATCH_SIZE = 500;
-const EXPORT_MAX_PAGES = 20;
 
 // =============================================================================
 // 2. HÀM CHUẨN HÓA DỮ LIỆU 1-1 TỪ BACKEND DTO (không bịa hay suy diễn thêm field)
@@ -264,31 +233,6 @@ export const cashbookService = {
     };
   },
 
-  /**
-   * Tải đầy đủ toàn bộ giao dịch khớp bộ lọc hiện tại để Xuất Excel (CSV).
-   * Tự động lặp theo lô 500 bản ghi/trang thay vì chỉ xuất 10 dòng đang hiển thị trên bảng.
-   */
-  async getAllTransactionsForExport(
-    params: CashbookFilterParams = {}
-  ): Promise<LedgerTransaction[]> {
-    const allItems: LedgerTransaction[] = [];
-
-    for (let currentPage = 1; currentPage <= EXPORT_MAX_PAGES; currentPage++) {
-      const pageResult = await this.getTransactions(params, currentPage, EXPORT_BATCH_SIZE);
-      allItems.push(...pageResult.items);
-
-      // Dừng ngay khi đã gom đủ tổng số bản ghi hoặc trang trả về ít hơn kích thước lô
-      if (
-        allItems.length >= pageResult.totalItems ||
-        pageResult.items.length < EXPORT_BATCH_SIZE
-      ) {
-        break;
-      }
-    }
-
-    return allItems;
-  },
-
   /** Lập Phiếu thu thủ công vào Két sắt (Safe) hoặc Ngân hàng (Bank). */
   async createReceipt(
     dto: CreateReceiptDTO,
@@ -335,16 +279,16 @@ export const cashbookService = {
     return mapBackendEntryToLedgerTransaction(res.data.data);
   },
 
-  /** Chuyển tiền nội bộ giữa Két sắt <-> Ngân hàng hoặc giữa hai Tài khoản ngân hàng. */
+  /** Chuyển tiền nội bộ giữa hai tài khoản quỹ bất kỳ (Két sắt, Két quầy, Ngân hàng). */
   async transferFunds(
     dto: FundTransferDTO,
     idempotencyKey = generateUuidV7()
-  ): Promise<{ payment: LedgerTransaction; receipt: LedgerTransaction }> {
+  ): Promise<FundTransferResult> {
     if (dto.amount <= 0) {
       throw new Error('Số tiền chuyển quỹ phải lớn hơn 0');
     }
     if (dto.fromAccountId === dto.toAccountId) {
-      throw new Error('Tài khoản nguồn và tài khoản đích không được trùng nhau');
+      throw new Error('Quỹ nguồn và quỹ đích không được trùng nhau');
     }
 
     const res = await financeHttpClient.post<{
@@ -364,90 +308,4 @@ export const cashbookService = {
       receipt: mapBackendEntryToLedgerTransaction(res.data.data.receipt),
     };
   },
-
-  /** Lấy trạng thái cho phép chuyển giữa hai két (SETUP / TILL_TOP_UP / BLOCKED) từ Backend. */
-  async getDrawerTransferContext(branchId: string): Promise<DrawerTransferContext> {
-    const res = await financeHttpClient.get<{ data: BackendDrawerTransferContextResponse }>(
-      '/cashbook/drawer-transfers/context',
-      { params: { branchId } }
-    );
-    const data = res.data.data;
-    return {
-      branchId: data.branchId,
-      mode: data.mode,
-      statusMessage: data.statusMessage,
-      canTransfer: data.canTransfer,
-      allowReverseDirection: data.allowReverseDirection,
-      safeAccount: data.safeAccount ? mapBackendAccount(data.safeAccount) : null,
-      tillAccount: data.tillAccount ? mapBackendAccount(data.tillAccount) : null,
-      activeShiftId: data.activeShiftId ?? null,
-      activeShiftCode: data.activeShiftCode ?? null,
-      isEmployeeShift: data.isEmployeeShift,
-    };
-  },
-
-  /** Chuyển tiền nguyên tử giữa 2 két cùng chi nhánh (SETUP hoặc TILL_TOP_UP) dùng chung OperationId. */
-  async transferBetweenDrawers(
-    dto: DrawerTransferRequest,
-    idempotencyKey = generateUuidV7()
-  ): Promise<DrawerTransferResult> {
-    if (dto.amount <= 0) {
-      throw new Error('Số tiền chuyển giữa hai két phải lớn hơn 0');
-    }
-
-    const res = await financeHttpClient.post<{
-      data: {
-        operationId: string;
-        purpose: string;
-        branchId: string;
-        shiftId?: string | null;
-        payment: BackendCashbookEntryResponse;
-        receipt: BackendCashbookEntryResponse;
-      };
-    }>('/cashbook/drawer-transfers', dto, {
-      headers: { 'Idempotency-Key': idempotencyKey },
-    });
-
-    const data = res.data.data;
-    return {
-      operationId: data.operationId,
-      purpose: data.purpose,
-      branchId: data.branchId,
-      shiftId: data.shiftId ?? null,
-      payment: mapBackendEntryToLedgerTransaction(data.payment),
-      receipt: mapBackendEntryToLedgerTransaction(data.receipt),
-    };
-  },
-
-  /** Lấy 4 chỉ số KPI tổng hợp đầu trang Sổ quỹ (Đầu kỳ, Tổng thu, Tổng chi, Tồn cuối kỳ). */
-  async getSummaryKPI(
-    branchId?: string,
-    fundType?: CashbookFilterParams['fundType'],
-    startDate?: string,
-    endDate?: string
-  ): Promise<CashbookSummaryKPI> {
-    const params: Record<string, unknown> = {};
-    if (branchId && branchId !== 'ALL') params.branchId = branchId;
-    if (fundType && fundType !== 'ALL') params.fundType = fundType;
-    if (startDate) params.fromDate = `${startDate}T00:00:00+07:00`;
-    if (endDate) params.toDate = `${endDate}T23:59:59.999999+07:00`;
-
-    const res = await financeHttpClient.get<{ data: BackendCashbookSummaryResponse }>(
-      '/cashbook/summary',
-      { params }
-    );
-    const summary = res.data.data;
-    return {
-      totalOpeningBalance: Number(summary.totalOpeningBalance),
-      totalReceipts: Number(summary.totalReceipts),
-      totalPayments: Number(summary.totalPayments),
-      totalClosingBalance: Number(summary.totalClosingBalance),
-      totalCashInDrawers: Number(summary.totalCashInDrawers),
-      totalBankDeposits: Number(summary.totalBankDeposits),
-      totalSafeDepositBalance: Number(summary.totalSafeDepositBalance),
-    };
-  },
-
-  /** Ủy quyền xuất CSV sang tiện ích chuyên biệt utils/cashbookCsv.ts (giữ tương thích caller cũ). */
-  exportCashbookToCSV: buildCashbookCsv,
 };

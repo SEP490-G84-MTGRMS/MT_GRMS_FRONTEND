@@ -58,7 +58,6 @@ describe('CashbookPage (Giao diện Sổ quỹ thu chi chuẩn thiết kế)', (
         isActive: true,
       },
     ]);
-    const summarySpy = vi.spyOn(cashbookService, 'getSummaryKPI');
     const txSpy = vi.spyOn(cashbookService, 'getTransactions').mockResolvedValue({
       items: [
         {
@@ -98,7 +97,6 @@ describe('CashbookPage (Giao diện Sổ quỹ thu chi chuẩn thiết kế)', (
     expect(screen.queryByText('Tổng thu trong kỳ')).toBeNull();
     expect(screen.queryByText('Tổng chi trong kỳ')).toBeNull();
     expect(screen.queryByText('Tồn quỹ cuối kỳ')).toBeNull();
-    expect(summarySpy).not.toHaveBeenCalled();
 
     // Nút Tìm kiếm và Đặt lại trên thanh lọc chỉ hiển thị icon
     const searchBtn = screen.getByRole('button', { name: 'Tìm kiếm' });
@@ -130,9 +128,8 @@ describe('CashbookPage (Giao diện Sổ quỹ thu chi chuẩn thiết kế)', (
     expect(screen.getByRole('heading', { name: 'Lập phiếu chi' })).toBeTruthy();
   });
 
-  it('chuyển trang chỉ gọi lại getTransactions, không gọi thừa getCashAccounts và không gọi getSummaryKPI', async () => {
+  it('chuyển trang chỉ gọi lại getTransactions, không gọi thừa getCashAccounts', async () => {
     const accountsSpy = vi.spyOn(cashbookService, 'getCashAccounts').mockResolvedValue([]);
-    const summarySpy = vi.spyOn(cashbookService, 'getSummaryKPI');
     const txSpy = vi.spyOn(cashbookService, 'getTransactions').mockResolvedValue({
       items: [
         {
@@ -165,7 +162,6 @@ describe('CashbookPage (Giao diện Sổ quỹ thu chi chuẩn thiết kế)', (
 
     await waitFor(() => expect(screen.getByText('PT-PAGE-01')).toBeTruthy());
     expect(accountsSpy).toHaveBeenCalledTimes(1);
-    expect(summarySpy).not.toHaveBeenCalled();
     expect(txSpy).toHaveBeenCalledTimes(1);
 
     // Bấm sang trang 2: chỉ gọi lại getTransactions(filter, 2, 10)
@@ -175,20 +171,10 @@ describe('CashbookPage (Giao diện Sổ quỹ thu chi chuẩn thiết kế)', (
       expect(txSpy).toHaveBeenCalledWith(expect.any(Object), 2, 10)
     );
     expect(accountsSpy).toHaveBeenCalledTimes(1);
-    expect(summarySpy).not.toHaveBeenCalled();
   });
 
   it('hiển thị đúng thông báo lỗi vietnameseMessage từ Backend thay vì nuốt lỗi chung chung', async () => {
     vi.spyOn(cashbookService, 'getCashAccounts').mockResolvedValue([]);
-    vi.spyOn(cashbookService, 'getSummaryKPI').mockResolvedValue({
-      totalOpeningBalance: 0,
-      totalReceipts: 0,
-      totalPayments: 0,
-      totalClosingBalance: 0,
-      totalCashInDrawers: 0,
-      totalBankDeposits: 0,
-      totalSafeDepositBalance: 0,
-    });
     const enhancedErr = Object.assign(new Error('Request failed'), {
       vietnameseMessage: 'Bạn không có quyền truy cập sổ quỹ chi nhánh này.',
     });
@@ -207,44 +193,42 @@ describe('CashbookPage (Giao diện Sổ quỹ thu chi chuẩn thiết kế)', (
     );
   });
 
-  it('nút Xuất Excel gọi getAllTransactionsForExport để xuất toàn bộ dữ liệu theo bộ lọc', async () => {
-    vi.spyOn(cashbookService, 'getCashAccounts').mockResolvedValue([]);
-    vi.spyOn(cashbookService, 'getSummaryKPI').mockResolvedValue({
-      totalOpeningBalance: 0,
-      totalReceipts: 0,
-      totalPayments: 0,
-      totalClosingBalance: 0,
-      totalCashInDrawers: 0,
-      totalBankDeposits: 0,
-      totalSafeDepositBalance: 0,
-    });
-    vi.spyOn(cashbookService, 'getTransactions').mockResolvedValue({
-      items: [],
-      totalItems: 0,
-    });
-    const exportSpy = vi.spyOn(cashbookService, 'getAllTransactionsForExport').mockResolvedValue([
+  it('không còn nút Xuất Excel, In phiếu và Lưu & In thừa phạm vi lõi trên trang Sổ quỹ', async () => {
+    vi.spyOn(cashbookService, 'getCashAccounts').mockResolvedValue([
       {
-        id: 'tx-exp-1',
-        transactionCode: 'PT-EXP-01',
-        accountId: 'safe-1',
-        accountName: 'Két sắt CN1',
+        id: 'safe-1',
         branchId: 'br-1',
-        transactionType: 'RECEIPT',
-        category: 'Chủ nạp thêm vốn',
-        amount: 5_000_000,
-        balanceAfter: 5_000_000,
-        counterpartyType: 'INTERNAL',
-        counterpartyName: 'Chủ tiệm',
-        description: 'Nạp vốn',
-        sourceType: 'MANUAL',
-        isTaxApplicable: false,
-        createdBy: 'Nguyễn Văn Chủ',
-        createdAt: new Date().toISOString(),
+        branchName: 'Chi nhánh 1',
+        accountName: 'Két sắt CN1',
+        accountType: 'CASH',
+        isSafeDeposit: true,
+        currentBalance: 5_000_000,
+        isActive: true,
       },
     ]);
-    const createObjectUrlSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:mock');
-    const revokeObjectUrlSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
-    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    vi.spyOn(cashbookService, 'getTransactions').mockResolvedValue({
+      items: [
+        {
+          id: 'tx-core-1',
+          transactionCode: 'PT-CORE-01',
+          accountId: 'safe-1',
+          accountName: 'Két sắt CN1',
+          branchId: 'br-1',
+          transactionType: 'RECEIPT',
+          category: 'Chủ nạp thêm vốn',
+          amount: 5_000_000,
+          balanceAfter: 5_000_000,
+          counterpartyType: 'INTERNAL',
+          counterpartyName: 'Chủ tiệm',
+          description: 'Nạp vốn',
+          sourceType: 'MANUAL',
+          isTaxApplicable: false,
+          createdBy: 'Nguyễn Văn Chủ',
+          createdAt: new Date().toISOString(),
+        },
+      ],
+      totalItems: 1,
+    });
 
     render(
       <MemoryRouter>
@@ -252,12 +236,17 @@ describe('CashbookPage (Giao diện Sổ quỹ thu chi chuẩn thiết kế)', (
       </MemoryRouter>
     );
 
-    await waitFor(() => expect(screen.getByText('Xuất Excel')).toBeTruthy());
-    fireEvent.click(screen.getByRole('button', { name: /Xuất Excel/i }));
+    await waitFor(() => expect(screen.getByText('PT-CORE-01')).toBeTruthy());
+    expect(screen.queryByRole('button', { name: /Xuất Excel/i })).toBeNull();
+    expect(screen.getByRole('button', { name: /Chuyển quỹ nội bộ/i })).toBeTruthy();
 
-    await waitFor(() => expect(exportSpy).toHaveBeenCalledTimes(1));
-    expect(createObjectUrlSpy).toHaveBeenCalledTimes(1);
-    expect(clickSpy).toHaveBeenCalledTimes(1);
-    expect(revokeObjectUrlSpy).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết giao dịch PT-CORE-01' }));
+    expect(screen.queryByRole('button', { name: /In phiếu/i })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Đóng chi tiết' }));
+
+    // Bấm Lập phiếu thu mở thẳng hộp thoại (không qua dropdown 2 bước) và không còn nút "+ Tạo loại mới"
+    fireEvent.click(screen.getByRole('button', { name: /Lập phiếu thu/i }));
+    expect(screen.getByRole('heading', { name: 'Lập phiếu thu' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Tạo loại mới/i })).toBeNull();
   });
 });

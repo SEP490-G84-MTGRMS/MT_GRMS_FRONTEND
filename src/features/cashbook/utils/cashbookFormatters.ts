@@ -1,7 +1,6 @@
 import type { EnhancedAxiosError } from '../../../api/financeHttpClient';
 import type {
   AccountingModeFilter,
-  CounterpartyType,
   LedgerTransaction,
 } from '../types/cashbook.types';
 
@@ -20,16 +19,6 @@ export interface TaxBadgeMeta {
   detailLabel: string;
   isCountedInTax: boolean;
 }
-
-/** Nhãn tiếng Việt cho nhóm đối tượng nộp / nhận tiền (dùng ở mẫu in phiếu). */
-export const COUNTERPARTY_TYPE_LABELS: Record<CounterpartyType, string> = {
-  CUSTOMER: 'Khách hàng',
-  SUPPLIER: 'Nhà cung cấp',
-  EMPLOYEE: 'Nhân viên',
-  TAX_AUTHORITY: 'Cơ quan thuế',
-  INTERNAL: 'Nội bộ',
-  OTHER: 'Khác',
-};
 
 /**
  * Trích xuất thông báo lỗi tiếng Việt từ response Axios (do financeHttpClient đã ánh xạ sẵn).

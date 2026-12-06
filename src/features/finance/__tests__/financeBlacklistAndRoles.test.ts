@@ -27,7 +27,7 @@ describe('Phase 8: Blacklist & Business Logic Audit (Gate 4)', () => {
         '../../customer-crm/**/*.{ts,tsx}',
         '../../service-expenses/**/*.{ts,tsx}',
         '../../reports-pnl/**/*.{ts,tsx}',
-        '../../tax-snapshot/**/*.{ts,tsx}',
+        '../../household-tax/**/*.{ts,tsx}',
         '../../pos/pages/CashierShiftDashboardPage.tsx',
       ],
       { query: '?raw', import: 'default', eager: true }

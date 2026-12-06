@@ -144,7 +144,7 @@ export const SummaryPillars: React.FC<SummaryPillarsProps> = ({
         footerLeftText="Kỳ thuế hiện tại"
         footerLeftColor="#B45309"
         ctaLabel="Kê khai thuế"
-        onClick={() => onNavigate('/store-owner/tax-snapshots')}
+        onClick={() => onNavigate('/store-owner/tax')}
       />
     </section>
   );

@@ -8,21 +8,26 @@ export interface FilterSelectOption {
 }
 
 interface CashbookFilterSelectProps {
+  id?: string;
   ariaLabel: string;
   value: string;
-  options: FilterSelectOption[];
+  options: readonly FilterSelectOption[];
   onChange: (value: string) => void;
   minWidth?: number;
   direction?: 'down' | 'up';
   compact?: boolean;
+  fullWidth?: boolean;
+  disabled?: boolean;
 }
 
 /**
  * Dropdown lọc tùy biến dùng thay native <select>:
  * - Căn giữa chữ tuyệt đối theo chiều dọc bằng flexbox.
  * - Menu xổ xuống bo nhẹ, đổ bóng dịu, đóng khi bấm ra ngoài hoặc nhấn Escape.
+ * - Hỗ trợ chế độ `fullWidth` để dùng đồng bộ ngay trong các hộp thoại (modal) Sổ quỹ.
  */
 export const CashbookFilterSelect: FC<CashbookFilterSelectProps> = ({
+  id,
   ariaLabel,
   value,
   options,
@@ -30,6 +35,8 @@ export const CashbookFilterSelect: FC<CashbookFilterSelectProps> = ({
   minWidth,
   direction = 'down',
   compact = false,
+  fullWidth = false,
+  disabled = false,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -57,31 +64,37 @@ export const CashbookFilterSelect: FC<CashbookFilterSelectProps> = ({
   const activeOption = options.find((opt) => opt.value === value) ?? options[0];
 
   return (
-    <div ref={rootRef} className="cb-select">
+    <div ref={rootRef} className={`cb-select${fullWidth ? ' cb-select--full' : ''}`}>
       <button
+        id={id}
         type="button"
         role="combobox"
+        disabled={disabled}
         aria-label={ariaLabel}
         aria-expanded={isOpen}
         aria-haspopup="listbox"
         style={minWidth ? { minWidth } : undefined}
         className={`cb-select-trigger${compact ? ' cb-select-trigger--compact' : ''}${
-          isOpen ? ' cb-select-trigger--open' : ''
-        }`}
-        onClick={() => setIsOpen((prev) => !prev)}
+          fullWidth ? ' cb-select-trigger--full' : ''
+        }${isOpen ? ' cb-select-trigger--open' : ''}`}
+        onClick={() => {
+          if (!disabled) setIsOpen((prev) => !prev);
+        }}
       >
         <span className="cb-select-label">{activeOption?.label ?? ''}</span>
         <ChevronDown
-          size={13}
+          size={14}
           className={`cb-select-chevron${isOpen ? ' cb-select-chevron--open' : ''}`}
         />
       </button>
 
-      {isOpen && (
+      {isOpen && !disabled && (
         <div
           role="listbox"
           aria-label={ariaLabel}
-          className={`cb-select-menu${direction === 'up' ? ' cb-select-menu--up' : ''}`}
+          className={`cb-select-menu${direction === 'up' ? ' cb-select-menu--up' : ''}${
+            fullWidth ? ' cb-select-menu--full' : ''
+          }`}
         >
           {options.map((opt) => {
             const isSelected = opt.value === value;

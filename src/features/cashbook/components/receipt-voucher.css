@@ -150,6 +150,23 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Dòng hiển thị số dư quỹ tách riêng bên dưới dropdown chọn tài khoản */
+.kv-account-balance {
+  font-size: 12.5px;
+  color: #475569;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding-left: 2px;
+}
+
+.kv-account-balance-value {
+  color: #059669;
+  font-weight: 700;
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+}
+
 /* Hộp chọn Loại thu/chi kiểu KiotViet có thêm mới inline */
 .kv-picker {
   position: relative;

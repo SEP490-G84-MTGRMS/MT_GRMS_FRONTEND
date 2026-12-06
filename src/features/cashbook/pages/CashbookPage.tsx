@@ -7,7 +7,7 @@ import type {
   CashbookFundTab,
   CreatePaymentDTO,
   CreateReceiptDTO,
-  DrawerTransferResult,
+  FundTransferResult,
   LedgerTransaction,
 } from '../types/cashbook.types';
 import { cashbookService } from '../services/cashbookService';
@@ -18,16 +18,13 @@ import { CashbookLedgerTable } from '../components/CashbookLedgerTable';
 import { CashVoucherDialog } from '../components/CashVoucherDialog';
 import { InternalTransferModal } from '../components/InternalTransferModal';
 import { CashbookDetailModal } from '../components/CashbookDetailModal';
-import { PrintReceiptModal } from '../components/PrintReceiptModal';
 import { AdminToast, type ToastState } from '../../admin/components/common/AdminToast';
 import {
-  extractCashbookErrorMessage,
   formatVnd,
   getStoredBranch,
   getThisMonthRange,
   type CashbookDraftFilter,
 } from '../utils/cashbookFormatters';
-import { downloadCashbookCsv } from '../utils/cashbookCsv';
 import './cashbook-funds.css';
 
 interface VoucherDialogState {
@@ -51,12 +48,10 @@ export const CashbookPage: FC = () => {
   const urlSearch = searchParams.get('search') || searchParams.get('keyword') || '';
   const urlBranchId = searchParams.get('branchId') || undefined;
 
-  // --- State chi nhánh, bộ lọc và phân trang ---
-  const [operationBranch, setOperationBranch] = useState(getStoredBranch);
+  // --- State bộ lọc và phân trang ---
   const [activeFund, setActiveFund] = useState<CashbookFundTab>('ALL');
   const [pageIndex, setPageIndex] = useState(1);
   const [pageSize, setPageSize] = useState(10);
-  const [isExporting, setIsExporting] = useState(false);
 
   // Tách draftFilter (đang nhập) và appliedFilter (đã áp dụng) để tránh gõ từng chữ đã bắn API
   const [draftFilter, setDraftFilter] = useState<CashbookDraftFilter>(() => {
@@ -78,7 +73,6 @@ export const CashbookPage: FC = () => {
   const [voucherDialog, setVoucherDialog] = useState<VoucherDialogState | null>(null);
   const [transferOpen, setTransferOpen] = useState(false);
   const [detailTx, setDetailTx] = useState<LedgerTransaction | null>(null);
-  const [printTx, setPrintTx] = useState<LedgerTransaction | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
 
   // Tách 2 luồng tải dữ liệu độc lập: đổi trang chỉ gọi /entries, không gọi lại /accounts
@@ -86,7 +80,6 @@ export const CashbookPage: FC = () => {
     accounts,
     transactions,
     totalItems,
-    filterParams,
     isTableLoading,
     isLoading,
     loadError,
@@ -105,7 +98,6 @@ export const CashbookPage: FC = () => {
     const onBranchChanged = (event: Event) => {
       const branch = (event as CustomEvent<{ id?: string; name?: string }>).detail;
       if (!branch?.id) return;
-      setOperationBranch({ id: branch.id, name: branch.name || branch.id });
       setAppliedFilter((prev) => ({ ...prev, branchId: branch.id! }));
       setPageIndex(1);
     };
@@ -144,32 +136,8 @@ export const CashbookPage: FC = () => {
     setSearchParams({}, { replace: true });
     setActiveFund('ALL');
     setDraftFilter(resetDraft);
-    setAppliedFilter({ branchId: operationBranch.id || 'ALL', ...resetDraft });
+    setAppliedFilter({ branchId: getStoredBranch().id || 'ALL', ...resetDraft });
     setPageIndex(1);
-  };
-
-  /**
-   * Xuất toàn bộ phiếu khớp bộ lọc hiện tại ra file CSV (không bị cắt chỉ còn 10 dòng trang hiện tại).
-   */
-  const handleExportExcel = async () => {
-    if (isExporting) return;
-    setIsExporting(true);
-    try {
-      const allFilteredItems = await cashbookService.getAllTransactionsForExport(filterParams);
-      if (allFilteredItems.length === 0) {
-        showToast('Không có phiếu thu chi nào trong kỳ lọc để xuất.', 'warning');
-        return;
-      }
-      downloadCashbookCsv(allFilteredItems);
-      showToast(`Đã xuất ${allFilteredItems.length} phiếu thu chi ra file CSV.`, 'success');
-    } catch (err: unknown) {
-      showToast(
-        extractCashbookErrorMessage(err, 'Không thể xuất danh sách sổ quỹ. Vui lòng thử lại.'),
-        'error'
-      );
-    } finally {
-      setIsExporting(false);
-    }
   };
 
   const handleCreateReceipt = async (dto: CreateReceiptDTO, key: string) => {
@@ -186,16 +154,7 @@ export const CashbookPage: FC = () => {
     return tx;
   };
 
-  const handleDrawerTransferSuccess = (result: DrawerTransferResult) => {
-    const label = result.purpose === 'TILL_TOP_UP' ? 'bù két giữa ca' : 'chuyển tiền thiết lập két';
-    showToast(`Đã ${label} ${formatVnd(result.payment.amount)} (${result.payment.transactionCode})`);
-    refreshAll();
-  };
-
-  const handleFundTransferSuccess = (result: {
-    payment: LedgerTransaction;
-    receipt: LedgerTransaction;
-  }) => {
+  const handleTransferSuccess = (result: FundTransferResult) => {
     showToast(
       `Đã chuyển quỹ nội bộ ${formatVnd(result.payment.amount)} (${result.payment.transactionCode})`
     );
@@ -207,8 +166,6 @@ export const CashbookPage: FC = () => {
     showToast(`Đã hủy phiếu ${tx.transactionCode} qua bút toán ${comp.transactionCode}`);
     refreshAll();
   };
-
-  const transferBranches = operationBranch.id !== 'ALL' ? [operationBranch] : [];
 
   return (
     <div className="cb-page">
@@ -226,8 +183,6 @@ export const CashbookPage: FC = () => {
         <CashbookHeaderActions
           activeFund={activeFund}
           disableTransfer={isLoading || Boolean(loadError)}
-          isExporting={isExporting}
-          onExportExcel={() => void handleExportExcel()}
           onOpenTransfer={() => setTransferOpen(true)}
           onOpenVoucherDialog={(mode, fundFilter) => setVoucherDialog({ mode, fundFilter })}
         />
@@ -293,17 +248,13 @@ export const CashbookPage: FC = () => {
         onClose={() => setVoucherDialog(null)}
         onCreateReceipt={handleCreateReceipt}
         onCreatePayment={handleCreatePayment}
-        onSavedAndPrint={(tx) => setPrintTx(tx)}
       />
 
       <InternalTransferModal
         isOpen={transferOpen}
         onClose={() => setTransferOpen(false)}
         accounts={accounts}
-        branches={transferBranches}
-        defaultBranchId={appliedFilter.branchId}
-        onSuccess={handleDrawerTransferSuccess}
-        onFundTransferSuccess={handleFundTransferSuccess}
+        onSuccess={handleTransferSuccess}
         onQuickDepositSafe={(safeAccount) =>
           setVoucherDialog({
             mode: 'RECEIPT',
@@ -317,14 +268,7 @@ export const CashbookPage: FC = () => {
       <CashbookDetailModal
         transaction={detailTx}
         onClose={() => setDetailTx(null)}
-        onPrint={(tx) => setPrintTx(tx)}
         onVoidTransaction={handleVoidTransaction}
-      />
-
-      <PrintReceiptModal
-        isOpen={Boolean(printTx)}
-        onClose={() => setPrintTx(null)}
-        transaction={printTx}
       />
     </div>
   );

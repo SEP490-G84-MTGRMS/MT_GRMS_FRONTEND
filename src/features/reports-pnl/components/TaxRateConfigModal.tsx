@@ -1,66 +1,42 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useRef } from 'react';
 import { X, SlidersHorizontal, RotateCcw, Check, Percent } from 'lucide-react';
 import { useDialogFocusTrap } from '../hooks/useDialogFocusTrap';
+
+interface TaxRatesShape {
+  customVatRate?: number | null;
+  customPitRate?: number | null;
+  vatReductionPercentage?: number | null;
+  applyVatReduction2026?: boolean;
+  applyPitReduction?: boolean;
+}
 
 interface TaxRateConfigModalProps {
   isOpen: boolean;
   onClose: () => void;
-  currentRates: {
-    customVatRate?: number | null;
-    customPitRate?: number | null;
-    vatReductionPercentage?: number | null;
-    applyVatReduction2026?: boolean;
-    applyPitReduction?: boolean;
-  };
-  onSave: (rates: {
-    customVatRate?: number | null;
-    customPitRate?: number | null;
-    vatReductionPercentage?: number | null;
-    applyVatReduction2026?: boolean;
-    applyPitReduction?: boolean;
-  }) => void;
+  currentRates: TaxRatesShape;
+  onSave: (rates: TaxRatesShape) => void;
   onResetToDefault: () => void;
 }
 
-export const TaxRateConfigModal: React.FC<TaxRateConfigModalProps> = ({
-  isOpen,
+const TaxRateConfigModalContent: React.FC<Omit<TaxRateConfigModalProps, 'isOpen'>> = ({
   onClose,
   currentRates,
   onSave,
   onResetToDefault,
 }) => {
   const dialogRef = useRef<HTMLDivElement>(null);
-  const [vatRate, setVatRate] = useState<string>('1.0');
-  const [isVatReduced, setIsVatReduced] = useState<boolean>(false);
-  const [vatReductionPct, setVatReductionPct] = useState<string>('20');
-  const [isPitReduced, setIsPitReduced] = useState<boolean>(true);
-  const [pitRate, setPitRate] = useState<string>('0.5');
-  useDialogFocusTrap(isOpen, dialogRef, onClose);
-
-  // Synchronize internal state when modal opens or currentRates changes
-  useEffect(() => {
-    if (isOpen) {
-      setVatRate(
-        currentRates.customVatRate != null
-          ? String(currentRates.customVatRate)
-          : '1.0'
-      );
-      setIsVatReduced(Boolean(currentRates.applyVatReduction2026));
-      setVatReductionPct(
-        currentRates.vatReductionPercentage != null
-          ? String(currentRates.vatReductionPercentage)
-          : '20'
-      );
-      setIsPitReduced(currentRates.applyPitReduction !== false);
-      setPitRate(
-        currentRates.customPitRate != null
-          ? String(currentRates.customPitRate)
-          : '0.5'
-      );
-    }
-  }, [isOpen, currentRates]);
-
-  if (!isOpen) return null;
+  const [vatRate, setVatRate] = useState<string>(() =>
+    currentRates.customVatRate != null ? String(currentRates.customVatRate) : '1.0',
+  );
+  const [isVatReduced, setIsVatReduced] = useState<boolean>(() => Boolean(currentRates.applyVatReduction2026));
+  const [vatReductionPct, setVatReductionPct] = useState<string>(() =>
+    currentRates.vatReductionPercentage != null ? String(currentRates.vatReductionPercentage) : '20',
+  );
+  const [isPitReduced, setIsPitReduced] = useState<boolean>(() => currentRates.applyPitReduction !== false);
+  const [pitRate, setPitRate] = useState<string>(() =>
+    currentRates.customPitRate != null ? String(currentRates.customPitRate) : '0.5',
+  );
+  useDialogFocusTrap(true, dialogRef, onClose);
 
   const numVatRate = parseFloat(vatRate) || 0;
   const numReductionPct = parseFloat(vatReductionPct) || 0;
@@ -142,7 +118,6 @@ export const TaxRateConfigModal: React.FC<TaxRateConfigModalProps> = ({
 
         {/* Body */}
         <div className="tax-modal-body" style={{ gap: 14 }}>
-          {/* Form Group 1: VAT Base Rate */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             <label style={{ fontSize: '0.84rem', fontWeight: 700, color: '#1E293B' }}>
               1. Thuế suất GTGT gốc (%)
@@ -184,7 +159,6 @@ export const TaxRateConfigModal: React.FC<TaxRateConfigModalProps> = ({
             </div>
           </div>
 
-          {/* Form Group 2: VAT Reduction Policy */}
           <div
             style={{
               padding: '12px 14px',
@@ -261,7 +235,6 @@ export const TaxRateConfigModal: React.FC<TaxRateConfigModalProps> = ({
             )}
           </div>
 
-          {/* Form Group 3: PIT Rate */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             <label style={{ fontSize: '0.84rem', fontWeight: 700, color: '#1E293B' }}>
               3. Thuế suất TNCN theo doanh thu (%)
@@ -303,7 +276,6 @@ export const TaxRateConfigModal: React.FC<TaxRateConfigModalProps> = ({
             </div>
           </div>
 
-          {/* Form Group 4: PIT 30% Reduction */}
           <div
             style={{
               padding: '12px 14px',
@@ -392,11 +364,31 @@ export const TaxRateConfigModal: React.FC<TaxRateConfigModalProps> = ({
               }}
             >
               <Check size={16} />
-              <span>Lưu & Áp dụng</span>
+              <span>Lưu &amp; Áp dụng</span>
             </button>
           </div>
         </div>
       </div>
     </div>
+  );
+};
+
+export const TaxRateConfigModal: React.FC<TaxRateConfigModalProps> = ({
+  isOpen,
+  onClose,
+  currentRates,
+  onSave,
+  onResetToDefault,
+}) => {
+  if (!isOpen) return null;
+  const stateKey = JSON.stringify(currentRates);
+  return (
+    <TaxRateConfigModalContent
+      key={stateKey}
+      onClose={onClose}
+      currentRates={currentRates}
+      onSave={onSave}
+      onResetToDefault={onResetToDefault}
+    />
   );
 };

@@ -443,7 +443,7 @@ export const PnlStatementTable: React.FC<PnlStatementTableProps> = ({
         </div>
 
         <a
-          href="/store-owner/tax-snapshots"
+          href="/store-owner/tax"
           style={{
             whiteSpace: 'nowrap',
             padding: '8px 16px',

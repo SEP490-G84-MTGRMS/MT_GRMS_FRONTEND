@@ -29,7 +29,6 @@ export interface UseCashbookDataResult {
   accounts: CashAccount[];
   transactions: LedgerTransaction[];
   totalItems: number;
-  filterParams: CashbookFilterParams;
   isTableLoading: boolean;
   isLoading: boolean;
   loadError: string;
@@ -156,7 +155,6 @@ export function useCashbookData({
     accounts,
     transactions,
     totalItems,
-    filterParams,
     isTableLoading,
     isLoading: isAccountsLoading || isTableLoading,
     loadError: tableError || accountsError,

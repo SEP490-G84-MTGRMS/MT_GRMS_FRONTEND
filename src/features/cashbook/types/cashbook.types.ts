@@ -29,9 +29,6 @@ export type CashbookFundTab = 'ALL' | 'TILL' | 'SAFE' | 'BANK';
 /** Bộ lọc trạng thái tính thuế HKD. */
 export type AccountingModeFilter = 'ALL' | 'INCLUDED' | 'EXCLUDED';
 
-/** Mục đích chuyển tiền giữa 2 két (SAFE <-> TILL) trong cùng một chi nhánh. */
-export type DrawerTransferPurpose = 'SETUP' | 'TILL_TOP_UP';
-
 /**
  * Tài khoản quỹ (ánh xạ từ bảng FinanceAccounts ở Backend).
  */
@@ -128,7 +125,7 @@ export type CreateReceiptDTO = CreateVoucherDTO;
 /** Payload lập Phiếu chi (dùng chung cấu trúc chuẩn CreateVoucherDTO). */
 export type CreatePaymentDTO = CreateVoucherDTO;
 
-/** Payload chuyển tiền nội bộ Safe <-> Bank hoặc Bank <-> Bank (khớp TransferFundRequest). */
+/** Payload chuyển quỹ nội bộ giữa hai tài khoản quỹ bất kỳ (khớp TransferFundRequest). */
 export interface FundTransferDTO {
   fromAccountId: string;
   toAccountId: string;
@@ -136,48 +133,8 @@ export interface FundTransferDTO {
   note?: string;
 }
 
-/** Ngữ cảnh do Backend tính sẵn cho modal Chuyển giữa hai két (SETUP / TILL_TOP_UP / BLOCKED). */
-export interface DrawerTransferContext {
-  branchId: string;
-  mode: 'SETUP' | 'TILL_TOP_UP' | 'BLOCKED';
-  statusMessage: string;
-  canTransfer: boolean;
-  allowReverseDirection: boolean;
-  safeAccount?: CashAccount | null;
-  tillAccount?: CashAccount | null;
-  activeShiftId?: string | null;
-  activeShiftCode?: string | null;
-  isEmployeeShift: boolean;
-}
-
-/** Payload chuyển tiền giữa 2 két cùng chi nhánh (khớp DrawerTransferRequest). */
-export interface DrawerTransferRequest {
-  branchId: string;
-  fromAccountId: string;
-  toAccountId: string;
-  amount: number;
-  purpose: DrawerTransferPurpose;
-  shiftId?: string | null;
-  note?: string;
-}
-
-/** Kết quả chuyển tiền 2 két: trả về OperationId chung cùng 2 vế Payment và Receipt. */
-export interface DrawerTransferResult {
-  operationId: string;
-  purpose: string;
-  branchId: string;
-  shiftId?: string | null;
+/** Kết quả chuyển quỹ nội bộ: cặp bút toán Chi ở quỹ nguồn và Thu ở quỹ đích. */
+export interface FundTransferResult {
   payment: LedgerTransaction;
   receipt: LedgerTransaction;
-}
-
-/** 4 chỉ số KPI tổng hợp đầu trang Sổ quỹ (khớp CashbookSummaryResponse). */
-export interface CashbookSummaryKPI {
-  totalOpeningBalance: number;
-  totalReceipts: number;
-  totalPayments: number;
-  totalClosingBalance: number;
-  totalCashInDrawers: number;
-  totalBankDeposits: number;
-  totalSafeDepositBalance?: number;
 }

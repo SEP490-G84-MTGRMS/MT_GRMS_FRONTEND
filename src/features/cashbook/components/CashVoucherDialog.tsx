@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect } from 'react';
 import type { FC, FormEvent } from 'react';
-import { X, AlertTriangle, Printer, Save } from 'lucide-react';
+import { X, AlertTriangle, Save } from 'lucide-react';
 import type {
   CashAccount,
   CounterpartyType,
@@ -15,6 +15,7 @@ import {
   type VoucherKindOption,
 } from './voucherKinds';
 import { VoucherKindPicker } from './VoucherKindPicker';
+import { CashbookFilterSelect } from './CashbookFilterSelect';
 import { useCashbookSubmissionKey } from '../hooks/useCashbookSubmissionKey';
 import { extractCashbookErrorMessage } from '../utils/cashbookFormatters';
 import './receipt-voucher.css';
@@ -29,7 +30,6 @@ interface CashVoucherDialogProps {
   onClose: () => void;
   onCreateReceipt: (dto: CreateReceiptDTO, idempotencyKey: string) => Promise<LedgerTransaction>;
   onCreatePayment: (dto: CreatePaymentDTO, idempotencyKey: string) => Promise<LedgerTransaction>;
-  onSavedAndPrint?: (tx: LedgerTransaction) => void;
 }
 
 const CASH_TAX_DEDUCTIBLE_THRESHOLD = 5_000_000;
@@ -62,24 +62,15 @@ export const CashVoucherDialog: FC<CashVoucherDialogProps> = ({
   onClose,
   onCreateReceipt,
   onCreatePayment,
-  onSavedAndPrint,
 }) => {
   const isPayment = mode === 'PAYMENT';
   const eligibleAccounts = useMemo(
     () =>
-      accounts.filter((acc) => {
-        if (!acc.isActive || !isOwnerEligibleAccount(acc)) return false;
-        if (fundFilter === 'CASH') return acc.accountType === 'CASH' && Boolean(acc.isSafeDeposit);
-        if (fundFilter === 'BANK') return acc.accountType === 'BANK';
-        return true;
-      }),
-    [accounts, fundFilter]
+      accounts.filter((acc) => acc.isActive && isOwnerEligibleAccount(acc)),
+    [accounts]
   );
 
-  const [paymentKinds, setPaymentKinds] = useState<VoucherKindOption[]>(DEFAULT_PAYMENT_KINDS);
-  const [receiptKinds, setReceiptKinds] = useState<VoucherKindOption[]>(DEFAULT_RECEIPT_KINDS);
-
-  const activeKinds = isPayment ? paymentKinds : receiptKinds;
+  const activeKinds = isPayment ? DEFAULT_PAYMENT_KINDS : DEFAULT_RECEIPT_KINDS;
   const defaultKind = useMemo(() => {
     if (initialCategoryCode) {
       const matched = activeKinds.find((k) => k.code === initialCategoryCode);
@@ -109,7 +100,13 @@ export const CashVoucherDialog: FC<CashVoucherDialogProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     const preferredAccount =
-      eligibleAccounts.find((a) => a.id === defaultAccountId) || eligibleAccounts[0];
+      eligibleAccounts.find((a) => a.id === defaultAccountId) ||
+      (fundFilter === 'BANK'
+        ? eligibleAccounts.find((a) => a.accountType === 'BANK')
+        : fundFilter === 'CASH'
+        ? eligibleAccounts.find((a) => a.accountType === 'CASH' && Boolean(a.isSafeDeposit))
+        : undefined) ||
+      eligibleAccounts[0];
     setAccountId(preferredAccount?.id || '');
     setCategoryCode(defaultKind.code);
     setCategoryLabel(defaultKind.label);
@@ -138,6 +135,8 @@ export const CashVoucherDialog: FC<CashVoucherDialogProps> = ({
     parsedAmount >= CASH_TAX_DEDUCTIBLE_THRESHOLD;
 
   const isTaxPayment = isPayment && categoryCode === 'TAX_PAYMENT';
+  const requiresReferenceCode =
+    isTaxPayment || (isPayment && categoryCode === 'OTHER_PAYMENT' && taxIncluded);
 
   const isTaxToggleLocked =
     categoryCode === 'OWNER_DRAW' ||
@@ -156,7 +155,7 @@ export const CashVoucherDialog: FC<CashVoucherDialogProps> = ({
     }
   };
 
-  const submitVoucher = async (printAfterSave: boolean) => {
+  const submitVoucher = async () => {
     setErrorMsg('');
     if (!accountId) {
       setErrorMsg('Vui lòng chọn Két sắt hoặc Tài khoản ngân hàng.');
@@ -166,21 +165,28 @@ export const CashVoucherDialog: FC<CashVoucherDialogProps> = ({
       setErrorMsg('Số tiền phải lớn hơn 0.');
       return;
     }
-    if (isTaxPayment && !referenceCode.trim()) {
-      setErrorMsg('Phiếu chi nộp thuế bắt buộc nhập số chứng từ tham chiếu.');
+    if (requiresReferenceCode && !referenceCode.trim()) {
+      setErrorMsg(
+        isTaxPayment
+          ? 'Phiếu chi nộp thuế bắt buộc nhập số chứng từ tham chiếu.'
+          : 'Khoản chi khác có tính thuế bắt buộc nhập số hóa đơn hoặc chứng từ tham chiếu.'
+      );
       return;
     }
 
-    const occurredIso = occurredAtLocal
-      ? new Date(occurredAtLocal).toISOString()
-      : new Date().toISOString();
+    const parsedOccurred = occurredAtLocal ? new Date(occurredAtLocal) : new Date();
+    if (parsedOccurred.getTime() > Date.now() + 5 * 60_000) {
+      setErrorMsg('Thời gian giao dịch không được ở tương lai.');
+      return;
+    }
+
+    const occurredIso = parsedOccurred.toISOString();
     const isTaxApplicable = isTaxPayment ? false : taxIncluded;
     const trimmedPartyName = counterpartyName.trim() || undefined;
     const trimmedDesc = description.trim() || categoryLabel;
 
     setSubmitting(true);
     try {
-      let savedTx: LedgerTransaction;
       const dto = {
         accountId,
         amount: parsedAmount,
@@ -195,15 +201,12 @@ export const CashVoucherDialog: FC<CashVoucherDialogProps> = ({
         referenceCode: referenceCode.trim() || undefined,
       };
       if (isPayment) {
-        savedTx = await onCreatePayment(dto as CreatePaymentDTO, getSubmissionKey(dto));
+        await onCreatePayment(dto as CreatePaymentDTO, getSubmissionKey(dto));
       } else {
-        savedTx = await onCreateReceipt(dto as CreateReceiptDTO, getSubmissionKey(dto));
+        await onCreateReceipt(dto as CreateReceiptDTO, getSubmissionKey(dto));
       }
 
       onClose();
-      if (printAfterSave && onSavedAndPrint) {
-        onSavedAndPrint(savedTx);
-      }
     } catch (err: unknown) {
       setErrorMsg(extractCashbookErrorMessage(err, 'Không thể lưu chứng từ sổ quỹ.'));
     } finally {
@@ -213,7 +216,7 @@ export const CashVoucherDialog: FC<CashVoucherDialogProps> = ({
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    void submitVoucher(false);
+    void submitVoucher();
   };
 
   return (
@@ -233,7 +236,7 @@ export const CashVoucherDialog: FC<CashVoucherDialogProps> = ({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={handleSubmit} noValidate>
           <div className="kv-modal-body">
             {errorMsg && (
               <div className="kv-alert kv-alert--error" role="alert">
@@ -248,18 +251,25 @@ export const CashVoucherDialog: FC<CashVoucherDialogProps> = ({
                     Quỹ / Tài khoản <span className="kv-required">*</span>
                   </span>
                 </label>
-                <select
+                <CashbookFilterSelect
                   id="kv-voucher-account"
-                  className="kv-select"
+                  ariaLabel="Quỹ / Tài khoản"
+                  fullWidth
                   value={accountId}
-                  onChange={(e) => setAccountId(e.target.value)}
-                >
-                  {eligibleAccounts.map((acc) => (
-                    <option key={acc.id} value={acc.id}>
-                      {acc.accountName} ({acc.currentBalance.toLocaleString('vi-VN')} đ)
-                    </option>
-                  ))}
-                </select>
+                  options={eligibleAccounts.map((acc) => ({
+                    value: acc.id,
+                    label: acc.accountName,
+                  }))}
+                  onChange={setAccountId}
+                />
+                {selectedAccount && (
+                  <div className="kv-account-balance">
+                    Số dư hiện tại:{' '}
+                    <strong className="kv-account-balance-value">
+                      {selectedAccount.currentBalance.toLocaleString('vi-VN')} đ
+                    </strong>
+                  </div>
+                )}
               </div>
 
               <div className="kv-field">
@@ -272,10 +282,6 @@ export const CashVoucherDialog: FC<CashVoucherDialogProps> = ({
                   options={activeKinds}
                   selectedCode={categoryCode}
                   onChange={handleKindChange}
-                  onAddCustomKind={(newOpt) => {
-                    if (isPayment) setPaymentKinds((prev) => [...prev, newOpt]);
-                    else setReceiptKinds((prev) => [...prev, newOpt]);
-                  }}
                 />
               </div>
 
@@ -301,6 +307,7 @@ export const CashVoucherDialog: FC<CashVoucherDialogProps> = ({
                   id="kv-occurred-at"
                   type="datetime-local"
                   className="kv-input"
+                  max={formatLocalDateTimeInput()}
                   value={occurredAtLocal}
                   onChange={(e) => setOccurredAtLocal(e.target.value)}
                 />
@@ -310,18 +317,14 @@ export const CashVoucherDialog: FC<CashVoucherDialogProps> = ({
                 <label className="kv-label" htmlFor="kv-party-type">
                   Nhóm đối tượng
                 </label>
-                <select
+                <CashbookFilterSelect
                   id="kv-party-type"
-                  className="kv-select"
+                  ariaLabel="Nhóm đối tượng"
+                  fullWidth
                   value={counterpartyType}
-                  onChange={(e) => setCounterpartyType(e.target.value as CounterpartyType)}
-                >
-                  {COUNTERPARTY_TYPE_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
+                  options={COUNTERPARTY_TYPE_OPTIONS}
+                  onChange={(val) => setCounterpartyType(val as CounterpartyType)}
+                />
               </div>
 
               <div className="kv-field">
@@ -362,7 +365,7 @@ export const CashVoucherDialog: FC<CashVoucherDialogProps> = ({
                 <label className="kv-label" htmlFor="kv-reference-code">
                   <span>
                     Số hóa đơn / Chứng từ tham chiếu
-                    {isTaxPayment && <span className="kv-required"> *</span>}
+                    {requiresReferenceCode && <span className="kv-required"> *</span>}
                   </span>
                 </label>
                 <input
@@ -372,6 +375,8 @@ export const CashVoucherDialog: FC<CashVoucherDialogProps> = ({
                   placeholder={
                     isTaxPayment
                       ? 'Bắt buộc nhập mã giấy nộp tiền / chứng từ thuế'
+                      : requiresReferenceCode
+                      ? 'Bắt buộc nhập số hóa đơn / chứng từ tham chiếu'
                       : 'Không bắt buộc (trừ chi khác được trừ thuế)'
                   }
                   value={referenceCode}
@@ -423,17 +428,6 @@ export const CashVoucherDialog: FC<CashVoucherDialogProps> = ({
             <button type="button" className="kv-btn kv-btn--secondary" onClick={onClose}>
               Bỏ qua
             </button>
-            {onSavedAndPrint && (
-              <button
-                type="button"
-                className="kv-btn kv-btn--secondary"
-                disabled={submitting}
-                onClick={() => void submitVoucher(true)}
-              >
-                <Printer size={15} />
-                <span>Lưu &amp; In</span>
-              </button>
-            )}
             <button type="submit" className="kv-btn kv-btn--primary" disabled={submitting}>
               <Save size={15} />
               <span>{submitting ? 'Đang lưu...' : 'Lưu'}</span>

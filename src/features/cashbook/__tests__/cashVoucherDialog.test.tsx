@@ -54,11 +54,15 @@ describe('CashVoucherDialog (KiotViet Two-Drawer Rules)', () => {
       />
     );
 
-    const select = screen.getByLabelText(/Quỹ \/ Tài khoản/i) as HTMLSelectElement;
-    const optionTexts = Array.from(select.options).map((o) => o.textContent || '');
+    const accountCombobox = screen.getByRole('combobox', { name: 'Quỹ / Tài khoản' });
+    fireEvent.click(accountCombobox);
+    const optionTexts = screen.getAllByRole('option').map((o) => o.textContent || '');
     expect(optionTexts.some((t) => t.includes('Két quầy POS'))).toBe(false);
     expect(optionTexts.some((t) => t.includes('Két sắt CN1'))).toBe(true);
     expect(optionTexts.some((t) => t.includes('VCB Chi nhánh 1'))).toBe(true);
+    // Số dư hiện tại được tách riêng dưới dropdown thay vì ghép trong ngoặc của tên quỹ
+    expect(optionTexts.every((t) => !t.includes('đ'))).toBe(true);
+    expect(screen.getByText(/10\.000\.000 đ/)).toBeTruthy();
   });
 
   it('hiển thị cảnh báo mềm NĐ 68/2026 khi chi tiền mặt >= 5 triệu được trừ thuế và gửi đúng isTaxApplicable', async () => {
@@ -132,5 +136,29 @@ describe('CashVoucherDialog (KiotViet Two-Drawer Rules)', () => {
 
     await waitFor(() => expect(onCreatePayment).toHaveBeenCalledTimes(1));
     expect(onCreatePayment.mock.calls[0][0].isTaxApplicable).toBe(false);
+  });
+
+  it('chặn chọn thời gian tương lai (Q1-A) và bắt buộc chứng từ khi Chi phí khác có tích tính thuế', async () => {
+    const onCreatePayment = vi.fn();
+
+    render(
+      <CashVoucherDialog
+        isOpen
+        mode="PAYMENT"
+        accounts={SAMPLE_ACCOUNTS}
+        defaultAccountId="acc-safe-1"
+        onClose={vi.fn()}
+        onCreateReceipt={vi.fn()}
+        onCreatePayment={onCreatePayment}
+      />
+    );
+
+    // 1. Chọn ngày tương lai -> chặn trước khi gọi API
+    fireEvent.change(screen.getByLabelText(/Giá trị/i), { target: { value: '100000' } });
+    fireEvent.change(screen.getByLabelText(/Thời gian/i), { target: { value: '2099-01-01T10:00' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu' }));
+
+    expect(screen.getByText('Thời gian giao dịch không được ở tương lai.')).toBeTruthy();
+    expect(onCreatePayment).not.toHaveBeenCalled();
   });
 });

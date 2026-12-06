@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import type { FC, FormEvent } from 'react';
-import { X, Printer, RotateCcw } from 'lucide-react';
+import { X, RotateCcw } from 'lucide-react';
 import type { LedgerTransaction } from '../types/cashbook.types';
 import { formatVnd, resolveTaxTreatmentMeta, extractCashbookErrorMessage } from '../utils/cashbookFormatters';
 import './receipt-voucher.css';
@@ -8,18 +8,16 @@ import './receipt-voucher.css';
 interface CashbookDetailModalProps {
   transaction: LedgerTransaction | null;
   onClose: () => void;
-  onPrint: (tx: LedgerTransaction) => void;
   onVoidTransaction: (tx: LedgerTransaction, reason: string) => Promise<void>;
 }
 
 /**
- * Hộp thoại xem chi tiết một phiếu thu/chi Sổ quỹ, cho phép in lại phiếu
- * hoặc tạo bút toán đảo (hủy phiếu thủ công theo quy tắc sổ bất biến).
+ * Hộp thoại xem chi tiết một phiếu thu/chi Sổ quỹ,
+ * cho phép tạo bút toán đảo (hủy phiếu thủ công theo quy tắc sổ bất biến).
  */
 export const CashbookDetailModal: FC<CashbookDetailModalProps> = ({
   transaction,
   onClose,
-  onPrint,
   onVoidTransaction,
 }) => {
   const [showVoidForm, setShowVoidForm] = useState(false);
@@ -39,6 +37,10 @@ export const CashbookDetailModal: FC<CashbookDetailModalProps> = ({
     transaction.sourceType === 'MANUAL' &&
     !transaction.isVoided &&
     !transaction.isCompensating;
+
+  const isReceipt =
+    transaction.transactionType === 'RECEIPT' ||
+    (transaction.transactionType === 'ADJUSTMENT' && transaction.amount >= 0);
 
   const handleConfirmVoid = async (e: FormEvent) => {
     e.preventDefault();
@@ -90,7 +92,7 @@ export const CashbookDetailModal: FC<CashbookDetailModalProps> = ({
 
           {!canVoid && !transaction.isVoided && !transaction.isCompensating && (
             <div className="kv-alert kv-alert--info" role="note">
-              Bút toán tự động / chuyển quỹ nội bộ ({transaction.sourceType}) không đảo trực tiếp tại Sổ quỹ. Chỉ phiếu thu/chi lập thủ công mới hỗ trợ Đảo bút toán.
+              Giao dịch phát sinh tự động hoặc chuyển quỹ nội bộ không đảo trực tiếp tại Sổ quỹ. Chỉ phiếu thu/chi lập thủ công mới hỗ trợ Đảo bút toán.
             </div>
           )}
 
@@ -109,8 +111,14 @@ export const CashbookDetailModal: FC<CashbookDetailModalProps> = ({
             </div>
             <div>
               <div style={{ fontSize: 12, color: '#64748b' }}>Số tiền</div>
-              <div style={{ fontWeight: 700, fontSize: 16, color: '#0f766e' }}>
-                {transaction.transactionType === 'RECEIPT' ? '+' : '-'}
+              <div
+                style={{
+                  fontWeight: 700,
+                  fontSize: 16,
+                  color: isReceipt ? '#0f766e' : '#dc2626',
+                }}
+              >
+                {isReceipt ? '+' : '-'}
                 {formatVnd(Math.abs(transaction.amount))}
               </div>
             </div>
@@ -194,17 +202,6 @@ export const CashbookDetailModal: FC<CashbookDetailModalProps> = ({
         </div>
 
         <div className="kv-modal-footer">
-          <button
-            type="button"
-            className="kv-btn kv-btn--secondary"
-            onClick={() => {
-              onClose();
-              onPrint(transaction);
-            }}
-          >
-            <Printer size={15} />
-            <span>In phiếu</span>
-          </button>
           {!showVoidForm && (
             <button
               type="button"

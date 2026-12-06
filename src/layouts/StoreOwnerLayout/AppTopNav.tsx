@@ -195,7 +195,7 @@ const NAV_GROUPS: NavGroup[] = [
             label: "Tổng quan tài chính & lãi lỗ",
             to: "/store-owner/finance",
           },
-          { label: "Thuế & sổ sách", to: "/store-owner/tax-snapshots" },
+          { label: "Thuế & sổ sách", to: "/store-owner/tax" },
         ],
       },
     ],
@@ -1078,6 +1078,8 @@ export const AppTopNav: FC = () => {
         location.pathname.startsWith("/store-owner/finance/") ||
         location.pathname === "/store-owner/cashbook" ||
         location.pathname.startsWith("/store-owner/cashbook/") ||
+        location.pathname === "/store-owner/tax" ||
+        location.pathname.startsWith("/store-owner/tax/") ||
         location.pathname === "/store-owner/tax-snapshots" ||
         location.pathname.startsWith("/store-owner/tax-snapshots/") ||
         location.pathname === "/store-owner/expenses" ||

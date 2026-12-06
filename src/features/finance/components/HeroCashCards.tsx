@@ -2,7 +2,13 @@ import React from 'react';
 import { TrendingUp, DollarSign, Lock, Building2, Truck, AlertTriangle, CheckCircle } from 'lucide-react';
 import { formatMoney } from '../utils/formatters';
 import type { CashAccount } from '../../cashbook/types/cashbook.types';
-import type { BackendCashbookSummaryResponse } from '../../cashbook/services/cashbookService';
+
+export interface HeroCashSummary {
+  totalOpeningBalance?: number;
+  totalReceipts?: number;
+  totalPayments?: number;
+  totalClosingBalance?: number;
+}
 
 export interface CashMetrics {
   cashAtRegisters: number;
@@ -20,7 +26,7 @@ interface HeroCashCardsProps {
   isLoading: boolean;
   metrics: CashMetrics;
   accounts?: CashAccount[];
-  cashSummary?: BackendCashbookSummaryResponse;
+  cashSummary?: HeroCashSummary;
   onNavigateCashbook?: () => void;
   onNavigateCashControl?: () => void;
 }
