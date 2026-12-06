@@ -39,6 +39,8 @@ export class ProductDTO {
   fefoDiscountPercent?: number;
   /** Sản phẩm có bật quản lý theo lô / hạn sử dụng hay không. */
   hasBatches?: boolean;
+  /** True nếu sản phẩm cho phép bán số lẻ thập phân (VD: 0.5 kg, 1.25 kg). */
+  sellRawByWeight?: boolean;
   unitPrices?: Array<{
     unitId?: string;
     unitName: string;
@@ -72,7 +74,6 @@ export class CartItemDTO {
   isBelowCostApproved?: boolean;
   batchCode?: string;
   batchId?: string;
-  packageId?: string;
   fefoDiscountPercent?: number;
   expiryDate?: string;
   availableQty?: number;

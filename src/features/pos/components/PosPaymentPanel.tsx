@@ -56,6 +56,7 @@ interface Props {
 
 const FIXED_CASH_DENOMINATIONS = [50_000, 100_000, 200_000, 500_000];
 
+/** Tạo danh sách các nút gợi ý mệnh giá tiền mặt nhanh (Đủ tiền + các mệnh giá phổ biến). */
 function buildQuickCashOptions(finalAmount: number): Array<{ key: string; label: string; value: number; disabled?: boolean }> {
   const exact = Number.isFinite(finalAmount) && finalAmount > 0 ? Math.round(finalAmount) : 0;
   return [
@@ -68,6 +69,7 @@ function buildQuickCashOptions(finalAmount: number): Array<{ key: string; label:
   ];
 }
 
+/** Bảng thanh toán cột phải màn POS: khách hàng, giảm giá/voucher/điểm, phương thức (TM/VietQR/Ghi nợ/Kết hợp) và nút THANH TOÁN. */
 export const PosPaymentPanel: FC<Props> = ({
   customer,
   onSelectCustomer,
@@ -145,12 +147,7 @@ export const PosPaymentPanel: FC<Props> = ({
     externalOrderDiscount !== undefined
       ? externalOrderDiscount
       : Math.round((totalItemAmount * orderDiscountPercent) / 100);
-  const couponDiscountAmount =
-    externalCouponDiscount !== undefined
-      ? externalCouponDiscount
-      : couponCode.trim().toUpperCase() === 'VIP10'
-      ? 20000
-      : 0;
+  const couponDiscountAmount = externalCouponDiscount ?? 0;
   const totalDiscount = orderDiscountAmount + couponDiscountAmount;
   const subTotalBeforePoints = Math.max(0, totalItemAmount - totalDiscount);
 
@@ -175,6 +172,7 @@ export const PosPaymentPanel: FC<Props> = ({
   const splitCashChange =
     !splitNonCashExceeds && splitCash > 0 ? Math.max(0, splitAllocatedTotal - finalAmount) : 0;
 
+  /** Cập nhật một phần số tiền phân bổ (Tiền mặt / Chuyển khoản / Ghi nợ) trong chế độ Thanh toán kết hợp. */
   const updateSplit = (patch: Partial<SplitPaymentState>) => {
     onSplitPaymentChange?.({
       cashAmount: patch.cashAmount !== undefined ? Math.max(0, patch.cashAmount) : splitCash,
@@ -187,6 +185,7 @@ export const PosPaymentPanel: FC<Props> = ({
     });
   };
 
+  /** Kích hoạt chế độ Thanh toán kết hợp và tự điền phần tiền còn thiếu vào Chuyển khoản nếu đang trả dở bằng Tiền mặt. */
   const handleActivateSplitPayment = () => {
     setIsMoreMenuOpen(false);
     if (paymentMethod !== 'mixed') {
@@ -203,12 +202,19 @@ export const PosPaymentPanel: FC<Props> = ({
     }
   };
 
+  /** Focus nhanh vào ô tìm kiếm khách hàng (phím tắt F4). */
   const focusCustomerInput = () => {
     const el = document.getElementById('customer_search') as HTMLInputElement | null;
     el?.focus();
   };
 
-  const renderCustomerDebtLedger = (debtAddAmount: number) => {
+  const debtPrepaidCash = paymentMethod === 'debt'
+    ? Math.min(finalAmount, Math.max(0, cashTendered))
+    : 0;
+  const debtRemainingToRecord = Math.max(0, finalAmount - debtPrepaidCash);
+
+  /** Hiển thị thẻ đối chiếu công nợ khách hàng (Nợ hiện tại, Trả trước, Ghi nợ đơn này, Tổng nợ sau đơn). */
+  const renderCustomerDebtLedger = (debtAddAmount: number, prepaidCashAmount = 0) => {
     if (!customer || isWalkIn) {
       return (
         <div className="pos-kv-debt-empty">
@@ -239,8 +245,16 @@ export const PosPaymentPanel: FC<Props> = ({
               {currentDebt.toLocaleString('vi-VN')} đ
             </span>
           </div>
+          {prepaidCashAmount > 0 && (
+            <div className="pos-kv-debt-ledger-row">
+              <span>Khách trả trước (Tiền mặt)</span>
+              <span className="pos-kv-debt-val pos-kv-text-green">
+                {prepaidCashAmount.toLocaleString('vi-VN')} đ
+              </span>
+            </div>
+          )}
           <div className="pos-kv-debt-ledger-row">
-            <span>Ghi nợ đơn này</span>
+            <span>Tính vào công nợ đơn này</span>
             <span className="pos-kv-debt-val">+{debtAddAmount.toLocaleString('vi-VN')} đ</span>
           </div>
           <div className="pos-kv-debt-ledger-total">
@@ -287,7 +301,7 @@ export const PosPaymentPanel: FC<Props> = ({
           </div>
 
           <div className="pos-kv-sum-row">
-            <span className="pos-kv-sum-label" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <span className="pos-kv-sum-label pos-kv-inline-gap">
               <span>Giảm giá</span>
               {onValidateCoupon && (
                 <button
@@ -302,8 +316,7 @@ export const PosPaymentPanel: FC<Props> = ({
               )}
             </span>
             <span
-              className="pos-kv-sum-val pos-kv-sum-underline"
-              style={{ color: totalDiscount > 0 ? '#dc2626' : '#0f172a' }}
+              className={`pos-kv-sum-val pos-kv-sum-underline ${totalDiscount > 0 ? 'pos-kv-text-danger' : 'pos-kv-text-dark'}`}
             >
               {totalDiscount > 0 ? `-${totalDiscount.toLocaleString('vi-VN')}` : '0'}
             </span>
@@ -332,7 +345,7 @@ export const PosPaymentPanel: FC<Props> = ({
             </div>
           )}
           {couponStatusText && (
-            <div style={{ fontSize: 11.5, color: couponDiscountAmount > 0 ? '#16a34a' : '#dc2626', textAlign: 'right', marginTop: -4 }}>
+            <div className={`pos-kv-coupon-status ${couponDiscountAmount > 0 ? 'is-valid' : 'is-invalid'}`}>
               {couponStatusText}
             </div>
           )}
@@ -340,8 +353,8 @@ export const PosPaymentPanel: FC<Props> = ({
           {appliedPromotions && appliedPromotions.length > 0 && (
             <div className="pos-kv-promo-mini">
               {appliedPromotions.map((p, idx) => (
-                <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                  <Gift size={12} style={{ flexShrink: 0 }} />
+                <div key={idx} className="pos-kv-promo-item">
+                  <Gift size={12} className="pos-kv-shrink-0" />
                   <span>{p}</span>
                 </div>
               ))}
@@ -350,11 +363,11 @@ export const PosPaymentPanel: FC<Props> = ({
 
           {giftItems && giftItems.length > 0 && (
             <div className="pos-kv-gift-box">
-              <div style={{ fontSize: 12, fontWeight: 600, color: '#15803d', display: 'flex', alignItems: 'center', gap: 4 }}>
+              <div className="pos-kv-gift-head">
                 <Gift size={12} /> Quà tặng kèm:
               </div>
               {giftItems.map((g, idx) => (
-                <div key={idx} style={{ fontSize: 11.5, color: '#166534', display: 'flex', justifyContent: 'space-between' }}>
+                <div key={idx} className="pos-kv-gift-row">
                   <span>{g.productName} (x{g.quantity}{g.unitName ? ` ${g.unitName}` : ''})</span>
                   <b>0 đ</b>
                 </div>
@@ -366,13 +379,7 @@ export const PosPaymentPanel: FC<Props> = ({
           {!isWalkIn && customer && isLoyaltyEnabled !== false && (
             <div className="pos-kv-sum-row">
               <label
-                className="pos-kv-sum-label"
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  cursor: isPointsBlockedByPromo ? 'not-allowed' : 'pointer',
-                }}
+                className={`pos-kv-sum-label pos-kv-points-label ${isPointsBlockedByPromo ? 'is-disabled' : ''}`}
               >
                 <input
                   type="checkbox"
@@ -386,19 +393,19 @@ export const PosPaymentPanel: FC<Props> = ({
                 />
                 <span>
                   Dùng điểm
-                  <span style={{ fontSize: 11.5, color: '#64748b', marginLeft: 4 }}>
+                  <span className="pos-kv-points-cap">
                     ({externalMaxPointsCanUse ?? pointsToRedeem})
                   </span>
                 </span>
               </label>
-              <span className="pos-kv-sum-val" style={{ color: '#16a34a' }}>
+              <span className="pos-kv-sum-val pos-kv-text-success">
                 {pointsDeduction > 0 ? `-${pointsDeduction.toLocaleString('vi-VN')}` : '0'}
               </span>
             </div>
           )}
 
           {usePoints && !isPointsBlockedByPromo && isLoyaltyEnabled !== false && !isWalkIn && customer && onPointsToRedeemChange && (
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 6, marginTop: -2 }}>
+            <div className="pos-kv-points-input-row">
               <input
                 type="number"
                 aria-label="Số điểm muốn đổi"
@@ -411,8 +418,7 @@ export const PosPaymentPanel: FC<Props> = ({
                   const cap = externalMaxPointsCanUse ?? pointsToRedeem;
                   onPointsToRedeemChange(Math.max(0, Math.min(raw, cap)));
                 }}
-                className="pos-kv-voucher-input"
-                style={{ width: 80, textAlign: 'right', fontWeight: 700 }}
+                className="pos-kv-voucher-input pos-kv-points-input"
               />
               <button
                 type="button"
@@ -422,7 +428,7 @@ export const PosPaymentPanel: FC<Props> = ({
                 Tối đa
               </button>
               {isCustomPointsBelowMin && (
-                <span style={{ fontSize: 11, color: '#dc2626' }}>Min {minPointsRequired}</span>
+                <span className="pos-kv-points-min-err">Min {minPointsRequired}</span>
               )}
             </div>
           )}
@@ -435,8 +441,8 @@ export const PosPaymentPanel: FC<Props> = ({
 
           {/* Khách thanh toán */}
           <div className="pos-kv-sum-row">
-            <span className="pos-kv-sum-label" style={{ fontWeight: 600, color: '#0f172a' }}>
-              Khách thanh toán
+            <span className="pos-kv-sum-label pos-kv-pay-label">
+              {paymentMethod === 'debt' ? 'Khách trả trước' : 'Khách thanh toán'}
             </span>
             {paymentMethod === 'cash' ? (
               <input
@@ -450,12 +456,26 @@ export const PosPaymentPanel: FC<Props> = ({
                 }}
                 className="pos-kv-pay-input"
               />
+            ) : paymentMethod === 'debt' ? (
+              <input
+                type="text"
+                inputMode="numeric"
+                aria-label="Khách trả trước khi ghi nợ"
+                title="Để 0 nếu ghi nợ toàn bộ"
+                value={cashTendered > 0 ? cashTendered.toLocaleString('vi-VN') : ''}
+                placeholder="0"
+                onChange={(e) => {
+                  const digits = e.target.value.replace(/\D/g, '');
+                  onCashTenderedChange(digits ? Number(digits) : 0);
+                }}
+                className="pos-kv-pay-input"
+              />
             ) : paymentMethod === 'mixed' ? (
-              <span className="pos-kv-sum-val pos-kv-sum-underline" style={{ fontWeight: 700 }}>
+              <span className="pos-kv-pay-display">
                 {splitAllocatedTotal.toLocaleString('vi-VN')}
               </span>
             ) : (
-              <span className="pos-kv-sum-val pos-kv-sum-underline" style={{ fontWeight: 700 }}>
+              <span className="pos-kv-pay-display">
                 {finalAmount.toLocaleString('vi-VN')}
               </span>
             )}
@@ -490,7 +510,7 @@ export const PosPaymentPanel: FC<Props> = ({
                 checked={paymentMethod === 'debt'}
                 onChange={() => onPaymentMethodChange('debt')}
               />
-              <span style={{ fontWeight: paymentMethod === 'debt' ? 600 : 400 }}>
+              <span className={paymentMethod === 'debt' ? 'pos-kv-font-semibold' : undefined}>
                 Ghi nợ
               </span>
             </label>
@@ -577,12 +597,12 @@ export const PosPaymentPanel: FC<Props> = ({
 
         {paymentMethod === 'vietqr' && (
           <div className="pos-kv-qr-box">
-            <QrCode size={16} color="#0f766e" style={{ flexShrink: 0 }} />
+            <QrCode size={16} className="pos-kv-qr-icon" />
             <span>VIETQR — Tự động tạo mã QR khớp số tiền khi bấm Thanh toán</span>
           </div>
         )}
 
-        {isStoreOwner && paymentMethod === 'debt' && renderCustomerDebtLedger(finalAmount)}
+        {isStoreOwner && paymentMethod === 'debt' && renderCustomerDebtLedger(debtRemainingToRecord, debtPrepaidCash)}
 
         {paymentMethod === 'mixed' && (
           <div className="pos-kv-split-box">
@@ -702,29 +722,29 @@ export const PosPaymentPanel: FC<Props> = ({
             <div className="pos-kv-split-footer">
               {splitNonCashExceeds ? (
                 <>
-                  <span style={{ color: '#dc2626' }}>Chuyển khoản + Ghi nợ vượt quá cần trả</span>
-                  <strong style={{ color: '#dc2626' }}>
+                  <span className="pos-kv-text-danger">Chuyển khoản + Ghi nợ vượt quá cần trả</span>
+                  <strong className="pos-kv-text-danger">
                     +{(splitNonCashTotal - finalAmount).toLocaleString('vi-VN')} đ
                   </strong>
                 </>
               ) : splitRemaining > 0 ? (
                 <>
                   <span>Còn thiếu</span>
-                  <strong style={{ color: '#dc2626' }}>
+                  <strong className="pos-kv-text-danger">
                     {splitRemaining.toLocaleString('vi-VN')} đ
                   </strong>
                 </>
               ) : splitCashChange > 0 ? (
                 <>
                   <span>Tiền thừa trả khách</span>
-                  <strong style={{ color: '#15803d' }}>
+                  <strong className="pos-kv-text-green">
                     {splitCashChange.toLocaleString('vi-VN')} đ
                   </strong>
                 </>
               ) : (
                 <>
                   <span>Trạng thái phân bổ</span>
-                  <strong style={{ color: 'var(--blue-primary, #0f766e)' }}>
+                  <strong className="pos-kv-text-primary">
                     {finalAmount > 0 ? 'Đã đủ' : '0 đ'}
                   </strong>
                 </>
@@ -733,7 +753,7 @@ export const PosPaymentPanel: FC<Props> = ({
 
             {splitBank > 0 && (
               <div className="pos-kv-split-qr-hint">
-                <QrCode size={13} color="#0f766e" style={{ flexShrink: 0 }} />
+                <QrCode size={13} className="pos-kv-qr-icon" />
                 <span>Sẽ tạo mã VietQR cho phần chuyển khoản {splitBank.toLocaleString('vi-VN')} đ</span>
               </div>
             )}

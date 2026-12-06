@@ -137,7 +137,7 @@ export const GoodsReceiptDetailPage: FC<{ defaultRole?: UserRole }> = ({
       setReceipt(mapped);
       setStatus(mapped.status);
       setDiscount(dto.discountAmount || 0);
-      setVatPercent(dto.vatPercent || 0);
+      setVatPercent((dto as { vatPercent?: number }).vatPercent || 0);
       setNotes(dto.note || '');
       setItems(
         mapped.items.map((it) => {

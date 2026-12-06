@@ -18,7 +18,7 @@ import { useAuthStore } from '../../../stores/useAuthStore';
 import { httpClient } from '../../../api/httpClient';
 import { VIETNAMESE_BANKS } from '../components/modals/PaymentConfigModal';
 import { branchApi } from '../../purchase-order/api/branchApi';
-import { resolveSePayWebhookUrl } from '../utils/sePayWebhookUrl';
+import { resolveSePayWebhookUrl } from '../lib/sePayWebhookUrl';
 
 interface BranchOption {
   id: string;
