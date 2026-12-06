@@ -28,8 +28,6 @@ function toBackendProductStatus(status?: string | null): string | undefined {
 export interface InitialImportOptions {
   replaceDuplicateName: boolean;
   replaceDuplicateBarcode: boolean;
-  updateStock: boolean;
-  updateCostPrice: boolean;
   updateDescription: boolean;
 }
 
@@ -346,8 +344,6 @@ export const productApi = {
           previewOnly,
           replaceDuplicateName: Boolean(options?.replaceDuplicateName),
           replaceDuplicateBarcode: Boolean(options?.replaceDuplicateBarcode),
-          updateStock: Boolean(options?.updateStock),
-          updateCostPrice: Boolean(options?.updateCostPrice),
           updateDescription: Boolean(options?.updateDescription),
         },
         headers: { 'Content-Type': 'multipart/form-data' },

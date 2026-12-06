@@ -29,8 +29,6 @@ const MAX_EXCEL_FILE_BYTES = 10 * 1024 * 1024;
 const DEFAULT_OPTIONS: InitialImportOptions = {
   replaceDuplicateName: false,
   replaceDuplicateBarcode: false,
-  updateStock: false,
-  updateCostPrice: false,
   updateDescription: false,
 };
 
@@ -219,61 +217,6 @@ export const ProductImportModal: FC<ProductImportModalProps> = ({
             onChange={() => setOptions((prev) => ({ ...prev, replaceDuplicateBarcode: true }))}
           />
           <span>Thay thế mã hàng cũ bằng mã hàng mới</span>
-        </label>
-      </div>
-
-      <div className="pim-option-group">
-        <div className="pim-option-heading">
-          <span>Cập nhật tồn kho?</span>
-          <span title="Sản phẩm tạo mới luôn khởi tạo tồn đầu kỳ. Tùy chọn này quyết định có ghi đè tồn kho của sản phẩm đã tồn tại hay không.">
-            <Info size={14} color="var(--blue-primary, #0f766e)" />
-          </span>
-        </div>
-        <label className="pim-radio-label">
-          <input
-            type="radio"
-            name="updateStock"
-            className="pim-radio-input"
-            checked={!options.updateStock}
-            onChange={() => setOptions((prev) => ({ ...prev, updateStock: false }))}
-          />
-          <span>Không</span>
-        </label>
-        <label className="pim-radio-label">
-          <input
-            type="radio"
-            name="updateStock"
-            className="pim-radio-input"
-            checked={options.updateStock}
-            onChange={() => setOptions((prev) => ({ ...prev, updateStock: true }))}
-          />
-          <span>Có</span>
-        </label>
-      </div>
-
-      <div className="pim-option-group">
-        <div className="pim-option-heading">
-          <span>Cập nhật giá vốn?</span>
-        </div>
-        <label className="pim-radio-label">
-          <input
-            type="radio"
-            name="updateCostPrice"
-            className="pim-radio-input"
-            checked={!options.updateCostPrice}
-            onChange={() => setOptions((prev) => ({ ...prev, updateCostPrice: false }))}
-          />
-          <span>Không</span>
-        </label>
-        <label className="pim-radio-label">
-          <input
-            type="radio"
-            name="updateCostPrice"
-            className="pim-radio-input"
-            checked={options.updateCostPrice}
-            onChange={() => setOptions((prev) => ({ ...prev, updateCostPrice: true }))}
-          />
-          <span>Có</span>
         </label>
       </div>
 
