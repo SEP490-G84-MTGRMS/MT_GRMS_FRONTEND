@@ -141,8 +141,13 @@ export const useActiveBranchStore = create<ActiveBranchState>((set, get) => ({
       }
 
       const current = get().activeBranch;
+      const urlBranchId =
+        !get().isReady && typeof window !== 'undefined'
+          ? new URLSearchParams(window.location.search).get('branchId')
+          : null;
       const preferredId =
         options?.selectBranchId ??
+        (urlBranchId && urlBranchId !== 'ALL' ? urlBranchId : undefined) ??
         current?.id ??
         readSessionActiveBranch()?.id;
 

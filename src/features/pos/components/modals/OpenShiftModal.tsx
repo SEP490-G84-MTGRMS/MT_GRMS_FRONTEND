@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import type { FC } from 'react';
 import { DoorOpen, AlertCircle, CheckCircle2, Banknote, X } from 'lucide-react';
 import { posShiftApi } from '../../api/posShiftApi';
-import type { ShiftDetailResponse } from '../../types/posShift.types';
+import type { ShiftDetailResponse, CashierShiftInfo } from '../../types/posShift.types';
 import { useAuthStore } from '../../../../stores/useAuthStore';
 
 interface Props {
@@ -10,6 +10,8 @@ interface Props {
   branchId: string;
   branchName?: string;
   tillId?: string;
+  /** Lịch ca HR đang hoạt động của thu ngân (dùng để điền sẵn tên ca chuẩn theo lịch phân công). */
+  activeSchedule?: CashierShiftInfo | null;
   onShiftOpened: (shift: ShiftDetailResponse) => void;
   onCancel?: () => void;
   canCancel?: boolean;
@@ -20,6 +22,7 @@ export const OpenShiftModal: FC<Props> = ({
   branchId,
   branchName = 'Chi nhánh Ba Đình',
   tillId = 'cd5e8d1b-b08b-448d-beff-b85ea5873d52',
+  activeSchedule,
   onShiftOpened,
   onCancel,
   canCancel = false,
@@ -28,6 +31,8 @@ export const OpenShiftModal: FC<Props> = ({
   const [openingFloat, setOpeningFloat] = useState<number>(1500000);
   const [openingFloatExpected, setOpeningFloatExpected] = useState<number>(1500000);
   const [shiftName, setShiftName] = useState<string>('');
+  /** Nhãn giờ mở ca thực tế hiển thị chỉ đọc ở tiêu đề modal. */
+  const [openedTimeLabel, setOpenedTimeLabel] = useState<string>('');
   const [notes, setNotes] = useState<string>('');
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -35,20 +40,26 @@ export const OpenShiftModal: FC<Props> = ({
   useEffect(() => {
     if (!isOpen) return;
 
-    // Thiết lập tên ca mặc định
     const now = new Date();
     const hour = now.getHours();
-    const sessionName = hour < 12 ? 'Ca Sáng' : hour < 18 ? 'Ca Chiều' : 'Ca Tối';
+    let fallbackSession = 'Ca Tối';
+    if (hour < 12) {
+      fallbackSession = 'Ca Sáng';
+    } else if (hour < 18) {
+      fallbackSession = 'Ca Chiều';
+    }
+    const sessionName = activeSchedule?.shiftName?.trim() || fallbackSession;
     const dateStr = now.toLocaleDateString('vi-VN');
+    const timeStr = now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
     setShiftName(`${sessionName} - ${dateStr}`);
+    setOpenedTimeLabel(`${timeStr} · ${dateStr}`);
 
-    // Truy vấn lịch sử ca gần nhất để kế thừa tiền để lại két
     const fetchPreviousShiftFloat = async () => {
       try {
         const history = await posShiftApi.getShiftHistory(branchId);
         if (history && history.length > 0) {
           const lastClosed = history[0];
-          const expected = lastClosed.retainedFloatAmount || lastClosed.openingFloat || 1500000;
+          const expected = lastClosed.retainedFloatAmount ?? lastClosed.openingFloat ?? 1500000;
           setOpeningFloatExpected(expected);
           setOpeningFloat(expected);
         }
@@ -59,7 +70,7 @@ export const OpenShiftModal: FC<Props> = ({
     };
 
     fetchPreviousShiftFloat();
-  }, [isOpen, branchId]);
+  }, [isOpen, branchId, activeSchedule?.shiftName]);
 
   if (!isOpen) return null;
 
@@ -166,11 +177,12 @@ export const OpenShiftModal: FC<Props> = ({
             </div>
             <div>
               <h2 style={{ fontSize: 17, fontWeight: 800, margin: 0, color: '#0f172a' }}>
-                Mở Ca Làm Việc POS
+                Mở ca làm việc
               </h2>
               <p style={{ margin: '3px 0 0', fontSize: 12.5, color: '#64748b' }}>
-                <span style={{ fontWeight: 600, color: '#0f766e' }}>{branchName}</span> • Thu ngân:{' '}
+                <span style={{ fontWeight: 600, color: '#0f766e' }}>{branchName}</span> ·{' '}
                 <b style={{ color: '#1e293b' }}>{user?.fullName || 'Thu ngân'}</b>
+                {openedTimeLabel ? ` · ${openedTimeLabel}` : ''}
               </p>
             </div>
           </div>
@@ -266,7 +278,7 @@ export const OpenShiftModal: FC<Props> = ({
                   marginBottom: 6,
                 }}
               >
-                Tên ca làm việc (*):
+                Tên ca *
               </label>
               <input
                 type="text"
@@ -314,7 +326,7 @@ export const OpenShiftModal: FC<Props> = ({
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#334155', fontSize: 13, fontWeight: 700 }}>
                   <Banknote size={17} color="#0f766e" />
-                  <span>Kế thừa tiền bàn giao ca trước:</span>
+                  <span>Tiền bàn giao ca trước</span>
                 </div>
                 <div
                   style={{
@@ -344,7 +356,7 @@ export const OpenShiftModal: FC<Props> = ({
                     marginBottom: 6,
                   }}
                 >
-                  Tiền mặt thực tế trong két khi mở ca (*):
+                  Tiền mặt đầu ca *
                 </label>
                 <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
                   <input
@@ -395,35 +407,30 @@ export const OpenShiftModal: FC<Props> = ({
               </div>
 
               {/* Nút bấm chọn số tiền nhanh */}
-              <div>
-                <div style={{ fontSize: 11.5, fontWeight: 600, color: '#64748b', marginBottom: 6 }}>
-                  Chọn nhanh số tiền thông dụng:
-                </div>
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                  {[500000, 1000000, 1500000, 2000000, 3000000].map((val) => {
-                    const isSelected = openingFloat === val;
-                    return (
-                      <button
-                        key={val}
-                        type="button"
-                        onClick={() => setOpeningFloat(val)}
-                        style={{
-                          padding: '6px 12px',
-                          fontSize: 12.5,
-                          fontWeight: 600,
-                          borderRadius: 6,
-                          border: isSelected ? '1.5px solid #0f766e' : '1px solid #cbd5e1',
-                          backgroundColor: isSelected ? '#0f766e' : '#ffffff',
-                          color: isSelected ? '#ffffff' : '#334155',
-                          cursor: 'pointer',
-                          transition: 'all 0.15s ease',
-                        }}
-                      >
-                        {val >= 1000000 ? `${val / 1000000} Triệu` : `${val / 1000}k`}
-                      </button>
-                    );
-                  })}
-                </div>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                {[500000, 1000000, 1500000, 2000000, 3000000].map((val) => {
+                  const isSelected = openingFloat === val;
+                  return (
+                    <button
+                      key={val}
+                      type="button"
+                      onClick={() => setOpeningFloat(val)}
+                      style={{
+                        padding: '6px 12px',
+                        fontSize: 12.5,
+                        fontWeight: 600,
+                        borderRadius: 6,
+                        border: isSelected ? '1.5px solid #0f766e' : '1px solid #cbd5e1',
+                        backgroundColor: isSelected ? '#0f766e' : '#ffffff',
+                        color: isSelected ? '#ffffff' : '#334155',
+                        cursor: 'pointer',
+                        transition: 'all 0.15s ease',
+                      }}
+                    >
+                      {val >= 1000000 ? `${val / 1000000} Triệu` : `${val / 1000}k`}
+                    </button>
+                  );
+                })}
               </div>
 
               {/* Chênh lệch đầu ca */}
@@ -474,14 +481,14 @@ export const OpenShiftModal: FC<Props> = ({
                   marginBottom: 6,
                 }}
               >
-                Ghi chú mở ca (tùy chọn):
+                Ghi chú
               </label>
               <textarea
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 maxLength={500}
                 rows={2}
-                placeholder="VD: Két có đủ mệnh giá tiền lẻ 10k, 20k, 50k..."
+                placeholder="Ghi chú (không bắt buộc)"
                 style={{
                   width: '100%',
                   padding: '10px 14px',
@@ -533,7 +540,7 @@ export const OpenShiftModal: FC<Props> = ({
                   cursor: 'pointer',
                 }}
               >
-                Hủy bỏ
+                Đóng
               </button>
             )}
 
@@ -558,7 +565,7 @@ export const OpenShiftModal: FC<Props> = ({
               }}
             >
               <CheckCircle2 size={18} />
-              <span>{isLoading ? 'Đang kích hoạt ca...' : 'Bắt Đầu Ca Bán Hàng'}</span>
+              <span>{isLoading ? 'Đang mở ca...' : 'Mở ca'}</span>
             </button>
           </div>
         </form>

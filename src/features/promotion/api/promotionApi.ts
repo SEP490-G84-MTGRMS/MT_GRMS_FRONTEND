@@ -186,21 +186,6 @@ export interface LoyaltyConfigDto {
   maxRedemptionPercent?: number;
 }
 
-export interface LoyaltyLedgerDto {
-  id: string;
-  transactionCode: string;
-  customerId: string;
-  customerName: string;
-  customerPhone: string;
-  type: 'EARN_PURCHASE' | 'REDEEM_PURCHASE' | 'MANUAL_ADJUST_ADD' | 'MANUAL_ADJUST_SUB' | 'EXPIRED';
-  pointsChanged: number;
-  balanceAfter: number;
-  orderCode?: string;
-  reason: string;
-  createdAt: string;
-  createdBy: string;
-}
-
 export const promotionApi = {
   // 1. Promotions
   async getPromotions(query?: PromotionFilterQuery) {
@@ -424,16 +409,6 @@ export const promotionApi = {
 
   async updateLoyaltyConfig(data: LoyaltyConfigDto) {
     const res = await httpClient.put<{ success: boolean; data: LoyaltyConfigDto }>('/loyalty-config', data);
-    return res.data?.data;
-  },
-
-  async getLoyaltyLedger() {
-    const res = await httpClient.get<{ success: boolean; data: LoyaltyLedgerDto[] }>('/loyalty-config/ledger');
-    return res.data?.data ?? [];
-  },
-
-  async adjustLoyaltyPoints(data: { customerPhone: string; adjustmentType: 'ADD' | 'SUB'; points: number; reason: string }) {
-    const res = await httpClient.post<{ success: boolean; data: LoyaltyLedgerDto }>('/loyalty-config/adjustments', data);
     return res.data?.data;
   },
 };

@@ -15,18 +15,26 @@ import {
   formatShortOrderDateTime,
   getAllocationsReturnedQty,
   mapBackendOrderToInvoice,
+  stripInternalOrderTags,
   type ReturnRecord,
 } from '../../api/posOrderApi';
 
-/** Xóa các thẻ kỹ thuật nội bộ hệ thống ra khỏi ghi chú hiển thị. */
-const stripInternalOrderTags = (value?: string | null): string =>
-  (value || '')
-    .replace(/\[ĐÃ VÀO KÉT SẮT\]/gi, '')
-    .replace(/\[ĐÃ VÀO NGÂN HÀNG\]/gi, '')
-    .replace(/\[CHỐT CUỐI NGÀY:[^\]]+\]/gi, '')
-    .trim();
+interface InvoiceListTabProps {
+  invoices: InvoiceDTO[];
+  returnRecordsByOrder: Record<string, ReturnRecord[]>;
+  isLoading: boolean;
+  loadError: string | null;
+  isStoreOwner: boolean;
+  filterKey: string;
+  refundingOrderId?: string | null;
+  onPrintInvoice: (invoice: InvoiceDTO, e?: MouseEvent) => void;
+  onOpenReturnExchange: (invoice: InvoiceDTO) => void;
+  onOpenCancelInvoice: (invoice: InvoiceDTO) => void;
+  onOpenReturnDetail: (record: ReturnRecord) => void;
+  onRefundOverpayment?: (invoice: InvoiceDTO) => void;
+}
 
-/** Phân tách lý do hủy, ghi chú hủy và ghi chú cũ của hóa đơn đã hủy. */
+/** Phân tách lý do hủy, ghi chú giải trình và ghi chú cũ của hóa đơn đã hủy. */
 export const parseCancelOrderNote = (rawNote?: string | null) => {
   const raw = (rawNote || '').trim();
   if (!raw) return { reason: null, detailNote: null, previousNote: null };
@@ -35,6 +43,7 @@ export const parseCancelOrderNote = (rawNote?: string | null) => {
   const previousNote = cleanedPrev.length > 0 ? cleanedPrev : null;
   const cleanedMain = stripInternalOrderTags((mainPart || '').replace(/^Đã hủy:\s*/i, ''));
   if (!cleanedMain) return { reason: null, detailNote: null, previousNote };
+
   const dotIdx = cleanedMain.indexOf('.');
   if (dotIdx !== -1) {
     return {
@@ -66,21 +75,108 @@ const formatCostAllocationTooltip = (
   return parts.length > 0 ? `Bình quân theo lô: ${parts.join(' | ')}` : 'Giá vốn chốt tại thời điểm bán';
 };
 
-interface InvoiceListTabProps {
-  invoices: InvoiceDTO[];
-  returnRecordsByOrder: Record<string, ReturnRecord[]>;
-  isLoading: boolean;
-  loadError: string | null;
-  isStoreOwner: boolean;
-  filterKey: string;
-  onPrintInvoice: (invoice: InvoiceDTO, e?: MouseEvent) => void;
-  onOpenReturnExchange: (invoice: InvoiceDTO) => void;
-  onOpenCancelInvoice: (invoice: InvoiceDTO) => void;
-  onOpenReturnDetail: (record: ReturnRecord) => void;
-  onRefundOverpayment?: (invoice: InvoiceDTO) => void;
-}
+/** Xác định nhãn và màu badge trạng thái của hóa đơn trên bảng. */
+const getInvoiceStatusBadge = (
+  inv: InvoiceDTO,
+  hasReturns: boolean,
+  isDebt: boolean
+): { variant: string; text: string } => {
+  if (inv.status === 'COMPLETED') {
+    if (hasReturns) {
+      return { variant: 'inv-status--returned', text: 'Đã đổi/trả' };
+    }
+    return { variant: 'inv-status--completed', text: 'Hoàn thành' };
+  }
+  if (inv.status === 'PENDING_PAYMENT') {
+    return { variant: 'inv-status--pending', text: 'Chờ TT' };
+  }
+  if (isDebt) {
+    return { variant: 'inv-status--pending', text: 'Còn nợ' };
+  }
+  return { variant: 'inv-status--cancelled', text: 'Đã hủy' };
+};
 
-/** Tab danh sách hóa đơn: tự quản lý sắp xếp, phân trang và đóng/mở chi tiết dòng. */
+/** Lấy tên ngắn hiển thị phương thức thanh toán trên bảng hóa đơn. */
+const getInvoicePaymentLabel = (inv: InvoiceDTO): string => {
+  if (inv.paymentMethod === 'MIXED') return 'Kết hợp';
+  if (inv.paymentMethod === 'VIETQR' || inv.paymentMethod === 'BANK') return 'Chuyển khoản';
+  return inv.paymentMethodLabel;
+};
+
+/** Lấy tên viết tắt cho từng phần thanh toán kết hợp trên bảng. */
+const getSplitMethodShortLabel = (method: string): string => {
+  if (method === 'CASH') return 'TM';
+  if (method === 'BANK' || method === 'VIETQR') return 'CK';
+  return 'Nợ';
+};
+
+/** Lấy tên đầy đủ cho từng phần thanh toán kết hợp trong khung chi tiết. */
+const getSplitMethodFullLabel = (method: string): string => {
+  if (method === 'CASH') return 'Tiền mặt';
+  if (method === 'BANK' || method === 'VIETQR') return 'Chuyển khoản';
+  return 'Ghi nợ';
+};
+
+/** Chọn màu hiển thị lãi gộp (xanh khi lãi, đỏ khi lỗ, xám khi hòa vốn). */
+const getGrossProfitClass = (grossProfit: number): string => {
+  if (grossProfit > 0) return 'inv-text-teal';
+  if (grossProfit < 0) return 'inv-text-danger';
+  return 'inv-text-slate';
+};
+
+/** Render khung lý do hủy hóa đơn trong phần chi tiết. */
+const renderCancelledBanner = (inv: InvoiceDTO) => {
+  if (inv.status !== 'CANCELLED') return null;
+  const cancelInfo = parseCancelOrderNote(inv.note);
+  return (
+    <div className="inv-detail-banner inv-detail-banner--danger">
+      <div>
+        <strong>Lý do hủy đơn:</strong> {cancelInfo.reason || 'Không ghi nhận lý do'}
+      </div>
+      {cancelInfo.detailNote && (
+        <div>
+          <strong>Giải trình:</strong> {cancelInfo.detailNote}
+        </div>
+      )}
+      {cancelInfo.previousNote && (
+        <div className="inv-cancel-prev-note">
+          Ghi chú trước khi hủy: {cancelInfo.previousNote}
+        </div>
+      )}
+    </div>
+  );
+};
+
+/** Render cột tổng giá vốn và lãi gộp (chỉ hiển thị cho Chủ cửa hàng). */
+const renderCostAndProfitSummary = (inv: InvoiceDTO, isStoreOwner: boolean) => {
+  if (!isStoreOwner) return null;
+  const totalCost = inv.items.reduce(
+    (sum, it) => sum + Number(it.costPriceAtSale || 0) * Number(it.quantity || 0),
+    0
+  );
+  if (totalCost <= 0) return null;
+
+  const orderRevenue = Math.max(0, inv.totalMerchandiseAmount - inv.totalDiscount);
+  const grossProfit = Math.round(orderRevenue - totalCost);
+  const profitClass = getGrossProfitClass(grossProfit);
+
+  return (
+    <div className="inv-detail-cost-col">
+      <div className="inv-detail-total-row">
+        <span>Tổng giá vốn</span>
+        <strong>{Math.round(totalCost).toLocaleString('vi-VN')} đ</strong>
+      </div>
+      {inv.status !== 'CANCELLED' && (
+        <div className="inv-detail-total-row">
+          <span>Lãi gộp</span>
+          <strong className={profitClass}>{grossProfit.toLocaleString('vi-VN')} đ</strong>
+        </div>
+      )}
+    </div>
+  );
+};
+
+/** Tab danh sách hóa đơn: tự quản lý sắp xếp, phân trang và đóng/mở chi tiết từng hóa đơn. */
 export const InvoiceListTab: FC<InvoiceListTabProps> = ({
   invoices,
   returnRecordsByOrder,
@@ -88,6 +184,7 @@ export const InvoiceListTab: FC<InvoiceListTabProps> = ({
   loadError,
   isStoreOwner,
   filterKey,
+  refundingOrderId,
   onPrintInvoice,
   onOpenReturnExchange,
   onOpenCancelInvoice,
@@ -104,10 +201,7 @@ export const InvoiceListTab: FC<InvoiceListTabProps> = ({
 
   const { sort, handleSort, sortedItems } = useTableSort(invoices, {
     invoiceId: (i) => i.invoiceId,
-    branchName: (i) => i.branchName || '',
-    createdAtIso: (i) => i.createdAtIso || i.createdAt,
     customerName: (i) => i.customerName,
-    customerPhone: (i) => i.customerPhone || '',
     cashierName: (i) => i.cashierName || '',
     totalMerchandiseAmount: (i) => i.totalMerchandiseAmount,
     totalDiscount: (i) => i.totalDiscount,
@@ -136,6 +230,7 @@ export const InvoiceListTab: FC<InvoiceListTabProps> = ({
     [invoices, returnRecordsByOrder]
   );
 
+  /** Mở hoặc đóng khung chi tiết dòng hóa đơn. */
   const toggleExpand = (invoiceId: string) => {
     setExpandedInvoiceId((prev) => (prev === invoiceId ? null : invoiceId));
   };
@@ -226,32 +321,23 @@ export const InvoiceListTab: FC<InvoiceListTabProps> = ({
           ) : (
             paginatedInvoices.map((inv) => {
               const isExpanded = expandedInvoiceId === inv.invoiceId;
-              const isDebt =
-                inv.status !== 'CANCELLED' &&
-                ((inv.debtAmount !== undefined && inv.debtAmount > 0) ||
-                  (inv.status === 'DEBT' && (!inv.debtAmount || inv.debtAmount > 0)));
+              const isDebt = inv.status !== 'CANCELLED' && (inv.debtAmount || 0) > 0;
               const isDebtMethod = inv.paymentMethod === 'DEBT' || inv.paymentMethod === 'CREDIT';
               const isCompleted = inv.status === 'COMPLETED';
-              const hasReturns = (returnRecordsByOrder[inv.invoiceId]?.length ?? 0) > 0;
-              const statusVariant = isCompleted
-                ? hasReturns
-                  ? 'inv-status--returned'
-                  : 'inv-status--completed'
-                : inv.status === 'PENDING_PAYMENT' || isDebt
-                  ? 'inv-status--pending'
-                  : 'inv-status--cancelled';
-              const statusText = isCompleted
-                ? hasReturns
-                  ? 'Đã đổi/trả'
-                  : 'Hoàn thành'
-                : inv.status === 'PENDING_PAYMENT'
-                  ? 'Chờ TT'
-                  : isDebt
-                    ? 'Còn nợ'
-                    : 'Đã hủy';
+              const returnRecords = returnRecordsByOrder[inv.invoiceId] || [];
+              const hasReturns = returnRecords.length > 0;
+              const { variant: statusVariant, text: statusText } = getInvoiceStatusBadge(
+                inv,
+                hasReturns,
+                isDebt
+              );
               const displayStaff = cleanStaffName(inv.cashierName);
               const displayDate = formatShortOrderDateTime(inv.createdAtIso, inv.createdAt);
               const cleanOrderNote = stripInternalOrderTags(inv.note);
+              const paidDisplayAmount = isDebt
+                ? inv.paidDebtAmount || inv.finalPaidAmount || 0
+                : inv.finalPaidAmount;
+              const isRefundingThis = Boolean(inv.orderUuid && refundingOrderId === inv.orderUuid);
 
               return (
                 <tbody key={inv.invoiceId}>
@@ -292,13 +378,7 @@ export const InvoiceListTab: FC<InvoiceListTabProps> = ({
                       {inv.totalDiscount > 0 ? `-${inv.totalDiscount.toLocaleString('vi-VN')} đ` : '—'}
                     </td>
                     <td className={`inv-num ${isDebt ? 'inv-num--debt' : 'inv-num--paid'}`}>
-                      <div>
-                        {(isDebt
-                          ? inv.paidDebtAmount || inv.finalPaidAmount || 0
-                          : inv.finalPaidAmount
-                        ).toLocaleString('vi-VN')}{' '}
-                        đ
-                      </div>
+                      <div>{paidDisplayAmount.toLocaleString('vi-VN')} đ</div>
                       {isDebt && (inv.debtAmount || 0) > 0 && (
                         <div className="inv-sub-text inv-sub-text--warn">
                           Nợ: {(inv.debtAmount || 0).toLocaleString('vi-VN')} đ
@@ -309,25 +389,13 @@ export const InvoiceListTab: FC<InvoiceListTabProps> = ({
                       <div
                         className={`inv-muted-text ${isDebtMethod ? 'inv-method-debt' : 'inv-method-normal'}`}
                       >
-                        {inv.paymentMethod === 'MIXED'
-                          ? 'Kết hợp'
-                          : inv.paymentMethod === 'VIETQR' || inv.paymentMethod === 'BANK'
-                            ? 'Chuyển khoản'
-                            : inv.paymentMethodLabel}
+                        {getInvoicePaymentLabel(inv)}
                       </div>
                       {inv.paymentMethod === 'MIXED' &&
                         inv.paymentSplits &&
                         inv.paymentSplits.length > 0 && (
                           <div className="inv-sub-text">
-                            {inv.paymentSplits
-                              .map((s) =>
-                                s.method === 'CASH'
-                                  ? 'TM'
-                                  : s.method === 'BANK' || s.method === 'VIETQR'
-                                    ? 'CK'
-                                    : 'Nợ'
-                              )
-                              .join(' + ')}
+                            {inv.paymentSplits.map((s) => getSplitMethodShortLabel(s.method)).join(' + ')}
                           </div>
                         )}
                     </td>
@@ -345,19 +413,23 @@ export const InvoiceListTab: FC<InvoiceListTabProps> = ({
                           <Printer size={13} />
                           <span>In</span>
                         </button>
-                        {isCompleted && (inv.overpaidAmount ?? 0) > 0 && !inv.overpaidRefunded && onRefundOverpayment && (
-                          <button
-                            type="button"
-                            className="inv-act-btn inv-act-btn--amber"
-                            title={`Thối lại ${Math.round(inv.overpaidAmount ?? 0).toLocaleString('vi-VN')} đ chuyển khoản dư`}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onRefundOverpayment(inv);
-                            }}
-                          >
-                            Thối thừa
-                          </button>
-                        )}
+                        {isCompleted &&
+                          (inv.overpaidAmount ?? 0) > 0 &&
+                          !inv.overpaidRefunded &&
+                          onRefundOverpayment && (
+                            <button
+                              type="button"
+                              className="inv-act-btn inv-act-btn--amber"
+                              disabled={Boolean(refundingOrderId)}
+                              title={`Thối lại ${Math.round(inv.overpaidAmount ?? 0).toLocaleString('vi-VN')} đ chuyển khoản dư`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onRefundOverpayment(inv);
+                              }}
+                            >
+                              {isRefundingThis ? 'Đang xử lý...' : 'Thối thừa'}
+                            </button>
+                          )}
                         {isCompleted && (
                           <button
                             type="button"
@@ -418,35 +490,14 @@ export const InvoiceListTab: FC<InvoiceListTabProps> = ({
                             </div>
                           </div>
 
-                          {inv.status === 'CANCELLED' &&
-                            (() => {
-                              const cancelInfo = parseCancelOrderNote(inv.note);
-                              return (
-                                <div className="inv-detail-banner inv-detail-banner--danger">
-                                  <div>
-                                    <strong>Lý do hủy đơn:</strong>{' '}
-                                    {cancelInfo.reason || 'Không ghi nhận lý do'}
-                                  </div>
-                                  {cancelInfo.detailNote && (
-                                    <div>
-                                      <strong>Giải trình:</strong> {cancelInfo.detailNote}
-                                    </div>
-                                  )}
-                                  {cancelInfo.previousNote && (
-                                    <div className="inv-cancel-prev-note">
-                                      Ghi chú trước khi hủy: {cancelInfo.previousNote}
-                                    </div>
-                                  )}
-                                </div>
-                              );
-                            })()}
+                          {renderCancelledBanner(inv)}
 
                           {hasReturns && (
                             <div className="inv-detail-banner inv-detail-banner--info">
                               <div className="inv-return-history-title">
-                                Lịch sử đổi/trả ({returnRecordsByOrder[inv.invoiceId].length} lần)
+                                Lịch sử đổi/trả ({returnRecords.length} lần)
                               </div>
-                              {returnRecordsByOrder[inv.invoiceId].map((record, idx) => (
+                              {returnRecords.map((record, idx) => (
                                 <div key={record.code} className="inv-return-row">
                                   <div className="inv-return-row-info">
                                     <span className="inv-return-index">Lần {idx + 1}</span>
@@ -513,12 +564,7 @@ export const InvoiceListTab: FC<InvoiceListTabProps> = ({
                                 </span>
                                 {inv.paymentSplits.map((sp, idx) => (
                                   <span key={idx} className="inv-tabular">
-                                    {sp.method === 'CASH'
-                                      ? 'Tiền mặt'
-                                      : sp.method === 'BANK' || sp.method === 'VIETQR'
-                                        ? 'Chuyển khoản'
-                                        : 'Ghi nợ'}
-                                    :{' '}
+                                    {getSplitMethodFullLabel(sp.method)}:{' '}
                                     <strong
                                       className={
                                         sp.method === 'CREDIT' || sp.method === 'DEBT'
@@ -675,45 +721,7 @@ export const InvoiceListTab: FC<InvoiceListTabProps> = ({
                                 )}
                               </div>
                               <div className="inv-detail-summary-wrap">
-                                {isStoreOwner &&
-                                  (() => {
-                                    const totalCost = inv.items.reduce(
-                                      (sum, it) =>
-                                        sum +
-                                        Number(it.costPriceAtSale || 0) * Number(it.quantity || 0),
-                                      0
-                                    );
-                                    if (totalCost <= 0) return null;
-                                    const orderRevenue = Math.max(
-                                      0,
-                                      inv.totalMerchandiseAmount - inv.totalDiscount
-                                    );
-                                    const grossProfit = Math.round(orderRevenue - totalCost);
-                                    const profitClass =
-                                      grossProfit > 0
-                                        ? 'inv-text-teal'
-                                        : grossProfit < 0
-                                          ? 'inv-text-danger'
-                                          : 'inv-text-slate';
-                                    return (
-                                      <div className="inv-detail-cost-col">
-                                        <div className="inv-detail-total-row">
-                                          <span>Tổng giá vốn</span>
-                                          <strong>
-                                            {Math.round(totalCost).toLocaleString('vi-VN')} đ
-                                          </strong>
-                                        </div>
-                                        {inv.status !== 'CANCELLED' && (
-                                          <div className="inv-detail-total-row">
-                                            <span>Lãi gộp</span>
-                                            <strong className={profitClass}>
-                                              {grossProfit.toLocaleString('vi-VN')} đ
-                                            </strong>
-                                          </div>
-                                        )}
-                                      </div>
-                                    );
-                                  })()}
+                                {renderCostAndProfitSummary(inv, isStoreOwner)}
                                 <div className="inv-detail-totals">
                                   <div className="inv-detail-total-row">
                                     <span>Tổng tiền hàng</span>
@@ -731,13 +739,7 @@ export const InvoiceListTab: FC<InvoiceListTabProps> = ({
                                   )}
                                   <div className="inv-detail-total-row inv-detail-total-row--final">
                                     <span>Khách đã trả</span>
-                                    <strong>
-                                      {(isDebt
-                                        ? inv.paidDebtAmount || inv.finalPaidAmount || 0
-                                        : inv.finalPaidAmount
-                                      ).toLocaleString('vi-VN')}{' '}
-                                      đ
-                                    </strong>
+                                    <strong>{paidDisplayAmount.toLocaleString('vi-VN')} đ</strong>
                                   </div>
                                   {isDebt && (inv.debtAmount || 0) > 0 && (
                                     <div className="inv-detail-total-row">
