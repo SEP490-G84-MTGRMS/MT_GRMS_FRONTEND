@@ -1,0 +1,252 @@
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { CashbookPage } from '../pages/CashbookPage';
+import { cashbookService } from '../services/cashbookService';
+import { useAuthStore } from '../../../stores/useAuthStore';
+
+beforeEach(() => {
+  localStorage.clear();
+  useAuthStore.setState({
+    user: {
+      id: 'owner-1',
+      email: 'owner@test.local',
+      fullName: 'Chủ cửa hàng',
+      role: 'STORE_OWNER',
+      tenantId: 'tenant-1',
+    } as never,
+    isAuthenticated: true,
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+describe('CashbookPage (Giao diện Sổ quỹ thu chi chuẩn thiết kế)', () => {
+  it('không còn bộ thẻ số dư/KPI lặp với Tổng quan, lọc Quỹ qua select và mở Chi tiết / Lập phiếu chi', async () => {
+    vi.spyOn(cashbookService, 'getCashAccounts').mockResolvedValue([
+      {
+        id: 'safe-1',
+        branchId: 'br-1',
+        branchName: 'Chi nhánh 1',
+        accountName: 'Két sắt CN1',
+        accountType: 'CASH',
+        isSafeDeposit: true,
+        currentBalance: 8_000_000,
+        isActive: true,
+      },
+      {
+        id: 'till-1',
+        branchId: 'br-1',
+        branchName: 'Chi nhánh 1',
+        accountName: 'Két quầy CN1',
+        accountType: 'CASH',
+        isSafeDeposit: false,
+        currentBalance: 2_000_000,
+        isActive: true,
+      },
+      {
+        id: 'bank-1',
+        branchId: 'br-1',
+        branchName: 'Chi nhánh 1',
+        accountName: 'Vietcombank CN1',
+        accountType: 'BANK',
+        isSafeDeposit: false,
+        currentBalance: 15_000_000,
+        isActive: true,
+      },
+    ]);
+    const txSpy = vi.spyOn(cashbookService, 'getTransactions').mockResolvedValue({
+      items: [
+        {
+          id: 'tx-1',
+          transactionCode: 'PC-2026-01',
+          accountId: 'safe-1',
+          accountName: 'Két sắt CN1',
+          branchId: 'br-1',
+          transactionType: 'PAYMENT',
+          category: 'Chi phí điện',
+          amount: 1_000_000,
+          balanceAfter: 8_000_000,
+          counterpartyType: 'SUPPLIER',
+          counterpartyName: 'EVN',
+          description: 'Tiền điện tháng 12',
+          sourceType: 'MANUAL',
+          isTaxApplicable: true,
+          createdBy: 'Chủ cửa hàng',
+          createdAt: new Date().toISOString(),
+        },
+      ],
+      totalItems: 1,
+    });
+
+    render(
+      <MemoryRouter>
+        <CashbookPage />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => expect(screen.getByText('PC-2026-01')).toBeTruthy());
+
+    // Đã bỏ toàn bộ khối 4 thẻ KPI số dư quỹ (xem tập trung tại trang Tổng quan Tài chính) và Hộp phân loại
+    expect(screen.queryByRole('group', { name: 'Chọn quỹ xem sổ' })).toBeNull();
+    expect(screen.queryByText(/Hộp phân loại/i)).toBeNull();
+    expect(screen.queryByText('Quỹ đầu kỳ')).toBeNull();
+    expect(screen.queryByText('Tổng thu trong kỳ')).toBeNull();
+    expect(screen.queryByText('Tổng chi trong kỳ')).toBeNull();
+    expect(screen.queryByText('Tồn quỹ cuối kỳ')).toBeNull();
+
+    // Nút Tìm kiếm và Đặt lại trên thanh lọc chỉ hiển thị icon
+    const searchBtn = screen.getByRole('button', { name: 'Tìm kiếm' });
+    const resetBtn = screen.getByRole('button', { name: 'Đặt lại' });
+    expect(searchBtn.textContent?.trim()).toBe('');
+    expect(resetBtn.textContent?.trim()).toBe('');
+
+    // Mở dropdown Quỹ tùy biến và chọn Ngân hàng sẽ gọi lại API với fundType = 'BANK' (không truyền mảng accounts thừa)
+    fireEvent.click(screen.getByRole('combobox', { name: 'Quỹ' }));
+    fireEvent.click(screen.getByRole('option', { name: 'Ngân hàng' }));
+    await waitFor(() =>
+      expect(txSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ fundType: 'BANK' }),
+        1,
+        10
+      )
+    );
+
+    // Bấm trực tiếp vào dòng phiếu thu chi để mở Chi tiết (không còn cột nút "Chi tiết" thừa)
+    fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết giao dịch PC-2026-01' }));
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(screen.getByText(/Chi tiết giao dịch PC-2026-01/i)).toBeTruthy();
+    expect(screen.getByText('Người lập phiếu')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Đảo bút toán/i })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Đóng chi tiết' }));
+
+    // Khi đang lọc Ngân hàng, bấm Lập phiếu chi mở thẳng dialog cho Ngân hàng
+    fireEvent.click(screen.getByRole('button', { name: /Lập phiếu chi/i }));
+    expect(screen.getByRole('heading', { name: 'Lập phiếu chi' })).toBeTruthy();
+  });
+
+  it('chuyển trang chỉ gọi lại getTransactions, không gọi thừa getCashAccounts', async () => {
+    const accountsSpy = vi.spyOn(cashbookService, 'getCashAccounts').mockResolvedValue([]);
+    const txSpy = vi.spyOn(cashbookService, 'getTransactions').mockResolvedValue({
+      items: [
+        {
+          id: 'tx-page-1',
+          transactionCode: 'PT-PAGE-01',
+          accountId: 'safe-1',
+          accountName: 'Két sắt CN1',
+          branchId: 'br-1',
+          transactionType: 'RECEIPT',
+          category: 'Thu bán hàng ngoài POS',
+          amount: 200_000,
+          balanceAfter: 11_500_000,
+          counterpartyType: 'CUSTOMER',
+          counterpartyName: 'Khách lẻ',
+          description: 'Trang 1',
+          sourceType: 'MANUAL',
+          isTaxApplicable: true,
+          createdBy: 'Nguyễn Văn A',
+          createdAt: new Date().toISOString(),
+        },
+      ],
+      totalItems: 25,
+    });
+
+    render(
+      <MemoryRouter>
+        <CashbookPage />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => expect(screen.getByText('PT-PAGE-01')).toBeTruthy());
+    expect(accountsSpy).toHaveBeenCalledTimes(1);
+    expect(txSpy).toHaveBeenCalledTimes(1);
+
+    // Bấm sang trang 2: chỉ gọi lại getTransactions(filter, 2, 10)
+    fireEvent.click(screen.getByRole('button', { name: /Sau/i }));
+
+    await waitFor(() =>
+      expect(txSpy).toHaveBeenCalledWith(expect.any(Object), 2, 10)
+    );
+    expect(accountsSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('hiển thị đúng thông báo lỗi vietnameseMessage từ Backend thay vì nuốt lỗi chung chung', async () => {
+    vi.spyOn(cashbookService, 'getCashAccounts').mockResolvedValue([]);
+    const enhancedErr = Object.assign(new Error('Request failed'), {
+      vietnameseMessage: 'Bạn không có quyền truy cập sổ quỹ chi nhánh này.',
+    });
+    vi.spyOn(cashbookService, 'getTransactions').mockRejectedValue(enhancedErr);
+
+    render(
+      <MemoryRouter>
+        <CashbookPage />
+      </MemoryRouter>
+    );
+
+    await waitFor(() =>
+      expect(
+        screen.getByText('Bạn không có quyền truy cập sổ quỹ chi nhánh này.')
+      ).toBeTruthy()
+    );
+  });
+
+  it('không còn nút Xuất Excel, In phiếu và Lưu & In thừa phạm vi lõi trên trang Sổ quỹ', async () => {
+    vi.spyOn(cashbookService, 'getCashAccounts').mockResolvedValue([
+      {
+        id: 'safe-1',
+        branchId: 'br-1',
+        branchName: 'Chi nhánh 1',
+        accountName: 'Két sắt CN1',
+        accountType: 'CASH',
+        isSafeDeposit: true,
+        currentBalance: 5_000_000,
+        isActive: true,
+      },
+    ]);
+    vi.spyOn(cashbookService, 'getTransactions').mockResolvedValue({
+      items: [
+        {
+          id: 'tx-core-1',
+          transactionCode: 'PT-CORE-01',
+          accountId: 'safe-1',
+          accountName: 'Két sắt CN1',
+          branchId: 'br-1',
+          transactionType: 'RECEIPT',
+          category: 'Chủ nạp thêm vốn',
+          amount: 5_000_000,
+          balanceAfter: 5_000_000,
+          counterpartyType: 'INTERNAL',
+          counterpartyName: 'Chủ tiệm',
+          description: 'Nạp vốn',
+          sourceType: 'MANUAL',
+          isTaxApplicable: false,
+          createdBy: 'Nguyễn Văn Chủ',
+          createdAt: new Date().toISOString(),
+        },
+      ],
+      totalItems: 1,
+    });
+
+    render(
+      <MemoryRouter>
+        <CashbookPage />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => expect(screen.getByText('PT-CORE-01')).toBeTruthy());
+    expect(screen.queryByRole('button', { name: /Xuất Excel/i })).toBeNull();
+    expect(screen.getByRole('button', { name: /Chuyển quỹ nội bộ/i })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết giao dịch PT-CORE-01' }));
+    expect(screen.queryByRole('button', { name: /In phiếu/i })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Đóng chi tiết' }));
+
+    // Bấm Lập phiếu thu mở thẳng hộp thoại (không qua dropdown 2 bước) và không còn nút "+ Tạo loại mới"
+    fireEvent.click(screen.getByRole('button', { name: /Lập phiếu thu/i }));
+    expect(screen.getByRole('heading', { name: 'Lập phiếu thu' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Tạo loại mới/i })).toBeNull();
+  });
+});

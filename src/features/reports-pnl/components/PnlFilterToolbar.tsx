@@ -12,14 +12,14 @@ import type {
   PnlFilterParams,
   PresetPeriod,
 } from '../types/reportsPnl.types';
-import { TaxRateConfigModal } from '../../tax-snapshot/components/TaxRateConfigModal';
+import { TaxRateConfigModal } from './TaxRateConfigModal';
 import {
   loadStoredTaxRates,
   saveStoredTaxRates,
   clearStoredTaxRates,
   type StoredTaxRates,
 } from '../services/reportsPnlService';
-import '../../tax-snapshot/tax-snapshot.css';
+import './tax-rate-config-modal.css';
 
 export interface PnlFilterToolbarProps {
   branches: BranchOption[];

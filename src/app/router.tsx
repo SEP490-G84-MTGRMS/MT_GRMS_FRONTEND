@@ -85,7 +85,7 @@ import { LoginPage, RegisterPage, ForgotPasswordPage } from '../pages/auth';
 
 // 11. Accounting & Finance Features: Overview, P&L, Cashbook & Tax Snapshots
 import { CashbookPage } from '../features/cashbook';
-import { TaxSnapshotPage } from '../features/tax-snapshot';
+import { HouseholdTaxPage } from '../features/household-tax';
 import { FinanceOverviewPage } from '../features/finance/pages/FinanceOverviewPage';
 import { StoreSettingsHubPage } from '../pages/store/StoreSettingsHubPage';
 import { StaffManagementGate } from '../pages/store/components/StaffManagementGate';
@@ -521,20 +521,20 @@ export const router = createBrowserRouter([
         ),
       },
       {
-        path: 'tax-snapshots',
+        path: 'tax',
         element: (
           <ProtectedRoute allowedRoles={['STORE_OWNER']}>
-            <TaxSnapshotPage />
+            <HouseholdTaxPage />
           </ProtectedRoute>
         ),
       },
       {
-        path: 'tax',
-        element: <Navigate to="/store-owner/tax-snapshots" replace />,
+        path: 'tax-snapshots',
+        element: <Navigate to="/store-owner/tax" replace />,
       },
       {
         path: 'accounting-books',
-        element: <Navigate to="/store-owner/tax-snapshots" replace />,
+        element: <Navigate to="/store-owner/tax" replace />,
       },
       {
         path: 'employees',
@@ -1016,22 +1016,22 @@ export const router = createBrowserRouter([
     element: <Navigate to="/store-owner/expenses" replace />,
   },
 
-  // Tax Snapshots Shortcut - Household Tax Books
+  // Household Tax Shortcut
   {
     path: '/tax-snapshots',
-    element: <Navigate to="/store-owner/tax-snapshots" replace />,
+    element: <Navigate to="/store-owner/tax" replace />,
   },
   {
     path: '/tax-snapshots/*',
-    element: <Navigate to="/store-owner/tax-snapshots" replace />,
+    element: <Navigate to="/store-owner/tax" replace />,
   },
   {
     path: '/tax',
-    element: <Navigate to="/store-owner/tax-snapshots" replace />,
+    element: <Navigate to="/store-owner/tax" replace />,
   },
   {
     path: '/accounting-books',
-    element: <Navigate to="/store-owner/tax-snapshots" replace />,
+    element: <Navigate to="/store-owner/tax" replace />,
   },
   {
     path: '/pnl',

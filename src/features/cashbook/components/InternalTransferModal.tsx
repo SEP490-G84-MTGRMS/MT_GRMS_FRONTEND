@@ -1,267 +1,363 @@
-import { isAxiosError } from 'axios';
-import { mapProblemDetailsToVietnamese } from '../../../api/problemDetailsMapper';
-import { useCashbookSubmissionKey } from '../hooks/useCashbookSubmissionKey';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import type { FC, FormEvent } from 'react';
-import type { CashAccount, FundTransferDTO } from '../types/cashbook.types';
-import { AlertTriangle, ArrowRightLeft, X } from 'lucide-react';
+import { X, ArrowLeftRight, PlusCircle } from 'lucide-react';
+import type { CashAccount, FundTransferResult } from '../types/cashbook.types';
+import { cashbookService } from '../services/cashbookService';
+import { useCashbookSubmissionKey } from '../hooks/useCashbookSubmissionKey';
+import { extractCashbookErrorMessage } from '../utils/cashbookFormatters';
+import { CashbookFilterSelect } from './CashbookFilterSelect';
+import './receipt-voucher.css';
 
 interface InternalTransferModalProps {
   isOpen: boolean;
-  accounts: CashAccount[];
   onClose: () => void;
-  onSubmit: (dto: FundTransferDTO, idempotencyKey: string) => Promise<void>;
+  accounts: CashAccount[];
+  onSuccess: (result: FundTransferResult) => void;
+  onQuickDepositSafe?: (safeAccount: CashAccount) => void;
 }
 
-const MAX_NOTE_LENGTH = 255;
+/** Xác định tài khoản có phải là Két quầy (tiền mặt thu ngân) hay không. */
+function isTillAccount(account?: CashAccount | null): boolean {
+  return Boolean(account && account.accountType === 'CASH' && !account.isSafeDeposit);
+}
 
+/** Xác định tài khoản có phải là Két sắt chủ cửa hàng hay không. */
+function isSafeAccount(account?: CashAccount | null): boolean {
+  return Boolean(account && account.accountType === 'CASH' && account.isSafeDeposit);
+}
+
+/** Kiểm tra 2 tài khoản có cùng chi nhánh (hoặc có tài khoản ngân hàng dùng chung 'ALL') hay không. */
+function isCompatibleBranchPair(a?: CashAccount | null, b?: CashAccount | null): boolean {
+  if (!a || !b) return false;
+  if (a.branchId === 'ALL' || b.branchId === 'ALL') return true;
+  return a.branchId === b.branchId;
+}
+
+/**
+ * Modal Chuyển quỹ nội bộ hợp nhất (1 form duy nhất):
+ * Cho phép chọn bất kỳ Quỹ nguồn -> Quỹ đích trong danh sách tài khoản đang hoạt động
+ * (Két sắt, Két quầy, Tài khoản ngân hàng) và gọi duy nhất POST /api/cashbook/transfers.
+ */
 export const InternalTransferModal: FC<InternalTransferModalProps> = ({
   isOpen,
-  accounts,
   onClose,
-  onSubmit,
+  accounts,
+  onSuccess,
+  onQuickDepositSafe,
 }) => {
+  const activeAccounts = useMemo(
+    () => accounts.filter((account) => account.isActive),
+    [accounts]
+  );
+
+  // Sắp xếp mặc định ưu tiên Két sắt -> Két quầy -> Ngân hàng để thao tác phổ biến nhất luôn nằm đầu
+  const sortedAccounts = useMemo(() => {
+    const rank = (acc: CashAccount) => (isSafeAccount(acc) ? 0 : isTillAccount(acc) ? 1 : 2);
+    return [...activeAccounts].sort((a, b) => rank(a) - rank(b));
+  }, [activeAccounts]);
+
   const [fromAccountId, setFromAccountId] = useState('');
   const [toAccountId, setToAccountId] = useState('');
-  const [amount, setAmount] = useState<number | ''>('');
+  const [amountInput, setAmountInput] = useState('');
   const [note, setNote] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+
   const getSubmissionKey = useCashbookSubmissionKey(isOpen);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    if (isOpen) {
-      const activeAccounts = accounts.filter((a) => a.isActive);
-      if (activeAccounts.length >= 2) {
-        setFromAccountId(activeAccounts[0].id);
-        setToAccountId(activeAccounts[1].id);
-      } else if (activeAccounts.length === 1) {
-        setFromAccountId(activeAccounts[0].id);
-        setToAccountId('');
-      }
-      setAmount('');
-      setNote('Chuyển tiền nội bộ giữa các tài khoản quỹ');
-      setErrorMessage(null);
-    }
-  }, [isOpen, accounts]);
+    if (!isOpen) return;
+    const defaultFrom = sortedAccounts[0];
+    const defaultTo = sortedAccounts.find(
+      (acc) =>
+        acc.id !== defaultFrom?.id &&
+        isCompatibleBranchPair(defaultFrom, acc) &&
+        !(isTillAccount(defaultFrom) && isTillAccount(acc))
+    );
+    setFromAccountId(defaultFrom?.id || '');
+    setToAccountId(defaultTo?.id || '');
+    setAmountInput('');
+    setNote('');
+    setErrorMsg('');
+  }, [isOpen, sortedAccounts]);
+
+  const selectedFrom = useMemo(
+    () => sortedAccounts.find((acc) => acc.id === fromAccountId) ?? null,
+    [sortedAccounts, fromAccountId]
+  );
+
+  // Q3-B: Chỉ cho chọn đích trong cùng chi nhánh (hoặc ngân hàng dùng chung) và không chọn cặp 2 két quầy
+  const destinationOptions = useMemo(
+    () =>
+      sortedAccounts.filter(
+        (acc) =>
+          acc.id !== fromAccountId &&
+          isCompatibleBranchPair(selectedFrom, acc) &&
+          !(isTillAccount(selectedFrom) && isTillAccount(acc))
+      ),
+    [sortedAccounts, fromAccountId, selectedFrom]
+  );
+
+  const selectedTo = useMemo(
+    () => destinationOptions.find((acc) => acc.id === toAccountId) ?? null,
+    [destinationOptions, toAccountId]
+  );
 
   if (!isOpen) return null;
 
-  const selectedFromAccount = accounts.find((a) => a.id === fromAccountId);
-  const selectedToAccount = accounts.find((a) => a.id === toAccountId);
-  const availableBalance = selectedFromAccount ? selectedFromAccount.currentBalance : 0;
+  const parsedAmount = Number(amountInput.replace(/[^\d]/g, ''));
+  const involvesTill = isTillAccount(selectedFrom) || isTillAccount(selectedTo);
+  const showQuickDepositSafe =
+    Boolean(onQuickDepositSafe) &&
+    isSafeAccount(selectedFrom) &&
+    (selectedFrom?.currentBalance ?? 0) <= 0;
+
+  const canSubmit =
+    !submitting &&
+    Boolean(selectedFrom) &&
+    Boolean(selectedTo) &&
+    selectedFrom?.id !== selectedTo?.id &&
+    parsedAmount > 0;
+
+  const handleChangeFrom = (nextFromId: string) => {
+    setFromAccountId(nextFromId);
+    setErrorMsg('');
+    const nextFrom = sortedAccounts.find((acc) => acc.id === nextFromId) ?? null;
+    const currentTo = sortedAccounts.find((acc) => acc.id === toAccountId) ?? null;
+    if (
+      nextFromId === toAccountId ||
+      !isCompatibleBranchPair(nextFrom, currentTo) ||
+      (isTillAccount(nextFrom) && isTillAccount(currentTo))
+    ) {
+      const fallbackTo = sortedAccounts.find(
+        (acc) =>
+          acc.id !== nextFromId &&
+          isCompatibleBranchPair(nextFrom, acc) &&
+          !(isTillAccount(nextFrom) && isTillAccount(acc))
+      );
+      setToAccountId(fallbackTo?.id || '');
+    }
+  };
+
+  const handleSwapAccounts = () => {
+    if (!selectedFrom || !selectedTo) return;
+    setFromAccountId(selectedTo.id);
+    setToAccountId(selectedFrom.id);
+    setErrorMsg('');
+  };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (isSubmitting) return;
-    setErrorMessage(null);
-
-    const numAmount = Number(amount);
-    if (!fromAccountId || !toAccountId) {
-      setErrorMessage('Vui lòng chọn cả tài khoản nguồn và tài khoản đích');
+    if (!selectedFrom || !selectedTo) {
+      setErrorMsg('Vui lòng chọn đầy đủ quỹ nguồn và quỹ đích.');
       return;
     }
-    if (fromAccountId === toAccountId) {
-      setErrorMessage('Tài khoản nguồn và tài khoản đích không được trùng nhau');
+    if (!parsedAmount || parsedAmount <= 0) {
+      setErrorMsg('Vui lòng nhập số tiền chuyển lớn hơn 0.');
       return;
     }
-    if (!numAmount || numAmount <= 0) {
-      setErrorMessage('Số tiền chuyển quỹ phải lớn hơn 0');
-      return;
-    }
-    if (numAmount > availableBalance) {
-      setErrorMessage(
-        `Số dư tài khoản nguồn không đủ (${availableBalance.toLocaleString('vi-VN')} đ < ${numAmount.toLocaleString('vi-VN')} đ)`
+    if (parsedAmount > selectedFrom.currentBalance) {
+      setErrorMsg(
+        `Số dư ${selectedFrom.accountName} hiện chỉ có ${selectedFrom.currentBalance.toLocaleString('vi-VN')} đ.`
       );
       return;
     }
-    if (note.trim().length > MAX_NOTE_LENGTH) {
-      setErrorMessage(`Ghi chú không được vượt quá ${MAX_NOTE_LENGTH} ký tự`);
-      return;
-    }
 
+    setSubmitting(true);
+    setErrorMsg('');
     try {
-      setIsSubmitting(true);
-      const dto: FundTransferDTO = {
-        fromAccountId,
-        toAccountId,
-        amount: numAmount,
-        transferFee: 0,
-        note: note.trim() || 'Chuyển tiền nội bộ',
+      const payload = {
+        fromAccountId: selectedFrom.id,
+        toAccountId: selectedTo.id,
+        amount: parsedAmount,
+        note: note.trim() || undefined,
       };
-      await onSubmit(dto, getSubmissionKey(dto));
+      const result = await cashbookService.transferFunds(payload, getSubmissionKey(payload));
+      onSuccess(result);
       onClose();
     } catch (err: unknown) {
-      setErrorMessage(isAxiosError(err) ? mapProblemDetailsToVietnamese(err) : err instanceof Error ? err.message : 'Lỗi khi thực hiện chuyển quỹ');
+      setErrorMsg(extractCashbookErrorMessage(err, 'Không thể chuyển quỹ nội bộ.'));
     } finally {
-      setIsSubmitting(false);
+      setSubmitting(false);
     }
   };
 
   return (
-    <div className="cb-modal-backdrop" onClick={onClose}>
-      <div className="cb-modal-container" onClick={(e) => e.stopPropagation()}>
-        <div className="cb-modal-header cb-modal-header--transfer">
-          <div className="cb-modal-heading">
-            <span className="cb-modal-icon"><ArrowRightLeft size={18} /></span>
-            <h2 className="cb-modal-title">Chuyển quỹ nội bộ</h2>
+    <div className="kv-modal-backdrop" role="dialog" aria-modal="true" aria-label="Chuyển quỹ nội bộ">
+      <div className="kv-modal-dialog" style={{ maxWidth: 520 }}>
+        <div className="kv-modal-header">
+          <div className="kv-modal-title-wrap">
+            <h2 className="kv-modal-title">Chuyển quỹ nội bộ</h2>
           </div>
-          <button type="button" className="cb-modal-close-btn" onClick={onClose} aria-label="Đóng">
+          <button type="button" className="kv-modal-close" onClick={onClose} aria-label="Đóng">
             <X size={18} />
           </button>
         </div>
 
-        {errorMessage && (
-          <div
-            style={{
-              margin: '14px 22px 0',
-              padding: '10px 14px',
-              backgroundColor: '#FEF2F2',
-              color: '#DC2626',
-              borderRadius: '8px',
-              fontSize: '13px',
-              border: '1px solid #FEE2E2',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-            }}
-          >
-            <AlertTriangle size={15} className="shrink-0" />
-            <span>{errorMessage}</span>
-          </div>
-        )}
+        <form onSubmit={handleSubmit}>
+          <div className="kv-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            {errorMsg && (
+              <div className="kv-alert kv-alert--error" role="alert">
+                {errorMsg}
+              </div>
+            )}
 
-        <form onSubmit={handleSubmit} className="cb-modal-body cb-transfer-form">
-          <div className="cb-form-grid-2">
-            {/* Nguồn tiền */}
-            <div className="cb-form-group">
-              <label className="cb-form-label">
-                <span>Từ tài khoản <span style={{ color: '#dc2626' }}>*</span></span>
-              </label>
-              <select
-                className="cb-form-select"
-                value={fromAccountId}
-                onChange={(e) => {
-                  const nextFrom = e.target.value;
-                  setFromAccountId(nextFrom);
-                  if (nextFrom === toAccountId) {
-                    const fallbackDest =
-                      accounts.find((a) => a.id !== nextFrom && a.isActive) ||
-                      accounts.find((a) => a.id !== nextFrom);
-                    setToAccountId(fallbackDest ? fallbackDest.id : '');
-                  }
-                }}
-                required
-              >
-                {accounts.map((acc) => (
-                  <option key={acc.id} value={acc.id}>
-                    {acc.accountName}{acc.branchName && acc.branchName !== 'Toàn hệ thống' ? ` — ${acc.branchName}` : ''}
-                  </option>
-                ))}
-              </select>
-              {selectedFromAccount && (
-                <div className="cb-select-meta">
-                  <span>{selectedFromAccount.branchName || 'Toàn hệ thống'}</span>
-                  <span>
-                    Khả dụng:{' '}
-                    <strong style={{ color: availableBalance <= 0 ? '#dc2626' : '#0f766e' }}>
-                      {availableBalance.toLocaleString('vi-VN')} đ
-                    </strong>
-                  </span>
+            {sortedAccounts.length < 2 ? (
+              <div className="kv-alert kv-alert--warning">
+                Cần ít nhất 2 tài khoản quỹ đang hoạt động để thực hiện chuyển quỹ nội bộ.
+              </div>
+            ) : (
+              <>
+                <div className="kv-field">
+                  <label className="kv-label" htmlFor="kv-fund-from">
+                    <span>
+                      Từ quỹ nguồn <span className="kv-required">*</span>
+                    </span>
+                  </label>
+                  <CashbookFilterSelect
+                    id="kv-fund-from"
+                    ariaLabel="Từ quỹ nguồn"
+                    fullWidth
+                    value={fromAccountId}
+                    options={sortedAccounts.map((acc) => ({
+                      value: acc.id,
+                      label: acc.accountName,
+                    }))}
+                    onChange={handleChangeFrom}
+                  />
+                  {selectedFrom && (
+                    <div className="kv-account-balance">
+                      Số dư hiện tại:{' '}
+                      <strong className="kv-account-balance-value">
+                        {selectedFrom.currentBalance.toLocaleString('vi-VN')} đ
+                      </strong>
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
 
-            {/* Đích đến */}
-            <div className="cb-form-group">
-              <label className="cb-form-label">
-                <span>Đến tài khoản <span style={{ color: '#dc2626' }}>*</span></span>
-              </label>
-              <select
-                className="cb-form-select"
-                value={toAccountId}
-                onChange={(e) => setToAccountId(e.target.value)}
-                required
-              >
-                {accounts
-                  .filter((a) => a.id !== fromAccountId)
-                  .map((acc) => (
-                    <option key={acc.id} value={acc.id}>
-                      {acc.accountName}{acc.branchName && acc.branchName !== 'Toàn hệ thống' ? ` — ${acc.branchName}` : ''}
-                    </option>
-                  ))}
-              </select>
-              {selectedToAccount && (
-                <div className="cb-select-meta">
-                  <span>{selectedToAccount.branchName || 'Toàn hệ thống'}</span>
-                  <span>
-                    Số dư: <strong>{selectedToAccount.currentBalance.toLocaleString('vi-VN')} đ</strong>
-                  </span>
+                {showQuickDepositSafe && selectedFrom && (
+                  <div className="kv-alert kv-alert--warning">
+                    <div style={{ flex: 1 }}>
+                      {selectedFrom.accountName} hiện có số dư 0 đ. Bạn có thể nạp vốn trước khi
+                      chuyển tiền.
+                    </div>
+                    <button
+                      type="button"
+                      className="kv-btn kv-btn--primary"
+                      style={{ padding: '6px 12px', fontSize: 13, whiteSpace: 'nowrap' }}
+                      onClick={() => {
+                        onClose();
+                        onQuickDepositSafe?.(selectedFrom);
+                      }}
+                    >
+                      <PlusCircle size={15} />
+                      <span>Nạp vốn vào Két sắt</span>
+                    </button>
+                  </div>
+                )}
+
+                <div className="kv-field">
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 8,
+                    }}
+                  >
+                    <label className="kv-label" htmlFor="kv-fund-to" style={{ marginBottom: 0 }}>
+                      <span>
+                        Đến quỹ đích <span className="kv-required">*</span>
+                      </span>
+                    </label>
+                    <button
+                      type="button"
+                      className="kv-btn kv-btn--secondary"
+                      style={{ padding: '4px 10px', fontSize: 12 }}
+                      disabled={!selectedFrom || !selectedTo}
+                      onClick={handleSwapAccounts}
+                      title="Đảo chiều quỹ nguồn và quỹ đích"
+                    >
+                      <ArrowLeftRight size={13} />
+                      <span>Đảo chiều</span>
+                    </button>
+                  </div>
+                  <CashbookFilterSelect
+                    id="kv-fund-to"
+                    ariaLabel="Đến quỹ đích"
+                    fullWidth
+                    value={toAccountId}
+                    options={destinationOptions.map((acc) => ({
+                      value: acc.id,
+                      label: acc.accountName,
+                    }))}
+                    onChange={(nextTo) => {
+                      setToAccountId(nextTo);
+                      setErrorMsg('');
+                    }}
+                  />
+                  {selectedTo && (
+                    <div className="kv-account-balance">
+                      Số dư hiện tại:{' '}
+                      <strong className="kv-account-balance-value">
+                        {selectedTo.currentBalance.toLocaleString('vi-VN')} đ
+                      </strong>
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
+
+                <div className="kv-field">
+                  <label className="kv-label" htmlFor="kv-transfer-amount">
+                    <span>
+                      Số tiền chuyển (VNĐ) <span className="kv-required">*</span>
+                    </span>
+                  </label>
+                  <input
+                    id="kv-transfer-amount"
+                    type="text"
+                    inputMode="numeric"
+                    className="kv-input kv-input--amount"
+                    placeholder="0"
+                    value={amountInput}
+                    onChange={(e) => {
+                      const digits = e.target.value.replace(/[^\d]/g, '');
+                      setAmountInput(digits ? Number(digits).toLocaleString('en-US') : '');
+                      setErrorMsg('');
+                    }}
+                  />
+                </div>
+
+                <div className="kv-field">
+                  <label className="kv-label" htmlFor="kv-transfer-note">
+                    Ghi chú chuyển quỹ
+                  </label>
+                  <input
+                    id="kv-transfer-note"
+                    type="text"
+                    className="kv-input"
+                    placeholder="VD: Cấp tiền lẻ cho két quầy / Nộp tiền mặt vào ngân hàng"
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                  />
+                </div>
+
+                {involvesTill && (
+                  <div className="kv-alert kv-alert--info">
+                    Nếu két quầy đang có ca bán hàng mở, hệ thống hỗ trợ nạp thêm tiền vào két quầy
+                    và tự động cập nhật số liệu ca; việc rút bớt tiền khỏi két quầy giữa ca thực
+                    hiện tại mục Quản lý ca.
+                  </div>
+                )}
+              </>
+            )}
           </div>
 
-          {/* Số tiền */}
-          <div className="cb-form-group">
-            <label className="cb-form-label">
-              <span>Số tiền chuyển (VNĐ) <span style={{ color: '#dc2626' }}>*</span></span>
-              {availableBalance > 0 && (
-                <button
-                  type="button"
-                  className="cb-context-link"
-                  style={{ fontSize: '11.5px' }}
-                  onClick={() => setAmount(availableBalance)}
-                >
-                  Chuyển tối đa ({availableBalance.toLocaleString('vi-VN')} đ)
-                </button>
-              )}
-            </label>
-            <input
-              type="text"
-              inputMode="numeric"
-              className="cb-form-input cb-amount-input"
-              placeholder="Ví dụ: 1.000.000"
-              value={amount === '' ? '' : Number(amount).toLocaleString('vi-VN')}
-              onChange={(e) => {
-                const raw = e.target.value.replace(/\D/g, '');
-                setAmount(raw === '' ? '' : Number(raw));
-              }}
-              required
-            />
-          </div>
-
-          {/* Ghi chú */}
-          <div className="cb-form-group">
-            <label className="cb-form-label">
-              <span>Ghi chú</span>
-              <span className="cb-character-count">{note.length}/{MAX_NOTE_LENGTH}</span>
-            </label>
-            <textarea
-              className="cb-form-textarea"
-              rows={2}
-              maxLength={MAX_NOTE_LENGTH}
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder="VD: Nộp tiền mặt cuối ca vào tài khoản ngân hàng..."
-            />
-          </div>
-
-          <div className="cb-modal-footer">
-            <button
-              type="button"
-              className="po-btn po-btn-secondary cb-btn-outline"
-              onClick={onClose}
-              disabled={isSubmitting}
-            >
-              Hủy
+          <div className="kv-modal-footer">
+            <button type="button" className="kv-btn kv-btn--secondary" onClick={onClose}>
+              Đóng
             </button>
-            <button
-              type="submit"
-              className="po-btn po-btn-primary"
-              disabled={isSubmitting}
-            >
-              {isSubmitting ? 'Đang chuyển...' : 'Xác nhận chuyển'}
+            <button type="submit" className="kv-btn kv-btn--primary" disabled={!canSubmit}>
+              {submitting ? 'Đang chuyển...' : 'Xác nhận chuyển quỹ'}
             </button>
           </div>
         </form>

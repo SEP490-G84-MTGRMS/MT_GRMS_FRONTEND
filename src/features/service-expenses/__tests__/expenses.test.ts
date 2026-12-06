@@ -8,7 +8,7 @@ describe('FE-07 Service Expenses API & Workflow Tests', () => {
     vi.restoreAllMocks();
     vi.spyOn(cashbookService, 'getCashAccounts').mockResolvedValue([{
       id: 'cash-account', accountName: 'Quỹ chi nhánh', accountType: 'CASH', branchId: 'branch-1',
-      branchName: 'Chi nhánh 1', currentBalance: 25000000, initialBalance: 25000000, isActive: true, currency: 'VND',
+      branchName: 'Chi nhánh 1', currentBalance: 25000000, isActive: true,
     }]);
   });
 

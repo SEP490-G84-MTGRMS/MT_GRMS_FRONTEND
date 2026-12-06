@@ -1,24 +1,18 @@
 import React from 'react';
 import { AlertTriangle, Info } from 'lucide-react';
 import { formatMoney } from '../../features/finance/utils/formatters';
-import { HouseholdTaxGroup } from '../../features/tax-snapshot/types/taxSnapshot';
+import type { HouseholdTaxGroup } from '../../features/household-tax/types/householdTax';
 
 interface ThresholdRulerProps {
   currentYtdRevenue: number;
   threshold?: number;
-  warningThreshold?: number;
   year?: number;
-  quarter?: number;
-  periodType?: number;
-  periodNumber?: number;
-  periodLabel?: string;
   householdGroup?: HouseholdTaxGroup;
-  onHelpClick?: () => void;
 }
 
 export const ThresholdRuler: React.FC<ThresholdRulerProps> = ({
   currentYtdRevenue,
-  threshold = 1000000000,
+  threshold = 1_000_000_000,
   year = 2026,
 }) => {
   const isOver1B = currentYtdRevenue > threshold;
@@ -34,7 +28,7 @@ export const ThresholdRuler: React.FC<ThresholdRulerProps> = ({
     <div className="tax-threshold-card" style={{ marginBottom: 18 }}>
       <div className="tax-threshold-header">
         <div className="tax-threshold-title">
-          📏 Ngưỡng doanh thu 1 tỷ đồng/năm (Thông tư 152) — Năm {year}
+          Ngưỡng miễn thuế 1 tỷ đồng/năm — Năm {year}
         </div>
         <span
           className={`tax-threshold-badge ${isOver1B ? 'badge-red' : pct >= 85 ? 'badge-orange' : 'badge-teal'}`}
@@ -48,18 +42,17 @@ export const ThresholdRuler: React.FC<ThresholdRulerProps> = ({
       <div className="tax-threshold-body">
         <div className="tax-threshold-metrics">
           <span>
-            Lũy kế hiện tại:{' '}
+            Doanh thu hợp nhất:{' '}
             <strong className="num text-teal">{formatMoney(currentYtdRevenue)}</strong> /{' '}
             <strong className="num">{formatMoney(threshold)}</strong>
           </span>
           <span className={isOver1B ? 'text-red fw-600' : 'text-orange fw-600'}>
             {isOver1B
-              ? 'Đã vượt ngưỡng 1 tỷ — kê khai thuế GTGT/TNCN & hóa đơn điện tử từ máy tính tiền'
-              : `Còn ${formatMoney(rem)} trong ngưỡng miễn thuế 1 tỷ đồng/năm`}
+              ? 'Nhóm 2: Kê khai theo tỷ lệ % doanh thu và xuất hóa đơn điện tử'
+              : `Còn ${formatMoney(rem)} trong ngưỡng miễn thuế GTGT & TNCN`}
           </span>
         </div>
 
-        {/* Prototype Threshold Ruler Track */}
         <div className="threshold-ruler">
           <div className="threshold-track">
             <div
@@ -74,22 +67,21 @@ export const ThresholdRuler: React.FC<ThresholdRulerProps> = ({
             </div>
           </div>
           <div className="threshold-labels">
-            <span>0 đ</span>
-            <span>500.000.000 đ (50% ngưỡng)</span>
-            <span className="fw-700 text-red">1.000.000.000 đ (Ngưỡng miễn thuế NĐ 68/2026)</span>
+            <span>0đ</span>
+            <span>500.000.000đ</span>
+            <span className="fw-700 text-red">1.000.000.000đ (Ngưỡng miễn thuế NĐ 141/2026)</span>
           </div>
         </div>
 
-        {/* Under 1B vs Over 1B Requirements Guidance Banner */}
         {isOver1B ? (
           <div className="tax-threshold-alert alert-danger">
             <AlertTriangle size={18} className="flex-shrink-0 text-red" style={{ marginTop: 2 }} />
             <div>
               <strong className="text-red" style={{ fontSize: '0.88rem', display: 'block', marginBottom: 2 }}>
-                ⚠️ Đã vượt ngưỡng 1 tỷ đồng: Kê khai Mẫu 01/CNKD, lập sổ TT 152 & đăng ký HĐĐT máy tính tiền
+                Đã vượt ngưỡng 1 tỷ đồng: Kê khai Mẫu 01/CNKD &amp; Sổ S2a-HKD
               </strong>
               <p style={{ margin: 0, fontSize: '0.82rem', color: '#991B1B', lineHeight: 1.5 }}>
-                Theo NĐ 68/2026/NĐ-CP và TT 152/2025/TT-BTC: Hộ nộp thuế theo <strong>tỷ lệ % doanh thu</strong> lập sổ <strong>S2a-HKD</strong>; hộ nộp theo <strong>thu nhập tính thuế (Kê khai)</strong> lập bộ 5 sổ <strong>S2b, S2c, S2d, S2e, S3a-HKD</strong>. Đồng thời bắt buộc đăng ký sử dụng <strong>hóa đơn điện tử khởi tạo từ máy tính tiền trong vòng 30 ngày</strong> kể từ ngày cuối kỳ vượt ngưỡng (NĐ 254/2026/NĐ-CP &amp; TT 91/2026/TT-BTC).
+                Theo Nghị định 141/2026/NĐ-CP, Nghị định 68/2026/NĐ-CP và Thông tư 152/2025/TT-BTC: tính thuế GTGT 1% trên toàn bộ doanh thu chịu thuế và TNCN 0,5% trên phần vượt 1 tỷ đồng; xuất hóa đơn điện tử theo Nghị định 70/2025/NĐ-CP.
               </p>
             </div>
           </div>
@@ -98,10 +90,10 @@ export const ThresholdRuler: React.FC<ThresholdRulerProps> = ({
             <Info size={18} className="flex-shrink-0 text-teal" style={{ marginTop: 2 }} />
             <div>
               <strong className="text-teal" style={{ fontSize: '0.88rem', display: 'block', marginBottom: 2 }}>
-                ✓ Doanh thu ≤ 1 tỷ đồng (Nhóm 1 — Miễn thuế): Mẫu 01/TKN-CNKD &amp; Sổ S1a-HKD
+                Doanh thu từ 1 tỷ trở xuống (Nhóm 1 — Miễn thuế): Mẫu 01/TKN-CNKD &amp; Sổ S1a-HKD
               </strong>
               <p style={{ margin: 0, fontSize: '0.82rem', color: '#0F766E', lineHeight: 1.5 }}>
-                Hộ kinh doanh thuộc diện miễn thuế GTGT và TNCN theo NĐ 68/2026/NĐ-CP. Chỉ cần ghi chép doanh thu bán hàng tại <strong>Sổ S1a-HKD</strong> (Thông tư 152/2025/TT-BTC) và nộp <strong>Thông báo doanh thu thực tế năm (Mẫu 01/TKN-CNKD)</strong> chậm nhất ngày <strong>31/01 năm sau</strong>.
+                Hộ kinh doanh được miễn thuế GTGT và TNCN theo Nghị định 141/2026/NĐ-CP &amp; Nghị định 68/2026/NĐ-CP; ghi chép doanh thu trên Sổ S1a-HKD (Thông tư 152/2025/TT-BTC) và thông báo doanh thu năm trước hạn 31/01 năm sau.
               </p>
             </div>
           </div>
