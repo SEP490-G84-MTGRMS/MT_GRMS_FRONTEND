@@ -38,7 +38,9 @@ const DOC_TYPE_OPTIONS: Array<{ value: APDocType | ''; label: string }> = [
   { value: '', label: 'Tất cả giao dịch' },
   { value: 'PurchaseInvoice', label: 'Nhập hàng' },
   { value: 'PaymentVoucher', label: 'Thanh toán' },
-  { value: 'ReturnAdjustment', label: 'Trả hàng / Điều chỉnh' },
+  { value: 'PurchaseReturn', label: 'Trả hàng nhập' },
+  { value: 'PurchaseInvoiceReversal', label: 'Hủy phiếu nhập' },
+  { value: 'PaymentReversal', label: 'Hoàn tiền / Đảo thanh toán' },
   { value: 'ServiceInvoice', label: 'Dịch vụ' },
 ];
 
@@ -52,6 +54,12 @@ function resolveEntryTypeLabel(entry: APLedgerEntry): string {
       return 'Nhập hàng';
     case 'PaymentVoucher':
       return 'Thanh toán';
+    case 'PurchaseReturn':
+      return 'Trả hàng nhập';
+    case 'PurchaseInvoiceReversal':
+      return 'Hủy phiếu nhập';
+    case 'PaymentReversal':
+      return 'Hoàn tiền / Đảo thanh toán';
     case 'ReturnAdjustment':
       return 'Trả hàng';
     case 'ServiceInvoice':

@@ -18,7 +18,6 @@ import { branchApi } from '../../purchase-order/api/branchApi';
 import { supplierApi } from '../../supplier/api/supplierApi';
 import { GrnFilterBar, type GrnFilterOption } from '../components/GrnFilterBar';
 import { GrnTable } from '../components/GrnTable';
-import { GrnDetailDrawer } from '../components/GrnDetailDrawer';
 import { AdminToast, type ToastState } from '../../admin/components';
 import { useBranchScope } from '../../../hooks/useBranchScope';
 import '../../purchase-order/purchase-order.css';
@@ -82,8 +81,6 @@ export const GoodsReceiptListPage: FC<{ defaultRole?: UserRole }> = ({
     );
   }, [scopedBranchIdOrAll]);
 
-  const [selectedReceipt, setSelectedReceipt] = useState<GoodsReceiptListItem | null>(null);
-  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -225,35 +222,19 @@ export const GoodsReceiptListPage: FC<{ defaultRole?: UserRole }> = ({
     setAppliedFilters((prev) => ({ ...prev, pageSize: size, pageIndex: 1 }));
   };
 
-  const handleSelectReceipt = (receipt: GoodsReceiptListItem) => {
-    setSelectedReceipt(receipt);
-    setIsDrawerOpen(true);
-  };
-
   const basePath = role === 'employee' ? '/employee/goods-receipts' : '/store-owner/goods-receipts';
   const roleQuery =
     role === 'employee'
       ? `?branch=${encodeURIComponent(employeeBranchId)}&role=employee`
       : '';
 
+  const openReceiptDetail = (receipt: GoodsReceiptListItem) => {
+    navigate(`${basePath}/${receipt.id}${roleQuery}`);
+  };
+
   const handleActionClick = (action: string, receipt: GoodsReceiptListItem) => {
-    if (action === 'RECEIVE_NOW') {
-      navigate(
-        role === 'employee'
-          ? `${basePath}/create?branch=${encodeURIComponent(employeeBranchId)}&role=employee`
-          : `${basePath}/create`
-      );
-    } else if (action === 'APPROVE_DRAFT') {
-      navigate(`${basePath}/${receipt.id}/confirm${roleQuery}`);
-    } else if (
-      action === 'VIEW_DETAIL' ||
-      action === 'EDIT_DRAFT'
-    ) {
-      navigate(`${basePath}/${receipt.id}${roleQuery}`);
-    } else if (action === 'VIEW_BATCH') {
-      navigate('/store-owner/inventory');
-    } else if (action === 'PRINT_RECEIPT') {
-      return;
+    if (action === 'VIEW_DETAIL') {
+      openReceiptDetail(receipt);
     }
   };
 
@@ -380,17 +361,9 @@ export const GoodsReceiptListPage: FC<{ defaultRole?: UserRole }> = ({
         isLoading={isLoading}
         onPageChange={handlePageChange}
         onPageSizeChange={handlePageSizeChange}
-        onSelectReceipt={handleSelectReceipt}
+        onSelectReceipt={openReceiptDetail}
         onActionClick={handleActionClick}
         onResetFilters={handleReset}
-      />
-
-      <GrnDetailDrawer
-        receipt={selectedReceipt}
-        isOpen={isDrawerOpen}
-        onClose={() => setIsDrawerOpen(false)}
-        onPrint={(r) => showToast(`Đang in phiếu ${r.code}...`, 'success')}
-        onAction={handleActionClick}
       />
     </div>
   );

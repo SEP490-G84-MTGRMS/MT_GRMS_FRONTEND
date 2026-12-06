@@ -19,6 +19,8 @@ import {
 import {
   GoodsReceiptListPage,
   GoodsReceiptFormPage,
+  GoodsReceiptDetailPage,
+  GoodsReceiptReturnPage,
 } from '../features/goods-receipt';
 
 // 2d. Store inventory list (FE-04)
@@ -437,8 +439,12 @@ export const router = createBrowserRouter([
         element: <GoodsReceiptFormPage defaultRole="store_owner" />,
       },
       {
+        path: 'goods-receipts/:id/return',
+        element: <GoodsReceiptReturnPage defaultRole="store_owner" />,
+      },
+      {
         path: 'goods-receipts/:id',
-        element: <GoodsReceiptFormPage defaultRole="store_owner" />,
+        element: <GoodsReceiptDetailPage defaultRole="store_owner" />,
       },
       {
         path: 'goods-receipts/:id/confirm',

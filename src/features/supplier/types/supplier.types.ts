@@ -29,7 +29,14 @@ export interface SupplierSummary {
   createdAt: string;
 }
 
-export type APDocType = 'PurchaseInvoice' | 'ServiceInvoice' | 'PaymentVoucher' | 'ReturnAdjustment';
+export type APDocType =
+  | 'PurchaseInvoice'
+  | 'ServiceInvoice'
+  | 'PaymentVoucher'
+  | 'ReturnAdjustment'
+  | 'PurchaseReturn'
+  | 'PurchaseInvoiceReversal'
+  | 'PaymentReversal';
 
 export type APPaymentMethod = 'CASH' | 'BANK_TRANSFER' | 'OTHER';
 

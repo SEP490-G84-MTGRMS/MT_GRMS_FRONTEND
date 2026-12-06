@@ -1,4 +1,4 @@
-export type GrnStatus = 'DRAFT' | 'COMPLETED' | 'TODAY' | 'CONFIRMED';
+export type GrnStatus = 'DRAFT' | 'COMPLETED' | 'CANCELLED' | 'TODAY' | 'CONFIRMED';
 
 export type GrnType = 'FROM_PO' | 'TODAY_DELIVERY';
 
