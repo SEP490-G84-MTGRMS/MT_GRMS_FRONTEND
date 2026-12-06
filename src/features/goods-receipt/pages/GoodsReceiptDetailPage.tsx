@@ -95,7 +95,7 @@ export const GoodsReceiptDetailPage: FC<{ defaultRole?: UserRole }> = ({
     navigate(`${basePath}/${receipt.id}/return${roleQuery}`);
   };
 
-  const handleConfirmCancel = async (reason: string) => {
+  const handleConfirmCancel = async (reason: string, refundToCashbook: boolean) => {
     if (!receipt) return;
     setIsCancelling(true);
     setCancelError(null);
@@ -103,7 +103,8 @@ export const GoodsReceiptDetailPage: FC<{ defaultRole?: UserRole }> = ({
       const updated = await goodsReceiptApi.cancelGoodsReceipt(
         receipt.id,
         reason,
-        receipt.rowVersion
+        receipt.rowVersion,
+        refundToCashbook
       );
       setReceipt(updated);
       setIsCancelModalOpen(false);
@@ -483,6 +484,7 @@ export const GoodsReceiptDetailPage: FC<{ defaultRole?: UserRole }> = ({
         isOpen={isCancelModalOpen}
         grnCode={receipt.code}
         status={canonicalStatus}
+        paidAmount={Number(receipt.paidAmount) || 0}
         isSubmitting={isCancelling}
         serverError={cancelError}
         onClose={() => setIsCancelModalOpen(false)}

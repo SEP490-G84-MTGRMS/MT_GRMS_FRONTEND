@@ -120,10 +120,11 @@ export const computeReturnLineAmount = (returnQty: number, effectiveUnitPrice: n
 export const roundQty3 = (val: number): number =>
   Math.round(Math.max(0, Number(val) || 0) * 1000) / 1000;
 
-/** Chuẩn hóa chuỗi nhập số lượng: cho phép tối đa 3 số lẻ nếu allowDecimal = true, ngược lại chỉ nhận số nguyên. */
+/** Chuẩn hóa chuỗi nhập số không âm: cho phép tối đa maxDecimals số lẻ nếu allowDecimal = true, ngược lại chỉ nhận số nguyên. */
 export const parseQtyInput = (
   raw: string,
-  allowDecimal: boolean
+  allowDecimal: boolean,
+  maxDecimals = 3
 ): { display: string; value: number } | null => {
   if (!allowDecimal) {
     const cleaned = raw.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
@@ -132,7 +133,7 @@ export const parseQtyInput = (
   const parts = raw.replace(/,/g, '.').replace(/[^0-9.]/g, '').split('.');
   if (parts.length > 2) return null;
   const intPart = parts[0].replace(/^0+(?=\d)/, '');
-  const display = parts[1] !== undefined ? `${intPart || '0'}.${parts[1].slice(0, 3)}` : intPart;
+  const display = parts[1] !== undefined ? `${intPart || '0'}.${parts[1].slice(0, maxDecimals)}` : intPart;
   const value = display === '' || display === '.' ? 0 : Number(display);
   return Number.isNaN(value) ? null : { display, value };
 };

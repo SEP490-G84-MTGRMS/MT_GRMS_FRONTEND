@@ -2,11 +2,19 @@ import { httpClient } from '../../../api/httpClient';
 import type { ApiResponse, PagedResult } from '../../../api/types';
 import type { GoodsReceiptListItem, GrnFilterState } from '../types/grn.types';
 
+export interface BackendGoodsReceiptUnitOption {
+  unitId?: string | null;
+  unitName: string;
+  conversionRate: number;
+  isBaseUnit: boolean;
+}
+
 export interface BackendGoodsReceiptLineDto {
   id: string;
   productId: string;
   productCode: string;
   productName: string;
+  baseUnit?: string;
   hasBatches?: boolean;
   sellRawByWeight?: boolean;
   unitId?: string;
@@ -23,8 +31,11 @@ export interface BackendGoodsReceiptLineDto {
   branchStockId?: string;
   note?: string;
   returnedQty?: number;
+  returnedBaseQty?: number;
   returnableQty?: number;
+  returnableBaseQty?: number;
   availableStockBaseQty?: number | null;
+  availableUnits?: BackendGoodsReceiptUnitOption[];
 }
 
 export interface BackendGoodsReceiptDto {
@@ -205,11 +216,16 @@ export const goodsReceiptApi = {
     return res.data.data;
   },
 
-  async cancelGoodsReceipt(id: string, reason: string, rowVersion?: number): Promise<BackendGoodsReceiptDto> {
+  async cancelGoodsReceipt(
+    id: string,
+    reason: string,
+    rowVersion?: number,
+    refundToCashbook?: boolean
+  ): Promise<BackendGoodsReceiptDto> {
     try {
       const res = await httpClient.post<ApiResponse<BackendGoodsReceiptDto>>(
         `/v1/goods-receipts/${id}/cancel`,
-        { reason, rowVersion }
+        { reason, rowVersion, refundToCashbook }
       );
       if (!res.data?.success || !res.data.data) {
         throw new Error(res.data?.message || 'Không thể hủy phiếu nhập kho.');
