@@ -353,9 +353,9 @@ export const GoodsReceiptReturnListPage: FC<{ defaultRole?: UserRole }> = ({
         <div className="so-list-header-actions">
           <button
             type="button"
-            onClick={() => navigate('/store-owner/goods-receipts')}
+            onClick={() => navigate('/store-owner/supplier-returns/create')}
             className="po-btn po-btn-primary"
-            title="Chọn một phiếu nhập đã hoàn tất để lập phiếu trả hàng"
+            title="Lập phiếu trả hàng nhà cung cấp mới (chọn sản phẩm và lô cần trả)"
           >
             <Plus size={14} />
             <span>Lập phiếu trả hàng</span>
@@ -456,7 +456,7 @@ export const GoodsReceiptReturnListPage: FC<{ defaultRole?: UserRole }> = ({
                         Không có phiếu trả hàng nhà cung cấp phù hợp bộ lọc
                       </span>
                       <span style={{ fontSize: 12, color: '#94a3b8' }}>
-                        Thử đổi điều kiện lọc hoặc vào chi tiết một phiếu nhập đã hoàn tất để tạo phiếu trả hàng.
+                        Thử đổi điều kiện lọc hoặc bấm &quot;Lập phiếu trả hàng&quot; để tạo phiếu trả mới.
                       </span>
                       <button
                         type="button"
@@ -497,26 +497,44 @@ export const GoodsReceiptReturnListPage: FC<{ defaultRole?: UserRole }> = ({
                       </button>
                     </td>
 
-                    <td style={cellEllipsis} title={row.goodsReceiptCode || ''}>
-                      <button
-                        type="button"
-                        onClick={() => handleOpenGoodsReceipt(row.goodsReceiptId)}
-                        style={{
-                          background: 'none',
-                          border: 'none',
-                          padding: 0,
-                          cursor: 'pointer',
-                          color: '#334155',
-                          fontWeight: 600,
-                          fontSize: 12,
-                          fontFamily: 'monospace',
-                          textDecoration: 'underline',
-                          textUnderlineOffset: 3,
-                        }}
-                        title={`Mở phiếu nhập gốc ${row.goodsReceiptCode || ''}`}
-                      >
-                        {row.goodsReceiptCode || '—'}
-                      </button>
+                    <td style={cellEllipsis} title={row.goodsReceiptCode || 'Trả trực tiếp theo tồn kho'}>
+                      {row.goodsReceiptId ? (
+                        <button
+                          type="button"
+                          onClick={() => handleOpenGoodsReceipt(row.goodsReceiptId!)}
+                          style={{
+                            background: 'none',
+                            border: 'none',
+                            padding: 0,
+                            cursor: 'pointer',
+                            color: '#334155',
+                            fontWeight: 600,
+                            fontSize: 12,
+                            fontFamily: 'monospace',
+                            textDecoration: 'underline',
+                            textUnderlineOffset: 3,
+                          }}
+                          title={`Mở phiếu nhập gốc ${row.goodsReceiptCode || ''}`}
+                        >
+                          {row.goodsReceiptCode || '—'}
+                        </button>
+                      ) : (
+                        <span
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            padding: '2px 7px',
+                            borderRadius: 5,
+                            backgroundColor: '#f1f5f9',
+                            color: '#475569',
+                            fontSize: 11,
+                            fontWeight: 600,
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          Trả trực tiếp
+                        </span>
+                      )}
                     </td>
 
                     <td

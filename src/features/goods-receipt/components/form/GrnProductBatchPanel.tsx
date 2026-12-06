@@ -27,11 +27,16 @@ interface GrnProductBatchPanelProps {
   nearExpiryThresholdDays?: number | null;
   selectedBatchKeys?: string[];
   readOnly?: boolean;
+  allowExpiredSelection?: boolean;
+  allowCreateBatch?: boolean;
+  emptyMessage?: string;
   onSelectBatch: (batch: {
+    id?: string;
     batchCode: string;
     expiryDate: string;
+    qtyCurrent?: number;
   }) => void;
-  onOpenCreateModal: () => void;
+  onOpenCreateModal?: () => void;
   onClose: () => void;
 }
 
@@ -45,6 +50,9 @@ export const GrnProductBatchPanel: FC<GrnProductBatchPanelProps> = ({
   nearExpiryThresholdDays,
   selectedBatchKeys = [],
   readOnly = false,
+  allowExpiredSelection = false,
+  allowCreateBatch = true,
+  emptyMessage,
   onSelectBatch,
   onOpenCreateModal,
   onClose,
@@ -157,7 +165,7 @@ export const GrnProductBatchPanel: FC<GrnProductBatchPanelProps> = ({
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            {!readOnly && existingBatches.length > 0 && (
+            {!readOnly && allowCreateBatch && onOpenCreateModal && existingBatches.length > 0 && (
               <button
                 type="button"
                 onClick={onOpenCreateModal}
@@ -233,9 +241,9 @@ export const GrnProductBatchPanel: FC<GrnProductBatchPanelProps> = ({
               }}
             >
               <span style={{ fontSize: 13, color: '#64748b' }}>
-                Sản phẩm này chưa có lô hàng nào trong kho.
+                {emptyMessage || 'Sản phẩm này chưa có lô hàng nào trong kho.'}
               </span>
-              {!readOnly && (
+              {!readOnly && allowCreateBatch && onOpenCreateModal && (
                 <button
                   type="button"
                   onClick={onOpenCreateModal}
@@ -391,12 +399,18 @@ export const GrnProductBatchPanel: FC<GrnProductBatchPanelProps> = ({
                           >
                             <button
                               type="button"
-                              disabled={isExpired && !isSelected}
-                              title={isExpired && !isSelected ? 'Lô đã hết hạn sử dụng, không thể nhập kho' : undefined}
+                              disabled={isExpired && !allowExpiredSelection && !isSelected}
+                              title={
+                                isExpired && !allowExpiredSelection && !isSelected
+                                  ? 'Lô đã hết hạn sử dụng, không thể nhập kho'
+                                  : undefined
+                              }
                               onClick={() =>
                                 onSelectBatch({
+                                  id: batch.id,
                                   batchCode: batch.batchCode,
                                   expiryDate: batch.expiryDate,
+                                  qtyCurrent: batch.qtyCurrent,
                                 })
                               }
                               style={{
@@ -404,26 +418,29 @@ export const GrnProductBatchPanel: FC<GrnProductBatchPanelProps> = ({
                                 padding: '0 12px',
                                 borderRadius: 6,
                                 border:
-                                  isExpired && !isSelected
+                                  isExpired && !allowExpiredSelection && !isSelected
                                     ? '1px solid #FECACA'
                                     : isSelected
                                       ? '1px solid #0066FF'
                                       : '1px solid #DBE9FE',
                                 backgroundColor:
-                                  isExpired && !isSelected
+                                  isExpired && !allowExpiredSelection && !isSelected
                                     ? '#FEF2F2'
                                     : isSelected
                                       ? '#0066FF'
                                       : '#F0F6FF',
                                 color:
-                                  isExpired && !isSelected
+                                  isExpired && !allowExpiredSelection && !isSelected
                                     ? '#DC2626'
                                     : isSelected
                                       ? '#FFFFFF'
                                       : '#0066FF',
                                 fontSize: 11.5,
                                 fontWeight: 600,
-                                cursor: isExpired && !isSelected ? 'not-allowed' : 'pointer',
+                                cursor:
+                                  isExpired && !allowExpiredSelection && !isSelected
+                                    ? 'not-allowed'
+                                    : 'pointer',
                                 display: 'inline-flex',
                                 alignItems: 'center',
                                 gap: 4,
@@ -432,10 +449,10 @@ export const GrnProductBatchPanel: FC<GrnProductBatchPanelProps> = ({
                             >
                               {isSelected && <Check size={12} />}
                               <span>
-                                {isExpired && !isSelected
+                                {isExpired && !allowExpiredSelection && !isSelected
                                   ? 'Đã hết hạn'
                                   : isSelected
-                                    ? 'Đã thêm'
+                                    ? 'Đã chọn'
                                     : 'Chọn lô này'}
                               </span>
                             </button>

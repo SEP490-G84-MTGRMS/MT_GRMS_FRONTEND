@@ -202,28 +202,45 @@ export const GrnReturnDetailDrawer: FC<GrnReturnDetailDrawerProps> = ({
               >
                 <div>
                   <div style={{ color: '#64748b', fontSize: 11.5, marginBottom: 3 }}>Phiếu nhập gốc</div>
-                  <button
-                    type="button"
-                    onClick={() => onOpenGoodsReceipt(item.goodsReceiptId)}
-                    style={{
-                      background: 'none',
-                      border: 'none',
-                      padding: 0,
-                      cursor: 'pointer',
-                      color: '#0d9488',
-                      fontWeight: 700,
-                      fontFamily: 'monospace',
-                      fontSize: 13,
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 4,
-                      textDecoration: 'underline',
-                      textUnderlineOffset: 3,
-                    }}
-                  >
-                    <span>{item.goodsReceiptCode || 'Xem phiếu nhập gốc'}</span>
-                    <ExternalLink size={12} />
-                  </button>
+                  {item.goodsReceiptId ? (
+                    <button
+                      type="button"
+                      onClick={() => onOpenGoodsReceipt(item.goodsReceiptId!)}
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        padding: 0,
+                        cursor: 'pointer',
+                        color: '#0d9488',
+                        fontWeight: 700,
+                        fontFamily: 'monospace',
+                        fontSize: 13,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 4,
+                        textDecoration: 'underline',
+                        textUnderlineOffset: 3,
+                      }}
+                    >
+                      <span>{item.goodsReceiptCode || 'Xem phiếu nhập gốc'}</span>
+                      <ExternalLink size={12} />
+                    </button>
+                  ) : (
+                    <span
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        padding: '2px 8px',
+                        borderRadius: 6,
+                        backgroundColor: '#f1f5f9',
+                        color: '#475569',
+                        fontSize: 12,
+                        fontWeight: 600,
+                      }}
+                    >
+                      Trả trực tiếp theo tồn kho / lô
+                    </span>
+                  )}
                 </div>
 
                 <div>
@@ -425,10 +442,10 @@ export const GrnReturnDetailDrawer: FC<GrnReturnDetailDrawerProps> = ({
             alignItems: 'center',
           }}
         >
-          {item ? (
+          {item?.goodsReceiptId ? (
             <button
               type="button"
-              onClick={() => onOpenGoodsReceipt(item.goodsReceiptId)}
+              onClick={() => onOpenGoodsReceipt(item.goodsReceiptId!)}
               className="po-btn po-btn-secondary"
               style={{ height: 34, padding: '0 14px' }}
             >

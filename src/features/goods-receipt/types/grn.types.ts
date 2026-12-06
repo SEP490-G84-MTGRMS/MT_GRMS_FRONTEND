@@ -4,9 +4,11 @@ export type GrnType = 'FROM_PO' | 'TODAY_DELIVERY';
 
 export interface GrnBatchDetail {
   id: string;
+  branchStockId?: string;
   batchCode: string;
   expiryDate: string;
   acceptedQty: number;
+  availableBaseQty?: number;
   daysLeft?: number;
   isNearExpiry?: boolean;
 }
@@ -36,6 +38,8 @@ export interface GrnItemDetail {
   lineTotal: number;
   batchCode?: string;
   expiryDate?: string;
+  branchStockId?: string;
+  availableBaseQty?: number;
   note?: string;
 }
 
