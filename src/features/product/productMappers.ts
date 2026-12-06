@@ -105,5 +105,17 @@ export function toProductCreatePayload(
     comboComponents: values.comboComponents,
     productType: values.comboComponents?.length ? 'MANUFACTURED' : undefined,
     units: units.length > 0 ? units : undefined,
+    initialStock:
+      !values.hasBatches && values.initialStock != null && values.initialStock > 0
+        ? values.initialStock
+        : undefined,
+    initialExpiryDate:
+      values.hasBatches && values.initialExpiryDate
+        ? values.initialExpiryDate
+        : undefined,
+    initialLots:
+      values.hasBatches && values.initialLots && values.initialLots.length > 0
+        ? values.initialLots
+        : undefined,
   };
 }

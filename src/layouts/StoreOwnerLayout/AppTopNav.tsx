@@ -134,10 +134,6 @@ const NAV_GROUPS: NavGroup[] = [
             to: "/store-owner/inventory",
           },
           {
-            label: "Chi tiết lô & Hạn sử dụng",
-            to: "/store-owner/batches",
-          },
-          {
             label: "Kiểm kê hàng hóa",
             to: "/store-owner/stocktakes",
           },

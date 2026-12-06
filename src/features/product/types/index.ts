@@ -134,6 +134,11 @@ export interface ProductUnitUpdatePayload {
   isPurchaseUnit?: boolean;
 }
 
+export interface ProductInitialLot {
+  expiryDate: string;
+  quantity: number;
+}
+
 export interface ProductCreatePayload {
   name: string;
   categoryId: string;
@@ -162,6 +167,9 @@ export interface ProductCreatePayload {
   comboComponents?: ComboComponent[];
   branchId?: string;
   units?: ProductUnitCreatePayload[];
+  initialStock?: number | null;
+  initialExpiryDate?: string | null;
+  initialLots?: ProductInitialLot[];
 }
 
 export interface ProductUpdatePayload {
@@ -191,6 +199,9 @@ export interface ProductUpdatePayload {
   comboComponents?: ComboComponent[];
   branchId?: string;
   units?: ProductUnitCreatePayload[];
+  initialStock?: number | null;
+  initialExpiryDate?: string | null;
+  initialLots?: ProductInitialLot[];
 }
 
 export interface ComboComponent {
@@ -273,7 +284,11 @@ export type ProductFormValues = Pick<
   'isFavorite' | 'hasBatches' | 'nearExpiryThresholdDays' | 'isRawMaterial' |
   'eligibleForVatReduction' | 'taxCategory' | 'sellRawByWeight' |
   'isBaseUnitPurchaseUnit' | 'purchaseUnit' | 'uomConversions' | 'comboComponents'
->>;
+>> & {
+  initialStock?: number | null;
+  initialExpiryDate?: string | null;
+  initialLots?: ProductInitialLot[];
+};
 
 export interface ProductFilterState {
   search: string;
