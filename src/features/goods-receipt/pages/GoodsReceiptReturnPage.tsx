@@ -16,7 +16,6 @@ import {
   goodsReceiptReturnApi,
   type ReturnRefundMethod,
 } from '../api/goodsReceiptReturnApi';
-import { batchApi } from '../../batch/api/batchApi';
 import {
   computeEffectiveReturnUnitPrice,
   computeReturnLineAmount,
@@ -24,6 +23,7 @@ import {
   formatQuantity,
   formatVnd,
   normalizeGrnStatus,
+  parseQtyInput,
 } from '../lib/grnDisplayUtils';
 import { GrnDateTimePicker } from '../components/form/GrnDateTimePicker';
 import { AdminToast, type ToastState } from '../../admin/components';
@@ -38,6 +38,7 @@ interface ReturnableLineState {
   unitName: string;
   conversionRate: number;
   hasBatches: boolean;
+  sellRawByWeight: boolean;
   branchStockId?: string;
   batchCode?: string;
   expiryDate?: string;
@@ -122,6 +123,7 @@ export const GoodsReceiptReturnPage: FC<{ defaultRole?: UserRole }> = ({
   const [note, setNote] = useState<string>('');
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
+  const [qtyDrafts, setQtyDrafts] = useState<Record<string, string>>({});
   const submitIdempotencyKeyRef = useRef<string | null>(null);
 
   const resetIdempotencyKey = () => {
@@ -150,48 +152,17 @@ export const GoodsReceiptReturnPage: FC<{ defaultRole?: UserRole }> = ({
         return;
       }
 
-      // Tải tồn khả dụng thực tế theo chi nhánh để chặn trả vượt tồn kho
-      const stockById = new Map<string, number>();
-      const stockByComposite = new Map<string, number>();
-      try {
-        const batchRes = await batchApi.getBatches({
-          keyword: '',
-          productName: '',
-          sku: '',
-          batchCode: '',
-          supplierName: '',
-          branchId: dto.branchId,
-          status: 'ALL',
-          pageIndex: 1,
-          pageSize: 500,
-        });
-        for (const b of batchRes.items ?? []) {
-          const avail = Math.max(0, Number(b.qtyAvailable ?? b.qtyCurrent ?? 0));
-          stockById.set(b.id, avail);
-          const compKey = `${b.productId}::${(b.batchCode || '').trim().toLowerCase()}::${(b.rawExpiryDate || '').slice(0, 10)}`;
-          stockByComposite.set(compKey, (stockByComposite.get(compKey) || 0) + avail);
-        }
-      } catch {
-        // Non-blocking: nếu endpoint batches tạm lỗi vẫn giữ trần theo số lượng phiếu gốc
-      }
-
       const initialLines: ReturnableLineState[] = (dto.lines ?? []).map((line) => {
         const rate = Number(line.conversionRate) > 0 ? Number(line.conversionRate) : 1;
         const receivedQty = Number(line.receivedQty) || 0;
         const alreadyReturnedQty = Math.max(0, Number(line.returnedQty) || 0);
         const remainingReceiptQty = Math.max(0, roundQty3(receivedQty - alreadyReturnedQty));
-        const compKey = `${line.productId}::${(line.batchCode || '').trim().toLowerCase()}::${(line.expiryDate || '').slice(0, 10)}`;
 
-        // Ưu tiên tồn khả dụng trực tiếp từ Backend (chuẩn cho cả SP không quản lý lô & chi nhánh > 500 lô)
-        let availableBase: number | null =
+        // Đọc tồn khả dụng trực tiếp từ Backend (chuẩn cho cả SP có lô & không có lô)
+        const availableBase: number | null =
           line.availableStockBaseQty !== undefined && line.availableStockBaseQty !== null
             ? Math.max(0, Number(line.availableStockBaseQty))
             : null;
-        if (availableBase === null && line.branchStockId && stockById.has(line.branchStockId)) {
-          availableBase = stockById.get(line.branchStockId)!;
-        } else if (availableBase === null && line.hasBatches && stockByComposite.has(compKey)) {
-          availableBase = stockByComposite.get(compKey)!;
-        }
 
         const availableStockInUnit =
           availableBase !== null ? roundQty3(availableBase / rate) : null;
@@ -209,6 +180,7 @@ export const GoodsReceiptReturnPage: FC<{ defaultRole?: UserRole }> = ({
           unitName: line.unitName,
           conversionRate: rate,
           hasBatches: Boolean(line.hasBatches || line.batchCode || line.expiryDate),
+          sellRawByWeight: Boolean(line.sellRawByWeight),
           branchStockId: line.branchStockId,
           batchCode: line.batchCode,
           expiryDate: line.expiryDate,
@@ -234,18 +206,28 @@ export const GoodsReceiptReturnPage: FC<{ defaultRole?: UserRole }> = ({
     void loadSourceReceipt();
   }, [loadSourceReceipt]);
 
+  const clearQtyDraft = (detailId: string) =>
+    setQtyDrafts((prev) => {
+      if (!(detailId in prev)) return prev;
+      const next = { ...prev };
+      delete next[detailId];
+      return next;
+    });
+
   const handleToggleLine = (detailId: string) => {
     setSubmitError(null);
     resetIdempotencyKey();
+    clearQtyDraft(detailId);
     setLines((prev) =>
       prev.map((line) => {
         if (line.detailId !== detailId) return line;
-        if (line.maxReturnableQty <= 0) return line;
+        const cap = line.sellRawByWeight ? line.maxReturnableQty : Math.floor(line.maxReturnableQty);
+        if (cap <= 0) return line;
         const nextSelected = !line.selected;
         const nextQty = nextSelected
           ? line.returnQty > 0
-            ? Math.min(line.returnQty, line.maxReturnableQty)
-            : Math.min(1, line.maxReturnableQty)
+            ? Math.min(line.returnQty, cap)
+            : Math.min(1, cap)
           : 0;
         return { ...line, selected: nextSelected, returnQty: nextQty };
       })
@@ -255,18 +237,20 @@ export const GoodsReceiptReturnPage: FC<{ defaultRole?: UserRole }> = ({
   const handleToggleAll = () => {
     setSubmitError(null);
     resetIdempotencyKey();
+    setQtyDrafts({});
     const selectable = lines.filter((l) => l.maxReturnableQty > 0);
     const allSelected = selectable.length > 0 && selectable.every((l) => l.selected);
     setLines((prev) =>
       prev.map((line) => {
-        if (line.maxReturnableQty <= 0) return line;
+        const cap = line.sellRawByWeight ? line.maxReturnableQty : Math.floor(line.maxReturnableQty);
+        if (cap <= 0) return line;
         if (allSelected) {
           return { ...line, selected: false, returnQty: 0 };
         }
         return {
           ...line,
           selected: true,
-          returnQty: line.returnQty > 0 ? Math.min(line.returnQty, line.maxReturnableQty) : line.maxReturnableQty,
+          returnQty: line.returnQty > 0 ? Math.min(line.returnQty, cap) : cap,
         };
       })
     );
@@ -275,20 +259,18 @@ export const GoodsReceiptReturnPage: FC<{ defaultRole?: UserRole }> = ({
   const handleReturnQtyChange = (detailId: string, rawInput: string) => {
     setSubmitError(null);
     resetIdempotencyKey();
-    const sanitized = rawInput.replace(/[^0-9.]/g, '');
-    const parsed = sanitized === '' ? 0 : Number(sanitized);
-    if (Number.isNaN(parsed)) return;
 
+    const target = lines.find((l) => l.detailId === detailId);
+    const res = parseQtyInput(rawInput, Boolean(target?.sellRawByWeight));
+    if (!res) return;
+
+    setQtyDrafts((prev) => ({ ...prev, [detailId]: res.display }));
     setLines((prev) =>
-      prev.map((line) => {
-        if (line.detailId !== detailId) return line;
-        const clamped = Math.max(0, parsed);
-        return {
-          ...line,
-          returnQty: clamped,
-          selected: clamped > 0,
-        };
-      })
+      prev.map((line) =>
+        line.detailId === detailId
+          ? { ...line, returnQty: res.value, selected: res.value > 0 }
+          : line
+      )
     );
   };
 
@@ -336,6 +318,17 @@ export const GoodsReceiptReturnPage: FC<{ defaultRole?: UserRole }> = ({
 
     if (selectedLines.length === 0) {
       showToast('Vui lòng chọn ít nhất 1 sản phẩm/lô và nhập số lượng cần trả > 0.', 'error');
+      return;
+    }
+
+    const invalidDecimalLine = selectedLines.find(
+      (l) => !l.sellRawByWeight && !Number.isInteger(l.returnQty)
+    );
+    if (invalidDecimalLine) {
+      showToast(
+        `Sản phẩm "${invalidDecimalLine.productName}" không cho phép nhập số lượng thập phân.`,
+        'error'
+      );
       return;
     }
 
@@ -779,12 +772,24 @@ export const GoodsReceiptReturnPage: FC<{ defaultRole?: UserRole }> = ({
                           <td style={{ padding: '6px 6px', textAlign: 'right' }}>
                             <input
                               type="text"
-                              inputMode="decimal"
+                              inputMode={row.sellRawByWeight ? 'decimal' : 'numeric'}
                               disabled={isDisabled || isSubmitting}
-                              value={row.returnQty === 0 ? '' : String(row.returnQty)}
+                              value={
+                                qtyDrafts[row.detailId] !== undefined
+                                  ? qtyDrafts[row.detailId]
+                                  : row.returnQty === 0
+                                    ? ''
+                                    : String(row.returnQty)
+                              }
                               placeholder="0"
+                              title={
+                                row.sellRawByWeight
+                                  ? 'Cho phép nhập số lượng thập phân (tối đa 3 chữ số lẻ)'
+                                  : 'Chỉ nhập số nguyên (SP không bật số lượng thập phân)'
+                              }
                               aria-label={`Số lượng trả ${row.productName}`}
                               onChange={(e) => handleReturnQtyChange(row.detailId, e.target.value)}
+                              onBlur={() => clearQtyDraft(row.detailId)}
                               style={{
                                 width: '100%',
                                 maxWidth: 68,

@@ -116,6 +116,43 @@ export const computeEffectiveReturnUnitPrice = (line: BackendGoodsReceiptLineDto
 export const computeReturnLineAmount = (returnQty: number, effectiveUnitPrice: number): number =>
   Math.round(Math.max(0, returnQty) * Math.max(0, effectiveUnitPrice) * 100) / 100;
 
+/** Làm tròn số lượng tối đa 3 chữ số thập phân (tránh sai số dấu phẩy động JS). */
+export const roundQty3 = (val: number): number =>
+  Math.round(Math.max(0, Number(val) || 0) * 1000) / 1000;
+
+/** Chuẩn hóa chuỗi nhập số lượng: cho phép tối đa 3 số lẻ nếu allowDecimal = true, ngược lại chỉ nhận số nguyên. */
+export const parseQtyInput = (
+  raw: string,
+  allowDecimal: boolean
+): { display: string; value: number } | null => {
+  if (!allowDecimal) {
+    const cleaned = raw.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+    return { display: cleaned, value: cleaned === '' ? 0 : Number(cleaned) };
+  }
+  const parts = raw.replace(/,/g, '.').replace(/[^0-9.]/g, '').split('.');
+  if (parts.length > 2) return null;
+  const intPart = parts[0].replace(/^0+(?=\d)/, '');
+  const display = parts[1] !== undefined ? `${intPart || '0'}.${parts[1].slice(0, 3)}` : intPart;
+  const value = display === '' || display === '.' ? 0 : Number(display);
+  return Number.isNaN(value) ? null : { display, value };
+};
+
+/** Phân loại trạng thái HSD theo ngày VN (UTC+7) và ngưỡng cận hạn của sản phẩm (mặc định 30 ngày). */
+export const classifyBatchExpiry = (
+  expiryIso?: string | null,
+  nearExpiryThresholdDays?: number | null
+): 'Expired' | 'NearExpiry' | 'Normal' => {
+  const iso = String(expiryIso || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return 'Normal';
+  const todayIso = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const diffDays = Math.round(
+    (Date.parse(`${iso}T00:00:00Z`) - Date.parse(`${todayIso}T00:00:00Z`)) / 86_400_000
+  );
+  if (diffDays < 0) return 'Expired';
+  const threshold = Math.max(1, Number(nearExpiryThresholdDays) || 30);
+  return diffDays <= threshold ? 'NearExpiry' : 'Normal';
+};
+
 /**
  * Gom các dòng chi tiết cùng (Product, Unit, UnitPrice) thành 1 dòng sản phẩm chính,
  * kèm danh sách lô (Mã lô, HSD, SL) ngay bên dưới đối với sản phẩm có quản lý theo lô.

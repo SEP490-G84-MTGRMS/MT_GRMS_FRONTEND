@@ -1,6 +1,7 @@
 import type { FC } from 'react';
 import { Check, Layers, Plus, X } from 'lucide-react';
 import type { BatchStatus } from '../../../batch/types/batch.types';
+import { classifyBatchExpiry } from '../../lib/grnDisplayUtils';
 
 export interface GrnBatchOption {
   id: string;
@@ -23,6 +24,7 @@ interface GrnProductBatchPanelProps {
   productName: string;
   unit: string;
   existingBatches: GrnBatchOption[];
+  nearExpiryThresholdDays?: number | null;
   selectedBatchKeys?: string[];
   readOnly?: boolean;
   onSelectBatch: (batch: {
@@ -40,6 +42,7 @@ export const GrnProductBatchPanel: FC<GrnProductBatchPanelProps> = ({
   productName,
   unit,
   existingBatches,
+  nearExpiryThresholdDays,
   selectedBatchKeys = [],
   readOnly = false,
   onSelectBatch,
@@ -289,6 +292,9 @@ export const GrnProductBatchPanel: FC<GrnProductBatchPanelProps> = ({
                     <th style={{ padding: '9px 12px', textAlign: 'center', position: 'sticky', top: 0, backgroundColor: '#F8FAFC', zIndex: 1 }}>
                       Hạn sử dụng
                     </th>
+                    <th style={{ padding: '9px 12px', textAlign: 'center', position: 'sticky', top: 0, backgroundColor: '#F8FAFC', zIndex: 1 }}>
+                      Trạng thái
+                    </th>
                     <th style={{ padding: '9px 12px', textAlign: 'right', position: 'sticky', top: 0, backgroundColor: '#F8FAFC', zIndex: 1 }}>
                       Tồn kho
                     </th>
@@ -304,11 +310,22 @@ export const GrnProductBatchPanel: FC<GrnProductBatchPanelProps> = ({
                     const isSelected = normalizedSelected.has(
                       getBatchSelectionKey(batch.batchCode, batch.expiryDate)
                     );
+                    const expiryState =
+                      batch.status === 'Expired'
+                        ? 'Expired'
+                        : classifyBatchExpiry(batch.expiryDate, nearExpiryThresholdDays);
+                    const isExpired = expiryState === 'Expired';
+                    const badge =
+                      expiryState === 'Expired'
+                        ? { label: 'Đã hết hạn', bg: '#FEF2F2', color: '#DC2626', border: '#FECACA' }
+                        : expiryState === 'NearExpiry'
+                          ? { label: 'Cận hạn', bg: '#FFFBEB', color: '#B45309', border: '#FDE68A' }
+                          : { label: 'Bình thường', bg: '#F0FDF4', color: '#15803D', border: '#BBF7D0' };
                     return (
                       <tr
                         key={batch.id}
                         style={{
-                          backgroundColor: isSelected ? '#F0F6FF' : '#FFFFFF',
+                          backgroundColor: isExpired ? '#FFF5F5' : isSelected ? '#F0F6FF' : '#FFFFFF',
                           borderBottom: '1px solid #F1F5F9',
                         }}
                       >
@@ -318,7 +335,7 @@ export const GrnProductBatchPanel: FC<GrnProductBatchPanelProps> = ({
                             verticalAlign: 'middle',
                             fontFamily: "'JetBrains Mono', Consolas, monospace",
                             fontWeight: 700,
-                            color: '#0f172a',
+                            color: isExpired ? '#991B1B' : '#0f172a',
                           }}
                         >
                           {batch.batchCode}
@@ -329,11 +346,28 @@ export const GrnProductBatchPanel: FC<GrnProductBatchPanelProps> = ({
                             verticalAlign: 'middle',
                             textAlign: 'center',
                             fontFamily: "'JetBrains Mono', Consolas, monospace",
-                            color: '#334155',
+                            color: isExpired ? '#DC2626' : '#334155',
                             fontWeight: 600,
                           }}
                         >
                           {batch.expiryDateDisplay || '—'}
+                        </td>
+                        <td style={{ padding: '9px 12px', verticalAlign: 'middle', textAlign: 'center' }}>
+                          <span
+                            style={{
+                              display: 'inline-block',
+                              padding: '2px 8px',
+                              borderRadius: 999,
+                              backgroundColor: badge.bg,
+                              color: badge.color,
+                              border: `1px solid ${badge.border}`,
+                              fontSize: 11,
+                              fontWeight: 600,
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            {badge.label}
+                          </span>
                         </td>
                         <td
                           style={{
@@ -357,6 +391,8 @@ export const GrnProductBatchPanel: FC<GrnProductBatchPanelProps> = ({
                           >
                             <button
                               type="button"
+                              disabled={isExpired && !isSelected}
+                              title={isExpired && !isSelected ? 'Lô đã hết hạn sử dụng, không thể nhập kho' : undefined}
                               onClick={() =>
                                 onSelectBatch({
                                   batchCode: batch.batchCode,
@@ -367,12 +403,27 @@ export const GrnProductBatchPanel: FC<GrnProductBatchPanelProps> = ({
                                 height: 28,
                                 padding: '0 12px',
                                 borderRadius: 6,
-                                border: isSelected ? '1px solid #0066FF' : '1px solid #DBE9FE',
-                                backgroundColor: isSelected ? '#0066FF' : '#F0F6FF',
-                                color: isSelected ? '#FFFFFF' : '#0066FF',
+                                border:
+                                  isExpired && !isSelected
+                                    ? '1px solid #FECACA'
+                                    : isSelected
+                                      ? '1px solid #0066FF'
+                                      : '1px solid #DBE9FE',
+                                backgroundColor:
+                                  isExpired && !isSelected
+                                    ? '#FEF2F2'
+                                    : isSelected
+                                      ? '#0066FF'
+                                      : '#F0F6FF',
+                                color:
+                                  isExpired && !isSelected
+                                    ? '#DC2626'
+                                    : isSelected
+                                      ? '#FFFFFF'
+                                      : '#0066FF',
                                 fontSize: 11.5,
                                 fontWeight: 600,
-                                cursor: 'pointer',
+                                cursor: isExpired && !isSelected ? 'not-allowed' : 'pointer',
                                 display: 'inline-flex',
                                 alignItems: 'center',
                                 gap: 4,
@@ -380,7 +431,13 @@ export const GrnProductBatchPanel: FC<GrnProductBatchPanelProps> = ({
                               }}
                             >
                               {isSelected && <Check size={12} />}
-                              <span>{isSelected ? 'Đã thêm' : 'Chọn lô này'}</span>
+                              <span>
+                                {isExpired && !isSelected
+                                  ? 'Đã hết hạn'
+                                  : isSelected
+                                    ? 'Đã thêm'
+                                    : 'Chọn lô này'}
+                              </span>
                             </button>
                           </td>
                         )}

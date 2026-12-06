@@ -8,6 +8,7 @@ export interface BackendGoodsReceiptLineDto {
   productCode: string;
   productName: string;
   hasBatches?: boolean;
+  sellRawByWeight?: boolean;
   unitId?: string;
   unitName: string;
   conversionRate: number;
