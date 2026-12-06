@@ -1283,6 +1283,7 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
               ? productBatches.filter((b) => b.productId === createBatchTarget.productId).length
               : 0
           }
+          minExpiryDate={toDateInput(receiptTime)}
           onClose={() => setCreateBatchTarget(null)}
           onSubmit={handleCreateBatchForProduct}
         />

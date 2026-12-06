@@ -566,8 +566,18 @@ export const SupplierPayablesTab: FC<Props> = ({
                       <td style={{ color: '#1e293b' }}>
                         {resolveEntryTypeLabel(entry)}
                       </td>
-                      <td className="sup-ap-num-cell">
-                        {signedVal < 0 ? `-${formatNum(Math.abs(signedVal))}` : formatNum(signedVal)}
+                      <td
+                        className="sup-ap-num-cell"
+                        style={{
+                          color: signedVal > 0 ? '#059669' : signedVal < 0 ? '#dc2626' : '#475569',
+                          fontWeight: 600,
+                        }}
+                      >
+                        {signedVal > 0
+                          ? `+${formatNum(signedVal)}`
+                          : signedVal < 0
+                            ? `-${formatNum(Math.abs(signedVal))}`
+                            : '0'}
                       </td>
                       <td className="sup-ap-num-cell sup-ap-num-cell--balance">
                         {formatNum(entry.balanceAfter)}

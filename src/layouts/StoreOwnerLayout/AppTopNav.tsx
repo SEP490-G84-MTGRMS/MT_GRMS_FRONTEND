@@ -158,6 +158,10 @@ const NAV_GROUPS: NavGroup[] = [
             to: "/store-owner/goods-receipts",
           },
           {
+            label: "Trả hàng nhà cung cấp",
+            to: "/store-owner/supplier-returns",
+          },
+          {
             label: "Danh sách nhà cung cấp",
             to: "/store-owner/suppliers",
           },
@@ -1066,7 +1070,13 @@ export const AppTopNav: FC = () => {
         location.pathname === "/admin/suppliers/products" ||
         location.pathname.startsWith("/admin/suppliers/products/");
       const isPurchaseOrder = location.pathname.includes("/purchase-orders");
-      return (isSupplier && !isProduct) || isPurchaseOrder;
+      const isGoodsReceipt =
+        location.pathname === "/store-owner/goods-receipts" ||
+        location.pathname.startsWith("/store-owner/goods-receipts/");
+      const isSupplierReturn =
+        location.pathname === "/store-owner/supplier-returns" ||
+        location.pathname.startsWith("/store-owner/supplier-returns/");
+      return (isSupplier && !isProduct) || isPurchaseOrder || isGoodsReceipt || isSupplierReturn;
     }
     if (group.id === "finance") {
       return (
