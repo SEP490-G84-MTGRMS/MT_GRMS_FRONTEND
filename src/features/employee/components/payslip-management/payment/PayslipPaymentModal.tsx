@@ -234,21 +234,21 @@ export const PayslipPaymentModal: React.FC<PayslipPaymentModalProps> = ({
     setSubmitError(null);
 
     try {
-      const paidAtIso = paymentTime ? new Date(paymentTime).toISOString() : undefined;
+      const nowIso = new Date().toISOString();
       if (isAdvanceMode) {
         await payslipApi.advanceSalary(payslip.id, {
           amount: parsedAmount,
           paymentMethod: method,
           note: notes.trim() || undefined,
           cashbookAccountId: selectedAccountId || undefined,
-          paidAt: paidAtIso,
+          paidAt: nowIso,
         });
       } else {
         await payslipApi.payPayslip(payslip.id, {
           paymentMethod: method,
           note: notes.trim() || undefined,
           cashbookAccountId: selectedAccountId || undefined,
-          paidAt: paidAtIso,
+          paidAt: nowIso,
         });
 
         if (onConfirmPayment) {
@@ -285,6 +285,8 @@ export const PayslipPaymentModal: React.FC<PayslipPaymentModalProps> = ({
       isAdvanceMode,
       parsedAmount,
       currentPayable,
+      paymentTime,
+      notes,
     });
     if (validationErr) {
       setSubmitError(validationErr);
@@ -374,10 +376,17 @@ export const PayslipPaymentModal: React.FC<PayslipPaymentModalProps> = ({
                   <input
                     type="text"
                     inputMode="numeric"
+                    readOnly={!isAdvanceMode}
+                    title={
+                      isAdvanceMode
+                        ? 'Nhập số tiền tạm ứng'
+                        : 'Thanh toán tất toán 100% thực nhận của phiếu lương'
+                    }
                     className={`emp-form-input ppm-amount-input ${parsedAmount > currentPayable ? 'ppm-amount-input--error' : ''}`}
                     placeholder="0"
                     value={amountInput}
                     onChange={(e) => {
+                      if (!isAdvanceMode) return;
                       const digits = e.target.value.replace(/[^\d]/g, '');
                       setAmountInput(digits ? Number(digits).toLocaleString('en-US') : '');
                     }}
@@ -410,7 +419,9 @@ export const PayslipPaymentModal: React.FC<PayslipPaymentModalProps> = ({
                     type="datetime-local"
                     className="emp-form-input ppm-datetime-input"
                     value={paymentTime}
-                    onChange={(e) => setPaymentTime(e.target.value)}
+                    readOnly
+                    disabled
+                    title="Thời gian lập phiếu chi mặc định theo thời gian hiện tại"
                   />
                 </div>
 

@@ -74,6 +74,18 @@ export function getLocalDateTimeInputValue(): string {
 }
 
 /**
+ * Giới hạn tối đa cho input `datetime-local` (hiện tại + 1 ngày) để tránh lập phiếu chi ở tương lai.
+ */
+export function getMaxLocalDateTimeInputValue(): string {
+  const d = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+const MAX_ADVANCE_AMOUNT = 1_000_000_000;
+const MIN_ALLOWED_PAID_AT_MS = new Date('2020-01-01T00:00:00Z').getTime();
+
+/**
  * Định dạng số tiền thanh toán đã làm tròn sang chuỗi có dấu phẩy phân tách hàng nghìn.
  *
  * @param num Số tiền cần định dạng (mặc định `0` nếu `undefined`).
@@ -84,28 +96,41 @@ export function formatPaymentAmount(num?: number): string {
 }
 
 /**
- * Kiểm tra tính hợp lệ của số tiền chi trả hoặc tạm ứng lương trước khi gửi API:
- * - Bắt buộc số tiền > 0.
- * - Nếu tạm ứng (`isAdvanceMode`): lương khả dụng phải > 0 và không được tạm ứng vượt quá mức khả dụng.
- * - Nếu thanh toán đơn lẻ: số tiền chi không được vượt quá thực nhận của phiếu lương.
- *
- * @param params Đối tượng gồm chế độ chi trả, số tiền người dùng nhập và tổng số tiền cần trả.
- * @returns Chuỗi thông báo lỗi tiếng Việt nếu vi phạm quy tắc, hoặc `null` nếu hợp lệ.
+ * Kiểm tra tính hợp lệ của số tiền, thời gian và ghi chú chi trả / tạm ứng lương trước khi gửi API:
+ * - Chế độ tạm ứng (`isAdvanceMode`): bắt buộc `0 < parsedAmount <= currentPayable` và `<= 1,000,000,000đ`.
+ * - Chế độ thanh toán tất toán (`!isAdvanceMode`): cho phép chốt `PAID` cả khi `currentPayable === 0`;
+ *   nếu `currentPayable > 0` thì bắt buộc thanh toán đúng `currentPayable`.
+ * - Thời gian lập phiếu chi không được ở tương lai (> hiện tại + 1 ngày) hoặc trước 01/01/2020.
+ * - Ghi chú tối đa 500 ký tự.
  */
 export function validatePayslipPayment(params: {
   isAdvanceMode: boolean;
   parsedAmount: number;
   currentPayable: number;
+  paymentTime?: string;
+  notes?: string;
 }): string | null {
-  const { isAdvanceMode, parsedAmount, currentPayable } = params;
+  const { isAdvanceMode, parsedAmount, currentPayable, paymentTime, notes } = params;
 
-  if (parsedAmount <= 0) {
-    return isAdvanceMode
-      ? 'Vui lòng nhập số tiền tạm ứng lớn hơn 0.'
-      : 'Vui lòng nhập số tiền chi lớn hơn 0.';
+  if (notes && notes.trim().length > 500) {
+    return 'Ghi chú không được vượt quá 500 ký tự.';
+  }
+
+  if (paymentTime) {
+    const parsedTime = new Date(paymentTime).getTime();
+    const maxAllowedMs = Date.now() + 24 * 60 * 60 * 1000;
+    if (Number.isNaN(parsedTime) || parsedTime < MIN_ALLOWED_PAID_AT_MS || parsedTime > maxAllowedMs) {
+      return 'Thời gian lập phiếu chi không hợp lệ hoặc không được ở tương lai.';
+    }
   }
 
   if (isAdvanceMode) {
+    if (parsedAmount <= 0) {
+      return 'Vui lòng nhập số tiền tạm ứng lớn hơn 0.';
+    }
+    if (parsedAmount > MAX_ADVANCE_AMOUNT) {
+      return 'Số tiền tạm ứng không được vượt quá 1,000,000,000 VNĐ.';
+    }
     if (currentPayable <= 0) {
       return 'Nhân viên chưa có tiền lương đã làm được khả dụng để tạm ứng.';
     }
@@ -115,8 +140,16 @@ export function validatePayslipPayment(params: {
     return null;
   }
 
-  if (parsedAmount > currentPayable) {
-    return `Số tiền chi (${formatPaymentAmount(parsedAmount)}đ) không được vượt quá số tiền trong phiếu lương (${formatPaymentAmount(currentPayable)}đ).`;
+  if (currentPayable <= 0) {
+    return null;
+  }
+
+  if (parsedAmount <= 0) {
+    return 'Vui lòng nhập số tiền chi lớn hơn 0.';
+  }
+
+  if (parsedAmount !== currentPayable) {
+    return `Số tiền thanh toán phải bằng đúng số tiền thực nhận của phiếu lương (${formatPaymentAmount(currentPayable)}đ).`;
   }
 
   return null;
