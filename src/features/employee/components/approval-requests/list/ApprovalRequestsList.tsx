@@ -18,6 +18,8 @@ import {
   CheckCircle2,
   XCircle,
   Clock,
+  Calendar,
+  Send,
   Pencil,
   Trash2,
 } from 'lucide-react';
@@ -70,11 +72,17 @@ export const ApprovalRequestCard: React.FC<ApprovalRequestCardProps> = ({
   request: r,
   onAction,
 }) => {
+  const formattedWorkDate = (() => {
+    const raw = r.workDate?.slice(0, 10) || '';
+    const parts = raw.split('-');
+    return parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : raw;
+  })();
+
   return (
     <div className="arl-card">
       {/* Phần đầu thẻ: thông tin nhân viên, ca làm và nút hành động duyệt/từ chối */}
       <div className="arl-card-head">
-        <div>
+        <div className="arl-card-head-info">
           <div className="arl-card-meta-row">
             <span className="arl-card-emp-name">{r.employeeName}</span>
             <span className="arl-card-emp-code">({r.employeeCode})</span>
@@ -82,10 +90,28 @@ export const ApprovalRequestCard: React.FC<ApprovalRequestCardProps> = ({
               {ScheduleRequestTypeLabels[r.requestType] || r.requestType}
             </span>
           </div>
-          <div className="arl-card-shift-line">
-            Ca: <b className="arl-card-shift-name">{r.shiftName}</b> (
-            {safeFormatTime(r.plannedStartTime)} - {safeFormatTime(r.plannedEndTime)}) • Ngày:{' '}
-            {r.workDate?.slice(0, 10)}
+          <div className="arl-card-shift-meta">
+            <span className="arl-card-meta-chip">
+              <Clock size={12} className="arl-card-meta-icon" />
+              <span className="arl-card-meta-label">Ca:</span>
+              <strong className="arl-card-meta-value">
+                {r.shiftName} ({safeFormatTime(r.plannedStartTime)} - {safeFormatTime(r.plannedEndTime)})
+              </strong>
+            </span>
+            {formattedWorkDate && (
+              <span className="arl-card-meta-chip">
+                <Calendar size={12} className="arl-card-meta-icon" />
+                <span className="arl-card-meta-label">Ngày:</span>
+                <strong className="arl-card-meta-value">{formattedWorkDate}</strong>
+              </span>
+            )}
+            {r.createdAt && (
+              <span className="arl-card-meta-chip">
+                <Send size={12} className="arl-card-meta-icon" />
+                <span className="arl-card-meta-label">Gửi lúc:</span>
+                <strong className="arl-card-meta-value">{formatDateTimeUtcToLocal(r.createdAt)}</strong>
+              </span>
+            )}
           </div>
         </div>
 
@@ -359,8 +385,8 @@ export interface ApprovalRequestsTableProps {
   onPageSizeChange: (pageSize: number) => void;
   /** Callback khi nhấn vào một dòng để mở chi tiết phiếu */
   onRowClick: (req: ScheduleApprovalRequestDto) => void;
-  /** Callback duyệt (`true`) hoặc từ chối (`false`) trực tiếp trên dòng */
-  onAction: (req: ScheduleApprovalRequestDto, approve: boolean) => void;
+  /** Callback duyệt (`true`) hoặc từ chối (`false`) (tùy chọn) */
+  onAction?: (req: ScheduleApprovalRequestDto, approve: boolean) => void;
   /** Callback mở lightbox xem ảnh minh chứng của phiếu */
   onOpenLightbox: (images: string[], index?: number) => void;
 }
@@ -372,7 +398,7 @@ export interface ApprovalRequestsTableProps {
 const renderStatusPill = (status: ScheduleApprovalStatus) => {
   const meta = getApprovalStatusMeta(status);
   const className = meta.pillClass ? `emp-status-pill ${meta.pillClass}` : 'emp-status-pill';
-  return <span className={className}>● {meta.label}</span>;
+  return <span className={className}>{meta.label}</span>;
 };
 
 /**
@@ -393,7 +419,6 @@ export const ApprovalRequestsTable: React.FC<ApprovalRequestsTableProps> = ({
   onPageChange,
   onPageSizeChange,
   onRowClick,
-  onAction,
   onOpenLightbox,
 }) => {
   return (
@@ -424,14 +449,13 @@ export const ApprovalRequestsTable: React.FC<ApprovalRequestsTableProps> = ({
               <th>Loại đơn</th>
               <th>Nội dung / Chi tiết</th>
               <th className="arl-col-status">Trạng thái</th>
-              <th>Người duyệt / Ghi chú</th>
-              <th className="arl-col-actions">Thao tác</th>
+              <th>Ghi chú</th>
             </tr>
           </thead>
           <tbody>
             {isLoading ? (
               <tr>
-                <td colSpan={9} className="arl-state-cell">
+                <td colSpan={8} className="arl-state-cell">
                   <div className="arl-state-box">
                     <Loader2 size={28} className="animate-spin text-teal-600" />
                     <span className="arl-loading-text">
@@ -442,7 +466,7 @@ export const ApprovalRequestsTable: React.FC<ApprovalRequestsTableProps> = ({
               </tr>
             ) : paginatedRequests.length === 0 ? (
               <tr>
-                <td colSpan={9} className="arl-state-cell--empty">
+                <td colSpan={8} className="arl-state-cell--empty">
                   <div className="arl-state-box arl-state-box--empty">
                     <FileCheck2 size={40} color="#94A3B8" />
                     <span className="arl-empty-text">
@@ -466,7 +490,6 @@ export const ApprovalRequestsTable: React.FC<ApprovalRequestsTableProps> = ({
                   req.evidenceImageUrls && req.evidenceImageUrls.length > 0
                     ? req.evidenceImageUrls
                     : [];
-                const isPending = req.status === ScheduleApprovalStatus.Pending;
 
                 return (
                   <tr
@@ -518,20 +541,6 @@ export const ApprovalRequestsTable: React.FC<ApprovalRequestsTableProps> = ({
                           </div>
                         )}
 
-                        {req.requestType === ScheduleRequestType.CheckInIncident && (
-                          <div className="arl-cell-sub-note">
-                            {req.requestedCheckInTime && (
-                              <span>
-                                Vào đề xuất:{' '}
-                                {new Date(req.requestedCheckInTime).toLocaleTimeString('vi-VN', {
-                                  hour: '2-digit',
-                                  minute: '2-digit',
-                                })}
-                              </span>
-                            )}
-                          </div>
-                        )}
-
                         {req.requestType === ScheduleRequestType.CheckOutIncident && (
                           <div className="arl-cell-sub-note">
                             {req.requestedCheckOutTime && (
@@ -568,49 +577,9 @@ export const ApprovalRequestsTable: React.FC<ApprovalRequestsTableProps> = ({
                       {req.reviewNote ? (
                         <div className="arl-cell-review-box">
                           <div>{req.reviewNote}</div>
-                          {req.approvedBy && (
-                            <div className="arl-cell-review-by">
-                              {req.approvedBy}
-                            </div>
-                          )}
                         </div>
                       ) : (
                         <span className="arl-cell-dash">—</span>
-                      )}
-                    </td>
-                    <td className="arl-cell-actions" onClick={(e) => e.stopPropagation()}>
-                      {isPending ? (
-                        <div className="arl-inline-actions">
-                          <button
-                            type="button"
-                            onClick={() => onAction(req, true)}
-                            className="arl-inline-approve-btn"
-                            title="Duyệt yêu cầu"
-                          >
-                            Duyệt
-                          </button>
-                          <span className="arl-inline-sep">|</span>
-                          <button
-                            type="button"
-                            onClick={() => onAction(req, false)}
-                            className="arl-inline-reject-btn"
-                            title="Từ chối yêu cầu"
-                          >
-                            Từ chối
-                          </button>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (images.length > 0) onOpenLightbox(images, 0);
-                          }}
-                          className={`arl-inline-view-btn ${images.length > 0 ? 'arl-inline-view-btn--active' : ''}`}
-                          disabled={images.length === 0}
-                          title={images.length > 0 ? 'Xem ảnh minh chứng' : 'Đã xử lý'}
-                        >
-                          {images.length > 0 ? 'Xem ảnh' : '—'}
-                        </button>
                       )}
                     </td>
                   </tr>

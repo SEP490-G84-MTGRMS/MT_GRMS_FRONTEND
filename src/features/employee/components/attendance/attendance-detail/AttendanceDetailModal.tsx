@@ -1069,13 +1069,21 @@ const OwnerAttendanceDetailContent: React.FC<OwnerAttendanceDetailContentProps> 
         if (attendanceType === 'paid_leave' || attendanceType === 'unpaid_leave') {
           onUpdateStatus(record.id, 'absent');
         } else if (recordedResult) {
-          if (recordedResult.lateMinutes > 0) {
+          const resultHasCheckIn = Boolean(recordedResult.checkInTime);
+          const resultHasCheckOut = Boolean(recordedResult.checkOutTime);
+          if (resultHasCheckIn !== resultHasCheckOut) {
+            onUpdateStatus(record.id, 'missing');
+          } else if (!resultHasCheckIn && !resultHasCheckOut) {
+            onUpdateStatus(record.id, 'not_checked');
+          } else if (recordedResult.lateMinutes > 0) {
             onUpdateStatus(record.id, 'late');
           } else if (recordedResult.earlyLeaveMinutes > 0) {
             onUpdateStatus(record.id, 'early');
           } else {
             onUpdateStatus(record.id, 'ontime');
           }
+        } else if (hasCheckIn !== hasCheckOut) {
+          onUpdateStatus(record.id, 'missing');
         } else {
           onUpdateStatus(record.id, 'ontime');
         }

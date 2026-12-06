@@ -179,26 +179,23 @@ export const mapScheduleToAttendanceRecord = (
     s.checkInMethod === 'MANUAL_UNPAID_LEAVE' ||
     s.status === 'Cancelled';
 
+  const hasCheckIn = Boolean(s.checkInTime);
+  const hasCheckOut = Boolean(s.checkOutTime);
+
   let status: AttendanceRecord['status'] = 'not_checked';
   if (isUnpaidLeave || isPaidLeave) {
     status = 'absent';
-  } else if (s.checkInTime && !s.checkOutTime) {
-    const today = getVietnamToday();
-    const scheduleDate = new Date(s.workDate);
-    scheduleDate.setHours(0, 0, 0, 0);
-    if (scheduleDate < today) {
-      status = 'missing';
-    } else if (effectiveLateMinutes > 0) {
+  } else if (hasCheckIn !== hasCheckOut) {
+    // Thiếu 1 trong 2 mốc chấm công (vào hoặc ra) -> Chấm công thiếu
+    status = 'missing';
+  } else if (hasCheckIn && hasCheckOut) {
+    if (effectiveLateMinutes > 0) {
       status = 'late';
+    } else if (effectiveEarlyLeaveMinutes > 0) {
+      status = 'early';
     } else {
       status = 'ontime';
     }
-  } else if (effectiveLateMinutes > 0) {
-    status = 'late';
-  } else if (effectiveEarlyLeaveMinutes > 0) {
-    status = 'early';
-  } else if (s.checkInTime) {
-    status = 'ontime';
   } else {
     const today = getVietnamToday();
     const scheduleDate = new Date(s.workDate);

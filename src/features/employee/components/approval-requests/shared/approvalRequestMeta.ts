@@ -137,18 +137,19 @@ export function safeFormatTime(timeStr?: string | null, fallback = '00:00'): str
   return timeStr.length >= 5 ? timeStr.substring(0, 5) : timeStr;
 }
 
-/** Chuẩn hóa chuỗi datetime UTC từ backend sang giờ địa phương `HH:mm dd/MM/yyyy` */
+/**
+ * Định dạng chuỗi datetime giờ Việt Nam (UTC+7) do Backend trả về sang `HH:mm dd/MM/yyyy`.
+ * Frontend chỉ hiển thị nguyên bản theo response của Backend, không tự cộng/trừ múi giờ.
+ */
 export function formatDateTimeUtcToLocal(dateStr?: string | null): string {
   if (!dateStr) return '';
-  try {
-    const normalizedStr =
-      dateStr.endsWith('Z') || dateStr.includes('+') ? dateStr : `${dateStr}Z`;
-    const d = new Date(normalizedStr);
-    const pad = (n: number) => String(n).padStart(2, '0');
-    return `${pad(d.getHours())}:${pad(d.getMinutes())} ${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
-  } catch {
-    return dateStr;
+  const trimmed = dateStr.trim();
+  const match = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
+  if (match) {
+    const [, yyyy, mm, dd, hh, min] = match;
+    return `${hh}:${min} ${dd}/${mm}/${yyyy}`;
   }
+  return trimmed;
 }
 
 /** Kiểm tra dữ liệu phản hồi khi quản lý xác nhận Duyệt / Từ chối phiếu yêu cầu */
