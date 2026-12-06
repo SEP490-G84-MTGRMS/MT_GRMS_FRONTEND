@@ -1,7 +1,7 @@
 import { useBranchScope } from '../../../hooks/useBranchScope';
-import { SupplierDetailModal } from '../components/SupplierDetailModal';
 import { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
 import type { FC } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Building2, Plus, Loader2 } from 'lucide-react';
 import { useAuthStore } from '../../../stores/useAuthStore';
 import type {
@@ -40,10 +40,15 @@ const DEFAULT_FILTERS: SupplierFilterState = {
 
 /** Điều phối màn hình danh sách NCC: tải dữ liệu backend, tìm kiếm, phân trang, thêm/sửa, đổi trạng thái và xuất Excel. */
 export const SupplierListPage: FC = () => {
+  const navigate = useNavigate();
+  const location = useLocation();
   const { scopedBranchId } = useBranchScope();
   const role = useAuthStore((s) => s.user?.role);
   const currentUserFullName = useAuthStore((s) => s.user?.fullName);
   const isStoreOwner = role === 'STORE_OWNER' || role === 'ADMIN' || !role;
+  const detailBasePath = location.pathname.startsWith('/employee')
+    ? '/employee/suppliers'
+    : '/store-owner/suppliers';
 
   const [suppliers, setSuppliers] = useState<SupplierSummary[]>([]);
   const [totalCount, setTotalCount] = useState<number>(0);
@@ -55,7 +60,6 @@ export const SupplierListPage: FC = () => {
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [editingSupplier, setEditingSupplier] = useState<SupplierSummary | null>(null);
-  const [selectedSupplier, setSelectedSupplier] = useState<SupplierSummary | null>(null);
 
   const [toast, setToast] = useState<ToastState | null>(null);
   const [isExporting, setIsExporting] = useState(false);
@@ -129,35 +133,6 @@ export const SupplierListPage: FC = () => {
   /** Form đã lưu NCC; trang chỉ báo kết quả và cập nhật danh sách. */
   const handleSupplierSaved = (saved: SupplierSummary) => {
     showToast(`Đã lưu nhà cung cấp ${saved.name} thành công!`, 'success');
-    setSelectedSupplier(previous => previous?.id === saved.id ? saved : previous);
-    void fetchSuppliers();
-  };
-
-  /** Đổi Active/Inactive qua API; cảnh báo nếu NCC còn nợ, sau khi lưu tải lại danh sách và đồng bộ hồ sơ đang chọn. */
-  const handleToggleStatus = async (supplier: SupplierSummary) => {
-    const branchVersion = branchVersionRef.current;
-    const newStatus = supplier.status === 'Active' ? 'Inactive' : 'Active';
-    if (newStatus === 'Inactive' && supplier.currentDebt > 0) {
-      showToast(`${supplier.name} vẫn còn dư nợ AP. Hệ thống sẽ ngừng giao dịch mới, không tự hủy đơn đã xác nhận.`, 'warning');
-    }
-    try {
-      await supplierApi.updateSupplierStatus(supplier.id, newStatus);
-      if (branchVersion !== branchVersionRef.current) return;
-      showToast(`Đã chuyển trạng thái ${supplier.name} sang [${newStatus}]!`, 'success');
-      await fetchSuppliers();
-      if (selectedSupplier && selectedSupplier.id === supplier.id) {
-        setSelectedSupplier((prev) => (prev ? { ...prev, status: newStatus } : null));
-      }
-    } catch (err: any) {
-      if (branchVersion !== branchVersionRef.current) return;
-      showToast(err.message || 'Không thể đổi trạng thái nhà cung cấp.', 'error');
-    }
-  };
-
-  /** Nhận kết quả xóa từ popup, đóng hồ sơ và tải lại danh sách. */
-  const handleDeleteSupplier = (supplier: SupplierSummary) => {
-    showToast(`Đã xóa nhà cung cấp ${supplier.name}!`, 'success');
-    setSelectedSupplier(null);
     void fetchSuppliers();
   };
 
@@ -201,10 +176,9 @@ export const SupplierListPage: FC = () => {
   };
 
 
-  /** Khi đổi chi nhánh trên thanh điều hướng, quay về trang đầu và đóng các hồ sơ/form đang mở. */
+  /** Khi đổi chi nhánh trên thanh điều hướng, quay về trang đầu và đóng các form đang mở. */
   useEffect(() => {
     setAppliedFilters(previous => previous.branchId === scopedBranchId ? previous : ({ ...previous, branchId: scopedBranchId, pageIndex: 1 }));
-    setSelectedSupplier(null);
     setIsCreateModalOpen(false);
     setIsEditModalOpen(false);
   }, [scopedBranchId]);
@@ -274,28 +248,13 @@ export const SupplierListPage: FC = () => {
         pageSize={appliedFilters.pageSize}
         onPageChange={handlePageChange}
         onPageSizeChange={handlePageSizeChange}
-        onViewDetail={(s) => {
-          setSelectedSupplier(s);
-        }}
+        onViewDetail={(s) => navigate(`${detailBasePath}/${s.id}`)}
         onEdit={(s) => {
           setEditingSupplier(s);
           setIsEditModalOpen(true);
         }}
         canEdit={isStoreOwner}
       />
-
-      {/* Hồ sơ mở trên danh sách; đóng popup không mất bộ lọc và vị trí trang. */}
-      {selectedSupplier && (
-        <SupplierDetailModal supplier={selectedSupplier}
-          onClose={() => setSelectedSupplier(null)}
-          onSupplierUpdated={(updated) => {
-            setSelectedSupplier(updated);
-            void fetchSuppliers();
-          }}
-          onToggleStatus={handleToggleStatus}
-          onDelete={handleDeleteSupplier}
-        />
-      )}
 
       {/* Modals */}
       <CreateSupplierModal key={`create-${scopedBranchId}`}

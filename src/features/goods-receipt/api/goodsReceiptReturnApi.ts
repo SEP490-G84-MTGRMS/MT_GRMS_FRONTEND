@@ -7,12 +7,13 @@ export interface CreateGoodsReceiptReturnLinePayload {
   goodsReceiptDetailId: string;
   productId: string;
   unitId?: string | null;
+  unitName?: string | null;
   conversionRate: number;
   branchStockId?: string | null;
   batchCode?: string | null;
   expiryDate?: string | null;
   returnQty: number;
-  unitPrice: number;
+  returnUnitPrice: number;
 }
 
 export interface CreateGoodsReceiptReturnRequest {
@@ -42,7 +43,10 @@ export interface GoodsReceiptReturnLineDto {
   returnQty: number;
   baseQty: number;
   unitCost: number;
+  returnUnitPrice: number;
   lineAmount: number;
+  inventoryOutValue?: number;
+  lossAmount?: number;
 }
 
 export interface GoodsReceiptReturnDto {
@@ -57,6 +61,8 @@ export interface GoodsReceiptReturnDto {
   supplierName?: string;
   status?: string;
   totalReturnAmount: number;
+  totalInventoryOutValue?: number;
+  totalLossAmount?: number;
   refundAmount: number;
   debtAdjustmentAmount?: number;
   refundMethod?: ReturnRefundMethod;

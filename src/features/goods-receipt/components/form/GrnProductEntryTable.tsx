@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import type { GrnItemDetail } from '../../types/grn.types';
+import { classifyBatchExpiry, parseQtyInput } from '../../lib/grnDisplayUtils';
 import {
   getSelectableProductUnits,
   type GrnProductUnitChoice,
@@ -85,7 +86,22 @@ export const GrnProductEntryTable: FC<GrnProductEntryTableProps> = ({
   const [barcodeAlert, setBarcodeAlert] = useState<string | null>(null);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [expandedBatchRowId, setExpandedBatchRowId] = useState<string | null>(null);
+  const [qtyDrafts, setQtyDrafts] = useState<Record<string, string>>({});
   const searchWrapRef = useRef<HTMLDivElement | null>(null);
+
+  const isDecimalAllowed = (row: GrnItemDetail): boolean =>
+    Boolean(row.sellRawByWeight ?? catalogProducts.find((p) => p.id === row.productId)?.sellRawByWeight);
+
+  const isBatchTracked = (row: GrnItemDetail): boolean =>
+    Boolean(row.hasBatches ?? catalogProducts.find((p) => p.id === row.productId)?.hasBatches);
+
+  const clearQtyDraft = (key: string) =>
+    setQtyDrafts((prev) => {
+      if (!(key in prev)) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
 
   useEffect(() => {
     if (!isDropdownOpen) return;
@@ -526,11 +542,12 @@ export const GrnProductEntryTable: FC<GrnProductEntryTableProps> = ({
               </tr>
             ) : (
               items.map((row, idx) => {
-                const manageBatch = Boolean(row.hasBatches ?? row.manageBatch);
-                const selectedBatches =
-                  row.batches && row.batches.length > 0
+                const batchTracked = isBatchTracked(row);
+                const selectedBatches = !batchTracked
+                  ? []
+                  : row.batches && row.batches.length > 0
                     ? row.batches
-                    : manageBatch && row.batchCode?.trim()
+                    : row.batchCode?.trim()
                       ? [
                           {
                             id: `${row.id}-legacy`,
@@ -546,7 +563,7 @@ export const GrnProductEntryTable: FC<GrnProductEntryTableProps> = ({
                   <Fragment key={row.id}>
                     <tr
                       style={{
-                        borderBottom: 'none',
+                        borderBottom: batchTracked ? 'none' : '1px solid #e2e8f0',
                         backgroundColor: '#ffffff',
                         transition: 'background-color 0.15s ease',
                       }}
@@ -632,25 +649,27 @@ export const GrnProductEntryTable: FC<GrnProductEntryTableProps> = ({
                         })()}
                       </td>
 
-                      {/* 5. Số lượng (khóa tự động tính tổng theo các lô khi đã chọn lô; tự xóa số 0 thừa ở đầu) */}
+                      {/* 5. Số lượng (khóa tự động tính tổng theo các lô khi đã chọn lô; hỗ trợ thập phân khi SP bật sellRawByWeight) */}
                       <td style={{ padding: '6px 6px', textAlign: 'right' }}>
                         <input
                           type="text"
-                          inputMode="numeric"
+                          inputMode={isDecimalAllowed(row) ? 'decimal' : 'numeric'}
                           disabled={readOnly || hasBatchesSelected}
-                          value={String(row.receivedQty ?? 0)}
+                          value={qtyDrafts[`row:${row.id}`] ?? String(row.receivedQty ?? 0)}
                           title={
                             hasBatchesSelected
                               ? 'Số lượng tự động tính bằng tổng số lượng của các lô đã chọn'
-                              : 'Nhập số lượng'
+                              : isDecimalAllowed(row)
+                                ? 'Cho phép nhập số lượng thập phân (tối đa 3 chữ số lẻ)'
+                                : 'Chỉ nhập số nguyên'
                           }
                           onChange={(e) => {
-                            const cleaned = e.target.value
-                              .replace(/\D/g, '')
-                              .replace(/^0+(?=\d)/, '');
-                            const val = cleaned === '' ? 0 : Number(cleaned);
-                            onItemChange(row.id, 'receivedQty', val);
+                            const res = parseQtyInput(e.target.value, isDecimalAllowed(row));
+                            if (!res) return;
+                            setQtyDrafts((prev) => ({ ...prev, [`row:${row.id}`]: res.display }));
+                            onItemChange(row.id, 'receivedQty', res.value);
                           }}
+                          onBlur={() => clearQtyDraft(`row:${row.id}`)}
                           style={{
                             width: '100%',
                             maxWidth: 68,
@@ -781,177 +800,199 @@ export const GrnProductEntryTable: FC<GrnProductEntryTableProps> = ({
                       )}
                     </tr>
 
-                    {/* Row riêng cho Lô hàng ngay dưới sản phẩm — scroll ngang, chỉ hiển thị HSD và SL */}
-                    <tr
-                      style={{
-                        borderBottom: '1px solid #e2e8f0',
-                        backgroundColor: '#FAFCFF',
-                      }}
-                    >
-                      <td
-                        colSpan={readOnly ? 8 : 9}
-                        style={{ padding: '6px 12px 8px 36px', maxWidth: 0 }}
+                    {/* Row riêng cho Lô hàng ngay dưới sản phẩm — chỉ hiển thị khi SP có bật quản lý theo lô */}
+                    {batchTracked && (
+                      <tr
+                        style={{
+                          borderBottom: '1px solid #e2e8f0',
+                          backgroundColor: '#FAFCFF',
+                        }}
                       >
-                        <div
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: 8,
-                            flexWrap: 'nowrap',
-                            overflowX: 'auto',
-                            paddingBottom: 2,
-                          }}
+                        <td
+                          colSpan={readOnly ? 8 : 9}
+                          style={{ padding: '6px 12px 8px 36px', maxWidth: 0 }}
                         >
-                          <span
+                          <div
                             style={{
-                              display: 'inline-flex',
+                              display: 'flex',
                               alignItems: 'center',
-                              gap: 4,
-                              fontSize: 11,
-                              fontWeight: 600,
-                              color: '#64748b',
-                              whiteSpace: 'nowrap',
-                              flexShrink: 0,
+                              gap: 8,
+                              flexWrap: 'nowrap',
+                              overflowX: 'auto',
+                              paddingBottom: 2,
                             }}
                           >
-                            <Layers size={12} color="#0066FF" />
-                            <span>Lô hàng:</span>
-                          </span>
-
-                          {Boolean(row.hasBatches) && !hasBatchesSelected && !readOnly && (
                             <span
                               style={{
                                 display: 'inline-flex',
                                 alignItems: 'center',
-                                padding: '2px 8px',
-                                borderRadius: 6,
-                                backgroundColor: '#FEF3C7',
-                                border: '1px solid #FDE68A',
-                                color: '#B45309',
+                                gap: 4,
                                 fontSize: 11,
                                 fontWeight: 600,
+                                color: '#64748b',
                                 whiteSpace: 'nowrap',
                                 flexShrink: 0,
                               }}
                             >
-                              Bắt buộc nhập lô
+                              <Layers size={12} color="#0066FF" />
+                              <span>Lô hàng:</span>
                             </span>
-                          )}
 
-                          {selectedBatches.map((b) => (
-                            <span
-                              key={b.id || b.batchCode}
-                              title={`Mã lô: ${b.batchCode}`}
-                              style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: 6,
-                                padding: '3px 10px',
-                                borderRadius: 6,
-                                backgroundColor: '#F0F6FF',
-                                border: '1px solid #DBE9FE',
-                                color: '#003D99',
-                                fontSize: 11.5,
-                                fontWeight: 600,
-                                fontFamily: "'JetBrains Mono', Consolas, monospace",
-                                whiteSpace: 'nowrap',
-                                flexShrink: 0,
-                              }}
-                            >
-                              <span>HSD: {formatViDateShort(b.expiryDate)}</span>
+                            {!hasBatchesSelected && !readOnly && (
                               <span
                                 style={{
                                   display: 'inline-flex',
                                   alignItems: 'center',
-                                  gap: 4,
-                                  paddingLeft: 6,
-                                  borderLeft: '1px solid #BFDBFE',
-                                  color: '#475569',
+                                  padding: '2px 8px',
+                                  borderRadius: 6,
+                                  backgroundColor: '#FEF3C7',
+                                  border: '1px solid #FDE68A',
+                                  color: '#B45309',
                                   fontSize: 11,
+                                  fontWeight: 600,
+                                  whiteSpace: 'nowrap',
+                                  flexShrink: 0,
                                 }}
                               >
-                                <span>SL:</span>
-                                <input
-                                  type="text"
-                                  inputMode="numeric"
-                                  disabled={readOnly}
-                                  value={String(b.acceptedQty || 1)}
-                                  onChange={(e) => {
-                                    const cleaned = e.target.value
-                                      .replace(/\D/g, '')
-                                      .replace(/^0+(?=\d)/, '');
-                                    const nextQty = Math.max(1, Number(cleaned) || 1);
-                                    onUpdateBatchQty?.(row.id, b.batchCode, nextQty, b.expiryDate);
-                                  }}
-                                  aria-label={`Số lượng lô ${b.batchCode}`}
-                                  style={{
-                                    width: 48,
-                                    height: 22,
-                                    padding: '0 4px',
-                                    textAlign: 'right',
-                                    borderRadius: 6,
-                                    border: '1px solid #93C5FD',
-                                    backgroundColor: readOnly ? '#f1f5f9' : '#FFFFFF',
-                                    color: '#0f172a',
-                                    fontSize: 11.5,
-                                    fontWeight: 700,
-                                    fontFamily: "'JetBrains Mono', Consolas, monospace",
-                                    outline: 'none',
-                                  }}
-                                />
+                                Bắt buộc nhập lô
                               </span>
-                              {!readOnly && onRemoveBatch && (
-                                <button
-                                  type="button"
-                                  onClick={() => onRemoveBatch(row.id, b.batchCode, b.expiryDate)}
-                                  title="Xóa lô này khỏi sản phẩm"
+                            )}
+
+                            {selectedBatches.map((b) => {
+                              const threshold = catalogProducts.find((p) => p.id === row.productId)?.nearExpiryThresholdDays;
+                              const expiryState = classifyBatchExpiry(b.expiryDate, threshold);
+                              const chipTone =
+                                expiryState === 'Expired'
+                                  ? { bg: '#FEF2F2', border: '#FCA5A5', color: '#B91C1C', tag: 'Hết hạn' }
+                                  : expiryState === 'NearExpiry'
+                                    ? { bg: '#FFFBEB', border: '#FCD34D', color: '#B45309', tag: 'Cận hạn' }
+                                    : { bg: '#F0F6FF', border: '#DBE9FE', color: '#003D99', tag: null };
+                              return (
+                                <span
+                                  key={b.id || b.batchCode}
+                                  title={`Mã lô: ${b.batchCode}`}
                                   style={{
-                                    border: 'none',
-                                    background: 'transparent',
-                                    color: '#64748b',
-                                    cursor: 'pointer',
-                                    padding: 0,
                                     display: 'inline-flex',
                                     alignItems: 'center',
+                                    gap: 6,
+                                    padding: '3px 10px',
+                                    borderRadius: 6,
+                                    backgroundColor: chipTone.bg,
+                                    border: `1px solid ${chipTone.border}`,
+                                    color: chipTone.color,
+                                    fontSize: 11.5,
+                                    fontWeight: 600,
+                                    fontFamily: "'JetBrains Mono', Consolas, monospace",
+                                    whiteSpace: 'nowrap',
+                                    flexShrink: 0,
                                   }}
                                 >
-                                  <X size={12} />
-                                </button>
-                              )}
-                            </span>
-                          ))}
+                                  <span>HSD: {formatViDateShort(b.expiryDate)}</span>
+                                  {chipTone.tag && (
+                                    <span style={{ fontSize: 10, fontWeight: 700, fontFamily: 'inherit' }}>
+                                      ({chipTone.tag})
+                                    </span>
+                                  )}
+                                  <span
+                                    style={{
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: 4,
+                                      paddingLeft: 6,
+                                      borderLeft: `1px solid ${chipTone.border}`,
+                                      color: '#475569',
+                                      fontSize: 11,
+                                    }}
+                                  >
+                                    <span>SL:</span>
+                                    <input
+                                      type="text"
+                                      inputMode={isDecimalAllowed(row) ? 'decimal' : 'numeric'}
+                                      disabled={readOnly}
+                                      value={
+                                        qtyDrafts[`b:${row.id}:${getBatchSelectionKey(b.batchCode, b.expiryDate)}`] ??
+                                        String(b.acceptedQty ?? 0)
+                                      }
+                                      title={isDecimalAllowed(row) ? 'Cho phép nhập số lượng thập phân' : 'Chỉ nhập số nguyên'}
+                                      onChange={(e) => {
+                                        const key = `b:${row.id}:${getBatchSelectionKey(b.batchCode, b.expiryDate)}`;
+                                        const res = parseQtyInput(e.target.value, isDecimalAllowed(row));
+                                        if (!res) return;
+                                        setQtyDrafts((prev) => ({ ...prev, [key]: res.display }));
+                                        onUpdateBatchQty?.(row.id, b.batchCode, res.value, b.expiryDate);
+                                      }}
+                                      onBlur={() => clearQtyDraft(`b:${row.id}:${getBatchSelectionKey(b.batchCode, b.expiryDate)}`)}
+                                      aria-label={`Số lượng lô ${b.batchCode}`}
+                                      style={{
+                                        width: 52,
+                                        height: 22,
+                                        padding: '0 4px',
+                                        textAlign: 'right',
+                                        borderRadius: 6,
+                                        border: '1px solid #93C5FD',
+                                        backgroundColor: readOnly ? '#f1f5f9' : '#FFFFFF',
+                                        color: '#0f172a',
+                                        fontSize: 11.5,
+                                        fontWeight: 700,
+                                        fontFamily: "'JetBrains Mono', Consolas, monospace",
+                                        outline: 'none',
+                                      }}
+                                    />
+                                  </span>
+                                  {!readOnly && onRemoveBatch && (
+                                    <button
+                                      type="button"
+                                      onClick={() => onRemoveBatch(row.id, b.batchCode, b.expiryDate)}
+                                      title="Xóa lô này khỏi sản phẩm"
+                                      style={{
+                                        border: 'none',
+                                        background: 'transparent',
+                                        color: '#64748b',
+                                        cursor: 'pointer',
+                                        padding: 0,
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                      }}
+                                    >
+                                      <X size={12} />
+                                    </button>
+                                  )}
+                                </span>
+                              );
+                            })}
 
-                          {!readOnly && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setExpandedBatchRowId(row.id);
-                                onOpenBatchPanel?.(row.productId);
-                              }}
-                              style={{
-                                height: 26,
-                                padding: '0 11px',
-                                borderRadius: 6,
-                                border: '1px solid #DBE9FE',
-                                backgroundColor: '#FFFFFF',
-                                color: '#0066FF',
-                                fontSize: 11.5,
-                                fontWeight: 600,
-                                cursor: 'pointer',
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: 4,
-                                whiteSpace: 'nowrap',
-                                flexShrink: 0,
-                              }}
-                            >
-                              <Plus size={12} />
-                              <span>Thêm lô</span>
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
+                            {!readOnly && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setExpandedBatchRowId(row.id);
+                                  onOpenBatchPanel?.(row.productId);
+                                }}
+                                style={{
+                                  height: 26,
+                                  padding: '0 11px',
+                                  borderRadius: 6,
+                                  border: '1px solid #DBE9FE',
+                                  backgroundColor: '#FFFFFF',
+                                  color: '#0066FF',
+                                  fontSize: 11.5,
+                                  fontWeight: 600,
+                                  cursor: 'pointer',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: 4,
+                                  whiteSpace: 'nowrap',
+                                  flexShrink: 0,
+                                }}
+                              >
+                                <Plus size={12} />
+                                <span>Thêm lô</span>
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    )}
                   </Fragment>
                 );
               })
@@ -1022,7 +1063,7 @@ export const GrnProductEntryTable: FC<GrnProductEntryTableProps> = ({
         const activeRow = expandedBatchRowId
           ? items.find((it) => it.id === expandedBatchRowId) || null
           : null;
-        if (!activeRow) return null;
+        if (!activeRow || !isBatchTracked(activeRow)) return null;
         const activeRowBatches = activeRow.productId
           ? productBatches.filter((b) => b.productId === activeRow.productId)
           : [];
@@ -1041,6 +1082,9 @@ export const GrnProductEntryTable: FC<GrnProductEntryTableProps> = ({
             productName={activeRow.productName}
             unit={activeRow.unit}
             existingBatches={activeRowBatches}
+            nearExpiryThresholdDays={
+              catalogProducts.find((p) => p.id === activeRow.productId)?.nearExpiryThresholdDays
+            }
             selectedBatchKeys={activeSelectedKeys}
             readOnly={readOnly}
             onSelectBatch={(batch) => onToggleBatch?.(activeRow.id, batch)}

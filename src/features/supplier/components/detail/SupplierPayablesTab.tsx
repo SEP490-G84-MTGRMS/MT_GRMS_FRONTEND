@@ -412,7 +412,7 @@ export const SupplierPayablesTab: FC<Props> = ({
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <div className="supplier-detail-tab-panel">
       <div className="supplier-detail-card sup-ap-flat-card">
         {/* Top bar: Nợ cần trả hiện tại + dropdown lọc như ảnh tham chiếu 1 */}
         <div className="sup-ap-toolbar-row">
@@ -486,7 +486,8 @@ export const SupplierPayablesTab: FC<Props> = ({
 
         {/* Bảng 5 cột chuẩn theo ảnh tham chiếu 1 (có lọc sắp xếp lên/xuống từng cột) */}
         <div className="sup-ap-ledger-table-wrap">
-          <table className="sup-ap-ledger-table">
+          <div className="sup-ap-ledger-scroll">
+            <table className="sup-ap-ledger-table">
             <thead>
               <tr>
                 <th
@@ -586,7 +587,8 @@ export const SupplierPayablesTab: FC<Props> = ({
                 </tr>
               )}
             </tbody>
-          </table>
+            </table>
+          </div>
 
           {!isStaticMode && totalItems > 0 && (
             <TablePagination

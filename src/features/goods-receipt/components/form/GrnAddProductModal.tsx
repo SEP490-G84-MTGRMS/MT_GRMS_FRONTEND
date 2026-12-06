@@ -22,6 +22,8 @@ export interface GrnSelectableProduct {
   costPrice?: number | null;
   sellingPrice?: number | null;
   hasBatches?: boolean;
+  nearExpiryThresholdDays?: number | null;
+  sellRawByWeight?: boolean;
   unitPrices?: GrnSelectableProductUnit[];
 }
 

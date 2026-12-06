@@ -1,33 +1,37 @@
 import { useEffect, useState } from 'react';
 import type { FC, FormEvent } from 'react';
 import { AlertTriangle, Loader2, X, XCircle } from 'lucide-react';
-import type { CanonicalGrnStatus } from '../../lib/grnDisplayUtils';
+import { formatVnd, type CanonicalGrnStatus } from '../../lib/grnDisplayUtils';
 
 interface GrnCancelModalProps {
   isOpen: boolean;
   grnCode: string;
   status: CanonicalGrnStatus;
+  paidAmount?: number;
   isSubmitting: boolean;
   serverError: string | null;
   onClose: () => void;
-  onConfirm: (reason: string) => Promise<void> | void;
+  onConfirm: (reason: string, refundToCashbook: boolean) => Promise<void> | void;
 }
 
 export const GrnCancelModal: FC<GrnCancelModalProps> = ({
   isOpen,
   grnCode,
   status,
+  paidAmount = 0,
   isSubmitting,
   serverError,
   onClose,
   onConfirm,
 }) => {
   const [reason, setReason] = useState('');
+  const [refundToCashbook, setRefundToCashbook] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
 
   useEffect(() => {
     if (isOpen) {
       setReason('');
+      setRefundToCashbook(false);
       setValidationError(null);
     }
   }, [isOpen]);
@@ -35,6 +39,7 @@ export const GrnCancelModal: FC<GrnCancelModalProps> = ({
   if (!isOpen) return null;
 
   const isCompleted = status === 'COMPLETED';
+  const hasPaidAmount = isCompleted && paidAmount > 0;
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -48,7 +53,7 @@ export const GrnCancelModal: FC<GrnCancelModalProps> = ({
       return;
     }
     setValidationError(null);
-    await onConfirm(trimmed);
+    await onConfirm(trimmed, refundToCashbook);
   };
 
   return (
@@ -165,11 +170,11 @@ export const GrnCancelModal: FC<GrnCancelModalProps> = ({
                     <strong>Giá vốn:</strong> Tính hoàn lại giá vốn bình quân gia quyền của các sản phẩm liên quan.
                   </li>
                   <li>
-                    <strong>Công nợ & Sổ quỹ:</strong> Ghi bút toán đảo công nợ NCC và hoàn lại tiền đã chi (nếu có).
+                    <strong>Công nợ & Sổ quỹ:</strong> Đảo công nợ NCC; chỉ cộng lại tiền vào sổ quỹ nếu bạn xác nhận ghi nhầm thanh toán hoặc NCC đã hoàn đủ.
                   </li>
                 </ul>
                 <div style={{ marginTop: 6, fontSize: 11.5, color: '#78350f' }}>
-                  Phiếu sẽ chuyển sang trạng thái <strong>Đã hủy</strong> và vẫn được lưu vết lịch sử.
+                  Nếu hàng đã giao nhận và thanh toán thực tế, nên ưu tiên chức năng <strong>Trả hàng nhập</strong> thay vì hủy chứng từ.
                 </div>
               </>
             ) : (
@@ -178,6 +183,50 @@ export const GrnCancelModal: FC<GrnCancelModalProps> = ({
               </div>
             )}
           </div>
+
+          {hasPaidAmount && (
+            <div
+              style={{
+                padding: '10px 12px',
+                borderRadius: 8,
+                backgroundColor: '#f8fafc',
+                border: '1px solid #cbd5e1',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 8,
+              }}
+            >
+              <div style={{ fontSize: 12.5, fontWeight: 700, color: '#0f172a' }}>
+                Xử lý khoản đã thanh toán NCC ({formatVnd(paidAmount)} đ):
+              </div>
+              <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, cursor: 'pointer', fontSize: 12, color: '#334155' }}>
+                <input
+                  type="radio"
+                  name="grn-cancel-refund-mode"
+                  checked={!refundToCashbook}
+                  disabled={isSubmitting}
+                  onChange={() => setRefundToCashbook(false)}
+                  style={{ marginTop: 2 }}
+                />
+                <span>
+                  <strong>Đã thanh toán thật — NCC chưa hoàn tiền:</strong> Không cộng sổ quỹ; giữ công nợ âm ({formatVnd(-paidAmount)} đ) để NCC hoàn hoặc cấn trừ sau.
+                </span>
+              </label>
+              <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, cursor: 'pointer', fontSize: 12, color: '#334155' }}>
+                <input
+                  type="radio"
+                  name="grn-cancel-refund-mode"
+                  checked={refundToCashbook}
+                  disabled={isSubmitting}
+                  onChange={() => setRefundToCashbook(true)}
+                  style={{ marginTop: 2 }}
+                />
+                <span>
+                  <strong>Ghi nhầm thanh toán / NCC đã hoàn đủ tiền:</strong> Đảo/cộng lại +{formatVnd(paidAmount)} đ vào sổ quỹ và đưa công nợ phiếu về 0 đ.
+                </span>
+              </label>
+            </div>
+          )}
 
           <div>
             <label
