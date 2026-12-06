@@ -1,35 +1,29 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import {
-  Search,
-  Plus,
-  ClipboardCheck,
-  MoreHorizontal,
-  Download,
-  User,
-  AlertTriangle,
-  RotateCw,
-  Trash2,
-  Building2,
-  Clock,
-} from 'lucide-react';
-import type {
-  Employee,
-  Branch,
-  EmployeeStatus,
-} from '../types';
+import { AlertTriangle, RotateCw } from 'lucide-react';
+import type { Employee, Branch, EmployeeStatus } from '../types';
 import { employeeApi } from '../api/employeeApi';
 import { scheduleApprovalApi } from '../api/scheduleApprovalApi';
-import { EmployeeFormModal } from '../components/employee-list/EmployeeFormModal';
-import { EmployeeDetailModal } from '../components/employee-list/EmployeeDetailModal';
-import { ApprovalRequestsModal } from '../components/approval-requests/ApprovalRequestsModal';
-import { ImportEmployeeModal } from '../components/employee-list/ImportEmployeeModal';
-import { TablePagination, NotificationModal, ConfirmModal } from '../../../components/common';
 import { matchesAnyVietnameseSearch } from '../lib/vietnamTime';
 import { exportEmployeesToExcel } from '../lib/employeeExcelExporter';
 import { useActiveBranchStore } from '../../../stores/useActiveBranchStore';
+import {
+  EmployeeListToolbar,
+  EmployeeListTable,
+  EmployeeFormModal,
+  EmployeeDetailModal,
+} from '../components/employee-list';
+import { ApprovalRequestsModal } from '../components/approval-requests';
+import { NotificationModal, ConfirmModal } from '../../../components/common';
 import '../employee.css';
 
+export interface EmployeeNotificationState {
+  isOpen: boolean;
+  type?: 'success' | 'error' | 'warning' | 'info';
+  title: string;
+  message: string | React.ReactNode;
+  itemCode?: string;
+}
 export const EmployeeListPage: React.FC = () => {
   const navigate = useNavigate();
 
@@ -46,13 +40,7 @@ export const EmployeeListPage: React.FC = () => {
   // Modals confirmation & notification
   const [employeeToDelete, setEmployeeToDelete] = useState<Employee | null>(null);
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
-  const [notification, setNotification] = useState<{
-    isOpen: boolean;
-    type?: 'success' | 'error' | 'warning' | 'info';
-    title: string;
-    message: string | React.ReactNode;
-    itemCode?: string;
-  } | null>(null);
+  const [notification, setNotification] = useState<EmployeeNotificationState | null>(null);
 
   // Search input & Debounced filters
   const [searchTerm, setSearchTerm] = useState('');
@@ -86,7 +74,11 @@ export const EmployeeListPage: React.FC = () => {
     };
   }, []);
 
-  // Fetch employees
+  /**
+   * Tải danh sách nhân viên theo chi nhánh, trạng thái và từ khóa tìm kiếm.
+   * - Không có từ khóa: phân trang trực tiếp phía Server.
+   * - Có từ khóa: tải tối đa 1.000 bản ghi rồi lọc tiếng Việt không dấu phía Client trên 5 trường và tự cắt trang.
+   */
   const fetchEmployees = useCallback(async () => {
     try {
       setIsLoading(true);
@@ -108,11 +100,11 @@ export const EmployeeListPage: React.FC = () => {
 
       const filteredItems = trimmedKeyword
         ? res.items.filter((emp) =>
-          matchesAnyVietnameseSearch(
-            [emp.fullName, emp.employeeCode, emp.phone, emp.citizenId, emp.email],
-            trimmedKeyword
+            matchesAnyVietnameseSearch(
+              [emp.fullName, emp.employeeCode, emp.phone, emp.citizenId, emp.email],
+              trimmedKeyword
+            )
           )
-        )
         : res.items;
 
       // Thứ tự Active trước / CreatedAt giảm dần đã được sắp xếp từ SQL (EmployeeRepository.GetPagedListAsync)
@@ -141,7 +133,6 @@ export const EmployeeListPage: React.FC = () => {
   const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
   const [selectedDetailEmployee, setSelectedDetailEmployee] = useState<Employee | null>(null);
   const [showApprovalModal, setShowApprovalModal] = useState(false);
-  const [showImportModal, setShowImportModal] = useState(false);
   const [showActionDropdown, setShowActionDropdown] = useState(false);
   const actionDropdownRef = useRef<HTMLDivElement>(null);
 
@@ -160,15 +151,16 @@ export const EmployeeListPage: React.FC = () => {
   // Selection
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
-  // Selection handlers
+  /** Chọn hoặc bỏ chọn toàn bộ nhân viên đang hiển thị trên trang hiện tại */
   const handleSelectAll = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.checked) {
-      setSelectedIds(employees.map((e) => e.id));
+      setSelectedIds(employees.map((item) => item.id));
     } else {
       setSelectedIds([]);
     }
   };
 
+  /** Bật/tắt chọn một dòng nhân viên (chặn nổi bọt sự kiện để không mở modal chi tiết) */
   const handleToggleSelect = (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
     if (selectedIds.includes(id)) {
@@ -178,12 +170,16 @@ export const EmployeeListPage: React.FC = () => {
     }
   };
 
-  // Actions
+  /** Mở modal tạo mới hồ sơ nhân viên với dữ liệu form trống */
   const handleCreateNew = () => {
     setEditingEmployee(null);
     setShowFormModal(true);
   };
 
+  /**
+   * Mở modal chỉnh sửa nhân viên: hiển thị ngay dữ liệu tóm tắt từ bảng,
+   * đồng thời gọi `GET /api/employees/{id}` để nạp đầy đủ chi tiết (lương, phụ cấp, ngân hàng).
+   */
   const handleEdit = async (emp: Employee) => {
     setEditingEmployee(emp);
     setShowFormModal(true);
@@ -195,6 +191,11 @@ export const EmployeeListPage: React.FC = () => {
     }
   };
 
+  /**
+   * Callback sau khi lưu hồ sơ thành công từ `EmployeeFormModal`:
+   * tải lại danh sách, đồng bộ modal chi tiết nếu đang mở, đóng modal (trừ chế độ Lưu & Thêm mới)
+   * và hiển thị thông báo thành công hoặc cảnh báo khi bước tự cấp tài khoản thất bại.
+   */
   const handleSaveEmployee = (savedEmp: Employee, isAddNew: boolean = false, warning?: string) => {
     fetchEmployees();
 
@@ -237,6 +238,10 @@ export const EmployeeListPage: React.FC = () => {
     }
   };
 
+  /**
+   * Chuyển đổi trạng thái làm việc của nhân viên (`active` ↔ `inactive`) qua `PATCH /api/employees/{id}/status`
+   * và cập nhật tức thời UI (Backend tự đồng bộ khóa/mở tài khoản đăng nhập liên kết).
+   */
   const handleToggleEmployeeStatus = async (employeeId: string) => {
     const currentEmp = employees.find((e) => e.id === employeeId) || selectedDetailEmployee;
     if (!currentEmp) return;
@@ -271,6 +276,12 @@ export const EmployeeListPage: React.FC = () => {
     }
   };
 
+  /**
+   * Xử lý xác nhận xóa nhân viên (`DELETE /api/employees/{id}`):
+   * - Nếu nhân viên đã có lịch làm việc hoặc phiếu lương (`action === 'deactivated'` hoặc `EMPLOYEE_HAS_WORK_HISTORY`):
+   *   chuyển trạng thái sang `inactive` (Đã nghỉ) để bảo toàn lịch sử và thông báo cảnh báo.
+   * - Nếu chưa có lịch sử: loại bỏ khỏi danh sách và thông báo xóa thành công.
+   */
   const handleConfirmDeleteEmployee = async () => {
     if (!employeeToDelete) return;
     setIsDeleting(true);
@@ -280,7 +291,6 @@ export const EmployeeListPage: React.FC = () => {
       setEmployeeToDelete(null);
 
       if (result.action === 'deactivated') {
-        // Nhân viên đã có lịch làm việc hoặc phiếu lương -> giữ lại trong danh sách với trạng thái "Đã nghỉ" (inactive)
         setEmployees((prev) =>
           prev.map((e) => (e.id === target.id ? { ...e, status: 'inactive' } : e))
         );
@@ -298,7 +308,6 @@ export const EmployeeListPage: React.FC = () => {
           itemCode: target.employeeCode,
         });
       } else {
-        // Nhân viên chưa có lịch làm việc / phiếu lương -> xóa khỏi danh sách
         setEmployees((prev) => prev.filter((e) => e.id !== target.id));
         setTotalItems((prev) => Math.max(0, prev - 1));
         setSelectedIds((prev) => prev.filter((id) => id !== target.id));
@@ -317,7 +326,6 @@ export const EmployeeListPage: React.FC = () => {
     } catch (err: any) {
       const errCode = err?.response?.data?.errorCode;
       if (errCode === 'EMPLOYEE_HAS_WORK_HISTORY') {
-        // Fallback nếu backend trả về mã EMPLOYEE_HAS_WORK_HISTORY
         setEmployeeToDelete(null);
         setEmployees((prev) =>
           prev.map((e) => (e.id === target.id ? { ...e, status: 'inactive' } : e))
@@ -348,7 +356,7 @@ export const EmployeeListPage: React.FC = () => {
     }
   };
 
-  // Approval requests (đồng bộ từ Backend qua scheduleApprovalApi)
+  /** Đếm số lượng đơn yêu cầu phê duyệt đang ở trạng thái Pending theo chi nhánh để hiển thị badge */
   const fetchPendingApprovalCount = useCallback(async () => {
     try {
       const branchParam = activeBranch && activeBranch.id !== 'ALL' ? activeBranch.id : undefined;
@@ -363,6 +371,10 @@ export const EmployeeListPage: React.FC = () => {
     fetchPendingApprovalCount();
   }, [fetchPendingApprovalCount]);
 
+  /**
+   * Xuất toàn bộ danh sách nhân viên khớp bộ lọc hiện tại ra file Excel (`.xlsx`),
+   * ưu tiên sắp xếp nhân viên đang làm việc (`active`) lên đầu.
+   */
   const handleExportExcel = async () => {
     setShowActionDropdown(false);
     try {
@@ -432,9 +444,31 @@ export const EmployeeListPage: React.FC = () => {
     }
   };
 
-  const formatVND = (num?: number) => {
-    if (num === undefined || num === null) return '0';
-    return num.toLocaleString('vi-VN');
+  /** Kích hoạt tìm kiếm ngay lập tức khi người dùng nhấn Enter (bỏ qua độ trễ debounce) */
+  const handleSearchEnter = () => {
+    setDebouncedKeyword(searchTerm);
+    setPage(1);
+  };
+
+  /** Xóa nhanh từ khóa tìm kiếm và đưa danh sách về trang 1 */
+  const handleClearSearch = () => {
+    setSearchTerm('');
+    setDebouncedKeyword('');
+    setPage(1);
+  };
+
+  /** Thay đổi bộ lọc trạng thái làm việc (`all` / `active` / `inactive`) và reset về trang 1 */
+  const handleStatusFilterChange = (nextStatus: 'all' | 'active' | 'inactive') => {
+    setStatusFilter(nextStatus);
+    setPage(1);
+  };
+
+  /** Đặt lại toàn bộ bộ lọc tìm kiếm, trạng thái và phân trang về mặc định */
+  const handleResetFilters = () => {
+    setSearchTerm('');
+    setDebouncedKeyword('');
+    setStatusFilter('all');
+    setPage(1);
   };
 
   return (
@@ -446,243 +480,28 @@ export const EmployeeListPage: React.FC = () => {
         </h2>
       </div>
 
-      {/* ─── TOP FILTER BAR: TÌM KIẾM, CHI NHÁNH, TRẠNG THÁI (ĐÃ ĐƯA LÊN HEADER) ─── */}
-      <div
-        style={{
-          background: '#FFFFFF',
-          borderRadius: 12,
-          border: '1px solid #E2E8F0',
-          padding: '12px 16px',
-          marginBottom: 16,
-          display: 'flex',
-          flexWrap: 'wrap',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 12,
+      {/* ─── TOP FILTER BAR ─── */}
+      <EmployeeListToolbar
+        searchTerm={searchTerm}
+        onSearchTermChange={setSearchTerm}
+        onSearchEnter={handleSearchEnter}
+        onClearSearch={handleClearSearch}
+        activeBranch={activeBranch}
+        statusFilter={statusFilter}
+        onStatusFilterChange={handleStatusFilterChange}
+        onResetFilters={handleResetFilters}
+        onCreateNew={handleCreateNew}
+        onOpenApprovalModal={() => setShowApprovalModal(true)}
+        pendingRequestCount={pendingRequestCount}
+        showActionDropdown={showActionDropdown}
+        onToggleActionDropdown={() => setShowActionDropdown(!showActionDropdown)}
+        actionDropdownRef={actionDropdownRef}
+        onExportExcel={handleExportExcel}
+        onNavigateShiftConfig={() => {
+          navigate('/store-owner/employees/shifts');
+          setShowActionDropdown(false);
         }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', flex: 1 }}>
-          {/* 1. Thanh tìm kiếm */}
-          <div className="emp-search-box" style={{ width: 320, position: 'relative' }}>
-            <span className="emp-search-icon">
-              <Search size={16} />
-            </span>
-            <input
-              type="text"
-              placeholder="Tìm theo mã, tên, SĐT nhân viên..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  setDebouncedKeyword(searchTerm);
-                  setPage(1);
-                }
-              }}
-              style={{ paddingRight: searchTerm ? 36 : 16 }}
-            />
-            {searchTerm && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSearchTerm('');
-                  setDebouncedKeyword('');
-                  setPage(1);
-                }}
-                style={{
-                  position: 'absolute',
-                  right: 12,
-                  top: '50%',
-                  transform: 'translateY(-50%)',
-                  background: 'none',
-                  border: 'none',
-                  color: '#94A3B8',
-                  cursor: 'pointer',
-                  padding: 2,
-                  fontSize: 18,
-                  lineHeight: 1,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-                title="Xóa tìm kiếm"
-              >
-                &times;
-              </button>
-            )}
-          </div>
-
-          {/* 2. Hiển thị Chi nhánh đang áp dụng từ StoreOwnerLayout */}
-          <div
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 8,
-              height: 40,
-              padding: '0 14px',
-              borderRadius: 8,
-              background: '#F0FDFA',
-              border: '1px solid #99F6E4',
-              color: '#0F766E',
-              fontSize: 13,
-              fontWeight: 500,
-            }}
-            title="Chi nhánh được đồng bộ trực tiếp từ bộ chọn chi nhánh của hệ thống ở thanh điều hướng trên cùng"
-          >
-            <Building2 size={16} color="#0F766E" />
-            <span>
-              Chi nhánh:{' '}
-              <strong style={{ fontWeight: 600 }}>
-                {activeBranch?.name || 'Tất cả chi nhánh'}
-              </strong>
-            </span>
-          </div>
-
-          {/* 3. Lọc Trạng thái (Dropdown) */}
-          <div style={{ minWidth: 170 }}>
-            <select
-              className="emp-form-select"
-              style={{ height: 40, padding: '0 12px', fontSize: 13, background: '#F8FAFC' }}
-              value={statusFilter}
-              onChange={(e) => {
-                setStatusFilter(e.target.value as any);
-                setPage(1);
-              }}
-            >
-              <option value="all">Tất cả trạng thái</option>
-              <option value="active">Đang làm việc</option>
-              <option value="inactive">Đã nghỉ</option>
-            </select>
-          </div>
-
-          {/* 4. Nút Đặt lại bộ lọc */}
-          {(() => {
-            const hasActiveFilters = Boolean(searchTerm.trim()) || statusFilter !== 'all';
-            return (
-              <button
-                type="button"
-                disabled={!hasActiveFilters}
-                onClick={() => {
-                  setSearchTerm('');
-                  setDebouncedKeyword('');
-                  setStatusFilter('all');
-                  setPage(1);
-                }}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  height: 40,
-                  padding: '0 14px',
-                  fontSize: 13,
-                  fontWeight: 500,
-                  color: hasActiveFilters ? '#EF4444' : '#94A3B8',
-                  background: hasActiveFilters ? '#FEE2E2' : '#F8FAFC',
-                  border: `1px solid ${hasActiveFilters ? '#FECACA' : '#E2E8F0'}`,
-                  borderRadius: 8,
-                  cursor: hasActiveFilters ? 'pointer' : 'not-allowed',
-                  transition: 'all 0.15s ease',
-                }}
-                title="Xóa toàn bộ bộ lọc và từ khóa"
-              >
-                <RotateCw size={13} />
-                <span>Đặt lại bộ lọc</span>
-              </button>
-            );
-          })()}
-        </div>
-
-        {/* Actions (Chuyển xuống thanh công cụ) */}
-        <div className="emp-header-actions">
-          <button type="button" className="emp-btn emp-btn-primary" onClick={handleCreateNew}>
-            <Plus size={16} />
-            <span>Nhân viên</span>
-          </button>
-
-          <button
-            type="button"
-            className="emp-btn emp-btn-secondary emp-approval-btn"
-            onClick={() => setShowApprovalModal(true)}
-          >
-            <ClipboardCheck size={16} />
-            <span>Duyệt yêu cầu</span>
-            {pendingRequestCount > 0 && (
-              <span className="emp-pending-badge">{pendingRequestCount}</span>
-            )}
-          </button>
-
-          {/* Dropdown Action Menu */}
-          <div ref={actionDropdownRef} style={{ position: 'relative' }}>
-            <button
-              type="button"
-              className="emp-btn emp-btn-secondary"
-              style={{ width: 40, padding: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
-              onClick={() => setShowActionDropdown(!showActionDropdown)}
-            >
-              <MoreHorizontal size={18} />
-            </button>
-
-            {showActionDropdown && (
-              <div
-                style={{
-                  position: 'absolute',
-                  top: 46,
-                  right: 0,
-                  background: '#FFFFFF',
-                  borderRadius: 12,
-                  boxShadow: '0 8px 24px rgba(0,0,0,0.12)',
-                  border: '1px solid #E2E8F0',
-                  minWidth: 180,
-                  zIndex: 1000,
-                  overflow: 'hidden',
-                }}
-              >
-                <button
-                  type="button"
-                  style={{
-                    width: '100%',
-                    padding: '10px 16px',
-                    textAlign: 'left',
-                    background: 'transparent',
-                    border: 'none',
-                    fontSize: 13,
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 8,
-                  }}
-                  onClick={handleExportExcel}
-                >
-                  <Download size={15} />
-                  <span>Xuất file Excel</span>
-                </button>
-                <button
-                  type="button"
-                  style={{
-                    width: '100%',
-                    padding: '10px 16px',
-                    textAlign: 'left',
-                    background: 'transparent',
-                    border: 'none',
-                    fontSize: 13,
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 8,
-                    borderTop: '1px solid #F1F5F9',
-                  }}
-                  onClick={() => {
-                    navigate('/store-owner/employees/shifts');
-                    setShowActionDropdown(false);
-                  }}
-                >
-                  <Clock size={15} color="#0F766E" />
-                  <span>Cấu hình ca</span>
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
+      />
 
       {/* Error Alert Banner if fetch fails */}
       {errorMessage && (
@@ -727,179 +546,25 @@ export const EmployeeListPage: React.FC = () => {
       )}
 
       {/* ─── FULL-WIDTH TABLE CONTAINER ─── */}
-      <div className="emp-table-container" style={{ width: '100%' }}>
-        <div className="emp-table-scroll supplier-table-scroll-container">
-          <table className="emp-table" style={{ width: '100%', minWidth: 1100, tableLayout: 'fixed' }}>
-            <colgroup>
-              <col style={{ width: '3.5%' }} />
-              <col style={{ width: '4.5%' }} />
-              <col style={{ width: '9%' }} />
-              <col style={{ width: '18%' }} />
-              <col style={{ width: '22%' }} />
-              <col style={{ width: '12%' }} />
-              <col style={{ width: '11%' }} />
-              <col style={{ width: '12%' }} />
-              <col style={{ width: '8%' }} />
-            </colgroup>
-            <thead>
-              <tr>
-                <th style={{ textAlign: 'center' }}>
-                  <input
-                    type="checkbox"
-                    onChange={handleSelectAll}
-                    checked={
-                      employees.length > 0 &&
-                      selectedIds.length === employees.length
-                    }
-                    style={{ accentColor: '#0F766E' }}
-                  />
-                </th>
-                <th style={{ textAlign: 'center' }}></th>
-                <th>Mã NV</th>
-                <th>Tên nhân viên</th>
-                <th>Chi nhánh</th>
-                <th>Số điện thoại</th>
-                <th className="align-right">Nợ và tạm ứng</th>
-                <th>Trạng thái</th>
-                <th style={{ textAlign: 'center' }}>Thao tác</th>
-              </tr>
-            </thead>
-            <tbody>
-              {isLoading ? (
-                <tr>
-                  <td colSpan={9} style={{ textAlign: 'center', padding: 48, color: '#64748B' }}>
-                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
-                      <RotateCw className="emp-spin-icon" size={18} />
-                      <span>Đang tải danh sách nhân viên từ máy chủ...</span>
-                    </div>
-                  </td>
-                </tr>
-              ) : employees.length ? (
-                employees.map((emp) => (
-                  <tr
-                    key={emp.id}
-                    onClick={() => setSelectedDetailEmployee(emp)}
-                    title="Nhấn để xem chi tiết nhân viên 360 độ"
-                  >
-                    <td
-                      style={{ textAlign: 'center' }}
-                      onClick={(e) => handleToggleSelect(emp.id, e)}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={selectedIds.includes(emp.id)}
-                        onChange={() => { }}
-                        style={{ accentColor: '#0F766E' }}
-                      />
-                    </td>
-                    <td style={{ textAlign: 'center' }}>
-                      <div className="emp-avatar-cell">
-                        {emp.avatarUrl ? (
-                          <img src={emp.avatarUrl} alt={emp.fullName} />
-                        ) : (
-                          <User size={18} color="#64748B" />
-                        )}
-                      </div>
-                    </td>
-                    <td style={{ fontWeight: 600, color: '#0F766E' }}>{emp.employeeCode}</td>
-                    <td>
-                      <div className="emp-name-badge">
-                        <span>{emp.fullName}</span>
-                        {emp.hasFaceId && (
-                          <span
-                            style={{
-                              marginLeft: 6,
-                              padding: '2px 6px',
-                              borderRadius: 4,
-                              fontSize: 10.5,
-                              fontWeight: 600,
-                              backgroundColor: '#ECFDF5',
-                              color: '#059669',
-                              border: '1px solid #A7F3D0',
-                            }}
-                            title="Đã kích hoạt chấm công AI FaceID"
-                          >
-                            FaceID
-                          </span>
-                        )}
-                        {emp.hasWarning && (
-                          <span className="emp-warning-icon" title="Có cảnh báo">
-                            <AlertTriangle size={14} color="#F59E0B" />
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                    <td style={{ color: '#475569', fontSize: 13 }}>{emp.salaryBranchName || 'Chưa gán'}</td>
-                    <td style={{ color: '#334155' }}>{emp.phone}</td>
-                    <td className="align-right">
-                      <span className={`emp-debt-value ${emp.debtAmount === 0 ? 'zero' : ''}`}>
-                        {formatVND(emp.debtAmount)}
-                      </span>
-                    </td>
-                    <td>
-                      <span
-                        className={`emp-status-pill ${emp.status === 'active' ? 'active' : 'inactive'
-                          }`}
-                      >
-                        {emp.status === 'active' ? 'Đang làm việc' : 'Đã nghỉ'}
-                      </span>
-                    </td>
-                    <td
-                      style={{ textAlign: 'center' }}
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <button
-                        type="button"
-                        style={{
-                          background: 'transparent',
-                          border: 'none',
-                          color: '#EF4444',
-                          cursor: 'pointer',
-                          padding: 4,
-                          borderRadius: 4,
-                        }}
-                        title={`Xóa nhân viên ${emp.fullName}`}
-                        onClick={() => setEmployeeToDelete(emp)}
-                      >
-                        <Trash2 size={16} />
-                      </button>
-                    </td>
-                  </tr>
-                ))
-              ) : (
-                <tr>
-                  <td colSpan={9} style={{ textAlign: 'center', color: '#94A3B8', padding: 48 }}>
-                    <p style={{ margin: 0, fontWeight: 500, color: '#475569' }}>
-                      Không tìm thấy nhân viên nào phù hợp với bộ lọc hiện tại
-                    </p>
-                    <p style={{ margin: '6px 0 0', fontSize: 13, color: '#94A3B8' }}>
-                      Thử thay đổi từ khóa tìm kiếm hoặc đặt lại bộ lọc chi nhánh / trạng thái.
-                    </p>
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {/* Enterprise Standard TablePagination */}
-        <TablePagination
-          currentPage={page}
-          pageSize={pageSize}
-          totalItems={totalItems}
-          pageSizeOptions={[10, 20, 50]}
-          onPageChange={(newPage) => setPage(newPage)}
-          onPageSizeChange={(newSize) => {
-            setPageSize(newSize);
-            setPage(1);
-          }}
-          itemLabel="nhân viên"
-          isLoading={isLoading}
-        />
-      </div>
+      <EmployeeListTable
+        employees={employees}
+        isLoading={isLoading}
+        selectedIds={selectedIds}
+        onSelectAll={handleSelectAll}
+        onToggleSelect={handleToggleSelect}
+        onRowClick={(emp) => setSelectedDetailEmployee(emp)}
+        onDeleteClick={(emp) => setEmployeeToDelete(emp)}
+        page={page}
+        pageSize={pageSize}
+        totalItems={totalItems}
+        onPageChange={(newPage) => setPage(newPage)}
+        onPageSizeChange={(newSize) => {
+          setPageSize(newSize);
+          setPage(1);
+        }}
+      />
 
       {/* ─── MODALS ─── */}
-      {/* 1. Modal Thêm mới / Cập nhật */}
       <EmployeeFormModal
         isOpen={showFormModal}
         onClose={() => {
@@ -912,7 +577,6 @@ export const EmployeeListPage: React.FC = () => {
         existingEmployees={employees}
       />
 
-      {/* 2. Modal Chi tiết nhân viên 360 */}
       <EmployeeDetailModal
         isOpen={!!selectedDetailEmployee}
         onClose={() => setSelectedDetailEmployee(null)}
@@ -923,18 +587,22 @@ export const EmployeeListPage: React.FC = () => {
         }}
         onToggleStatus={handleToggleEmployeeStatus}
         onDelete={(empId) => {
-          const target = employees.find((e) => e.id === empId) || selectedDetailEmployee;
+          const target =
+            employees.find((e) => e.id === empId) || selectedDetailEmployee;
           if (target) {
             setEmployeeToDelete(target);
           }
         }}
       />
 
-      {/* 3. Modal Duyệt yêu cầu */}
       <ApprovalRequestsModal
         isOpen={showApprovalModal}
         onClose={() => setShowApprovalModal(false)}
-        branchId={activeBranch && activeBranch.id !== 'ALL' ? activeBranch.id : undefined}
+        branchId={
+          activeBranch && activeBranch.id !== 'ALL'
+            ? activeBranch.id
+            : undefined
+        }
         onSuccess={() => {
           fetchPendingApprovalCount();
           setNotification({
@@ -946,22 +614,6 @@ export const EmployeeListPage: React.FC = () => {
         }}
       />
 
-      {/* 4. Modal Import Excel */}
-      <ImportEmployeeModal
-        isOpen={showImportModal}
-        onClose={() => setShowImportModal(false)}
-        onImportSuccess={(count) => {
-          fetchEmployees();
-          setNotification({
-            isOpen: true,
-            type: 'success',
-            title: 'Nhập dữ liệu thành công',
-            message: `Đã nhập ${count} nhân viên và làm mới danh sách.`,
-          });
-        }}
-      />
-
-      {/* 5. Modal Xác nhận xóa nhân viên */}
       <ConfirmModal
         isOpen={Boolean(employeeToDelete)}
         onClose={() => setEmployeeToDelete(null)}
@@ -984,7 +636,6 @@ export const EmployeeListPage: React.FC = () => {
         cancelText="Hủy bỏ"
       />
 
-      {/* 6. Modal Thông báo thành công / lỗi */}
       {notification && (
         <NotificationModal
           isOpen={notification.isOpen}

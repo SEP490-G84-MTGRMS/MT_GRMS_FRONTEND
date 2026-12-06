@@ -1,0 +1,818 @@
+/* ==========================================================================
+   PayslipDetailModal — Modal xem chi tiết phiếu lương (3 tab + sub-modal Lương chính)
+   ========================================================================== */
+
+/* ─── Khung modal chính, tiêu đề & thanh điều hướng tab ─── */
+.emp-modal-card.pdm-modal-card {
+  max-width: 860px;
+  width: 100%;
+}
+
+.emp-modal-header.pdm-modal-header {
+  padding: 16px 24px;
+  border-bottom: 1px solid #E2E8F0;
+  background: #FFFFFF;
+}
+
+.pdm-header-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.emp-modal-header.pdm-modal-header h3.pdm-modal-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: #0F172A;
+}
+
+.pdm-tabs-bar {
+  display: flex;
+  gap: 24px;
+  padding: 0 24px;
+  border-bottom: 1px solid #E2E8F0;
+  background: #FFFFFF;
+}
+
+.pdm-tab-btn {
+  padding: 11px 2px;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--text-muted, #4B5563);
+  font-weight: 500;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+
+.pdm-tab-btn--active {
+  border-bottom-color: var(--blue-primary, #0F766E);
+  color: var(--blue-primary, #0F766E);
+  font-weight: 600;
+}
+
+.emp-modal-body.pdm-modal-body {
+  padding: 22px 26px;
+  background: #FFFFFF;
+}
+
+.pdm-modal-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 50px 20px;
+  gap: 10px;
+}
+
+.pdm-loading-text {
+  font-size: 13px;
+  color: #64748B;
+}
+
+.pdm-modal-error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px;
+  background: #FEF2F2;
+  border: 1px solid #FCA5A5;
+  border-radius: 8px;
+  color: #991B1B;
+  font-size: 13px;
+}
+
+/* ─── Chân modal & các nút thao tác ─── */
+.emp-modal-footer.pdm-modal-footer {
+  padding: 12px 22px;
+  background: #FFFFFF;
+  border-top: 1px solid #E2E8F0;
+}
+
+.emp-btn.emp-btn-secondary.pdm-footer-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.emp-btn.emp-btn-secondary.pdm-footer-btn-advance {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  font-size: 13px;
+  color: #B45309;
+  border-color: #FCD34D;
+  background: #FFFBEB;
+}
+
+.emp-btn.emp-btn-primary.pdm-footer-btn-pay {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  font-size: 13px;
+}
+
+.emp-btn.emp-btn-secondary.pdm-footer-btn-close {
+  font-size: 13px;
+}
+
+/* ─── Tab 1: Thanh toán (Diễn giải thu nhập & khấu trừ) ─── */
+.pdm-breakdown-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 16px 56px;
+}
+
+.pdm-breakdown-col {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  font-size: 13.5px;
+}
+
+.pdm-info-row {
+  display: grid;
+  grid-template-columns: 140px 1fr;
+  gap: 12px;
+  align-items: baseline;
+}
+
+.pdm-label {
+  color: #475569;
+}
+
+.pdm-val {
+  color: #1E293B;
+}
+
+.pdm-val--normal {
+  color: #1E293B;
+  font-weight: 400;
+}
+
+.pdm-val--danger {
+  color: #DC2626;
+  font-weight: 600;
+}
+
+.pdm-val--warning {
+  color: #D97706;
+  font-weight: 600;
+}
+
+.pdm-val-strong {
+  color: #0F172A;
+}
+
+.pdm-pay-status--paid {
+  color: var(--green-money);
+  font-weight: 600;
+}
+
+.pdm-pay-status--unpaid {
+  color: var(--orange-accent);
+  font-weight: 600;
+}
+
+.pdm-val-voucher {
+  color: var(--blue-primary, #0F766E);
+  font-weight: 600;
+  font-size: 12.5px;
+}
+
+.pdm-amount-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+.pdm-amount-row--spaced {
+  padding-top: 2px;
+}
+
+.pdm-amount-row--top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding-top: 2px;
+}
+
+.pdm-base-salary-link {
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: var(--blue-primary, #0F766E);
+  font-weight: 600;
+  font-size: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.pdm-base-salary-link--bonus {
+  color: #047857;
+}
+
+.pdm-base-salary-link--penalty {
+  color: #B91C1C;
+}
+
+.pdm-amount-accent {
+  color: var(--blue-primary, #0F766E);
+  font-weight: 500;
+}
+
+.pdm-amount-bonus {
+  color: #047857;
+  font-weight: 600;
+}
+
+.pdm-amount-penalty {
+  color: #B91C1C;
+  font-weight: 600;
+}
+
+.pdm-amount-medium {
+  color: #1E293B;
+  font-weight: 500;
+}
+
+.pdm-amount-row--subtotal {
+  padding-top: 6px;
+  border-top: 1px dashed #E2E8F0;
+}
+
+.pdm-itemized-empty {
+  padding: 20px 12px;
+  text-align: center;
+  font-size: 13px;
+  color: #64748B;
+}
+
+.pdm-itemized-table th.pdm-itemized-col-index,
+.pdm-itemized-table td.pdm-itemized-col-index {
+  width: 64px;
+  text-align: center;
+}
+
+.pdm-itemized-table th.pdm-itemized-col-name,
+.pdm-itemized-table td.pdm-itemized-col-name {
+  text-align: left;
+}
+
+.pdm-itemized-total-row td {
+  font-weight: 700;
+  background-color: #F8FAFC;
+  border-top: 1px solid #E2E8F0;
+}
+
+.pdm-base-cell-earned.pdm-itemized-amount--bonus {
+  color: #047857;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pdm-base-cell-earned.pdm-itemized-amount--penalty {
+  color: #B91C1C;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pdm-debt-note {
+  font-size: 11.5px;
+  color: #B45309;
+  margin-top: 2px;
+}
+
+.pdm-net-label {
+  color: #0F172A;
+  font-weight: 500;
+}
+
+.pdm-net-formula {
+  font-size: 11px;
+  color: #64748B;
+  margin-top: 2px;
+}
+
+.pdm-net-value {
+  color: #0F172A;
+  font-weight: 600;
+}
+
+/* ─── Khung chung cho Tab 2 (Chấm công) & Tab 3 (Lịch sử) ─── */
+.pdm-tab-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pdm-tab-loading {
+  display: flex;
+  justify-content: center;
+  padding: 40px 0;
+  gap: 8px;
+  color: #64748B;
+  font-size: 13px;
+}
+
+.pdm-tab-error {
+  padding: 12px 14px;
+  background: #FEF2F2;
+  border: 1px solid #FCA5A5;
+  border-radius: 8px;
+  color: #991B1B;
+  font-size: 13px;
+}
+
+.pdm-tab-empty {
+  text-align: center;
+  padding: 36px 16px;
+  color: #64748B;
+  font-size: 13px;
+}
+
+.pdm-data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+/* ─── Tab 2: Bảng chấm công chi tiết ─── */
+.pdm-att-table-wrap {
+  overflow-x: auto;
+  border: 1px solid #E2E8F0;
+  border-radius: 8px;
+}
+
+.pdm-att-table thead tr {
+  background: #F8FAFC;
+  border-bottom: 1px solid #E2E8F0;
+  color: #475569;
+  text-align: left;
+}
+
+.pdm-att-table th {
+  padding: 9px 12px;
+  font-weight: 600;
+}
+
+.pdm-att-table th.pdm-align-right {
+  text-align: right;
+}
+
+.pdm-att-table tbody tr {
+  border-bottom: 1px solid #F1F5F9;
+}
+
+.pdm-att-cell-date {
+  padding: 8px 12px;
+  color: #0F172A;
+  white-space: nowrap;
+}
+
+.pdm-att-cell-shift {
+  padding: 8px 12px;
+  color: #1E293B;
+}
+
+.pdm-att-shift-name {
+  font-weight: 500;
+}
+
+.pdm-att-shift-time {
+  font-size: 11px;
+  color: #64748B;
+}
+
+.pdm-att-cell-inout {
+  padding: 8px 12px;
+  color: #334155;
+  white-space: nowrap;
+}
+
+.pdm-att-cell-hours {
+  padding: 8px 12px;
+  text-align: right;
+  font-weight: 600;
+  color: #0F172A;
+}
+
+.pdm-att-cell-ot {
+  padding: 8px 12px;
+  text-align: right;
+  color: #64748B;
+}
+
+.pdm-att-cell-ot--positive {
+  color: #0F766E;
+}
+
+.pdm-att-cell-penalty {
+  padding: 8px 12px;
+  text-align: right;
+  color: #64748B;
+}
+
+.pdm-att-cell-penalty--has {
+  color: #DC2626;
+}
+
+.pdm-att-cell-status {
+  padding: 8px 12px;
+  font-weight: 600;
+}
+
+.pdm-status--completed {
+  color: #059669;
+}
+
+.pdm-status--active {
+  color: var(--blue-primary, #0F766E);
+}
+
+.pdm-status--absent {
+  color: #DC2626;
+}
+
+.pdm-status--leave {
+  color: #D97706;
+}
+
+.pdm-status--scheduled {
+  color: #64748B;
+}
+
+.pdm-status--default {
+  color: #475569;
+}
+
+/* ─── Tab 3: Lịch sử giao dịch sổ quỹ ─── */
+.pdm-history-empty {
+  text-align: center;
+  padding: 36px 16px;
+  color: var(--text-muted, #4B5563);
+  font-size: 13px;
+}
+
+.pdm-history-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--border-subtle, #E5EDF8);
+  border-radius: 8px;
+}
+
+.pdm-history-table thead tr {
+  background: var(--blue-light, #F0FDFA);
+  border-bottom: 1px solid var(--border-subtle, #E5EDF8);
+  color: var(--text-muted, #4B5563);
+}
+
+.pdm-history-table th {
+  padding: 9px 12px;
+  text-align: left;
+  font-weight: 600;
+}
+
+.pdm-history-table th.pdm-align-right {
+  text-align: right;
+}
+
+.pdm-history-table tbody tr {
+  border-bottom: 1px solid var(--border-light, #EDF2F9);
+  color: var(--text-main, #111827);
+}
+
+.pdm-hist-cell-code {
+  padding: 9px 12px;
+  font-weight: 600;
+  color: var(--blue-primary, #0F766E);
+  white-space: nowrap;
+}
+
+.pdm-hist-cell-time {
+  padding: 9px 12px;
+  color: var(--text-muted, #4B5563);
+  white-space: nowrap;
+}
+
+.pdm-hist-cell-type {
+  padding: 9px 12px;
+  white-space: nowrap;
+}
+
+.pdm-hist-type-badge {
+  font-weight: 600;
+  color: var(--blue-primary, #0F766E);
+}
+
+.pdm-hist-type-badge--advance {
+  color: var(--orange-accent, #FF9500);
+}
+
+.pdm-hist-cell-account {
+  padding: 9px 12px;
+  color: var(--text-main, #111827);
+}
+
+.pdm-hist-cell-amount {
+  padding: 9px 12px;
+  text-align: right;
+  font-weight: 600;
+  color: var(--text-main, #111827);
+  white-space: nowrap;
+}
+
+.pdm-hist-cell-note {
+  padding: 9px 12px;
+  color: var(--text-muted, #4B5563);
+}
+
+/* ─── Sub-modal diễn giải cách tính Lương chính ─── */
+.emp-modal-overlay.pdm-base-overlay {
+  z-index: 1200;
+  padding: 16px;
+  box-sizing: border-box;
+}
+
+.pdm-base-dialog {
+  width: 100%;
+  max-width: 780px;
+  background-color: #FFFFFF;
+  border-radius: 12px;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.pdm-base-header {
+  padding: 16px 24px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pdm-base-header-info {
+  min-width: 0;
+}
+
+.pdm-base-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: #0F172A;
+}
+
+.pdm-base-meta {
+  margin-top: 4px;
+  font-size: 13px;
+  color: #475569;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
+}
+
+.pdm-base-sep {
+  color: #CBD5E1;
+}
+
+.pdm-base-body {
+  padding: 4px 24px 20px;
+  overflow-x: auto;
+}
+
+.pdm-base-rate-info {
+  font-size: 13.5px;
+  color: #1E293B;
+  margin-bottom: 14px;
+}
+
+.pdm-base-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+
+.pdm-base-table thead tr {
+  background-color: #F1F5F9;
+  color: #0F172A;
+}
+
+.pdm-base-table th {
+  padding: 10px 14px;
+  text-align: right;
+  font-weight: 600;
+}
+
+.pdm-base-table th:first-child {
+  border-top-left-radius: 6px;
+  border-bottom-left-radius: 6px;
+}
+
+.pdm-base-table th:last-child {
+  border-top-right-radius: 6px;
+  border-bottom-right-radius: 6px;
+}
+
+.pdm-base-table tbody tr {
+  border-bottom: 1px solid #E2E8F0;
+}
+
+.pdm-base-cell {
+  padding: 14px;
+  text-align: right;
+  color: #1E293B;
+}
+
+.pdm-base-cell-paid {
+  padding: 10px 14px;
+  text-align: right;
+}
+
+.pdm-base-paid-pill {
+  display: inline-block;
+  min-width: 110px;
+  padding: 6px 12px;
+  background-color: #F1F5F9;
+  border-radius: 6px;
+  color: #64748B;
+  text-align: right;
+  box-sizing: border-box;
+}
+
+.pdm-base-cell-earned {
+  padding: 14px;
+  text-align: right;
+  color: #0F172A;
+  font-weight: 500;
+}
+
+.pdm-base-footer {
+  padding: 12px 24px;
+  border-top: 1px solid #E2E8F0;
+  display: flex;
+  justify-content: flex-end;
+  background-color: #FFFFFF;
+}
+
+.emp-btn.emp-btn-secondary.pdm-base-close-btn {
+  font-size: 13px;
+  min-width: 84px;
+}
+
+/* ─── Responsive ─── */
+@media (max-width: 1024px) {
+  .emp-modal-card.pdm-modal-card {
+    max-width: min(820px, calc(100vw - 32px));
+    max-height: calc(100dvh - 32px);
+    display: flex;
+    flex-direction: column;
+  }
+
+  .emp-modal-body.pdm-modal-body {
+    overflow-y: auto;
+    flex: 1;
+    min-height: 0;
+  }
+
+  .pdm-breakdown-grid {
+    gap: 16px 28px;
+  }
+
+  .pdm-att-table-wrap,
+  .pdm-history-table-wrap,
+  .pdm-base-body {
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .pdm-base-dialog {
+    max-width: min(740px, calc(100vw - 32px));
+    max-height: calc(100dvh - 32px);
+  }
+}
+
+@media (max-width: 768px) {
+  .emp-modal-card.pdm-modal-card {
+    width: calc(100vw - 24px);
+    max-width: calc(100vw - 24px);
+    max-height: calc(100dvh - 24px);
+  }
+
+  .emp-modal-header.pdm-modal-header {
+    padding: 14px 16px;
+  }
+
+  .emp-modal-header.pdm-modal-header h3.pdm-modal-title {
+    font-size: 15.5px;
+  }
+
+  .pdm-tabs-bar {
+    padding: 0 16px;
+    gap: 16px;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    flex-shrink: 0;
+  }
+
+  .pdm-tab-btn {
+    white-space: nowrap;
+    flex-shrink: 0;
+    font-size: 13px;
+  }
+
+  .emp-modal-body.pdm-modal-body {
+    padding: 16px;
+  }
+
+  .pdm-breakdown-grid {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+
+  .pdm-breakdown-col {
+    gap: 12px;
+    font-size: 13px;
+  }
+
+  .emp-modal-footer.pdm-modal-footer {
+    padding: 12px 16px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .emp-modal-overlay.pdm-base-overlay {
+    padding: 12px;
+  }
+
+  .pdm-base-dialog {
+    width: calc(100vw - 24px);
+    max-width: calc(100vw - 24px);
+    max-height: calc(100dvh - 24px);
+  }
+
+  .pdm-base-header {
+    padding: 14px 16px;
+  }
+
+  .pdm-base-title {
+    font-size: 15.5px;
+  }
+
+  .pdm-base-body {
+    padding: 4px 16px 16px;
+    overflow-y: auto;
+    flex: 1;
+    min-height: 0;
+  }
+
+  .pdm-base-table {
+    min-width: 520px;
+  }
+
+  .pdm-base-footer {
+    padding: 12px 16px;
+  }
+}
+
+@media (max-width: 480px) {
+  .pdm-header-title-wrap {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .pdm-info-row {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+
+  .pdm-amount-row,
+  .pdm-amount-row--top {
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .emp-modal-footer.pdm-modal-footer {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .emp-btn.emp-btn-secondary.pdm-footer-btn,
+  .emp-btn.emp-btn-secondary.pdm-footer-btn-advance,
+  .emp-btn.emp-btn-primary.pdm-footer-btn-pay,
+  .emp-btn.emp-btn-secondary.pdm-footer-btn-close,
+  .emp-btn.emp-btn-secondary.pdm-base-close-btn {
+    width: 100%;
+    min-width: 0;
+    justify-content: center;
+  }
+
+  .pdm-base-paid-pill {
+    min-width: 0;
+  }
+}

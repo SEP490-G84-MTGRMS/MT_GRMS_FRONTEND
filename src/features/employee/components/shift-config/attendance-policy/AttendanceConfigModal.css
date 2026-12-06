@@ -1,0 +1,837 @@
+/* ============================================================================
+ * AttendanceConfigModal — Modal thiết lập chính sách chấm công theo chi nhánh
+ * Prefix: acm-
+ * ============================================================================ */
+
+/* === 1. Lớp phủ & khung hộp thoại modal chính === */
+.acm-overlay {
+  position: fixed;
+  inset: 0;
+  background-color: rgba(15, 23, 42, 0.55);
+  backdrop-filter: blur(3px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1050;
+  padding: 16px;
+}
+
+.acm-modal {
+  width: 840px;
+  max-width: 95vw;
+  max-height: 92vh;
+  background-color: #FFFFFF;
+  border-radius: 12px;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: fadeIn 0.2s ease-out;
+  position: relative;
+}
+
+/* === 2. Header modal chính === */
+.acm-header {
+  padding: 16px 24px;
+  border-bottom: 1px solid #E2E8F0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #FFFFFF;
+}
+
+.acm-header-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.acm-header-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: #E6FFFA;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #0F766E;
+}
+
+.acm-header-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: #0F172A;
+}
+
+.acm-header-subtitle {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: #64748B;
+}
+
+.acm-close-btn {
+  border: none;
+  background: transparent;
+  padding: 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  color: #64748B;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* === 3. Thanh chọn chi nhánh cấu hình & nút sao chép === */
+.acm-branch-bar {
+  background: #F8FAFC;
+  padding: 12px 24px;
+  border-bottom: 1px solid #E2E8F0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.acm-branch-picker {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.acm-branch-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #1E293B;
+}
+
+.emp-form-select.acm-branch-select {
+  height: 34px;
+  padding: 0 12px;
+  min-width: 240px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #0F766E;
+  border-color: #CBD5E1;
+  background: #FFFFFF;
+}
+
+.emp-btn.emp-btn-secondary.acm-copy-open-btn {
+  height: 32px;
+  font-size: 12px;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 500;
+  opacity: 1;
+  cursor: pointer;
+}
+
+.emp-btn.emp-btn-secondary.acm-copy-open-btn--disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* === 4. Form body, lỗi chung & trạng thái loading === */
+.acm-form {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.acm-body {
+  padding: 20px 28px;
+  overflow-y: auto;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.acm-error-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  background: #FEF2F2;
+  border: 1px solid #FECACA;
+  border-radius: 8px;
+  color: #DC2626;
+  font-size: 13px;
+}
+
+.acm-loading {
+  padding: 60px 0;
+  text-align: center;
+  color: #64748B;
+}
+
+.spin-icon.acm-loading-icon {
+  margin: 0 auto 10px;
+  opacity: 0.6;
+}
+
+/* === 5. Khối nội dung chung, checkbox, tooltip & lỗi inline === */
+.acm-section {
+  border-bottom: 1px solid #F1F5F9;
+  padding-bottom: 22px;
+}
+
+.acm-section-title {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #0F172A;
+  margin-bottom: 4px;
+}
+
+.acm-help-icon {
+  cursor: help;
+  display: inline-flex;
+  align-items: center;
+  color: #94A3B8;
+}
+
+.acm-field-error {
+  color: #DC2626;
+  font-size: 12px;
+  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.acm-checkbox {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--blue-primary, #0F766E);
+  cursor: pointer;
+}
+
+/* === 6. Section 1: Số giờ ngày công chuẩn & bậc thang quy đổi === */
+.acm-std-hours-group {
+  margin-bottom: 16px;
+}
+
+.acm-std-hours-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13.5px;
+  color: #334155;
+}
+
+.acm-std-hours-input {
+  width: 70px;
+  height: 34px;
+  text-align: center;
+  border: 1px solid #CBD5E1;
+  box-shadow: none;
+  border-radius: 6px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #0F172A;
+  outline: none;
+  background: #FFFFFF;
+}
+
+.acm-convert-toggle-group {
+  margin-bottom: 14px;
+}
+
+.acm-convert-toggle-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #1E293B;
+  cursor: pointer;
+}
+
+.acm-rules-list {
+  padding-left: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.acm-rule-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: #334155;
+  flex-wrap: wrap;
+}
+
+.acm-rule-tier {
+  font-weight: 600;
+  color: #0F766E;
+  min-width: 48px;
+}
+
+.acm-rule-num-input {
+  width: 55px;
+  height: 32px;
+  text-align: center;
+  border: 1px solid #CBD5E1;
+  box-shadow: none;
+  border-radius: 6px;
+  font-size: 13px;
+  outline: none;
+}
+
+.acm-rule-num-input--editable {
+  background-color: #FFFFFF;
+  color: #0F172A;
+  cursor: text;
+}
+
+.acm-rule-num-input--locked {
+  background-color: #F1F5F9;
+  color: #64748B;
+  cursor: not-allowed;
+}
+
+.acm-rule-connector {
+  margin-left: 4px;
+}
+
+.acm-rule-colon {
+  margin: 0 4px;
+  color: #64748B;
+}
+
+.acm-rule-text {
+  color: #334155;
+}
+
+.acm-rule-units-input {
+  width: 60px;
+  height: 32px;
+  text-align: center;
+  border: 1px solid #CBD5E1;
+  box-shadow: none;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #0F172A;
+  outline: none;
+}
+
+.acm-rule-units-label {
+  font-weight: 600;
+  color: #0F172A;
+}
+
+.acm-rule-remove-btn {
+  margin-left: auto;
+  border: none;
+  background: transparent;
+  color: #EF4444;
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+}
+
+.acm-add-rule-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #334155;
+  background: #FFFFFF;
+  border: 1px solid #CBD5E1;
+  border-radius: 6px;
+  cursor: pointer;
+  margin-top: 4px;
+  transition: all 0.15s ease;
+}
+
+.acm-add-rule-btn:hover {
+  border-color: #94A3B8;
+}
+
+/* === 7. Section 2: Ngưỡng dung sai đi muộn / về sớm === */
+.acm-threshold-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.acm-threshold-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.acm-threshold-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 160px;
+  cursor: pointer;
+  color: #334155;
+}
+
+.acm-threshold-input {
+  width: 70px;
+  height: 32px;
+  text-align: center;
+  border: 1px solid #CBD5E1;
+  box-shadow: none;
+  border-radius: 6px;
+  font-size: 13px;
+  outline: none;
+  background-color: #FFFFFF;
+}
+
+.acm-threshold-input--disabled {
+  background-color: #F1F5F9;
+}
+
+.acm-threshold-unit {
+  color: #334155;
+}
+
+/* Trạng thái viền lỗi dùng chung cho mọi ô input số trong modal */
+.acm-input--error.acm-input--error {
+  border-color: #EF4444;
+  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.15);
+}
+
+/* === 8. Footer modal chính === */
+.acm-footer {
+  padding: 14px 24px;
+  border-top: 1px solid #E2E8F0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #F8FAFC;
+}
+
+.acm-footer-info {
+  font-size: 12.5px;
+  color: #64748B;
+}
+
+.acm-footer-branch {
+  color: #0F766E;
+}
+
+.acm-footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.emp-btn.emp-btn-secondary.acm-cancel-btn {
+  min-width: 90px;
+}
+
+.emp-btn.emp-btn-primary.acm-submit-btn {
+  min-width: 120px;
+  background: var(--blue-primary, #0F766E);
+  border-color: var(--blue-primary, #0F766E);
+  opacity: 1;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.emp-btn.emp-btn-primary.acm-submit-btn--disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+/* === 9. Sub-modal sao chép chính sách sang chi nhánh đích === */
+.acm-copy-overlay {
+  position: absolute;
+  inset: 0;
+  background-color: rgba(15, 23, 42, 0.6);
+  backdrop-filter: blur(2px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1100;
+  padding: 20px;
+}
+
+.acm-copy-modal {
+  width: 480px;
+  max-width: 90%;
+  background: #FFFFFF;
+  border-radius: 10px;
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.2);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.acm-copy-header {
+  padding: 14px 18px;
+  border-bottom: 1px solid #E2E8F0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.acm-copy-header-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.acm-copy-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #0F172A;
+}
+
+.acm-copy-close-btn {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  color: #64748B;
+}
+
+.acm-copy-body {
+  padding: 16px 20px;
+  max-height: 330px;
+  overflow-y: auto;
+}
+
+.acm-copy-desc {
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: #475569;
+}
+
+.acm-copy-search-wrap {
+  position: relative;
+  margin-bottom: 12px;
+}
+
+.acm-copy-search-input {
+  width: 100%;
+  height: 34px;
+  padding: 0 45px 0 10px;
+  border: 1px solid #CBD5E1;
+  border-radius: 6px;
+  font-size: 12.5px;
+  outline: none;
+}
+
+.acm-copy-char-count {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 10.5px;
+  color: #94A3B8;
+  pointer-events: none;
+}
+
+.acm-copy-char-count--limit {
+  color: #EF4444;
+}
+
+.acm-copy-controls {
+  margin-bottom: 10px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.acm-copy-select-all {
+  border: none;
+  background: transparent;
+  color: #0F766E;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+}
+
+.acm-copy-count {
+  font-size: 12px;
+  color: #64748B;
+}
+
+.acm-copy-count-value {
+  color: #0F766E;
+}
+
+.acm-copy-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.acm-copy-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  cursor: pointer;
+  font-size: 13px;
+  color: #1E293B;
+}
+
+.acm-copy-item--checked {
+  background: #F0FDFA;
+  border-color: #99F6E4;
+}
+
+.acm-copy-checkbox {
+  width: 16px;
+  height: 16px;
+  accent-color: #0F766E;
+  cursor: pointer;
+}
+
+.acm-copy-branch-name {
+  font-weight: 500;
+}
+
+.acm-copy-feedback {
+  margin-top: 12px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.acm-copy-feedback--error {
+  background: #FEF2F2;
+  border: 1px solid #FECACA;
+  color: #DC2626;
+}
+
+.acm-copy-feedback--success {
+  background: #DCFCE7;
+  border: none;
+  color: #166534;
+}
+
+.acm-copy-footer {
+  padding: 12px 18px;
+  border-top: 1px solid #E2E8F0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  background: #F8FAFC;
+}
+
+.emp-btn.emp-btn-secondary.acm-copy-cancel-btn {
+  height: 32px;
+  font-size: 12px;
+}
+
+.emp-btn.emp-btn-primary.acm-copy-confirm-btn {
+  height: 32px;
+  font-size: 12px;
+  background: #0F766E;
+  border-color: #0F766E;
+  opacity: 1;
+  cursor: pointer;
+}
+
+.emp-btn.emp-btn-primary.acm-copy-confirm-btn--disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* === 10. Responsive (Tablet & Mobile) === */
+@media (max-width: 1024px) {
+  .acm-modal {
+    width: calc(100vw - 32px);
+    max-width: 100%;
+    max-height: calc(100dvh - 32px);
+  }
+
+  .acm-body {
+    padding: 18px 20px;
+    gap: 18px;
+  }
+}
+
+@media (max-width: 768px) {
+  .acm-overlay {
+    padding: 12px;
+  }
+
+  .acm-modal {
+    width: calc(100vw - 24px);
+    max-width: 100%;
+    max-height: calc(100dvh - 24px);
+  }
+
+  .acm-header {
+    padding: 14px 16px;
+    gap: 10px;
+  }
+
+  .acm-header-left {
+    min-width: 0;
+  }
+
+  .acm-header-icon {
+    flex-shrink: 0;
+  }
+
+  .acm-header-title {
+    font-size: 15px;
+  }
+
+  .acm-branch-bar {
+    padding: 12px 16px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .acm-branch-picker {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+
+  .emp-form-select.acm-branch-select {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .emp-btn.emp-btn-secondary.acm-copy-open-btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .acm-body {
+    padding: 14px 16px;
+    gap: 16px;
+  }
+
+  .acm-section {
+    padding-bottom: 16px;
+  }
+
+  .acm-std-hours-row {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .acm-rules-list {
+    padding-left: 0;
+  }
+
+  .acm-rule-row {
+    gap: 6px;
+    padding: 10px;
+    background: #F8FAFC;
+    border: 1px solid #E2E8F0;
+    border-radius: 8px;
+  }
+
+  .acm-threshold-row {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .acm-threshold-label {
+    min-width: 0;
+    flex: 1 1 100%;
+  }
+
+  .acm-footer {
+    padding: 12px 16px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .acm-footer-actions {
+    justify-content: flex-end;
+    flex-wrap: wrap;
+  }
+
+  .acm-copy-overlay {
+    padding: 12px;
+  }
+
+  .acm-copy-modal {
+    width: 100%;
+    max-width: 100%;
+    max-height: calc(100% - 16px);
+  }
+
+  .acm-copy-header {
+    padding: 12px 14px;
+  }
+
+  .acm-copy-body {
+    padding: 12px 14px;
+    max-height: 50dvh;
+  }
+
+  .acm-copy-footer {
+    padding: 10px 14px;
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 480px) {
+  .acm-header {
+    padding: 12px 14px;
+  }
+
+  .acm-branch-bar {
+    padding: 10px 14px;
+  }
+
+  .acm-body {
+    padding: 12px 14px;
+  }
+
+  .acm-footer {
+    padding: 10px 14px;
+  }
+
+  .acm-footer-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .emp-btn.emp-btn-secondary.acm-cancel-btn,
+  .emp-btn.emp-btn-primary.acm-submit-btn {
+    width: 100%;
+    min-width: 0;
+    justify-content: center;
+  }
+
+  .acm-copy-footer {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .emp-btn.emp-btn-secondary.acm-copy-cancel-btn,
+  .emp-btn.emp-btn-primary.acm-copy-confirm-btn {
+    width: 100%;
+    justify-content: center;
+  }
+}

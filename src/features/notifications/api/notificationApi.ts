@@ -3,9 +3,9 @@ import type { ApiResponse } from '../../../api/types';
 import type { NotificationListResponse } from '../types';
 
 export const notificationApi = {
-  getMyNotifications: async (limit = 20): Promise<NotificationListResponse> => {
+  getMyNotifications: async (limit = 20, unreadOnly = false): Promise<NotificationListResponse> => {
     const res = await httpClient.get<ApiResponse<NotificationListResponse>>('/notifications', {
-      params: { limit },
+      params: unreadOnly ? { limit, unreadOnly: true } : { limit },
     });
     return res.data.data ?? { items: [], unreadCount: 0 };
   },

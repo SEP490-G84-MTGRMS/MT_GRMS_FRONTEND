@@ -3,57 +3,95 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { notificationApi } from '../api/notificationApi';
 import { useNotifications } from '../hooks/useNotifications';
 
-const callbacks = vi.hoisted(() => ({ receive: () => {}, reconnect: () => {} }));
-
-vi.mock('@microsoft/signalr', () => ({
-  LogLevel: { Warning: 3 },
-  HubConnectionBuilder: class {
-    withUrl() { return this; }
-    withAutomaticReconnect() { return this; }
-    configureLogging() { return this; }
-    build() {
-      return {
-        state: 'Disconnected',
-        on: (_: string, callback: () => void) => { callbacks.receive = callback; },
-        onreconnected: (callback: () => void) => { callbacks.reconnect = callback; },
-        onclose: () => {},
-        start: async () => {},
-        stop: async () => {},
-      };
-    }
-  },
-}));
-
 vi.mock('../../../stores/useAuthStore', () => ({
-  useAuthStore: (select: (state: object) => unknown) => select({
-    user: { tenantId: 'tenant-1', id: 'owner-1', role: 'STORE_OWNER' },
-  }),
+  useAuthStore: (select: (state: object) => unknown) =>
+    select({
+      user: { tenantId: 'tenant-1', id: 'owner-1', role: 'STORE_OWNER' },
+    }),
 }));
 
 vi.mock('../api/notificationApi', () => ({
-  notificationApi: { getMyNotifications: vi.fn() },
+  notificationApi: {
+    getMyNotifications: vi.fn(),
+    markAsRead: vi.fn(),
+    markAllAsRead: vi.fn(),
+  },
 }));
 
-afterEach(() => vi.clearAllMocks());
+afterEach(() => {
+  vi.clearAllMocks();
+  vi.useRealTimers();
+});
 
-it('keeps the badge authoritative after duplicate pushes and reconnect', async () => {
+it('fetches on mount, refreshes on window focus, and does not run background interval polling', async () => {
   const fetchNotifications = vi.mocked(notificationApi.getMyNotifications);
-  fetchNotifications.mockResolvedValue({ items: [], unreadCount: 0 });
-  const { result } = renderHook(() => useNotifications());
-  await waitFor(() => expect(fetchNotifications).toHaveBeenCalledTimes(2));
+  const item = {
+    id: 'notice-1',
+    type: 'SCHEDULE_SWAPPED',
+    title: 'Đổi ca làm việc',
+    message: 'Ca của bạn đã được cập nhật',
+    isRead: false,
+    createdAt: '2026-12-06T00:00:00Z',
+  };
 
-  const item = { id: 'notice-1', type: 'TRANSFER_RECEIVE_REQUIRED', title: 'Chờ nhận hàng', message: 'Phiếu 1', isRead: false, createdAt: '2026-11-22T00:00:00Z' };
-  fetchNotifications.mockResolvedValue({ items: [item], unreadCount: 1 });
+  fetchNotifications.mockResolvedValueOnce({ items: [], unreadCount: 0 });
+  const { result } = renderHook(() => useNotifications());
+
+  await waitFor(() => expect(fetchNotifications).toHaveBeenCalledTimes(1));
+  expect(result.current.unreadCount).toBe(0);
+
+  fetchNotifications.mockResolvedValueOnce({ items: [item], unreadCount: 1 });
   act(() => {
-    callbacks.receive();
-    callbacks.receive();
+    window.dispatchEvent(new Event('focus'));
   });
+
   await waitFor(() => expect(result.current.unreadCount).toBe(1));
   expect(result.current.items).toEqual([item]);
-  expect(fetchNotifications).toHaveBeenCalledTimes(3);
+  expect(fetchNotifications).toHaveBeenCalledTimes(2);
+});
 
-  fetchNotifications.mockResolvedValue({ items: [{ ...item, isRead: true }], unreadCount: 0 });
-  act(() => callbacks.reconnect());
-  await waitFor(() => expect(result.current.unreadCount).toBe(0));
+it('optimistically updates markAsRead and markAllAsRead without extra refetch on success', async () => {
+  const fetchNotifications = vi.mocked(notificationApi.getMyNotifications);
+  const markAsReadMock = vi.mocked(notificationApi.markAsRead);
+  const markAllAsReadMock = vi.mocked(notificationApi.markAllAsRead);
+
+  const items = [
+    {
+      id: 'notice-1',
+      type: 'REQUEST_SUBMITTED',
+      title: 'Đơn mới 1',
+      message: 'Nội dung 1',
+      isRead: false,
+      createdAt: '2026-12-06T00:00:00Z',
+    },
+    {
+      id: 'notice-2',
+      type: 'PAYSLIP_PAID',
+      title: 'Thanh toán lương',
+      message: 'Nội dung 2',
+      isRead: false,
+      createdAt: '2026-12-06T00:01:00Z',
+    },
+  ];
+
+  fetchNotifications.mockResolvedValueOnce({ items, unreadCount: 2 });
+  markAsReadMock.mockResolvedValueOnce(true);
+  markAllAsReadMock.mockResolvedValueOnce(1);
+
+  const { result } = renderHook(() => useNotifications());
+  await waitFor(() => expect(result.current.unreadCount).toBe(2));
+
+  await act(async () => {
+    await result.current.markAsRead('notice-1');
+  });
+  expect(result.current.unreadCount).toBe(1);
   expect(result.current.items[0].isRead).toBe(true);
+  expect(fetchNotifications).toHaveBeenCalledTimes(1);
+
+  await act(async () => {
+    await result.current.markAllAsRead();
+  });
+  expect(result.current.unreadCount).toBe(0);
+  expect(result.current.items.every((n) => n.isRead)).toBe(true);
+  expect(fetchNotifications).toHaveBeenCalledTimes(1);
 });

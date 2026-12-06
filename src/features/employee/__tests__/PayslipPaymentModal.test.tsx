@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { PayslipPaymentModal } from '../components/payslip-management/PayslipPaymentModal';
+import { PayslipPaymentModal } from '../components/payslip-management';
 import type { PayslipDetailedRecord } from '../types';
 
 vi.mock('../api/payslipApi', () => ({
@@ -40,11 +40,8 @@ const basePayslip: PayslipDetailedRecord = {
   workedDays: 26,
   totalWorkHours: 208,
   otHours: 0,
-  contractBaseSalary: 10000000,
   baseSalaryEarned: 10000000,
   overtimePay: 0,
-  lunchAllowance: 0,
-  travelAllowance: 0,
   totalEarnings: 10000000,
   socialInsurance: 0,
   advanceDeduction: 0,
@@ -179,7 +176,7 @@ describe('PayslipPaymentModal - VietQR Napas 247', () => {
 
     expect(await screen.findByText('Xác nhận thanh toán lương')).toBeDefined();
     expect(screen.getByText(/khóa toàn bộ/i)).toBeDefined();
-    expect(screen.getByText(/Chấm công \(FaceID, tự chấm công, chấm công thủ công\)/i)).toBeDefined();
+    expect(screen.getByText(/Chấm công \(tự chấm công, chấm công thủ công\)/i)).toBeDefined();
     expect(screen.getByText(/Gửi và duyệt phiếu yêu cầu/i)).toBeDefined();
     expect(screen.getByText(/Tạo mới và chỉnh sửa lịch làm việc trong tháng/i)).toBeDefined();
     expect(payslipApi.payPayslip).not.toHaveBeenCalled();
