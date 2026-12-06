@@ -1,6 +1,8 @@
 import { supplierApi } from '../../api/supplierApi';
+import { goodsReceiptReturnApi } from '../../../goods-receipt/api/goodsReceiptReturnApi';
 import { useState, useMemo, useEffect } from 'react';
 import type { FC, FormEvent } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Search, RotateCcw, X, ArrowUpDown } from 'lucide-react';
 import type { SupplierSummary, PurchaseOrderItem } from '../../types/supplier.types';
 import { TablePagination } from '../../../../components/common/TablePagination';
@@ -11,6 +13,7 @@ interface Props {
 }
 
 const TX_STATUS_LABEL: Record<string, { text: string; color: string }> = {
+  DRAFT: { text: 'Bản nháp', color: '#b45309' },
   PENDING: { text: 'Chờ duyệt', color: '#b45309' },
   PENDING_APPROVAL: { text: 'Chờ duyệt', color: '#b45309' },
   PENDING_SUPPLIER: { text: 'Chờ NCC xác nhận', color: '#b45309' },
@@ -23,9 +26,7 @@ const TX_STATUS_LABEL: Record<string, { text: string; color: string }> = {
 
 const STATUS_OPTIONS = [
   { value: '', label: 'Tất cả trạng thái' },
-  { value: 'PENDING', label: 'Chờ duyệt' },
-  { value: 'CONFIRMED', label: 'Đã xác nhận' },
-  { value: 'PARTIALLY_RECEIVED', label: 'Nhận một phần' },
+  { value: 'DRAFT', label: 'Bản nháp' },
   { value: 'COMPLETED', label: 'Hoàn tất' },
   { value: 'CANCELLED', label: 'Đã hủy' },
 ];
@@ -51,30 +52,67 @@ type SortDir = 'asc' | 'desc';
 
 /** Tự tải lịch sử NCC, quản lý lỗi và điều phối bộ lọc, sắp xếp, phân trang. */
 export const SupplierHistoryTab: FC<Props> = ({ supplier, purchaseOrders: suppliedOrders }) => {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const grnBasePath = location.pathname.startsWith('/employee')
+    ? '/employee/goods-receipts'
+    : '/store-owner/goods-receipts';
+
   const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrderItem[]>(suppliedOrders ?? []);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
   const [reloadCount, setReloadCount] = useState(0);
 
-  /** Tab tự tải lịch sử của NCC; không biến lỗi API thành danh sách rỗng. */
+  /** Tải song song lịch sử phiếu nhập (GoodsReceipts) và phiếu trả hàng nhập (GoodsReceiptReturns) của NCC. */
   useEffect(() => {
     if (suppliedOrders) { setPurchaseOrders(suppliedOrders); return; }
     let active = true;
     setIsLoading(true);
     setError('');
-    supplierApi.getSupplierTransactions(supplier.id)
-      .then(response => {
+
+    Promise.all([
+      supplierApi.getSupplierTransactions(supplier.id, 1, 100),
+      goodsReceiptReturnApi.getReturns({ supplierId: supplier.id, pageIndex: 1, pageSize: 100 }).catch(() => null),
+    ])
+      .then(([receiptRes, returnRes]) => {
         if (!active) return;
-        setPurchaseOrders((response.items ?? []).map((tx: any) => ({
-          id: tx.id,
-          code: tx.code || tx.transactionCode || '',
-          transactionType: tx.transactionType || (String(tx.code || '').startsWith('THN') ? 'RETURN' : 'IMPORT'),
-          orderDate: String(tx.orderDate || tx.transactionDate || '').slice(0, 10),
-          deliveryDate: String(tx.deliveryDate || '').slice(0, 10),
-          branchName: tx.branchName || '—',
-          totalAmount: Number(tx.totalAmount ?? tx.amount ?? 0),
-          status: tx.status || 'PENDING_APPROVAL',
-        })));
+
+        const importItems: PurchaseOrderItem[] = (receiptRes.items ?? []).map((tx: any) => {
+          const code = tx.code || tx.transactionCode || '';
+          const created = String(tx.orderDate || tx.transactionDate || tx.createdAt || '').slice(0, 10);
+          const status = tx.status || 'DRAFT';
+          return {
+            id: tx.id,
+            code,
+            transactionType:
+              tx.transactionType ||
+              (code.toUpperCase().startsWith('THN') || code.toUpperCase().startsWith('GRR') ? 'RETURN' : 'IMPORT'),
+            orderDate: created,
+            deliveryDate: String(tx.deliveryDate || (status === 'COMPLETED' ? created : '')).slice(0, 10),
+            branchName: tx.branchName || '—',
+            totalAmount: Number(tx.totalAmount ?? tx.grandTotal ?? tx.amount ?? 0),
+            status,
+          };
+        });
+
+        const returnItems: PurchaseOrderItem[] = (returnRes?.items ?? []).map((ret) => {
+          const created = String(ret.createdAt || '').slice(0, 10);
+          return {
+            id: ret.id,
+            code: ret.code,
+            transactionType: 'RETURN',
+            orderDate: created,
+            deliveryDate: created,
+            branchName: ret.branchName || '—',
+            totalAmount: Number(ret.totalReturnAmount ?? 0),
+            status: ret.status || 'COMPLETED',
+          };
+        });
+
+        const merged = [...importItems, ...returnItems].sort((a, b) =>
+          (b.orderDate || '').localeCompare(a.orderDate || '')
+        );
+        setPurchaseOrders(merged);
       })
       .catch(error => { if (active) setError(error instanceof Error ? error.message : 'Không thể tải lịch sử.'); })
       .finally(() => { if (active) setIsLoading(false); });
@@ -227,7 +265,7 @@ export const SupplierHistoryTab: FC<Props> = ({ supplier, purchaseOrders: suppli
   </div>;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+    <div className="supplier-detail-tab-panel">
       {/* Thanh tìm kiếm đồng bộ kiểu Quản lý Nhà Cung Cấp (SupplierFilterBar) */}
       <form onSubmit={handleSearch} className="so-list-filter" data-testid="supplier-history-filter-bar">
         <div
@@ -368,7 +406,8 @@ export const SupplierHistoryTab: FC<Props> = ({ supplier, purchaseOrders: suppli
         </div>
 
         <div className="sup-ap-ledger-table-wrap">
-          <table className="sup-ap-ledger-table">
+          <div className="sup-ap-ledger-scroll">
+            <table className="sup-ap-ledger-table">
             <thead>
               <tr>
                 <th
@@ -451,7 +490,19 @@ export const SupplierHistoryTab: FC<Props> = ({ supplier, purchaseOrders: suppli
                   return (
                     <tr key={po.id}>
                       <td style={{ whiteSpace: 'nowrap' }}>
-                        <span className="sup-ap-doc-code">{po.code}</span>
+                        {!isReturn && po.code.toUpperCase().startsWith('GRN') ? (
+                          <button
+                            type="button"
+                            className="sup-ap-doc-code"
+                            onClick={() => navigate(`${grnBasePath}/${po.id}`)}
+                            style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', textDecoration: 'underline' }}
+                            title={`Xem chi tiết phiếu nhập ${po.code}`}
+                          >
+                            {po.code}
+                          </button>
+                        ) : (
+                          <span className="sup-ap-doc-code">{po.code}</span>
+                        )}
                       </td>
                       <td style={{ whiteSpace: 'nowrap' }}>
                         <span
@@ -497,7 +548,8 @@ export const SupplierHistoryTab: FC<Props> = ({ supplier, purchaseOrders: suppli
                 </tr>
               )}
             </tbody>
-          </table>
+            </table>
+          </div>
 
           {filteredOrders.length > 0 && (
             <TablePagination

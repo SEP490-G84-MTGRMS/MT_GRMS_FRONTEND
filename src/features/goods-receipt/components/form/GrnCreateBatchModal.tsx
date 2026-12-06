@@ -44,6 +44,8 @@ export const GrnCreateBatchModal: FC<GrnCreateBatchModalProps> = ({
 
   if (!isOpen) return null;
 
+  const todayVn = getTodayVn();
+
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     const code = batchCode.trim();
@@ -53,6 +55,10 @@ export const GrnCreateBatchModal: FC<GrnCreateBatchModalProps> = ({
     }
     if (!expiryDate) {
       setError('Vui lòng chọn hạn sử dụng.');
+      return;
+    }
+    if (expiryDate < todayVn) {
+      setError('Hạn sử dụng không được nằm trong quá khứ.');
       return;
     }
 
@@ -199,8 +205,12 @@ export const GrnCreateBatchModal: FC<GrnCreateBatchModalProps> = ({
             </label>
             <input
               type="date"
+              min={todayVn}
               value={expiryDate}
-              onChange={(e) => setExpiryDate(e.target.value)}
+              onChange={(e) => {
+                setExpiryDate(e.target.value);
+                if (error) setError(null);
+              }}
               style={{
                 width: '100%',
                 height: 38,

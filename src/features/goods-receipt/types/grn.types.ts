@@ -24,6 +24,8 @@ export interface GrnItemDetail {
   acceptedQty?: number;
   differenceQty: number;
   hasBatches?: boolean; // Gợi ý từ Product catalog
+  /** Cho phép nhập số lượng thập phân (kế thừa cờ SellRawByWeight từ Master sản phẩm) */
+  sellRawByWeight?: boolean;
   /** User tick trên phiếu: bật thì bắt buộc MFG + EXP */
   manageBatch?: boolean;
   /** Dòng tách lô từ dòng PO gốc — có thể xóa */
