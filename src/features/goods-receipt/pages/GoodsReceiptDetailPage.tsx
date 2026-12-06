@@ -1,122 +1,54 @@
-import { useState, useMemo, useEffect, useCallback } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FC } from 'react';
-import { useNavigate, useParams, useSearchParams, useLocation } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
-  PackageCheck,
   ArrowLeft,
-  ShieldCheck,
-  UserCheck,
+  Edit3,
   Loader2,
+  PackageCheck,
+  RotateCcw,
+  XCircle,
 } from 'lucide-react';
-import type {
-  GoodsReceiptListItem,
-  GrnDetailItem,
-  GrnItemDetail,
-  GrnPostSettings,
-  GrnStatus,
-  GrnCostSummary,
-  PoStatusPreview,
-  UserRole,
-} from '../types/grn.types';
+import type { UserRole } from '../types/grn.types';
 import { goodsReceiptApi, type BackendGoodsReceiptDto } from '../api/goodsReceiptApi';
-import { GrnDetailHeaderCard } from '../components/detail/GrnDetailHeaderCard';
-import { GrnProductEntryTable } from '../components/form/GrnProductEntryTable';
-import { GrnCostSummaryCard } from '../components/form/GrnCostSummaryCard';
-import { GrnPostSettingsCard } from '../components/detail/GrnPostSettingsCard';
-import { GrnDetailActionBar } from '../components/detail/GrnDetailActionBar';
-import { GrnDetailSuccessModal } from '../components/detail/GrnDetailSuccessModal';
-import { GrnPrintPreviewModal } from '../components/form/GrnPrintPreviewModal';
+import {
+  getGrnStatusBadgeMeta,
+  groupReceiptLinesForDisplay,
+  normalizeGrnStatus,
+} from '../lib/grnDisplayUtils';
+import { GrnDetailItemsTable } from '../components/detail/GrnDetailItemsTable';
+import { GrnDetailSidebar } from '../components/detail/GrnDetailSidebar';
+import { GrnCancelModal } from '../components/detail/GrnCancelModal';
 import { AdminToast, type ToastState } from '../../admin/components';
 import '../../purchase-order/purchase-order.css';
-
-const mapStatus = (status: string): GrnStatus => {
-  if (status === 'COMPLETED') return 'CONFIRMED';
-  return (status as GrnStatus) || 'DRAFT';
-};
-
-const mapDtoToReceipt = (dto: BackendGoodsReceiptDto): GoodsReceiptListItem => {
-  const createdIso = dto.createdAt || new Date().toISOString();
-  const lines = dto.lines ?? [];
-  return {
-    id: dto.id,
-    code: dto.code,
-    type: 'FROM_PO',
-    typeLabel: 'Nhập trực tiếp',
-    receiveDate: new Date(createdIso).toLocaleString('vi-VN'),
-    rawDate: createdIso.slice(0, 10),
-    branchId: dto.branchId,
-    branchName: dto.branchName || '',
-    supplierId: dto.supplierId,
-    supplierName: dto.supplierName,
-    supplierCode: dto.supplierCode,
-    poReference: '-',
-    lineCount: lines.length,
-    totalAmount: dto.grandTotal,
-    status: mapStatus(dto.status === 'CANCELLED' ? 'COMPLETED' : dto.status),
-    receiverName: dto.createdByName?.trim() || '—',
-    notes: dto.note,
-    items: lines.map((l) => ({
-      id: l.id,
-      productId: l.productId,
-      unitId: l.unitId,
-      conversionRate: l.conversionRate ?? 1,
-      productCode: l.productCode,
-      productName: l.productName,
-      unit: l.unitName,
-      orderedQty: l.receivedQty,
-      receivedQty: l.receivedQty,
-      acceptedQty: l.receivedQty,
-      differenceQty: 0,
-      unitPrice: l.unitPrice,
-      discountAmount: l.discountAmount ?? 0,
-      lineTotal: l.lineAmount,
-      batchCode: l.batchCode,
-      expiryDate: l.expiryDate,
-      hasBatches: Boolean(l.hasBatches),
-      note: l.note,
-    })),
-  };
-};
 
 export const GoodsReceiptDetailPage: FC<{ defaultRole?: UserRole }> = ({
   defaultRole = 'store_owner',
 }) => {
   const navigate = useNavigate();
-  const location = useLocation();
   const { id } = useParams<{ id: string }>();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
 
   const roleParam = searchParams.get('role') as UserRole | null;
-  const [role, setRole] = useState<UserRole>(roleParam || defaultRole);
+  const role: UserRole = roleParam || defaultRole;
   const employeeBranchId = searchParams.get('branch') || '';
 
-  const [receipt, setReceipt] = useState<GoodsReceiptListItem | null>(null);
-  const [discount, setDiscount] = useState(0);
-  const [vatPercent, setVatPercent] = useState(0);
-  const [notes, setNotes] = useState<string>('');
+  const basePath = role === 'employee' ? '/employee/goods-receipts' : '/store-owner/goods-receipts';
+  const roleQuery =
+    role === 'employee'
+      ? `?branch=${encodeURIComponent(employeeBranchId)}&role=employee`
+      : '';
+
+  const [receipt, setReceipt] = useState<BackendGoodsReceiptDto | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [status, setStatus] = useState<GrnStatus>('DRAFT');
-  const [items, setItems] = useState<GrnDetailItem[]>([]);
-
-  // Nhận diện chế độ xác nhận nếu vào URL :id/confirm hoặc param ?mode=confirm hoặc phiếu đang DRAFT
-  const isConfirmRoute = location.pathname.endsWith('/confirm') || searchParams.get('mode') === 'confirm';
-  const isConfirmationMode = isConfirmRoute || status === 'DRAFT';
-
-  const [postSettings, setPostSettings] = useState<GrnPostSettings>({
-    createApInvoice: true,
-    printShelfLabels: true,
-    attachmentName: undefined,
-    attachmentSize: undefined,
-  });
-
+  const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
+  const [isCancelling, setIsCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
-  const [isSuccessModalOpen, setIsSuccessModalOpen] = useState(false);
-  const [isPrintLabelsModalOpen, setIsPrintLabelsModalOpen] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const showToast = (message: string, type: ToastState['type'] = 'success') => {
     setToast({ id: Date.now().toString(), message, type });
-    setTimeout(() => setToast(null), 3000);
+    setTimeout(() => setToast(null), 3500);
   };
 
   const loadReceipt = useCallback(async () => {
@@ -125,380 +57,439 @@ export const GoodsReceiptDetailPage: FC<{ defaultRole?: UserRole }> = ({
     try {
       const dto = await goodsReceiptApi.getGoodsReceiptById(id);
       if (!dto) {
-        showToast('Không tìm thấy phiếu nhập kho.', 'error');
-        navigate(
-          role === 'employee'
-            ? `/employee/goods-receipts?branch=${employeeBranchId}&role=employee`
-            : '/store-owner/goods-receipts'
-        );
+        showToast('Không tìm thấy phiếu nhập hàng.', 'error');
+        navigate(`${basePath}${roleQuery}`);
         return;
       }
-      const mapped = mapDtoToReceipt(dto);
-      setReceipt(mapped);
-      setStatus(mapped.status);
-      setDiscount(dto.discountAmount || 0);
-      setVatPercent(dto.vatPercent || 0);
-      setNotes(dto.note || '');
-      setItems(
-        mapped.items.map((it) => {
-          const retail = it.unitPrice > 0 ? it.unitPrice * 1.35 : 10000;
-          return {
-            ...it,
-            retailPrice: retail,
-            isCatchWeight: false,
-            isGift: it.unitPrice === 0,
-          };
-        })
-      );
+      setReceipt(dto);
     } catch (err: any) {
-      showToast(err.message || 'Không thể tải chi tiết phiếu nhập kho.', 'error');
+      showToast(err?.message || 'Không thể tải chi tiết phiếu nhập hàng.', 'error');
     } finally {
       setIsLoading(false);
     }
-  }, [id, navigate, role, employeeBranchId]);
+  }, [id, basePath, roleQuery, navigate]);
 
   useEffect(() => {
     void loadReceipt();
   }, [loadReceipt]);
 
-  // Cập nhật số lượng và tính toán từng dòng hàng tương tự trang Create
-  const handleItemChange = (itemId: string, field: keyof GrnItemDetail, value: any) => {
-    setItems((prev) =>
-      prev.map((it) => {
-        if (it.id !== itemId) return it;
-        const updated = { ...it, [field]: value };
-        if (field === 'receivedQty') {
-          const received = Number(value) || 0;
-          updated.receivedQty = received;
-          updated.acceptedQty = received;
-          updated.differenceQty = received - updated.orderedQty;
-          updated.lineTotal = received * updated.unitPrice;
-        }
-        if (field === 'acceptedQty') {
-          const accepted = Number(value) || 0;
-          updated.acceptedQty = accepted;
-          updated.differenceQty = accepted - updated.orderedQty;
-          updated.lineTotal = accepted * updated.unitPrice;
-        }
-        if (field === 'unitPrice') {
-          updated.lineTotal = (updated.acceptedQty ?? updated.receivedQty) * Number(value);
-        }
-        return updated;
-      })
-    );
-  };
-
-  const costs: GrnCostSummary = useMemo(() => {
-    const goodsTotal = items.reduce(
-      (sum, it) => sum + (it.acceptedQty !== undefined ? it.acceptedQty : it.receivedQty || 0) * (it.unitPrice || 0),
-      0
-    );
-    const subtotalAfterDiscount = Math.max(0, goodsTotal - discount);
-    const vatAmount = Math.round(subtotalAfterDiscount * (vatPercent / 100));
-    const grandTotal = subtotalAfterDiscount + vatAmount;
-    return { goodsTotal, landedCost: 0, discountAmount: discount, vatPercent, vatAmount, grandTotal };
-  }, [items, discount, vatPercent]);
-
-  const totalLabels = useMemo(
-    () => items.reduce((sum, it) => sum + Math.ceil(it.acceptedQty ?? it.receivedQty ?? 0), 0),
-    [items]
+  const groupedItems = useMemo(
+    () => groupReceiptLinesForDisplay(receipt?.lines ?? []),
+    [receipt?.lines]
   );
 
-  const poStatusPreview: PoStatusPreview = 'COMPLETED';
+  const canonicalStatus = normalizeGrnStatus(receipt?.status);
+  const statusBadge = getGrnStatusBadgeMeta(canonicalStatus);
 
-  const handleToggleRole = (newRole: UserRole) => {
-    setRole(newRole);
-    const newParams = new URLSearchParams(searchParams);
-    newParams.set('role', newRole);
-    if (newRole === 'employee') {
-      if (employeeBranchId) newParams.set('branch', employeeBranchId);
-    } else {
-      newParams.delete('branch');
-    }
-    setSearchParams(newParams, { replace: true });
+  const handleBackToList = () => {
+    navigate(`${basePath}${roleQuery}`);
   };
 
-  const handlePostSettingChange = (key: keyof GrnPostSettings, value: boolean) => {
-    setPostSettings((prev) => ({ ...prev, [key]: value }));
+  const handleContinueDraft = () => {
+    if (!receipt) return;
+    navigate(`${basePath}/${receipt.id}/edit${roleQuery}`);
   };
 
-    const proceedCompleteGrn = async () => {
-      if (!receipt) return;
-      setIsSubmitting(true);
-      try {
-        await goodsReceiptApi.completeGoodsReceipt(receipt.id, notes);
-        setStatus('CONFIRMED');
-        setIsSuccessModalOpen(true);
-        showToast(`Đã hoàn tất phiếu ${receipt.code}. Tồn kho đã cập nhật.`, 'success');
-      } catch (err: any) {
-        showToast(err.response?.data?.message || err.message || 'Hoàn tất phiếu thất bại.', 'error');
-      } finally {
-        setIsSubmitting(false);
-      }
-    };
+  const handleOpenReturn = () => {
+    if (!receipt) return;
+    navigate(`${basePath}/${receipt.id}/return${roleQuery}`);
+  };
 
-    const handleConfirmClick = () => {
-      void proceedCompleteGrn();
-    };
-
-    const handleBackToEdit = () => {
-      if (!receipt) return;
-      const editUrl =
-        role === 'employee'
-          ? `/employee/goods-receipts/${receipt.id}?branch=${employeeBranchId}&role=employee`
-          : `/store-owner/goods-receipts/${receipt.id}`;
-      navigate(editUrl);
-    };
-
-    const handleBackToList = () => {
-      navigate(
-        role === 'employee'
-          ? `/employee/goods-receipts?branch=${employeeBranchId}&role=employee`
-          : '/store-owner/goods-receipts'
+  const handleConfirmCancel = async (reason: string) => {
+    if (!receipt) return;
+    setIsCancelling(true);
+    setCancelError(null);
+    try {
+      const updated = await goodsReceiptApi.cancelGoodsReceipt(
+        receipt.id,
+        reason,
+        receipt.rowVersion
       );
-    };
-
-    const handlePrintGrn = () => {
-      window.print();
-    };
-
-    if (isLoading || !receipt) {
-      return (
-        <div style={{ padding: 48, display: 'flex', justifyContent: 'center', gap: 8, color: '#64748b' }}>
-          <Loader2 size={18} className="animate-spin" />
-          Đang tải chi tiết phiếu nhập kho...
-        </div>
-      );
+      setReceipt(updated);
+      setIsCancelModalOpen(false);
+      showToast(`Đã hủy phiếu nhập ${updated.code}.`, 'success');
+    } catch (err: any) {
+      setCancelError(err?.message || 'Không thể hủy phiếu nhập hàng.');
+    } finally {
+      setIsCancelling(false);
     }
+  };
 
-    const isReadOnly = !isConfirmationMode && (status === 'CONFIRMED' || status === 'COMPLETED');
-
+  if (isLoading) {
     return (
+      <div style={{ padding: 48, display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 8, color: '#64748b' }}>
+        <Loader2 size={18} className="animate-spin" />
+        <span>Đang tải chi tiết phiếu nhập hàng...</span>
+      </div>
+    );
+  }
+
+  if (!receipt) {
+    return (
+      <div style={{ padding: 48, textAlign: 'center', color: '#64748b' }}>
+        <p style={{ marginBottom: 12 }}>Không tìm thấy phiếu nhập hàng.</p>
+        <button type="button" onClick={handleBackToList} className="po-btn po-btn-secondary">
+          Quay lại danh sách
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      style={{
+        padding: '10px 14px 12px',
+        backgroundColor: '#f8fafc',
+        height: 'calc(100vh - 60px)',
+        maxHeight: 'calc(100vh - 60px)',
+        boxSizing: 'border-box',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 10,
+        overflow: 'hidden',
+      }}
+    >
+      <AdminToast toast={toast} onClose={() => setToast(null)} />
+
+      {/* Top Header */}
       <div
         style={{
-          padding: '16px 24px 32px 24px',
-          backgroundColor: '#f8fafc',
-          minHeight: 'calc(100vh - 60px)',
           display: 'flex',
-          flexDirection: 'column',
-          gap: 14,
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 10,
+          flexShrink: 0,
         }}
       >
-        <AdminToast toast={toast} onClose={() => setToast(null)} />
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+          <button
+            type="button"
+            onClick={handleBackToList}
+            style={{
+              width: 34,
+              height: 34,
+              borderRadius: 8,
+              border: '1px solid #cbd5e1',
+              backgroundColor: '#ffffff',
+              color: '#334155',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer',
+              flexShrink: 0,
+            }}
+            title="Quay lại danh sách nhập hàng"
+          >
+            <ArrowLeft size={16} />
+          </button>
 
-        {/* ── TOP TITLE & ROLE SWITCHER BAR ── */}
+          <h1
+            style={{
+              fontSize: 18,
+              fontWeight: 800,
+              color: '#0f172a',
+              margin: 0,
+              display: 'flex',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: 8,
+            }}
+          >
+            <PackageCheck size={20} color="#0d9488" />
+            <span>Chi tiết phiếu nhập hàng</span>
+            <span
+              style={{
+                fontFamily: "'JetBrains Mono', Consolas, monospace",
+                fontSize: 15,
+                color: '#0d9488',
+              }}
+            >
+              {receipt.code}
+            </span>
+            <span
+              style={{
+                padding: '2px 10px',
+                borderRadius: 6,
+                fontSize: 11.5,
+                fontWeight: 700,
+                color: statusBadge.color,
+                backgroundColor: statusBadge.bg,
+                border: `1px solid ${statusBadge.border}`,
+              }}
+            >
+              {statusBadge.label}
+            </span>
+          </h1>
+        </div>
+      </div>
+
+      {/* Main 2-column content (2/3 Left Table — 1/3 Right General & Payment Info) */}
+      <div
+        style={{
+          flex: 1,
+          minHeight: 0,
+          display: 'grid',
+          gridTemplateColumns: 'minmax(0, 2fr) minmax(320px, 1fr)',
+          gap: 14,
+          overflow: 'hidden',
+        }}
+      >
         <div
           style={{
             display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: 12,
+            flexDirection: 'column',
+            minWidth: 0,
+            minHeight: 0,
+            overflow: 'hidden',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <button
-              type="button"
-              onClick={handleBackToList}
-              style={{
-                width: 34,
-                height: 34,
-                borderRadius: 8,
-                border: '1px solid #cbd5e1',
-                backgroundColor: '#ffffff',
-                color: '#334155',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                cursor: 'pointer',
-              }}
-              title="Quay lại danh sách phiếu nhập kho"
-            >
-              <ArrowLeft size={16} />
-            </button>
+          <GrnDetailItemsTable items={groupedItems} subTotal={receipt.subTotal} />
+        </div>
 
-            <div>
-              <h1
-                style={{
-                  fontSize: 18,
-                  fontWeight: 800,
-                  color: '#0f172a',
-                  margin: 0,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 8,
-                }}
-              >
-                <PackageCheck size={20} color="#0d9488" />
-                <span>
-                  {isConfirmationMode
-                    ? 'Xác nhận tổng quan phiếu nhập kho (Confirm GRN Summary)'
-                    : `Chi tiết phiếu nhập kho ${receipt.code}`}
-                </span>
-              </h1>
-              <p style={{ margin: '2px 0 0 0', fontSize: 12.5, color: '#64748b' }}>
-                {isConfirmationMode
-                    ? 'Đối soát số lượng thực nhận, kiểm tra tình trạng hàng hóa và xác nhận cập nhật kho chi nhánh'
-                    : 'Lịch sử nhập kho, thông tin lô FEFO và chứng từ công nợ liên kết'}
-              </p>
-            </div>
-          </div>
+        <aside
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            minWidth: 0,
+            minHeight: 0,
+            gap: 10,
+            overflowY: 'auto',
+            paddingRight: 2,
+          }}
+        >
+          <GrnDetailSidebar receipt={receipt} />
 
-          {defaultRole !== 'store_owner' && (
+          {/* Khu vực thao tác nằm ngay dưới Thông tin thanh toán (đồng bộ layout /goods-receipts/create) */}
           <div
             style={{
+              padding: '12px 14px',
+              borderRadius: 10,
+              border: '1px solid #e2e8f0',
+              backgroundColor: '#ffffff',
+              boxShadow: '0 1px 3px rgba(15, 23, 42, 0.05)',
               display: 'flex',
-              alignItems: 'center',
-              backgroundColor: '#f1f5f9',
-              padding: 2,
-              borderRadius: 8,
-              border: '1px solid #cbd5e1',
+              flexDirection: 'column',
+              gap: 8,
+              flexShrink: 0,
             }}
           >
-            <button
-              type="button"
-              onClick={() => handleToggleRole('store_owner')}
-              style={{
-                height: 28,
-                padding: '0 10px',
-                fontSize: 12,
-                fontWeight: role === 'store_owner' ? 700 : 500,
-                backgroundColor: role === 'store_owner' ? '#ffffff' : 'transparent',
-                color: role === 'store_owner' ? '#0f766e' : '#475569',
-                borderRadius: 6,
-                border: 'none',
-                boxShadow: role === 'store_owner' ? '0 1px 2px rgba(0,0,0,0.08)' : 'none',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 5,
-              }}
-            >
-              <ShieldCheck size={14} />
-              <span>Chủ cửa hàng</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleToggleRole('employee')}
-              style={{
-                height: 28,
-                padding: '0 10px',
-                fontSize: 12,
-                fontWeight: role === 'employee' ? 700 : 500,
-                backgroundColor: role === 'employee' ? '#ffffff' : 'transparent',
-                color: role === 'employee' ? '#059669' : '#475569',
-                borderRadius: 6,
-                border: 'none',
-                boxShadow: role === 'employee' ? '0 1px 2px rgba(0,0,0,0.08)' : 'none',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 5,
-              }}
-            >
-              <UserCheck size={14} />
-              <span>Thủ kho</span>
-            </button>
+            {canonicalStatus === 'COMPLETED' && (
+              <>
+                <button
+                  type="button"
+                  onClick={handleOpenReturn}
+                  style={{
+                    width: '100%',
+                    height: 36,
+                    padding: '0 14px',
+                    borderRadius: 8,
+                    border: 'none',
+                    backgroundColor: 'var(--blue-primary, #0f766e)',
+                    color: '#ffffff',
+                    fontSize: 13,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 6,
+                    boxShadow: '0 2px 6px rgba(15, 118, 110, 0.25)',
+                  }}
+                >
+                  <RotateCcw size={15} />
+                  <span>Trả hàng nhập</span>
+                </button>
+
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                    gap: 8,
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCancelError(null);
+                      setIsCancelModalOpen(true);
+                    }}
+                    style={{
+                      height: 34,
+                      padding: '0 10px',
+                      borderRadius: 8,
+                      border: '1px solid #dc2626',
+                      backgroundColor: '#ffffff',
+                      color: '#dc2626',
+                      fontSize: 12.5,
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 5,
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    <XCircle size={14} />
+                    <span>Hủy phiếu nhập</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleBackToList}
+                    style={{
+                      height: 34,
+                      padding: '0 10px',
+                      borderRadius: 8,
+                      border: '1px solid #cbd5e1',
+                      backgroundColor: '#ffffff',
+                      color: '#334155',
+                      fontSize: 12.5,
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 5,
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    <ArrowLeft size={14} />
+                    <span>Quay lại</span>
+                  </button>
+                </div>
+              </>
+            )}
+
+            {canonicalStatus === 'DRAFT' && (
+              <>
+                <button
+                  type="button"
+                  onClick={handleContinueDraft}
+                  style={{
+                    width: '100%',
+                    height: 36,
+                    padding: '0 14px',
+                    borderRadius: 8,
+                    border: 'none',
+                    backgroundColor: 'var(--blue-primary, #0f766e)',
+                    color: '#ffffff',
+                    fontSize: 13,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 6,
+                    boxShadow: '0 2px 6px rgba(15, 118, 110, 0.25)',
+                  }}
+                >
+                  <Edit3 size={15} />
+                  <span>Tiếp tục nhập hàng</span>
+                </button>
+
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                    gap: 8,
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCancelError(null);
+                      setIsCancelModalOpen(true);
+                    }}
+                    style={{
+                      height: 34,
+                      padding: '0 10px',
+                      borderRadius: 8,
+                      border: '1px solid #dc2626',
+                      backgroundColor: '#ffffff',
+                      color: '#dc2626',
+                      fontSize: 12.5,
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 5,
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    <XCircle size={14} />
+                    <span>Hủy phiếu nhập</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleBackToList}
+                    style={{
+                      height: 34,
+                      padding: '0 10px',
+                      borderRadius: 8,
+                      border: '1px solid #cbd5e1',
+                      backgroundColor: '#ffffff',
+                      color: '#334155',
+                      fontSize: 12.5,
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 5,
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    <ArrowLeft size={14} />
+                    <span>Quay lại</span>
+                  </button>
+                </div>
+              </>
+            )}
+
+            {canonicalStatus === 'CANCELLED' && (
+              <button
+                type="button"
+                onClick={handleBackToList}
+                style={{
+                  width: '100%',
+                  height: 36,
+                  padding: '0 14px',
+                  borderRadius: 8,
+                  border: '1px solid #cbd5e1',
+                  backgroundColor: '#ffffff',
+                  color: '#334155',
+                  fontSize: 13,
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 6,
+                }}
+              >
+                <ArrowLeft size={15} />
+                <span>Quay lại</span>
+              </button>
+            )}
           </div>
-          )}
-        </div>
-
-        {/* ── 1. HEADER CARD (Thông tin chung & Đối soát Đơn PO gốc) ── */}
-        <GrnDetailHeaderCard
-          grnNo={receipt.code}
-          branchName={receipt.branchName}
-          branchCode={receipt.branchId}
-          supplierName={receipt.supplierName}
-          supplierCode={receipt.supplierCode}
-          poReference={receipt.poReference}
-          receiverName={receipt.receiverName}
-          confirmedByName={receipt.confirmedByName}
-          status={status}
-          goodsTotal={costs.goodsTotal}
-          discount={costs.discountAmount}
-          vatPercent={costs.vatPercent}
-          grandTotal={costs.grandTotal}
-          paymentTerm="CREDIT_30"
-          receiptTime={receipt.receiveDate}
-          isConfirmationMode={isConfirmationMode}
-        />
-
-          {/* ── 2. UNIFIED PRODUCT ENTRY & RECONCILIATION TABLE (Chuẩn UI của Create) ── */}
-      <GrnProductEntryTable
-          items={items}
-          readOnly={isReadOnly}
-          onItemChange={handleItemChange}
-        />
-
-        {/* ── 3. COST SUMMARY & POST SETTINGS (2 Columns) ── */}
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(380px, 1fr))',
-            gap: 14,
-          }}
-        >
-          <GrnCostSummaryCard
-            notes={notes}
-            costs={costs}
-            readOnly={isReadOnly}
-            onNotesChange={setNotes}
-            onDiscountChange={setDiscount}
-            onVatPercentChange={setVatPercent}
-          />
-
-          <GrnPostSettingsCard
-            settings={postSettings}
-            grandTotal={costs.grandTotal}
-            totalLabels={totalLabels}
-            onSettingChange={handlePostSettingChange}
-            readOnly={isReadOnly}
-          />
-        </div>
-
-        {/* ── 4. STICKY ACTION BAR ── */}
-        <GrnDetailActionBar
-          status={status}
-          isConfirmationMode={isConfirmationMode}
-          isSubmitting={isSubmitting}
-          onBackToEdit={handleBackToEdit}
-          onBackToList={handleBackToList}
-          onConfirmGrn={handleConfirmClick}
-          onPrintGrn={handlePrintGrn}
-          onPrintLabels={() => setIsPrintLabelsModalOpen(true)}
-        />
-
-        {/* ── 5. SUCCESS RESULT MODAL ── */}
-        <GrnDetailSuccessModal
-          isOpen={isSuccessModalOpen}
-          grnNo={receipt.code}
-          poReference={receipt.poReference}
-          supplierName={receipt.supplierName}
-          grandTotal={costs.grandTotal}
-          totalLabels={totalLabels}
-          poStatusPreview={poStatusPreview}
-          onClose={() => setIsSuccessModalOpen(false)}
-          onGoToList={handleBackToList}
-          onPrintGrn={handlePrintGrn}
-          onPrintLabels={() => {
-            setIsSuccessModalOpen(false);
-            setIsPrintLabelsModalOpen(true);
-          }}
-        />
-
-        {/* ── 7. PRINT LABELS PREVIEW MODAL ── */}
-        <GrnPrintPreviewModal
-          isOpen={isPrintLabelsModalOpen}
-          grnNo={receipt.code}
-          items={items}
-          onClose={() => setIsPrintLabelsModalOpen(false)}
-          onPrint={() => {
-            setIsPrintLabelsModalOpen(false);
-            showToast(`Đã gửi lệnh in ${totalLabels} tem dán kệ thành công!`, 'success');
-          }}
-        />
+        </aside>
       </div>
-    );
-  };
 
-  export default GoodsReceiptDetailPage;
+      {/* Cancel Confirmation Modal */}
+      <GrnCancelModal
+        isOpen={isCancelModalOpen}
+        grnCode={receipt.code}
+        status={canonicalStatus}
+        isSubmitting={isCancelling}
+        serverError={cancelError}
+        onClose={() => setIsCancelModalOpen(false)}
+        onConfirm={handleConfirmCancel}
+      />
+    </div>
+  );
+};
+
+export default GoodsReceiptDetailPage;

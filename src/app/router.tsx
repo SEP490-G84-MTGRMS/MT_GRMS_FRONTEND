@@ -19,6 +19,8 @@ import {
 import {
   GoodsReceiptListPage,
   GoodsReceiptFormPage,
+  GoodsReceiptDetailPage,
+  GoodsReceiptReturnPage,
 } from '../features/goods-receipt';
 
 // 2c. Batch & Expiry Feature (FE-02 / UI-02-01)
@@ -440,8 +442,12 @@ export const router = createBrowserRouter([
         element: <GoodsReceiptFormPage defaultRole="store_owner" />,
       },
       {
+        path: 'goods-receipts/:id/return',
+        element: <GoodsReceiptReturnPage defaultRole="store_owner" />,
+      },
+      {
         path: 'goods-receipts/:id',
-        element: <GoodsReceiptFormPage defaultRole="store_owner" />,
+        element: <GoodsReceiptDetailPage defaultRole="store_owner" />,
       },
       {
         path: 'goods-receipts/:id/confirm',

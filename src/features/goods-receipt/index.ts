@@ -7,3 +7,4 @@ export * from './components/GrnDetailDrawer';
 export * from './pages/GoodsReceiptListPage';
 export * from './pages/GoodsReceiptFormPage';
 export * from './pages/GoodsReceiptDetailPage';
+export * from './pages/GoodsReceiptReturnPage';
