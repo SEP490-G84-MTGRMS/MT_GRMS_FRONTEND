@@ -1,22 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FC, MouseEvent } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import {
-  ArrowLeft,
-  Building2,
-  RotateCcw,
-  Search,
-} from 'lucide-react';
+import { ArrowLeft, Building2, RotateCcw, Search } from 'lucide-react';
 import { AdminToast, type ToastState } from '../../admin/components';
 import type { InvoiceDTO } from '../types/inventory.types';
 import type { Product, ReceiptData } from '../types/pos.types';
 import {
-  posOrderApi,
-  extractPosApiError,
   collectReturnRecords,
+  extractPosApiError,
   isRetailInvoiceOrder,
   mapBackendOrderToInvoice,
   parseOrderDateToLocal,
+  posOrderApi,
   type ReturnRecord,
 } from '../api/posOrderApi';
 import { posShiftApi } from '../api/posShiftApi';
@@ -34,32 +29,6 @@ import './invoice-management-list.css';
 type OrderTimePreset = 'all' | 'today' | 'yesterday' | 'week' | 'month';
 type PaymentMethodFilter = 'ALL' | 'VIETQR' | 'CASH' | 'DEBT' | 'CREDIT' | 'MIXED';
 type InvoiceStatusFilter = 'ALL' | 'COMPLETED' | 'CANCELLED' | 'RETURNED' | 'PENDING_PAYMENT';
-
-/** Kiểm tra thời gian đơn hàng có nằm trong bộ lọc thời gian chọn hay không. */
-const matchesTimePreset = (rawDate: string | undefined, preset: OrderTimePreset): boolean => {
-  if (preset === 'all') return true;
-  const d = parseOrderDateToLocal(rawDate);
-  if (!d) return false;
-  const now = new Date();
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
-  const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
-  if (preset === 'today') return d >= startOfToday && d <= endOfToday;
-  if (preset === 'yesterday') {
-    const startYesterday = new Date(startOfToday);
-    startYesterday.setDate(startYesterday.getDate() - 1);
-    return d >= startYesterday && d <= new Date(startOfToday.getTime() - 1);
-  }
-  if (preset === 'week') {
-    const diffToMonday = now.getDay() === 0 ? 6 : now.getDay() - 1;
-    const startOfWeek = new Date(startOfToday);
-    startOfWeek.setDate(startOfWeek.getDate() - diffToMonday);
-    return d >= startOfWeek && d <= endOfToday;
-  }
-  if (preset === 'month') {
-    return d >= new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0) && d <= endOfToday;
-  }
-  return true;
-};
 
 interface BranchOption {
   id: string;
@@ -92,67 +61,144 @@ const INVOICE_STATUS_OPTIONS: Array<{ value: InvoiceStatusFilter; label: string 
   { value: 'RETURNED', label: 'Đã đổi/trả' },
 ];
 
+const isCanceledRequestError = (err: unknown): boolean => {
+  const e = err as { name?: string; code?: string } | null;
+  return e?.name === 'CanceledError' || e?.name === 'AbortError' || e?.code === 'ERR_CANCELED';
+};
+
+/** Kiểm tra thời gian hóa đơn có nằm trong bộ lọc thời gian chọn hay không. */
+const matchesTimePreset = (rawDate: string | undefined, preset: OrderTimePreset): boolean => {
+  if (preset === 'all') return true;
+  const d = parseOrderDateToLocal(rawDate);
+  if (!d) return false;
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+  const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+  if (preset === 'today') return d >= startOfToday && d <= endOfToday;
+  if (preset === 'yesterday') {
+    const startYesterday = new Date(startOfToday);
+    startYesterday.setDate(startYesterday.getDate() - 1);
+    return d >= startYesterday && d <= new Date(startOfToday.getTime() - 1);
+  }
+  if (preset === 'week') {
+    const startOfWeek = new Date(startOfToday);
+    startOfWeek.setDate(startOfWeek.getDate() - (now.getDay() === 0 ? 6 : now.getDay() - 1));
+    return d >= startOfWeek && d <= endOfToday;
+  }
+  if (preset === 'month') return d >= new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0) && d <= endOfToday;
+  return true;
+};
+
 const isBranchMatching = (filterId: string, itemBranchId?: string): boolean =>
   filterId === 'ALL' || Boolean(itemBranchId && itemBranchId === filterId);
 
-/** Quản lý hóa đơn. */
+/** Tạo dữ liệu in hóa đơn nhiệt POS-58 từ InvoiceDTO (đồng bộ header cửa hàng với màn /pos). */
+const buildInvoiceReceiptData = (
+  invoice: InvoiceDTO,
+  branch: BranchOption,
+  tenantName?: string,
+  tenantHotline?: string
+): ReceiptData => {
+  const isPartialCredit =
+    Boolean(invoice.debtAmount && invoice.debtAmount > 0) &&
+    invoice.finalPaidAmount > 0 &&
+    !(invoice.paymentSplits && invoice.paymentSplits.length > 0);
+  const resolvedBranchName = invoice.branchName && invoice.branchName !== '—' ? invoice.branchName : branch.name || '';
+  return {
+    orderId: invoice.orderUuid,
+    storeName: tenantName || resolvedBranchName || 'SIÊU THỊ THỰC PHẨM',
+    storeAddress: branch.address || '',
+    storePhone: branch.phone || tenantHotline || '',
+    hotline: tenantHotline || branch.phone || '',
+    orderCode: invoice.invoiceId,
+    createdAt: invoice.createdAt,
+    cashierName: invoice.cashierName,
+    posMachine: 'Quầy #01',
+    branchName: resolvedBranchName,
+    customer: invoice.customerName
+      ? { name: invoice.customerName, phone: invoice.customerPhone || '', address: '', loyaltyPoints: 0 }
+      : null,
+    items: invoice.items.map((it, idx) => ({
+      stt: idx + 1,
+      name: it.productName,
+      quantity: it.quantity,
+      unitPrice: it.isGift ? 0 : Math.round(it.unitPrice),
+      totalAmount: it.isGift ? 0 : Math.round(it.totalAmount),
+      isGift: Boolean(it.isGift),
+    })),
+    totalItemAmount: Math.round(invoice.totalMerchandiseAmount),
+    itemDiscountAmount: 0,
+    orderDiscountAmount:
+      invoice.promotionDiscountAmount && invoice.promotionDiscountAmount > 0
+        ? Math.round(invoice.promotionDiscountAmount)
+        : Math.max(0, Math.round(invoice.totalDiscount - (invoice.voucherDiscountAmount || 0) - (invoice.pointsDiscountAmount || 0))),
+    voucherDiscountAmount: invoice.voucherDiscountAmount || undefined,
+    appliedVoucherCode: invoice.appliedVoucherCode || undefined,
+    appliedPromotionSummary: invoice.appliedPromotionSummary || undefined,
+    pointsDiscountAmount: invoice.pointsDiscountAmount || 0,
+    pointsRedeemed: invoice.pointsRedeemed || undefined,
+    vatAmount: 0,
+    finalAmount: invoice.finalPaidAmount + (invoice.debtAmount || 0),
+    finalAmountInWords: '',
+    paymentMethodText: isPartialCredit ? 'Ghi nợ · Trả trước một phần' : invoice.paymentMethodLabel || 'Tiền mặt',
+    paymentSplits:
+      invoice.paymentSplits && invoice.paymentSplits.length > 0
+        ? invoice.paymentSplits.map((s) => ({
+            method: s.method === 'VIETQR' || s.method === 'BANK' ? 'BANK' : s.method === 'DEBT' || s.method === 'CREDIT' ? 'CREDIT' : 'CASH',
+            amount: s.amount,
+          }))
+        : undefined,
+    cashTendered: invoice.finalPaidAmount,
+    debtAmount: invoice.debtAmount || undefined,
+    earnedPoints: 0,
+  };
+};
+
+/** Màn hình Quản lý hóa đơn bán hàng, xem chi tiết, in lại hóa đơn, hủy đơn chờ và đổi/trả hàng. */
 export const InvoiceManagementPage: FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
-  const urlSearch =
-    searchParams.get('search') || searchParams.get('keyword') || searchParams.get('orderId') || '';
+  const urlSearch = searchParams.get('search') || searchParams.get('keyword') || searchParams.get('orderId') || '';
   const showPendingPayments = searchParams.get('status') === 'PENDING_PAYMENT';
   const pendingBranchId = searchParams.get('branchId');
-
   const salesPath = location.pathname.startsWith('/employee') ? '/employee/pos' : '/pos';
 
   const { user } = useAuthStore();
   const currentTenantId = user?.tenantId;
   const isStoreOwner = user?.role === 'STORE_OWNER' || user?.role === 'ADMIN';
 
-  // Tab & bộ lọc
+  // Bộ lọc & dữ liệu
   const [draftSearchQuery, setDraftSearchQuery] = useState('');
   const [draftCustomerQuery, setDraftCustomerQuery] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [customerQuery, setCustomerQuery] = useState('');
   const [timePreset, setTimePreset] = useState<OrderTimePreset>('all');
   const [paymentMethodFilter, setPaymentMethodFilter] = useState<PaymentMethodFilter>('ALL');
-  const [statusFilter, setStatusFilter] = useState<InvoiceStatusFilter>(
-    showPendingPayments ? 'PENDING_PAYMENT' : 'ALL'
-  );
+  const [statusFilter, setStatusFilter] = useState<InvoiceStatusFilter>(showPendingPayments ? 'PENDING_PAYMENT' : 'ALL');
 
-  // Dữ liệu chi nhánh & ca làm việc
   const [dbBranches, setDbBranches] = useState<BranchOption[]>([]);
   const assignedBranch: BranchOption = useMemo(() => {
     const id = user?.branchId || '';
     return dbBranches.find((b) => b.id === id) || { id, name: 'Chi nhánh được phân công' };
   }, [user?.branchId, dbBranches]);
-  const [branchFilter, setBranchFilter] = useState<string>(
-    () => pendingBranchId || (isStoreOwner ? 'ALL' : assignedBranch.id)
-  );
+  const [branchFilter, setBranchFilter] = useState<string>(() => pendingBranchId || (isStoreOwner ? 'ALL' : assignedBranch.id));
   const [activeShiftCash, setActiveShiftCash] = useState<number | undefined>(undefined);
+  const shiftRequestIdRef = useRef(0);
 
-  // Dữ liệu đơn hàng & danh mục phục vụ modal
   const [invoices, setInvoices] = useState<InvoiceDTO[]>([]);
-  const [returnRecordsByOrder, setReturnRecordsByOrder] = useState<Record<string, ReturnRecord[]>>(
-    {}
-  );
+  const [returnRecordsByOrder, setReturnRecordsByOrder] = useState<Record<string, ReturnRecord[]>>({});
   const [isLoadingOrders, setIsLoadingOrders] = useState(false);
   const [ordersLoadError, setOrdersLoadError] = useState<string | null>(null);
   const ordersRequestIdRef = useRef(0);
+  const ordersAbortRef = useRef<AbortController | null>(null);
 
   const [exchangeBranchProducts, setExchangeBranchProducts] = useState<Product[]>([]);
-
-  // Trạng thái các modal & dialog
+  const [refundingOrderId, setRefundingOrderId] = useState<string | null>(null);
   const [printingInvoice, setPrintingInvoice] = useState<InvoiceDTO | null>(null);
   const [cancelModalInvoice, setCancelModalInvoice] = useState<InvoiceDTO | null>(null);
-  const [returnExchangeModalInvoice, setReturnExchangeModalInvoice] = useState<InvoiceDTO | null>(
-    null
-  );
+  const [returnExchangeModalInvoice, setReturnExchangeModalInvoice] = useState<InvoiceDTO | null>(null);
   const [detailReturnRecord, setDetailReturnRecord] = useState<ReturnRecord | null>(null);
-
-  // Thông báo Toast
   const [toast, setToast] = useState<ToastState | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -162,77 +208,74 @@ export const InvoiceManagementPage: FC = () => {
     toastTimerRef.current = setTimeout(() => setToast(null), 3500);
   }, []);
 
-  useEffect(
-    () => () => {
-      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-    },
-    []
-  );
+  useEffect(() => () => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    ordersAbortRef.current?.abort();
+    ordersRequestIdRef.current += 1;
+    shiftRequestIdRef.current += 1;
+  }, []);
 
   // Nạp danh sách chi nhánh theo tenant
   useEffect(() => {
-    let isMounted = true;
+    let mounted = true;
     setDbBranches([]);
-    employeeApi
-      .getBranches()
-      .then((list) => {
-        if (isMounted && list && list.length > 0) {
-          setDbBranches(list);
-        }
-      })
-      .catch(() => {});
-    return () => {
-      isMounted = false;
-    };
+    employeeApi.getBranches().then((list) => { if (mounted && list?.length) setDbBranches(list); }).catch(() => {});
+    return () => { mounted = false; };
   }, [currentTenantId]);
 
-  // Đồng bộ bộ lọc chi nhánh theo quyền tài khoản
   useEffect(() => {
-    if (isStoreOwner) {
-      setBranchFilter(pendingBranchId || 'ALL');
-    } else {
-      setBranchFilter(assignedBranch.id);
-    }
+    setBranchFilter(isStoreOwner ? pendingBranchId || 'ALL' : assignedBranch.id);
   }, [isStoreOwner, assignedBranch.id, pendingBranchId]);
 
-  const refreshActiveShift = useCallback(() => {
-    const targetBranchId = branchFilter !== 'ALL' ? branchFilter : assignedBranch.id;
-    setActiveShiftCash(undefined);
-    if (!targetBranchId || targetBranchId === 'ALL') return;
-    posShiftApi
-      .getCurrentShift(targetBranchId)
-      .then((s) => {
-        setActiveShiftCash(s?.expectedCash);
-      })
-      .catch(() => {});
-  }, [branchFilter, assignedBranch.id]);
+  useEffect(() => {
+    if (showPendingPayments) setStatusFilter('PENDING_PAYMENT');
+  }, [showPendingPayments]);
 
   useEffect(() => {
-    refreshActiveShift();
-  }, [refreshActiveShift]);
+    if (!urlSearch) return;
+    setDraftSearchQuery(urlSearch);
+    setSearchQuery(urlSearch);
+    setStatusFilter('ALL');
+    setPaymentMethodFilter('ALL');
+  }, [urlSearch]);
 
+  // Nạp số dư tiền mặt két ca theo chi nhánh đang mở đổi/trả hoặc đang lọc
+  const activeShiftTargetBranchId = returnExchangeModalInvoice?.branchId || (branchFilter !== 'ALL' ? branchFilter : assignedBranch.id);
+  const refreshActiveShift = useCallback(() => {
+    const requestId = ++shiftRequestIdRef.current;
+    setActiveShiftCash(undefined);
+    if (!activeShiftTargetBranchId || activeShiftTargetBranchId === 'ALL') return;
+    posShiftApi
+      .getCurrentShift(activeShiftTargetBranchId)
+      .then((shift) => { if (requestId === shiftRequestIdRef.current) setActiveShiftCash(shift?.expectedCash); })
+      .catch(() => { if (requestId === shiftRequestIdRef.current) setActiveShiftCash(undefined); });
+  }, [activeShiftTargetBranchId]);
+
+  useEffect(() => { refreshActiveShift(); }, [refreshActiveShift]);
+
+  /** Tải danh sách hóa đơn và gom nhóm lịch sử phiếu đổi/trả (hủy request cũ bằng AbortController). */
   const loadOrders = useCallback(async () => {
+    ordersAbortRef.current?.abort();
+    const controller = new AbortController();
+    ordersAbortRef.current = controller;
+
     const requestId = ++ordersRequestIdRef.current;
     setIsLoadingOrders(true);
     setOrdersLoadError(null);
     try {
-      const res = await posOrderApi.getOrders(
-        showPendingPayments
-          ? { status: 'PendingPayment', branchId: pendingBranchId || undefined, pageSize: 100 }
-          : { pageSize: 500 }
-      );
+      const query = showPendingPayments
+        ? { status: 'PendingPayment', branchId: pendingBranchId || undefined, pageSize: 100 }
+        : { pageSize: 500 };
+      const res = await posOrderApi.getOrders(query, controller.signal);
       if (requestId !== ordersRequestIdRef.current) return;
       const items = res?.items ?? [];
       setReturnRecordsByOrder(collectReturnRecords(items));
       setInvoices(items.filter(isRetailInvoiceOrder).map(mapBackendOrderToInvoice));
     } catch (err: unknown) {
-      if (requestId !== ordersRequestIdRef.current) return;
-      console.warn('Fetch orders error:', err);
+      if (requestId !== ordersRequestIdRef.current || isCanceledRequestError(err)) return;
       setOrdersLoadError(extractPosApiError(err, 'Không thể tải danh sách đơn hàng.'));
     } finally {
-      if (requestId === ordersRequestIdRef.current) {
-        setIsLoadingOrders(false);
-      }
+      if (requestId === ordersRequestIdRef.current) setIsLoadingOrders(false);
     }
   }, [showPendingPayments, pendingBranchId]);
 
@@ -242,45 +285,23 @@ export const InvoiceManagementPage: FC = () => {
     void loadOrders();
   }, [loadOrders, currentTenantId]);
 
-  // Nạp danh mục sản phẩm đúng chi nhánh của đơn gốc khi mở modal Đổi/Trả
+  // Nạp danh mục sản phẩm đúng chi nhánh của hóa đơn gốc khi mở modal Đổi/Trả
   useEffect(() => {
-    let mounted = true;
-    if (returnExchangeModalInvoice?.branchId) {
-      posOrderApi
-        .getAllProducts(returnExchangeModalInvoice.branchId)
-        .then((prods) => {
-          if (mounted) setExchangeBranchProducts(prods || []);
-        })
-        .catch(() => {
-          if (mounted) setExchangeBranchProducts([]);
-        });
-    } else {
-      setExchangeBranchProducts([]);
-    }
-    return () => {
-      mounted = false;
-    };
+    const branchId = returnExchangeModalInvoice?.branchId;
+    setExchangeBranchProducts([]);
+    if (!branchId) return;
+    const controller = new AbortController();
+    posOrderApi
+      .getAllProducts(branchId, controller.signal)
+      .then((prods) => { if (!controller.signal.aborted) setExchangeBranchProducts(prods || []); })
+      .catch(() => { if (!controller.signal.aborted) setExchangeBranchProducts([]); });
+    return () => controller.abort();
   }, [returnExchangeModalInvoice?.branchId]);
-
-  // Đồng bộ tab & từ khóa tìm kiếm từ URL query params
-  useEffect(() => {
-    if (urlSearch) {
-      setDraftSearchQuery(urlSearch);
-      setSearchQuery(urlSearch);
-      setStatusFilter('ALL');
-      setPaymentMethodFilter('ALL');
-    }
-  }, [urlSearch]);
 
   const availableBranches = useMemo<BranchOption[]>(() => {
     if (!isStoreOwner) return [assignedBranch];
-    const list: BranchOption[] = [];
     const seen = new Set<string>();
-    for (const branch of dbBranches) {
-      if (!branch.id || seen.has(branch.id)) continue;
-      seen.add(branch.id);
-      list.push(branch);
-    }
+    const list = dbBranches.filter((b) => Boolean(b.id) && !seen.has(b.id) && Boolean(seen.add(b.id)));
     return [{ id: 'ALL', name: 'Tất cả chi nhánh (Toàn chuỗi)' }, ...list];
   }, [isStoreOwner, assignedBranch, dbBranches]);
 
@@ -288,145 +309,54 @@ export const InvoiceManagementPage: FC = () => {
     if (!isStoreOwner) return 'SHIFT';
     const branchId = returnExchangeModalInvoice?.branchId;
     if (!branchId) return 'SAFE';
-    return sessionStorage.getItem(`mtgrms_owner_shift_mode_${branchId}`) === 'attach'
-      ? 'SHIFT'
-      : 'SAFE';
+    return sessionStorage.getItem(`mtgrms_owner_shift_mode_${branchId}`) === 'attach' ? 'SHIFT' : 'SAFE';
   }, [isStoreOwner, returnExchangeModalInvoice?.branchId]);
 
-  // Lọc danh sách hóa đơn
   const filteredInvoices = useMemo(() => {
+    const codeQ = searchQuery.trim().toLowerCase();
+    const custQ = customerQuery.trim().toLowerCase();
+    const custPhoneQ = custQ.replace(/\D/g, '');
+    const ownerSearchingAll = isStoreOwner && (codeQ.length > 0 || custQ.length > 0);
+
     return invoices.filter((inv) => {
-      const isSearching =
-        isStoreOwner && (searchQuery.trim().length > 0 || customerQuery.trim().length > 0);
-      const matchBranch = !isStoreOwner
-        ? isBranchMatching(branchFilter, inv.branchId)
-        : isSearching || branchFilter === 'ALL' || isBranchMatching(branchFilter, inv.branchId);
-
-      const codeQ = searchQuery.trim().toLowerCase();
+      const matchBranch = isStoreOwner
+        ? ownerSearchingAll || branchFilter === 'ALL' || isBranchMatching(branchFilter, inv.branchId)
+        : isBranchMatching(branchFilter, inv.branchId);
       const matchCode = !codeQ || inv.invoiceId.toLowerCase().includes(codeQ);
+      const matchCustomer = !custQ || inv.customerName.toLowerCase().includes(custQ)
+        || Boolean(custPhoneQ.length > 0 && inv.customerPhone?.replace(/\D/g, '').includes(custPhoneQ));
 
-      const custQ = customerQuery.trim().toLowerCase();
-      const custPhoneQ = custQ.replace(/\D/g, '');
-      const matchCustomer =
-        !custQ ||
-        inv.customerName.toLowerCase().includes(custQ) ||
-        Boolean(
-          custPhoneQ.length > 0 &&
-            inv.customerPhone &&
-            inv.customerPhone.replace(/\D/g, '').includes(custPhoneQ)
-        );
+      let matchMethod = true;
+      if (paymentMethodFilter === 'DEBT') {
+        matchMethod = inv.paymentMethod === 'DEBT' || inv.paymentMethod === 'CREDIT' || (inv.debtAmount || 0) > 0;
+      } else if (paymentMethodFilter === 'VIETQR') {
+        matchMethod = inv.paymentMethod === 'VIETQR' || inv.paymentMethod === 'BANK';
+      } else if (paymentMethodFilter !== 'ALL') {
+        matchMethod = inv.paymentMethod === paymentMethodFilter;
+      }
 
-      const matchMethod =
-        paymentMethodFilter === 'ALL' ||
-        (paymentMethodFilter === 'DEBT'
-          ? inv.paymentMethod === 'DEBT' ||
-            inv.paymentMethod === 'CREDIT' ||
-            (inv.debtAmount || 0) > 0
-          : paymentMethodFilter === 'VIETQR'
-            ? inv.paymentMethod === 'VIETQR' || inv.paymentMethod === 'BANK'
-            : inv.paymentMethod === paymentMethodFilter);
-
-      const matchTime = matchesTimePreset(inv.createdAtIso, timePreset);
       const hasReturn = (returnRecordsByOrder[inv.invoiceId]?.length ?? 0) > 0;
-      const matchStatus =
-        statusFilter === 'ALL' ||
-        (statusFilter === 'RETURNED'
-          ? inv.status !== 'CANCELLED' && hasReturn
-          : statusFilter === 'COMPLETED'
-            ? inv.status === 'COMPLETED' && !hasReturn
-            : inv.status === statusFilter);
+      let matchStatus = true;
+      if (statusFilter === 'RETURNED') matchStatus = inv.status !== 'CANCELLED' && hasReturn;
+      else if (statusFilter === 'COMPLETED') matchStatus = inv.status === 'COMPLETED' && !hasReturn;
+      else if (statusFilter !== 'ALL') matchStatus = inv.status === statusFilter;
 
-      return matchBranch && matchCode && matchCustomer && matchMethod && matchStatus && matchTime;
+      return matchBranch && matchCode && matchCustomer && matchMethod && matchStatus && matchesTimePreset(inv.createdAtIso, timePreset);
     });
-  }, [
-    invoices,
-    searchQuery,
-    customerQuery,
-    paymentMethodFilter,
-    statusFilter,
-    timePreset,
-    branchFilter,
-    isStoreOwner,
-    returnRecordsByOrder,
-  ]);
+  }, [invoices, searchQuery, customerQuery, paymentMethodFilter, statusFilter, timePreset, branchFilter, isStoreOwner, returnRecordsByOrder]);
 
   const printReceiptData: ReceiptData | null = useMemo(() => {
     if (!printingInvoice) return null;
-    return {
-      orderId: printingInvoice.orderUuid,
-      storeName: printingInvoice.branchName || assignedBranch.name || 'SIÊU THỊ THỰC PHẨM',
-      storeAddress: assignedBranch.address || 'Hà Nội',
-      storePhone: assignedBranch.phone || '024 3822 9988',
-      hotline: assignedBranch.phone || '024 3822 9988',
-      orderCode: printingInvoice.invoiceId,
-      createdAt: printingInvoice.createdAt,
-      cashierName: printingInvoice.cashierName,
-      posMachine: 'Quầy #01',
-      branchName: printingInvoice.branchName || assignedBranch.name || '',
-      customer: printingInvoice.customerName
-        ? {
-            name: printingInvoice.customerName,
-            phone: printingInvoice.customerPhone || '',
-            address: '',
-            loyaltyPoints: 0,
-          }
-        : null,
-      items: printingInvoice.items.map((it, idx) => ({
-        stt: idx + 1,
-        name: it.productName,
-        quantity: it.quantity,
-        unitPrice: it.isGift ? 0 : Math.round(it.unitPrice),
-        totalPrice: it.isGift ? 0 : Math.round(it.totalAmount),
-        totalAmount: it.isGift ? 0 : Math.round(it.totalAmount),
-        isGift: Boolean(it.isGift),
-      })),
-      totalItemAmount: Math.round(printingInvoice.totalMerchandiseAmount),
-      itemDiscountAmount: 0,
-      orderDiscountAmount:
-        printingInvoice.promotionDiscountAmount && printingInvoice.promotionDiscountAmount > 0
-          ? Math.round(printingInvoice.promotionDiscountAmount)
-          : Math.max(
-              0,
-              Math.round(
-                printingInvoice.totalDiscount -
-                  (printingInvoice.voucherDiscountAmount || 0) -
-                  (printingInvoice.pointsDiscountAmount || 0)
-              )
-            ),
-      voucherDiscountAmount: printingInvoice.voucherDiscountAmount || undefined,
-      appliedVoucherCode: printingInvoice.appliedVoucherCode || undefined,
-      appliedPromotionSummary: printingInvoice.appliedPromotionSummary || undefined,
-      pointsDiscountAmount: printingInvoice.pointsDiscountAmount || 0,
-      pointsRedeemed: printingInvoice.pointsRedeemed || undefined,
-      vatAmount: 0,
-      finalAmount: printingInvoice.finalPaidAmount + (printingInvoice.debtAmount || 0),
-      finalAmountInWords: '',
-      paymentMethodText: printingInvoice.paymentMethodLabel || 'Tiền mặt',
-      paymentSplits:
-        printingInvoice.paymentSplits && printingInvoice.paymentSplits.length > 0
-          ? printingInvoice.paymentSplits.map((s) => ({
-              method:
-                s.method === 'VIETQR'
-                  ? 'BANK'
-                  : s.method === 'DEBT'
-                    ? 'CREDIT'
-                    : (s.method as 'CASH' | 'BANK' | 'CREDIT'),
-              amount: s.amount,
-            }))
-          : undefined,
-      cashTendered: printingInvoice.finalPaidAmount,
-      debtAmount: printingInvoice.debtAmount || undefined,
-      earnedPoints: 0,
-    };
-  }, [printingInvoice, assignedBranch]);
+    const matchedBranch = dbBranches.find((b) => b.id === printingInvoice.branchId) || assignedBranch;
+    const tenantHotline = (user as { tenantHotline?: string } | null)?.tenantHotline;
+    return buildInvoiceReceiptData(printingInvoice, matchedBranch, user?.tenantName, tenantHotline);
+  }, [printingInvoice, dbBranches, assignedBranch, user]);
 
-  // Áp dụng tìm kiếm từ ô nhập
   const handleApplySearch = () => {
     setSearchQuery(draftSearchQuery);
     setCustomerQuery(draftCustomerQuery);
   };
 
-  // Đặt lại toàn bộ bộ lọc về mặc định
   const handleResetFilters = () => {
     setDraftSearchQuery('');
     setDraftCustomerQuery('');
@@ -438,80 +368,57 @@ export const InvoiceManagementPage: FC = () => {
     if (isStoreOwner) setBranchFilter('ALL');
   };
 
-  // Mở modal in bill K80
   const handleOpenPrintModal = (invoice: InvoiceDTO, e?: MouseEvent) => {
     e?.stopPropagation();
     setPrintingInvoice(invoice);
   };
 
-  // Cập nhật UI sau khi modal hủy hóa đơn gọi API thành công
-  const handleInvoiceCancelled = (result: {
-    invoiceId: string;
-    resolvedNote: string;
-    reason: string;
-  }) => {
+  const handleInvoiceCancelled = (result: { invoiceId: string; resolvedNote: string; reason: string }) => {
     setInvoices((prev) =>
-      prev.map((i) =>
-        i.invoiceId === result.invoiceId
-          ? { ...i, status: 'CANCELLED', statusLabel: 'Đã hủy', note: result.resolvedNote }
-          : i
-      )
+      prev.map((i) => (i.invoiceId === result.invoiceId ? { ...i, status: 'CANCELLED', statusLabel: 'Đã hủy', note: result.resolvedNote } : i))
     );
     showToast(`Đã hủy thành công hóa đơn ${result.invoiceId} (${result.reason})!`, 'success');
     window.dispatchEvent(new Event('mtgrms:customer-debt-changed'));
   };
 
   const handleReturnExchangeSaved = (result: ReturnExchangeSavedResult) => {
-    showToast(
-      `Đã ghi nhận đổi/trả cho hóa đơn ${result.invoiceId}. Mã phiếu đổi/trả: ${result.returnOrderCode || 'Đã ghi nhận'}`
-    );
+    showToast(`Đã ghi nhận đổi/trả cho hóa đơn ${result.invoiceId}. Mã phiếu đổi/trả: ${result.returnOrderCode || 'Đã ghi nhận'}`);
     void loadOrders();
     refreshActiveShift();
   };
 
-  /** Ghi nhận đã thối lại tiền mặt cho phần khách chuyển khoản dư (VietQR) từ màn Hóa đơn. */
+  /** Ghi nhận đã thối tiền mặt cho phần khách chuyển khoản dư (VietQR), khóa chống bấm trùng. */
   const handleRefundOverpayment = async (invoice: InvoiceDTO) => {
     const orderId = invoice.orderUuid;
     const overpaid = Math.round(invoice.overpaidAmount ?? 0);
-    if (!orderId || overpaid <= 0) return;
+    if (!orderId || overpaid <= 0 || refundingOrderId) return;
 
     try {
+      setRefundingOrderId(orderId);
       await posOrderApi.refundOverpayment(orderId);
-      setInvoices((prev) =>
-        prev.map((item) =>
-          item.orderUuid === orderId ? { ...item, overpaidRefunded: true } : item
-        )
-      );
-      showToast(
-        `Đã ghi nhận thối ${overpaid.toLocaleString('vi-VN')} đ tiền mặt cho hóa đơn ${invoice.invoiceId}!`,
-        'success'
-      );
+      setInvoices((prev) => prev.map((item) => (item.orderUuid === orderId ? { ...item, overpaidRefunded: true } : item)));
+      showToast(`Đã ghi nhận thối ${overpaid.toLocaleString('vi-VN')} đ tiền mặt cho hóa đơn ${invoice.invoiceId}!`, 'success');
       refreshActiveShift();
     } catch (err) {
       showToast(extractPosApiError(err, 'Không thể ghi nhận thối tiền thừa cho hóa đơn này.'), 'error');
+    } finally {
+      setRefundingOrderId(null);
     }
   };
 
   const invoiceFilterKey = `${branchFilter}|${searchQuery}|${customerQuery}|${timePreset}|${paymentMethodFilter}|${statusFilter}`;
+
   return (
     <div className="invoice-management pos-shift-page-root flex flex-col h-full w-full min-h-0 overflow-hidden">
-      {/* 1. HEADER THỐNG NHẤT */}
       <header className="pos-shift-unified-header">
         <div className="unified-header-left">
-          <button
-            type="button"
-            className="pos-back-to-sales-btn"
-            onClick={() => navigate(salesPath)}
-            title="Quay lại quầy bán hàng POS"
-          >
+          <button type="button" className="pos-back-to-sales-btn" onClick={() => navigate(salesPath)} title="Quay lại quầy bán hàng POS">
             <ArrowLeft size={15} />
             <span>Bán Hàng</span>
           </button>
-
           <div className="unified-header-divider" />
-
           <div className="unified-header-title-box">
-            <h1 className="unified-header-title">Quản lý hóa đơn</h1>
+            <h1 className="unified-header-title">Quản lý hóa đơn bán hàng</h1>
           </div>
         </div>
 
@@ -529,10 +436,7 @@ export const InvoiceManagementPage: FC = () => {
               width={230}
             />
           ) : (
-            <div
-              className="inv-cashier-branch-badge"
-              title="Chi nhánh được giao ca làm việc của bạn"
-            >
+            <div className="inv-cashier-branch-badge" title="Chi nhánh được giao ca làm việc của bạn">
               <Building2 size={14} />
               <span>{assignedBranch.name}</span>
             </div>
@@ -540,7 +444,6 @@ export const InvoiceManagementPage: FC = () => {
         </div>
       </header>
 
-      {/* TOAST THÔNG BÁO */}
       {toast && (
         <AdminToast
           toast={toast}
@@ -551,10 +454,8 @@ export const InvoiceManagementPage: FC = () => {
         />
       )}
 
-      {/* 2. NỘI DUNG CHÍNH */}
       <main className="pos-shift-body-container flex-1 min-h-0 overflow-y-auto">
         <div className="shift-content-layout">
-          {/* BỘ LỌC TÌM KIẾM */}
           <div className="inv-filter-bar">
             <div className="inv-search-field inv-search-field--code">
               <Search size={14} className="inv-search-icon" />
@@ -564,9 +465,7 @@ export const InvoiceManagementPage: FC = () => {
                 placeholder="Mã hóa đơn..."
                 value={draftSearchQuery}
                 onChange={(e) => setDraftSearchQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') handleApplySearch();
-                }}
+                onKeyDown={(e) => { if (e.key === 'Enter') handleApplySearch(); }}
               />
             </div>
 
@@ -578,44 +477,16 @@ export const InvoiceManagementPage: FC = () => {
                 placeholder="Tên hoặc SĐT khách hàng..."
                 value={draftCustomerQuery}
                 onChange={(e) => setDraftCustomerQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') handleApplySearch();
-                }}
+                onKeyDown={(e) => { if (e.key === 'Enter') handleApplySearch(); }}
               />
             </div>
 
             <div className="inv-filter-divider" />
 
             <div className="inv-filter-dropdowns">
-              <PosSelectDropdown
-                value={timePreset}
-                options={TIME_PRESET_OPTIONS}
-                onChange={(val) => setTimePreset(val as OrderTimePreset)}
-                variant="box"
-                active={timePreset !== 'all'}
-                width={148}
-                minWidth={155}
-              />
-
-              <PosSelectDropdown
-                value={paymentMethodFilter}
-                options={PAYMENT_FILTER_OPTIONS}
-                onChange={(val) => setPaymentMethodFilter(val as PaymentMethodFilter)}
-                variant="box"
-                active={paymentMethodFilter !== 'ALL'}
-                width={168}
-                minWidth={178}
-              />
-
-              <PosSelectDropdown
-                value={statusFilter}
-                options={INVOICE_STATUS_OPTIONS}
-                onChange={(val) => setStatusFilter(val as InvoiceStatusFilter)}
-                variant="box"
-                active={statusFilter !== 'ALL'}
-                width={152}
-                minWidth={162}
-              />
+              <PosSelectDropdown value={timePreset} options={TIME_PRESET_OPTIONS} onChange={(val) => setTimePreset(val as OrderTimePreset)} variant="box" active={timePreset !== 'all'} width={148} minWidth={155} />
+              <PosSelectDropdown value={paymentMethodFilter} options={PAYMENT_FILTER_OPTIONS} onChange={(val) => setPaymentMethodFilter(val as PaymentMethodFilter)} variant="box" active={paymentMethodFilter !== 'ALL'} width={168} minWidth={178} />
+              <PosSelectDropdown value={statusFilter} options={INVOICE_STATUS_OPTIONS} onChange={(val) => setStatusFilter(val as InvoiceStatusFilter)} variant="box" active={statusFilter !== 'ALL'} width={152} minWidth={162} />
             </div>
 
             <div className="inv-filter-actions">
@@ -630,7 +501,6 @@ export const InvoiceManagementPage: FC = () => {
             </div>
           </div>
 
-          {/* BẢNG DỮ LIỆU THEO TAB */}
           <InvoiceListTab
             invoices={filteredInvoices}
             returnRecordsByOrder={returnRecordsByOrder}
@@ -638,6 +508,7 @@ export const InvoiceManagementPage: FC = () => {
             loadError={ordersLoadError}
             isStoreOwner={isStoreOwner}
             filterKey={invoiceFilterKey}
+            refundingOrderId={refundingOrderId}
             onPrintInvoice={handleOpenPrintModal}
             onOpenReturnExchange={(inv) => setReturnExchangeModalInvoice(inv)}
             onOpenCancelInvoice={(inv) => setCancelModalInvoice(inv)}
@@ -647,14 +518,8 @@ export const InvoiceManagementPage: FC = () => {
         </div>
       </main>
 
-      {/* MODAL IN HÓA ĐƠN NHIỆT POS-58 */}
-      <PosReceiptModal
-        isOpen={Boolean(printingInvoice)}
-        receiptData={printReceiptData}
-        onClose={() => setPrintingInvoice(null)}
-      />
+      <PosReceiptModal isOpen={Boolean(printingInvoice)} receiptData={printReceiptData} onClose={() => setPrintingInvoice(null)} />
 
-      {/* MODAL HỦY HÓA ĐƠN / ĐƠN CHỜ CHUYỂN KHOẢN */}
       <CancelInvoiceModal
         invoice={cancelModalInvoice}
         isStoreOwner={isStoreOwner}
@@ -664,7 +529,6 @@ export const InvoiceManagementPage: FC = () => {
         onError={(msg, type = 'error') => showToast(msg, type)}
       />
 
-      {/* MODAL CHI TIẾT PHIẾU ĐỔI / TRẢ */}
       <ReturnRecordDetailModal
         record={detailReturnRecord}
         onClose={() => setDetailReturnRecord(null)}
@@ -674,7 +538,6 @@ export const InvoiceManagementPage: FC = () => {
         }}
       />
 
-      {/* MODAL ĐỔI / TRẢ HÀNG */}
       <ReturnExchangeModal
         isOpen={Boolean(returnExchangeModalInvoice)}
         invoice={returnExchangeModalInvoice}
@@ -682,15 +545,10 @@ export const InvoiceManagementPage: FC = () => {
         currentDrawerCash={returnCashFundSource === 'SHIFT' ? activeShiftCash : undefined}
         isStoreOwner={isStoreOwner}
         cashFundSource={returnCashFundSource}
-        refundSourceLabel={
-          returnCashFundSource === 'SHIFT'
-            ? 'Két quầy của ca đang tham gia'
-            : 'Két sắt của chi nhánh hóa đơn'
-        }
+        refundSourceLabel={returnCashFundSource === 'SHIFT' ? 'Két quầy của ca đang tham gia' : 'Két sắt của chi nhánh hóa đơn'}
         onClose={() => setReturnExchangeModalInvoice(null)}
         onSaved={handleReturnExchangeSaved}
       />
-
     </div>
   );
 };

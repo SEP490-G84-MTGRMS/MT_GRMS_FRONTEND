@@ -104,7 +104,6 @@ export const MasterProductTable: FC<MasterProductTableProps> = ({
   const headerRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const [hasScrollY, setHasScrollY] = useState(false);
-  const [emptyViewportWidth, setEmptyViewportWidth] = useState(0);
 
   const handleSort = (field: SortField) => {
     if (sortField === field) {
@@ -151,7 +150,6 @@ export const MasterProductTable: FC<MasterProductTableProps> = ({
     const updateScrollState = () => {
       if (bodyRef.current) {
         setHasScrollY(bodyRef.current.scrollHeight > bodyRef.current.clientHeight);
-        setEmptyViewportWidth(bodyRef.current.clientWidth);
       }
     };
     updateScrollState();
@@ -218,8 +216,6 @@ export const MasterProductTable: FC<MasterProductTableProps> = ({
     minWidth: 0,
     tableLayout: 'fixed',
   };
-
-  const colSpan = 12;
 
   const sortIcon = (field: SortField) => (
     <ArrowUpDown

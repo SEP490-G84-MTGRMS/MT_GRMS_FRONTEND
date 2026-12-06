@@ -609,7 +609,7 @@ export const PosCartTable: FC<Props> = ({
           <div className="pos-kv-empty-cart">
             <ShoppingBag size={36} strokeWidth={1.5} />
             <div>Chưa có sản phẩm trong hóa đơn</div>
-            <span>Quét mã vạch, tìm hàng hóa (F2) hoặc chuyển sang Bán thường ở góc dưới trái</span>
+            <span>Quét mã vạch, tìm hàng hóa hoặc chuyển sang Bán thường ở góc dưới trái</span>
           </div>
         )}
       </div>

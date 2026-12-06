@@ -4,15 +4,6 @@ import { X, XCircle } from 'lucide-react';
 import type { InvoiceDTO } from '../../types/inventory.types';
 import { posOrderApi, extractPosApiError } from '../../api/posOrderApi';
 
-const DEFAULT_CANCEL_REASONS = [
-  'Khách không chuyển khoản / hủy đơn chờ',
-  'Khách đổi ý trả lại hàng',
-  'Thu ngân tính nhầm số lượng / mặt hàng',
-  'Áp dụng sai chương trình chiết khấu / voucher',
-  'Trùng lặp hóa đơn',
-  'Lý do khác',
-];
-
 interface CancelInvoiceModalProps {
   invoice: InvoiceDTO | null;
   isStoreOwner: boolean;
@@ -21,6 +12,15 @@ interface CancelInvoiceModalProps {
   onCancelled: (result: { invoiceId: string; resolvedNote: string; reason: string }) => void;
   onError?: (message: string, type?: 'error' | 'warning') => void;
 }
+
+const DEFAULT_CANCEL_REASONS = [
+  'Khách không chuyển khoản / hủy đơn chờ',
+  'Khách đổi ý trả lại hàng',
+  'Thu ngân tính nhầm số lượng / mặt hàng',
+  'Áp dụng sai chương trình chiết khấu / voucher',
+  'Trùng lặp hóa đơn',
+  'Lý do khác',
+];
 
 /** Modal xác nhận hủy hóa đơn / đơn chờ chuyển khoản — tự kiểm tra quyền, gọi API hủy và trả kết quả về cha. */
 export const CancelInvoiceModal: FC<CancelInvoiceModalProps> = ({
@@ -50,8 +50,14 @@ export const CancelInvoiceModal: FC<CancelInvoiceModalProps> = ({
 
   if (!invoice) return null;
 
-  const isUnpaidPending =
-    invoice.status === 'PENDING_PAYMENT' || invoice.finalPaidAmount <= 0;
+  const isUnpaidPending = invoice.status === 'PENDING_PAYMENT' || invoice.finalPaidAmount <= 0;
+
+  let confirmButtonLabel = 'Xác Nhận Hủy & Hoàn Tiền';
+  if (isSubmitting) {
+    confirmButtonLabel = 'Đang hủy...';
+  } else if (isUnpaidPending) {
+    confirmButtonLabel = 'Xác Nhận Hủy Đơn';
+  }
 
   /** Kiểm tra quyền/đầu vào và gọi API hủy hóa đơn. */
   const handleConfirm = async () => {
@@ -209,13 +215,7 @@ export const CancelInvoiceModal: FC<CancelInvoiceModalProps> = ({
             disabled={isSubmitting}
           >
             <XCircle size={14} />
-            <span>
-              {isSubmitting
-                ? 'Đang hủy...'
-                : isUnpaidPending
-                  ? 'Xác Nhận Hủy Đơn'
-                  : 'Xác Nhận Hủy & Hoàn Tiền'}
-            </span>
+            <span>{confirmButtonLabel}</span>
           </button>
         </div>
       </div>

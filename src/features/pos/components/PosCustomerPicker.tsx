@@ -139,7 +139,7 @@ export const PosCustomerPicker: FC<Props> = ({
               setIsOpen(false);
             }
           }}
-          placeholder="Tìm khách hàng (F4)"
+          placeholder="Tìm khách hàng"
           className="pos-kv-cust-input"
           autoComplete="off"
         />

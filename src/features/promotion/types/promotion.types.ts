@@ -8,7 +8,6 @@ export type PromotionStatus = 'ACTIVE' | 'UPCOMING' | 'PAUSED' | 'EXPIRED';
 export type VoucherDiscountType = 'FIXED_AMOUNT' | 'PERCENT';
 export type VoucherBatchStatus = 'ACTIVE' | 'EXPIRED' | 'PAUSED' | 'DEPLETED';
 export type VoucherCodeStatus = 'UNUSED' | 'USED' | 'EXPIRED' | 'LOCKED';
-export type PointLedgerType = 'EARN_PURCHASE' | 'REDEEM_PURCHASE' | 'MANUAL_ADJUST_ADD' | 'MANUAL_ADJUST_SUB' | 'EXPIRED';
 
 /**
  * Promotion Tier DTO
@@ -148,29 +147,6 @@ export class LoyaltySystemConfigDTO {
 }
 
 /**
- * Loyalty Point Ledger Item DTO (Sổ cái tích/tiêu điểm)
- * C# Equivalent: PointLedgerItemDto / LoyaltyTransactionDto
- */
-export class PointLedgerItemDTO {
-  id: string = '';
-  transactionCode: string = '';
-  customerId: string = '';
-  customerName: string = '';
-  customerPhone: string = '';
-  type: PointLedgerType = 'EARN_PURCHASE';
-  pointsChanged: number = 0; // Dương = cộng, Âm = trừ
-  balanceAfter: number = 0;
-  orderCode?: string;
-  reason: string = '';
-  createdAt: string = '';
-  createdBy: string = '';
-
-  constructor(init?: Partial<PointLedgerItemDTO>) {
-    Object.assign(this, init);
-  }
-}
-
-/**
  * Promotion Query Filter DTO
  * C# Equivalent: PromotionFilterQueryDto
  */
@@ -209,6 +185,5 @@ export type VoucherCodeItem = VoucherCodeItemDTO;
 export type VoucherBatchItem = VoucherBatchItemDTO;
 export type MembershipTierRule = MembershipTierRuleDTO;
 export type LoyaltySystemConfig = LoyaltySystemConfigDTO;
-export type PointLedgerItem = PointLedgerItemDTO;
 export type PromotionFilterState = PromotionFilterStateDTO;
 export type VoucherFilterState = VoucherFilterStateDTO;

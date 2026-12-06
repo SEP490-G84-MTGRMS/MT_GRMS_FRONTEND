@@ -33,9 +33,9 @@ interface Props {
   expiresAtMs?: number;
   onClose: () => void;
   onCancelOrder?: () => void;
-  onConfirmAndPrint: () => void;
+  onConfirmAndPrint: () => Promise<void> | void;
   /** Khi khách chuyển khoản thiếu -> thu phần còn thiếu bằng tiền mặt tại quầy và hoàn tất đơn. */
-  onSettleRemainingByCash?: () => void;
+  onSettleRemainingByCash?: () => Promise<void> | void;
   /** Khi khách chuyển khoản thừa -> ghi nhận lấy tiền mặt trong két thối lại phần dư và in bill. */
   onRefundOverpaymentAndPrint?: () => Promise<void> | void;
 }
@@ -78,7 +78,10 @@ export const VietQrModal: FC<Props> = ({
     totalPaid: number;
     overpaidAmount: number;
   } | null>(null);
-  const [isRefundingOverpayment, setIsRefundingOverpayment] = useState(false);
+  const [submittingAction, setSubmittingAction] = useState<'confirm' | 'refund' | null>(null);
+  /** Lỗi trả về khi bấm thối tiền thừa từ két thất bại (hiển thị ngay trong modal để thu ngân chọn In bill trước). */
+  const [overpaidError, setOverpaidError] = useState<string | null>(null);
+  const [checkNotice, setCheckNotice] = useState<{ tone: 'info' | 'error'; text: string } | null>(null);
   const [qrTemplate, setQrTemplate] = useState<'qr_only' | 'compact2'>('qr_only');
   const [isVoiceEnabled, setIsVoiceEnabled] = useState<boolean>(() => isPaymentVoiceEnabled());
 
@@ -99,6 +102,39 @@ export const VietQrModal: FC<Props> = ({
     };
   }, []);
 
+  /** Thực thi xác nhận/thối tiền thừa; giữ modal mở và hiển thị lỗi đúng chỗ nếu BE từ chối. */
+  const runAction = useCallback(
+    async (
+      kind: 'confirm' | 'refund',
+      action: () => Promise<void> | void,
+      fallbackMsg: string,
+      options?: { inOverpaidBox?: boolean; alreadyLocked?: boolean }
+    ) => {
+      if (!options?.alreadyLocked) {
+        if (hasTriggeredConfirmRef.current) return;
+        hasTriggeredConfirmRef.current = true;
+      }
+      setSubmittingAction(kind);
+      setCheckNotice(null);
+      setOverpaidError(null);
+      try {
+        await action();
+      } catch (err) {
+        hasTriggeredConfirmRef.current = false;
+        const msg = extractPosApiError(err, fallbackMsg);
+        if (options?.inOverpaidBox) {
+          setOverpaidError(msg);
+        } else {
+          setIsSuccessPaid(false);
+          setCheckNotice({ tone: 'error', text: msg });
+        }
+      } finally {
+        setSubmittingAction(null);
+      }
+    },
+    []
+  );
+
   /** Lên lịch tự động xác nhận và mở hóa đơn in sau 1 giây khi SePay xác nhận đã chuyển đủ tiền. */
   const scheduleConfirmAndPrint = useCallback(() => {
     if (hasTriggeredConfirmRef.current) return;
@@ -109,9 +145,14 @@ export const VietQrModal: FC<Props> = ({
     }
     confirmTimeoutRef.current = window.setTimeout(() => {
       confirmTimeoutRef.current = null;
-      onConfirmAndPrintRef.current();
+      void runAction(
+        'confirm',
+        () => onConfirmAndPrintRef.current(),
+        'Không thể xác nhận thanh toán đơn hàng. Vui lòng thử bấm lại nút xác nhận.',
+        { alreadyLocked: true }
+      );
     }, 1000);
-  }, []);
+  }, [runAction]);
 
   useEffect(() => subscribePaymentVoiceSetting(setIsVoiceEnabled), []);
 
@@ -123,7 +164,6 @@ export const VietQrModal: FC<Props> = ({
   const [customTenantPrefix, setCustomTenantPrefix] = useState('');
   // Mặc định MANUAL cho tới khi API xác nhận SEPAY_AUTO để không khởi động SignalR ở frame 1 khi mở lại modal
   const [verificationMode, setVerificationMode] = useState<'SEPAY_AUTO' | 'MANUAL'>('MANUAL');
-  const [checkNotice, setCheckNotice] = useState<{ tone: 'info' | 'error'; text: string } | null>(null);
 
   useEffect(() => {
     if (!isOpen) {
@@ -146,7 +186,8 @@ export const VietQrModal: FC<Props> = ({
     setConfigError(null);
     setPartialPayment(null);
     setOverpaidInfo(null);
-    setIsRefundingOverpayment(false);
+    setSubmittingAction(null);
+    setOverpaidError(null);
     setBankCode('');
     setBankName('');
     setBankAccountNumber('');
@@ -431,49 +472,66 @@ export const VietQrModal: FC<Props> = ({
             <div className="pos-vietqr-success-box" style={{ gap: 12 }}>
               <AlertTriangle size={44} color="#d97706" />
               <div className="pos-vietqr-success-title" style={{ color: '#b45309' }}>
-                Khách đã chuyển thừa {overpaidInfo.overpaidAmount.toLocaleString('vi-VN')} đ
+                Khách chuyển thừa {overpaidInfo.overpaidAmount.toLocaleString('vi-VN')} đ
               </div>
               <div className="pos-vietqr-success-sub">
-                Đơn <b>{orderCode}</b> cần chuyển <b>{overpaidInfo.expectedAmount.toLocaleString('vi-VN')} đ</b>,
-                khách đã chuyển <b>{overpaidInfo.totalPaid.toLocaleString('vi-VN')} đ</b>.
-                Thu ngân vui lòng lấy <b>{overpaidInfo.overpaidAmount.toLocaleString('vi-VN')} đ</b> tiền mặt trong két thối lại cho khách.
+                Đơn <b>{orderCode}</b> cần <b>{overpaidInfo.expectedAmount.toLocaleString('vi-VN')} đ</b>,
+                đã nhận <b>{overpaidInfo.totalPaid.toLocaleString('vi-VN')} đ</b>.
+                Thối lại <b>{overpaidInfo.overpaidAmount.toLocaleString('vi-VN')} đ</b> tiền mặt cho khách hoặc in bill trước để xử lý sau.
               </div>
+              {overpaidError && (
+                <div
+                  style={{
+                    width: '100%',
+                    padding: '8px 12px',
+                    borderRadius: 8,
+                    background: '#fef2f2',
+                    border: '1px solid #fecaca',
+                    color: '#b91c1c',
+                    fontSize: 13,
+                    textAlign: 'left',
+                  }}
+                >
+                  {overpaidError}
+                </div>
+              )}
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, justifyContent: 'center', marginTop: 6 }}>
                 {onRefundOverpaymentAndPrint && (
                   <button
                     type="button"
-                    disabled={isRefundingOverpayment}
-                    onClick={async () => {
-                      if (hasTriggeredConfirmRef.current || isRefundingOverpayment) return;
-                      hasTriggeredConfirmRef.current = true;
-                      setIsRefundingOverpayment(true);
-                      try {
-                        await onRefundOverpaymentAndPrint();
-                      } finally {
-                        setIsRefundingOverpayment(false);
-                      }
+                    disabled={submittingAction !== null}
+                    onClick={() => {
+                      void runAction(
+                        'refund',
+                        () => onRefundOverpaymentAndPrint(),
+                        'Không thể thối tiền thừa từ két. Vui lòng chọn In bill trước để xử lý sau.',
+                        { inOverpaidBox: true }
+                      );
                     }}
                     className="pos-vietqr-btn-primary"
                   >
                     <Check size={14} />
                     <span>
-                      {isRefundingOverpayment
+                      {submittingAction === 'refund'
                         ? 'Đang ghi nhận...'
-                        : `Đã thối ${overpaidInfo.overpaidAmount.toLocaleString('vi-VN')} đ tiền mặt & In bill`}
+                        : `Thối ${overpaidInfo.overpaidAmount.toLocaleString('vi-VN')} đ tiền mặt & In bill`}
                     </span>
                   </button>
                 )}
                 <button
                   type="button"
-                  disabled={isRefundingOverpayment}
+                  disabled={submittingAction !== null}
                   onClick={() => {
-                    if (hasTriggeredConfirmRef.current) return;
-                    hasTriggeredConfirmRef.current = true;
-                    onConfirmAndPrintRef.current();
+                    void runAction(
+                      'confirm',
+                      () => onConfirmAndPrintRef.current(),
+                      'Không thể xác nhận hóa đơn. Vui lòng thử lại.',
+                      { inOverpaidBox: true }
+                    );
                   }}
                   className="pos-vietqr-btn-secondary"
                 >
-                  Chưa thối ngay · In bill trước
+                  {submittingAction === 'confirm' ? 'Đang xác nhận...' : 'In bill trước · Xử lý sau'}
                 </button>
               </div>
             </div>
@@ -679,10 +737,13 @@ export const VietQrModal: FC<Props> = ({
             {partialPayment && partialPayment.remainingAmount > 0 && onSettleRemainingByCash && (
               <button
                 type="button"
+                disabled={submittingAction !== null}
                 onClick={() => {
-                  if (hasTriggeredConfirmRef.current) return;
-                  hasTriggeredConfirmRef.current = true;
-                  onSettleRemainingByCash();
+                  void runAction(
+                    'confirm',
+                    () => onSettleRemainingByCash(),
+                    'Không thể thu phần tiền mặt còn thiếu và hoàn tất đơn. Vui lòng thử lại.'
+                  );
                 }}
                 className="pos-vietqr-btn-outline-primary"
                 title="Thu phần chênh lệch còn thiếu bằng tiền mặt tại quầy và hoàn tất hóa đơn"
@@ -693,15 +754,18 @@ export const VietQrModal: FC<Props> = ({
             )}
             <button
               type="button"
+              disabled={submittingAction !== null}
               onClick={() => {
-                if (hasTriggeredConfirmRef.current) return;
-                hasTriggeredConfirmRef.current = true;
-                onConfirmAndPrintRef.current();
+                void runAction(
+                  'confirm',
+                  () => onConfirmAndPrintRef.current(),
+                  'Không thể xác nhận thanh toán đơn hàng. Vui lòng thử lại.'
+                );
               }}
               className="pos-vietqr-btn-primary"
             >
               <Check size={14} />
-              <span>Đã nhận tiền &amp; In bill</span>
+              <span>{submittingAction === 'confirm' ? 'Đang xác nhận...' : 'Đã nhận tiền & In bill'}</span>
             </button>
           </div>
         )}

@@ -51,6 +51,8 @@ export const CloseShiftModal: FC<Props> = ({
   const [notes, setNotes] = useState<string>('');
   const [earlyOrLateReason, setEarlyOrLateReason] = useState<string>('');
   const [plannedEndTime, setPlannedEndTime] = useState<string | null>(null);
+  /** Mốc kết thúc ca hiệu lực từ BE (đã cộng OT đã duyệt + 15 phút gia hạn). */
+  const [effectiveEndAtVn, setEffectiveEndAtVn] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
@@ -115,6 +117,9 @@ export const CloseShiftModal: FC<Props> = ({
           if (res?.activeSchedule?.plannedEndTime) {
             setPlannedEndTime(res.activeSchedule.plannedEndTime);
           }
+          if (res?.effectiveEndAtVn) {
+            setEffectiveEndAtVn(res.effectiveEndAtVn);
+          }
         })
         .catch(() => { });
     }
@@ -128,6 +133,47 @@ export const CloseShiftModal: FC<Props> = ({
     const hours = Math.floor(durationMinutes / 60);
     const mins = durationMinutes % 60;
     const durationText = hours > 0 ? `${hours} giờ ${mins} phút` : `${mins} phút`;
+
+    /** Định dạng số phút lệch sang chuỗi dễ đọc (VD: 1h15p hoặc 35p). */
+    const formatMinutesText = (totalMins: number): string => {
+      if (totalMins >= 60) {
+        return `${Math.floor(totalMins / 60)}h${totalMins % 60}p`;
+      }
+      return `${totalMins}p`;
+    };
+
+    // Ưu tiên mốc kết ca thực tế từ BE (đã cộng OT được duyệt; trừ lại 15p grace để đối chiếu đúng giờ kết ca)
+    if (effectiveEndAtVn) {
+      const effectiveDate = new Date(effectiveEndAtVn);
+      if (!Number.isNaN(effectiveDate.getTime())) {
+        const expectedEndMs = effectiveDate.getTime() - 15 * 60000;
+        const diffMinutes = Math.round((now.getTime() - expectedEndMs) / 60000);
+        const endLabel = new Date(expectedEndMs).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+        if (diffMinutes < -20) {
+          const earlyMins = Math.abs(diffMinutes);
+          return {
+            type: 'EARLY' as const,
+            label: `Chốt sớm ${formatMinutesText(earlyMins)} (giờ kết ca ${endLabel})`,
+            durationText,
+            targetEndStr: endLabel,
+          };
+        }
+        if (diffMinutes > 30) {
+          return {
+            type: 'LATE' as const,
+            label: `Chốt muộn ${formatMinutesText(diffMinutes)} (giờ kết ca ${endLabel})`,
+            durationText,
+            targetEndStr: endLabel,
+          };
+        }
+        return {
+          type: 'ON_TIME' as const,
+          label: `Đúng giờ (${endLabel})`,
+          durationText,
+          targetEndStr: endLabel,
+        };
+      }
+    }
 
     // Giờ kết thúc ca do chủ cửa hàng phân công (plannedEndTime)
     let targetEndStr = plannedEndTime;
@@ -204,7 +250,7 @@ export const CloseShiftModal: FC<Props> = ({
       durationText,
       targetEndStr: 'Ca linh hoạt',
     };
-  }, [currentShiftData.openedAtUtc, currentShiftData.shiftName, plannedEndTime]);
+  }, [currentShiftData.openedAtUtc, currentShiftData.shiftName, plannedEndTime, effectiveEndAtVn]);
 
   const isEarlyOrLate = shiftTimingStatus.type === 'EARLY' || shiftTimingStatus.type === 'LATE';
 

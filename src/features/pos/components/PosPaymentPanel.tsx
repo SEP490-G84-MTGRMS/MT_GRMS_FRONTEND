@@ -202,7 +202,7 @@ export const PosPaymentPanel: FC<Props> = ({
     }
   };
 
-  /** Focus nhanh vào ô tìm kiếm khách hàng (phím tắt F4). */
+  /** Focus vào ô tìm kiếm khách hàng. */
   const focusCustomerInput = () => {
     const el = document.getElementById('customer_search') as HTMLInputElement | null;
     el?.focus();
@@ -220,7 +220,7 @@ export const PosPaymentPanel: FC<Props> = ({
         <div className="pos-kv-debt-empty">
           <span>Chưa chọn khách hàng để ghi nợ</span>
           <button type="button" className="pos-kv-debt-pick-btn" onClick={focusCustomerInput}>
-            Chọn khách (F4)
+            Chọn khách
           </button>
         </div>
       );
@@ -279,7 +279,7 @@ export const PosPaymentPanel: FC<Props> = ({
           </div>
         </div>
 
-        {/* 2. Ô tìm khách hàng (F4) */}
+        {/* 2. Ô tìm khách hàng */}
         <PosCustomerPicker
           customer={customer}
           onSelectCustomer={onSelectCustomer}

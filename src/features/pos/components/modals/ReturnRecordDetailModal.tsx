@@ -8,6 +8,13 @@ interface ReturnRecordDetailModalProps {
   onExchangeAgain: (record: ReturnRecord) => void;
 }
 
+/** Tạo nhãn dòng tổng kết bù trừ tiền trên phiếu đổi/trả. */
+const getReturnNetSummaryLabel = (record: ReturnRecord): string => {
+  if (record.netAmount < 0) return `Hoàn khách · ${record.paymentMethodLabel}`;
+  if (record.netAmount > 0) return `Khách trả thêm · ${record.paymentMethodLabel}`;
+  return 'Chênh lệch';
+};
+
 /** Modal xem chi tiết một phiếu Đổi/Trả hàng và cho phép thực hiện đổi/trả tiếp. */
 export const ReturnRecordDetailModal: FC<ReturnRecordDetailModalProps> = ({
   record,
@@ -83,7 +90,7 @@ export const ReturnRecordDetailModal: FC<ReturnRecordDetailModalProps> = ({
                   record.returnedItems.map((it, idx) => {
                     const isFaulty = /lỗi|hỏng|hết hạn/i.test(it.conditionLabel);
                     return (
-                      <tr key={idx}>
+                      <tr key={`${it.productName}-${idx}`}>
                         <td>
                           <div className="inv-item-name">{it.productName}</div>
                           {it.conditionLabel && it.conditionLabel !== '—' && (
@@ -122,8 +129,8 @@ export const ReturnRecordDetailModal: FC<ReturnRecordDetailModalProps> = ({
                   </tr>
                 </thead>
                 <tbody>
-                  {record.newItems.map((it) => (
-                    <tr key={it.itemId}>
+                  {record.newItems.map((it, idx) => (
+                    <tr key={it.itemId || `${it.productName}-${idx}`}>
                       <td>
                         <div className="inv-item-name">{it.productName}</div>
                         {(it.batchCode || it.quantity > 1) && (
@@ -169,13 +176,7 @@ export const ReturnRecordDetailModal: FC<ReturnRecordDetailModalProps> = ({
               </div>
             )}
             <div className="inv-return-summary-row inv-return-summary-row--final">
-              <span>
-                {record.netAmount < 0
-                  ? `Hoàn khách · ${record.paymentMethodLabel}`
-                  : record.netAmount > 0
-                    ? `Khách trả thêm · ${record.paymentMethodLabel}`
-                    : 'Chênh lệch'}
-              </span>
+              <span>{getReturnNetSummaryLabel(record)}</span>
               <strong className={record.netAmount < 0 ? 'inv-text-danger' : 'inv-text-teal'}>
                 {Math.abs(record.netAmount).toLocaleString('vi-VN')} đ
               </strong>
