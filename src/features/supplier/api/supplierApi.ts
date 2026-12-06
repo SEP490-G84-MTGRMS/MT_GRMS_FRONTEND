@@ -17,6 +17,7 @@ import type {
   APLedgerEntry,
   APLedgerQueryParams,
   SupplierApSummary,
+  SupplierOpenBill,
   RecordAPTransactionCommand,
   SupplierSearchSuggestions,
 } from '../types/supplier.types';
@@ -372,6 +373,26 @@ export const supplierApi = {
       throw new Error(res.data?.message || 'Không thể tải sổ cái công nợ.');
     } catch (err: any) {
       throw new Error(err?.response?.data?.message || err?.message || 'Không thể tải sổ cái công nợ.');
+    }
+  },
+
+  /** Gọi GET /api/v1/suppliers/{id}/ap/open-bills để lấy danh sách phiếu nhập hàng còn dư nợ thực tế cho bảng phân bổ. */
+  async getOpenBills(id: string): Promise<SupplierOpenBill[]> {
+    try {
+      const res = await httpClient.get<ApiResponse<SupplierOpenBill[]>>(`/v1/suppliers/${id}/ap/open-bills`);
+      if (res.data?.success && Array.isArray(res.data.data)) {
+        return res.data.data.map((b) => ({
+          goodsReceiptId: b.goodsReceiptId,
+          docNo: b.docNo,
+          transactionDate: b.transactionDate,
+          totalAmount: Number(b.totalAmount ?? 0),
+          previouslyPaid: Number(b.previouslyPaid ?? 0),
+          remainingDue: Number(b.remainingDue ?? 0),
+        }));
+      }
+      throw new Error(res.data?.message || 'Không thể tải danh sách phiếu nhập còn nợ.');
+    } catch (err: any) {
+      throw new Error(err?.response?.data?.message || err?.message || 'Không thể tải danh sách phiếu nhập còn nợ.');
     }
   },
 

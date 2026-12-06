@@ -88,6 +88,22 @@ export interface APLedgerQueryParams {
 /** Till=1, Safe=2, Bank=3 — khớp BE FinanceAccountType */
 export type APPaymentSourceType = 1 | 2 | 3;
 
+/** Một dòng phân bổ thanh toán công nợ vào phiếu nhập cụ thể */
+export interface SupplierPaymentAllocationItem {
+  goodsReceiptId: string;
+  amount: number;
+}
+
+/** Phiếu nhập hàng còn dư nợ thực tế từ Backend để phân bổ khi thanh toán công nợ */
+export interface SupplierOpenBill {
+  goodsReceiptId: string;
+  docNo: string;
+  transactionDate: string;
+  totalAmount: number;
+  previouslyPaid: number;
+  remainingDue: number;
+}
+
 export interface RecordAPTransactionCommand {
   supplierId: string;
   transactionDate?: string;
@@ -103,6 +119,8 @@ export interface RecordAPTransactionCommand {
   /** Tài khoản quỹ xuất chi — bắt buộc khi CASH / BANK_TRANSFER */
   paymentSourceAccountId?: string;
   paymentSourceType?: APPaymentSourceType;
+  /** Danh sách phân bổ số tiền thanh toán vào từng phiếu nhập còn nợ */
+  allocations?: SupplierPaymentAllocationItem[];
 }
 
 export interface SupplierStats {

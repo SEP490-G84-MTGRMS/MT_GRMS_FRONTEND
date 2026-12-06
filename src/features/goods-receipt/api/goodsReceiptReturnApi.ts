@@ -4,7 +4,7 @@ import type { ApiResponse, PagedResult } from '../../../api/types';
 export type ReturnRefundMethod = 'CASH' | 'BANK_TRANSFER' | null;
 
 export interface CreateGoodsReceiptReturnLinePayload {
-  goodsReceiptDetailId: string;
+  goodsReceiptDetailId?: string | null;
   productId: string;
   unitId?: string | null;
   unitName?: string | null;
@@ -17,7 +17,7 @@ export interface CreateGoodsReceiptReturnLinePayload {
 }
 
 export interface CreateGoodsReceiptReturnRequest {
-  goodsReceiptId: string;
+  goodsReceiptId?: string | null;
   branchId: string;
   supplierId: string;
   returnDate: string;
@@ -30,7 +30,7 @@ export interface CreateGoodsReceiptReturnRequest {
 
 export interface GoodsReceiptReturnLineDto {
   id: string;
-  goodsReceiptDetailId: string;
+  goodsReceiptDetailId?: string | null;
   productId: string;
   productCode: string;
   productName: string;
@@ -52,7 +52,7 @@ export interface GoodsReceiptReturnLineDto {
 export interface GoodsReceiptReturnDto {
   id: string;
   code: string;
-  goodsReceiptId: string;
+  goodsReceiptId?: string | null;
   goodsReceiptCode?: string;
   branchId?: string;
   branchName?: string;
