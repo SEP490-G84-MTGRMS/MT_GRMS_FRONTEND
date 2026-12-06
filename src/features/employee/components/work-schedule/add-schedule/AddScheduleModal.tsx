@@ -1160,37 +1160,37 @@ export const AddScheduleModal: React.FC<AddScheduleModalProps> = ({
                 <div className="asm-repeat-body">
                   {(isLoadingRecurringSeries ||
                     (recurringSeriesInfo && recurringSeriesInfo.schedules.length > 0)) && (
-                    <div
-                      data-testid="recurring-series-summary"
-                      className="asm-series-summary"
-                    >
-                      {isLoadingRecurringSeries ? (
-                        <span>Đang tải danh sách ca lặp lại hàng tuần...</span>
-                      ) : (
-                        <div>
-                          <span className="asm-series-count">
-                            Đang lặp {recurringSeriesInfo!.schedules.length} ca
-                          </span>
-                          {recurringSeriesInfo!.repeatDays.length > 0 && (
-                            <span> ({recurringSeriesInfo!.repeatDays.join(', ')})</span>
-                          )}
-                          {recurringSeriesInfo!.plannedStartTime && recurringSeriesInfo!.plannedEndTime && (
-                            <span>
-                              {' '}• {String(recurringSeriesInfo!.plannedStartTime).slice(0, 5)} -{' '}
-                              {String(recurringSeriesInfo!.plannedEndTime).slice(0, 5)}
+                      <div
+                        data-testid="recurring-series-summary"
+                        className="asm-series-summary"
+                      >
+                        {isLoadingRecurringSeries ? (
+                          <span>Đang tải danh sách ca lặp lại hàng tuần...</span>
+                        ) : (
+                          <div>
+                            <span className="asm-series-count">
+                              Đang lặp {recurringSeriesInfo!.schedules.length} ca
                             </span>
-                          )}
-                          {recurringSeriesInfo!.startDate && recurringSeriesInfo!.endDate && (
-                            <span>
-                              {' '}• Từ{' '}
-                              {String(recurringSeriesInfo!.startDate).slice(0, 10).split('-').reverse().join('/')} đến{' '}
-                              {String(recurringSeriesInfo!.endDate).slice(0, 10).split('-').reverse().join('/')}
-                            </span>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  )}
+                            {recurringSeriesInfo!.repeatDays.length > 0 && (
+                              <span> ({recurringSeriesInfo!.repeatDays.join(', ')})</span>
+                            )}
+                            {recurringSeriesInfo!.plannedStartTime && recurringSeriesInfo!.plannedEndTime && (
+                              <span>
+                                {' '}• {String(recurringSeriesInfo!.plannedStartTime).slice(0, 5)} -{' '}
+                                {String(recurringSeriesInfo!.plannedEndTime).slice(0, 5)}
+                              </span>
+                            )}
+                            {recurringSeriesInfo!.startDate && recurringSeriesInfo!.endDate && (
+                              <span>
+                                {' '}• Từ{' '}
+                                {String(recurringSeriesInfo!.startDate).slice(0, 10).split('-').reverse().join('/')} đến{' '}
+                                {String(recurringSeriesInfo!.endDate).slice(0, 10).split('-').reverse().join('/')}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
 
                   {/* Danh sách nút chọn thứ trong tuần */}
                   <div className="asm-days-row">
@@ -1435,7 +1435,7 @@ export const AddScheduleModal: React.FC<AddScheduleModalProps> = ({
                   <div>
                     <div className="asm-section-label">Ca làm thêm giờ (OT)</div>
                     <div className="asm-repeat-hint asm-repeat-hint--single">
-                      Toàn bộ giờ làm thực tế của ca này sẽ tính theo hệ số OT (150% ngày thường / 200% Chủ nhật)
+                      Toàn bộ giờ làm thực tế của ca này sẽ tính theo hệ số OT
                     </div>
                   </div>
                   <label className="asm-switch">
