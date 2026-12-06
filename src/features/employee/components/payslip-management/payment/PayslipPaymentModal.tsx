@@ -45,10 +45,8 @@ export interface PayslipPaymentModalProps {
   onClose: () => void;
   /** Chế độ hoạt động: `'pay'` (thanh toán lương) hoặc `'advance'` (tạm ứng lương) */
   mode?: 'pay' | 'advance';
-  /** Phiếu lương mục tiêu khi thao tác đơn lẻ hoặc tạm ứng */
+  /** Phiếu lương mục tiêu khi thanh toán hoặc tạm ứng */
   payslip?: PayslipDetailedRecord | null;
-  /** Danh sách phiếu lương khi thực hiện thanh toán hàng loạt bằng tiền mặt */
-  batchPayslips?: PayslipDetailedRecord[] | null;
   /** Callback báo về trang cha sau khi tạo phiếu chi thành công */
   onPaymentSuccess?: (mode: 'pay' | 'advance') => void;
   /** Callback tùy chọn thông báo kết quả thanh toán đơn lẻ */
@@ -64,14 +62,11 @@ export const PayslipPaymentModal: React.FC<PayslipPaymentModalProps> = ({
   onClose,
   mode = 'pay',
   payslip,
-  batchPayslips,
   onPaymentSuccess,
   onConfirmPayment,
 }) => {
   /** Cờ nhận diện đang ở chế độ tạm ứng lương */
   const isAdvanceMode = mode === 'advance';
-  /** Cờ nhận diện đang ở chế độ thanh toán hàng loạt nhiều nhân viên (chỉ áp dụng tiền mặt) */
-  const isBatchMode = !isAdvanceMode && Array.isArray(batchPayslips) && batchPayslips.length > 0;
 
   /** Phương thức thanh toán đang chọn (`VIETQR` | `CASH`) */
   const [method, setMethod] = useState<'VIETQR' | 'CASH'>(isAdvanceMode ? 'CASH' : 'VIETQR');
@@ -102,37 +97,12 @@ export const PayslipPaymentModal: React.FC<PayslipPaymentModalProps> = ({
   /** Cờ bật/tắt `ConfirmModal` cảnh báo khóa kỳ lương trước khi thanh toán chính thức */
   const [showPayConfirmModal, setShowPayConfirmModal] = useState<boolean>(false);
 
-  /**
-   * Xác định `branchId` mục tiêu để lọc danh sách tài khoản nguồn quỹ:
-   * - Nếu thanh toán hàng loạt cùng 1 chi nhánh → dùng chi nhánh đó; nhiều chi nhánh → tải toàn bộ.
-   * - Nếu đơn lẻ / tạm ứng → dùng chi nhánh của phiếu lương.
-   */
-  const targetBranchId = useMemo(() => {
-    if (isBatchMode && batchPayslips) {
-      const uniqueBranchIds = Array.from(
-        new Set(batchPayslips.map((p) => p.branchId).filter((id): id is string => Boolean(id)))
-      );
-      return uniqueBranchIds.length === 1 ? uniqueBranchIds[0] : undefined;
-    }
-    return payslip?.branchId;
-  }, [isBatchMode, batchPayslips, payslip?.branchId]);
+  const targetBranchId = payslip?.branchId;
+  const currentPayable = payslip?.netSalary || 0;
 
-  /** Tổng số tiền thực nhận cần thanh toán (cộng dồn nếu chi hàng loạt, hoặc `netSalary` của 1 phiếu) */
-  const currentPayable = useMemo(() => {
-    if (isBatchMode && batchPayslips) {
-      return batchPayslips.reduce((acc, cur) => acc + cur.netSalary, 0);
-    }
-    return payslip?.netSalary || 0;
-  }, [isBatchMode, batchPayslips, payslip?.netSalary]);
-
-  /**
-   * Effect khởi tạo lại toàn bộ state form mỗi khi mở modal hoặc đổi đối tượng thanh toán,
-   * đồng thời tải song song danh sách tài khoản nguồn quỹ (`cashbookService.getCashAccounts`)
-   * và thông tin ngân hàng mới nhất của nhân viên (`employeeApi` + `payslipApi`).
-   */
   useEffect(() => {
     if (!isOpen) return;
-    setMethod(mode === 'advance' || isBatchMode ? 'CASH' : 'VIETQR');
+    setMethod(mode === 'advance' ? 'CASH' : 'VIETQR');
     setPaymentTime(getLocalDateTimeInputValue());
     setAmountInput(currentPayable > 0 ? Math.round(currentPayable).toLocaleString('en-US') : '');
     setNotes('');
@@ -161,7 +131,7 @@ export const PayslipPaymentModal: React.FC<PayslipPaymentModalProps> = ({
         }
       });
 
-    if (!isBatchMode && payslip?.id) {
+    if (payslip?.id) {
       setBankInfo({
         bankName: payslip.bankName,
         bankAccountNumber: payslip.bankAccountNumber,
@@ -208,7 +178,6 @@ export const PayslipPaymentModal: React.FC<PayslipPaymentModalProps> = ({
     isOpen,
     mode,
     targetBranchId,
-    isBatchMode,
     currentPayable,
     payslip?.id,
     payslip?.employeeId,
@@ -217,22 +186,19 @@ export const PayslipPaymentModal: React.FC<PayslipPaymentModalProps> = ({
     payslip?.bankAccountName,
   ]);
 
-  /** Phương thức chi trả thực tế áp dụng (ép về `CASH` nếu đang thanh toán hàng loạt) */
-  const effectiveMethod: 'VIETQR' | 'CASH' = isBatchMode ? 'CASH' : method;
-
   /**
    * Lọc danh sách tài khoản nguồn quỹ khớp với phương thức thanh toán:
    * - `VIETQR`: chỉ lấy tài khoản loại `BANK`.
    * - `CASH`: chỉ lấy tài khoản loại `CASH`, ưu tiên đưa két sắt (`isSafeDeposit`) lên đầu.
    */
   const filteredAccounts = useMemo(() => {
-    if (effectiveMethod === 'VIETQR') {
+    if (method === 'VIETQR') {
       return accounts.filter((acc) => acc.accountType === 'BANK');
     }
     return accounts
       .filter((acc) => acc.accountType === 'CASH')
       .sort((a, b) => Number(Boolean(b.isSafeDeposit)) - Number(Boolean(a.isSafeDeposit)));
-  }, [accounts, effectiveMethod]);
+  }, [accounts, method]);
 
   /**
    * Effect tự động chọn tài khoản nguồn quỹ đầu tiên phù hợp khi danh sách `filteredAccounts`
@@ -260,16 +226,16 @@ export const PayslipPaymentModal: React.FC<PayslipPaymentModalProps> = ({
   /**
    * Thực thi gọi API thanh toán tương ứng theo chế độ hiện tại:
    * - `advance`: tạo phiếu chi tạm ứng lương (`advanceSalary`).
-   * - `batch`: thanh toán hàng loạt bằng Tiền mặt (`batchPayPayslips`).
-   * - `pay` đơn lẻ: thanh toán 1 phiếu theo VietQR hoặc Tiền mặt (`payPayslip`).
+   * - `pay`: thanh toán 1 phiếu theo VietQR hoặc Tiền mặt (`payPayslip`).
    */
   const executePayment = async () => {
+    if (!payslip) return;
     setIsSubmitting(true);
     setSubmitError(null);
 
     try {
-      if (isAdvanceMode && payslip) {
-        const paidAtIso = paymentTime ? new Date(paymentTime).toISOString() : undefined;
+      const paidAtIso = paymentTime ? new Date(paymentTime).toISOString() : undefined;
+      if (isAdvanceMode) {
         await payslipApi.advanceSalary(payslip.id, {
           amount: parsedAmount,
           paymentMethod: method,
@@ -277,17 +243,12 @@ export const PayslipPaymentModal: React.FC<PayslipPaymentModalProps> = ({
           cashbookAccountId: selectedAccountId || undefined,
           paidAt: paidAtIso,
         });
-      } else if (isBatchMode && batchPayslips) {
-        await payslipApi.batchPayPayslips({
-          payslipIds: batchPayslips.map((p) => p.id),
-          paymentMethod: 'CASH',
-          note: notes.trim() || undefined,
-        });
-      } else if (payslip) {
+      } else {
         await payslipApi.payPayslip(payslip.id, {
           paymentMethod: method,
           note: notes.trim() || undefined,
           cashbookAccountId: selectedAccountId || undefined,
+          paidAt: paidAtIso,
         });
 
         if (onConfirmPayment) {
@@ -322,7 +283,6 @@ export const PayslipPaymentModal: React.FC<PayslipPaymentModalProps> = ({
   const handleSubmit = async () => {
     const validationErr = validatePayslipPayment({
       isAdvanceMode,
-      isBatchMode,
       parsedAmount,
       currentPayable,
     });
@@ -336,19 +296,16 @@ export const PayslipPaymentModal: React.FC<PayslipPaymentModalProps> = ({
       return;
     }
 
-    // Yêu cầu xác nhận hệ quả khóa kỳ lương trước khi thanh toán (lẻ & hàng loạt)
+    // Yêu cầu xác nhận hệ quả khóa kỳ lương trước khi thanh toán
     setShowPayConfirmModal(true);
   };
 
-  if (!isOpen || (!payslip && !isBatchMode)) return null;
+  if (!isOpen || !payslip) return null;
 
-  /** Tiêu đề hiển thị trên header modal tương ứng 3 kịch bản: Tạm ứng / Hàng loạt / Đơn lẻ */
-  const modalTitle =
-    isAdvanceMode && payslip
-      ? `Tạo phiếu tạm ứng lương cho ${payslip.employeeName} (${payslip.employeeCode})`
-      : isBatchMode && batchPayslips
-        ? `Thanh toán lương hàng loạt (${batchPayslips.length} nhân viên)`
-        : `Thanh toán lương cho ${payslip?.employeeName || ''} (${payslip?.employeeCode || ''})`;
+  /** Tiêu đề hiển thị trên header modal tương ứng 2 kịch bản: Tạm ứng / Thanh toán đơn lẻ */
+  const modalTitle = isAdvanceMode
+    ? `Tạo phiếu tạm ứng lương cho ${payslip.employeeName} (${payslip.employeeCode})`
+    : `Thanh toán lương cho ${payslip.employeeName} (${payslip.employeeCode})`;
 
   return (
     <div className="emp-modal-overlay">
@@ -360,24 +317,15 @@ export const PayslipPaymentModal: React.FC<PayslipPaymentModalProps> = ({
               {modalTitle}
             </h3>
             <div className="ppm-header-sub">
-              {isBatchMode && batchPayslips ? (
-                <span>
-                  Chi trả đồng loạt cho{' '}
-                  <strong className="ppm-highlight-strong">
-                    {batchPayslips.length} nhân viên
-                  </strong>
-                </span>
-              ) : payslip ? (
-                <span>
-                  <strong className="ppm-highlight-name">
-                    {payslip.employeeName}
-                  </strong>
-                  <span className="ppm-header-sep">|</span>
-                  <span>Chi nhánh: {payslip.branchName || '—'}</span>
-                  <span className="ppm-header-sep">|</span>
-                  <span>Kỳ lương: {payslip.periodMonth}</span>
-                </span>
-              ) : null}
+              <span>
+                <strong className="ppm-highlight-name">
+                  {payslip.employeeName}
+                </strong>
+                <span className="ppm-header-sep">|</span>
+                <span>Chi nhánh: {payslip.branchName || '—'}</span>
+                <span className="ppm-header-sep">|</span>
+                <span>Kỳ lương: {payslip.periodMonth}</span>
+              </span>
             </div>
           </div>
 
@@ -414,47 +362,43 @@ export const PayslipPaymentModal: React.FC<PayslipPaymentModalProps> = ({
               <div className="ppm-summary-col">
                 <div className="ppm-summary-row">
                   <span className="ppm-field-label">
-                    {isBatchMode ? 'Tổng cần trả:' : 'Còn cần trả:'}
+                    {isAdvanceMode ? 'Tối đa có thể ứng:' : 'Còn cần trả:'}
                   </span>
                   <span className="ppm-summary-value">
                     {formatPaymentAmount(currentPayable)}đ
                   </span>
                 </div>
 
-                {!isBatchMode && (
-                  <>
-                    <div className="ppm-amount-row">
-                      <span className="ppm-field-label">Số tiền:</span>
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        className={`emp-form-input ppm-amount-input ${parsedAmount > currentPayable ? 'ppm-amount-input--error' : ''}`}
-                        placeholder="0"
-                        value={amountInput}
-                        onChange={(e) => {
-                          const digits = e.target.value.replace(/[^\d]/g, '');
-                          setAmountInput(digits ? Number(digits).toLocaleString('en-US') : '');
-                        }}
-                      />
-                    </div>
+                <div className="ppm-amount-row">
+                  <span className="ppm-field-label">Số tiền:</span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    className={`emp-form-input ppm-amount-input ${parsedAmount > currentPayable ? 'ppm-amount-input--error' : ''}`}
+                    placeholder="0"
+                    value={amountInput}
+                    onChange={(e) => {
+                      const digits = e.target.value.replace(/[^\d]/g, '');
+                      setAmountInput(digits ? Number(digits).toLocaleString('en-US') : '');
+                    }}
+                  />
+                </div>
 
-                    <div className="ppm-summary-row">
-                      <span className="ppm-field-label">Còn lại sau chi:</span>
-                      <span className="ppm-remaining-value">
-                        {formatPaymentAmount(remainingAfter)}đ
-                      </span>
-                    </div>
+                <div className="ppm-summary-row">
+                  <span className="ppm-field-label">Còn lại sau chi:</span>
+                  <span className="ppm-remaining-value">
+                    {formatPaymentAmount(remainingAfter)}đ
+                  </span>
+                </div>
 
-                    {parsedAmount > currentPayable && (
-                      <div role="alert" className="ppm-overpay-alert">
-                        <AlertCircle size={14} className="ppm-icon-shrink-top" />
-                        <span>
-                          Số tiền chi ({formatPaymentAmount(parsedAmount)}đ) đang vượt quá số tiền trong
-                          phiếu lương ({formatPaymentAmount(currentPayable)}đ).
-                        </span>
-                      </div>
-                    )}
-                  </>
+                {parsedAmount > currentPayable && (
+                  <div role="alert" className="ppm-overpay-alert">
+                    <AlertCircle size={14} className="ppm-icon-shrink-top" />
+                    <span>
+                      Số tiền chi ({formatPaymentAmount(parsedAmount)}đ) đang vượt quá số tiền trong
+                      phiếu lương ({formatPaymentAmount(currentPayable)}đ).
+                    </span>
+                  </div>
                 )}
               </div>
 
@@ -475,18 +419,12 @@ export const PayslipPaymentModal: React.FC<PayslipPaymentModalProps> = ({
                   <div>
                     <select
                       className="emp-form-input ppm-method-select"
-                      value={isBatchMode ? 'CASH' : method}
-                      disabled={isBatchMode}
+                      value={method}
                       onChange={(e) => setMethod(e.target.value as 'VIETQR' | 'CASH')}
                     >
-                      {!isBatchMode && <option value="VIETQR">Chuyển khoản</option>}
+                      <option value="VIETQR">Chuyển khoản</option>
                       <option value="CASH">Tiền mặt</option>
                     </select>
-                    {isBatchMode && (
-                      <div className="ppm-batch-hint">
-                        Thanh toán hàng loạt chỉ áp dụng cho Tiền mặt.
-                      </div>
-                    )}
                   </div>
                 </div>
 
@@ -529,51 +467,8 @@ export const PayslipPaymentModal: React.FC<PayslipPaymentModalProps> = ({
               </div>
             </div>
 
-            {/* Bảng chi tiết phân bổ số tiền chi từng nhân viên khi thanh toán hàng loạt */}
-            {isBatchMode && batchPayslips && (
-              <div
-                data-testid="batch-payslip-breakdown"
-                className="ppm-batch-box"
-              >
-                <div className="ppm-batch-box-header">
-                  <span>Chi tiết số tiền chi từng nhân viên ({batchPayslips.length})</span>
-                  <span>Tổng: {formatPaymentAmount(currentPayable)}đ</span>
-                </div>
-                <div className="ppm-batch-scroll">
-                  <table className="ppm-batch-table">
-                    <thead>
-                      <tr>
-                        <th>Mã NV</th>
-                        <th>Nhân viên</th>
-                        <th>Kỳ lương</th>
-                        <th className="ppm-align-right">
-                          Số tiền chi
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {batchPayslips.map((item) => (
-                        <tr key={item.id}>
-                          <td className="ppm-batch-cell-code">
-                            {item.employeeCode}
-                          </td>
-                          <td className="ppm-batch-cell-name">
-                            {item.employeeName}
-                          </td>
-                          <td className="ppm-batch-cell-period">{item.periodMonth}</td>
-                          <td className="ppm-batch-cell-amount">
-                            {formatPaymentAmount(item.netSalary)}đ
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            )}
-
-            {/* Khu vực mã QR chuyển khoản VietQR Napas 247 (áp dụng cho chi trả đơn lẻ bằng chuyển khoản) */}
-            {method === 'VIETQR' && !isBatchMode && payslip && (() => {
+            {/* Khu vực mã QR chuyển khoản VietQR Napas 247 (áp dụng cho chi trả bằng chuyển khoản) */}
+            {method === 'VIETQR' && (() => {
               const rawAccountNo = (bankInfo?.bankAccountNumber || payslip.bankAccountNumber || '').trim();
               const rawBankName = bankInfo?.bankName || payslip.bankName || '';
               const accountHolder =
@@ -693,11 +588,7 @@ export const PayslipPaymentModal: React.FC<PayslipPaymentModalProps> = ({
         }}
         onConfirm={executePayment}
         variant="warning"
-        title={
-          isBatchMode && batchPayslips
-            ? `Xác nhận thanh toán lương (${batchPayslips.length} nhân viên)`
-            : 'Xác nhận thanh toán lương'
-        }
+        title="Xác nhận thanh toán lương"
         confirmText="Xác nhận thanh toán"
         cancelText="Quay lại"
         loadingText="Đang thanh toán..."
@@ -705,18 +596,9 @@ export const PayslipPaymentModal: React.FC<PayslipPaymentModalProps> = ({
         message={
           <div className="ppm-confirm-content">
             <p className="ppm-confirm-text">
-              {isBatchMode && batchPayslips ? (
-                <>
-                  Bạn sắp thanh toán lương cho <strong>{batchPayslips.length} nhân viên</strong> với
-                  tổng số tiền <strong>{formatPaymentAmount(totalAmount)}đ</strong>.
-                </>
-              ) : (
-                <>
-                  Bạn sắp thanh toán lương cho nhân viên <strong>{payslip?.employeeName}</strong>{' '}
-                  (kỳ <strong>{payslip?.periodMonth}</strong>) với số tiền{' '}
-                  <strong>{formatPaymentAmount(totalAmount)}đ</strong>.
-                </>
-              )}
+              Bạn sắp thanh toán lương cho nhân viên <strong>{payslip.employeeName}</strong>{' '}
+              (kỳ <strong>{payslip.periodMonth}</strong>) với số tiền{' '}
+              <strong>{formatPaymentAmount(totalAmount)}đ</strong>.
             </p>
             <div className="ppm-confirm-warning">
               <strong>Lưu ý quan trọng:</strong> Sau khi thanh toán, hệ thống sẽ{' '}

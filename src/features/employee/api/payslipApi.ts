@@ -13,10 +13,8 @@ import {
   type PayslipAllowanceItemDto,
   type PayslipSummaryDto,
   type PayslipResponse,
-  type BatchPayResultDto,
   type GeneratePayrollBatchRequest,
   type PayPayslipRequest,
-  type BatchPayPayslipsRequest,
   type SalaryAdvanceRequest,
   type PayslipQueryFilter,
 } from '../types';
@@ -26,10 +24,8 @@ export type {
   PayslipAllowanceItemDto,
   PayslipSummaryDto,
   PayslipResponse,
-  BatchPayResultDto,
   GeneratePayrollBatchRequest,
   PayPayslipRequest,
-  BatchPayPayslipsRequest,
   SalaryAdvanceRequest,
   PayslipQueryFilter,
 };
@@ -374,20 +370,6 @@ export const payslipApi = {
     }
 
     throw new Error(res.data?.message || 'Không thể tính toán lại bảng lương.');
-  },
-
-  /**
-   * Chi trả đồng loạt nhiều phiếu lương (Batch pay)
-   * POST /api/payslips/batch-pay
-   */
-  async batchPayPayslips(data: BatchPayPayslipsRequest): Promise<BatchPayResultDto> {
-    const res = await httpClient.post<ApiResponse<BatchPayResultDto>>('/payslips/batch-pay', data);
-
-    if (res.data?.success && res.data.data) {
-      return res.data.data;
-    }
-
-    throw new Error(res.data?.message || 'Không thể chi trả hàng loạt phiếu lương.');
   },
 
   /**

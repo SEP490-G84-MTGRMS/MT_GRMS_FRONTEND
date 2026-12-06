@@ -87,18 +87,17 @@ export function formatPaymentAmount(num?: number): string {
  * Kiểm tra tính hợp lệ của số tiền chi trả hoặc tạm ứng lương trước khi gửi API:
  * - Bắt buộc số tiền > 0.
  * - Nếu tạm ứng (`isAdvanceMode`): lương khả dụng phải > 0 và không được tạm ứng vượt quá mức khả dụng.
- * - Nếu thanh toán đơn lẻ (`!isBatchMode`): số tiền chi không được vượt quá thực nhận của phiếu lương.
+ * - Nếu thanh toán đơn lẻ: số tiền chi không được vượt quá thực nhận của phiếu lương.
  *
  * @param params Đối tượng gồm chế độ chi trả, số tiền người dùng nhập và tổng số tiền cần trả.
  * @returns Chuỗi thông báo lỗi tiếng Việt nếu vi phạm quy tắc, hoặc `null` nếu hợp lệ.
  */
 export function validatePayslipPayment(params: {
   isAdvanceMode: boolean;
-  isBatchMode: boolean;
   parsedAmount: number;
   currentPayable: number;
 }): string | null {
-  const { isAdvanceMode, isBatchMode, parsedAmount, currentPayable } = params;
+  const { isAdvanceMode, parsedAmount, currentPayable } = params;
 
   if (parsedAmount <= 0) {
     return isAdvanceMode
@@ -116,7 +115,7 @@ export function validatePayslipPayment(params: {
     return null;
   }
 
-  if (!isBatchMode && parsedAmount > currentPayable) {
+  if (parsedAmount > currentPayable) {
     return `Số tiền chi (${formatPaymentAmount(parsedAmount)}đ) không được vượt quá số tiền trong phiếu lương (${formatPaymentAmount(currentPayable)}đ).`;
   }
 

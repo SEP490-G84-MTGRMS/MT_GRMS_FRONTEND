@@ -56,7 +56,6 @@ export const PayslipManagementPage: React.FC = () => {
   const activeBranch = useActiveBranchStore((s) => s.activeBranch);
 
   const [payslips, setPayslips] = useState<PayslipDetailedRecord[]>([]);
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -71,9 +70,6 @@ export const PayslipManagementPage: React.FC = () => {
   const [viewingPayslipId, setViewingPayslipId] = useState<string | null>(null);
   const [advancingPayslip, setAdvancingPayslip] = useState<PayslipDetailedRecord | null>(null);
   const [payingPayslip, setPayingPayslip] = useState<PayslipDetailedRecord | null>(null);
-  const [batchPayingPayslips, setBatchPayingPayslips] = useState<PayslipDetailedRecord[] | null>(
-    null
-  );
   const [showActionDropdown, setShowActionDropdown] = useState<boolean>(false);
   const actionDropdownRef = useRef<HTMLDivElement>(null);
   const [isRecalculating, setIsRecalculating] = useState<boolean>(false);
@@ -150,7 +146,6 @@ export const PayslipManagementPage: React.FC = () => {
       });
 
       setPayslips((paged.items || []).map(mapBackendSummaryToDetailedRecord));
-      setSelectedIds([]);
     } catch (err: any) {
       setErrorMessage(extractErrorMessage(err, 'Lỗi khi tải danh sách phiếu lương từ máy chủ.'));
       setPayslips([]);
@@ -173,10 +168,6 @@ export const PayslipManagementPage: React.FC = () => {
       )
     );
   }, [payslips, keyword, isOwnerOrAdmin]);
-
-  useEffect(() => {
-    setSelectedIds([]);
-  }, [keyword]);
 
   const currentMonthIso = useMemo(() => getVietnamCurrentMonthIso(), []);
 
@@ -201,34 +192,6 @@ export const PayslipManagementPage: React.FC = () => {
     const parts = periodMonth.split('-');
     return parts.length === 2 ? `Tháng ${parts[1]}/${parts[0]}` : periodMonth;
   }, [periodMonth]);
-
-  /** Chọn hoặc bỏ chọn toàn bộ phiếu lương đang hiển thị sau khi lọc */
-  const handleSelectAll = (checked: boolean) => {
-    setSelectedIds(checked ? filteredPayslips.map((p) => p.id) : []);
-  };
-
-  /** Bật/tắt chọn một dòng phiếu lương để phục vụ thanh toán hàng loạt */
-  const handleToggleRow = (id: string) => {
-    setSelectedIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    );
-  };
-
-  /** Kiểm tra các phiếu đã tích chọn ở trạng thái UNPAID và mở modal thanh toán hàng loạt */
-  const handleOpenBatchPayModal = () => {
-    const unpaidSelected = filteredPayslips.filter(
-      (p) => selectedIds.includes(p.id) && p.status === 'UNPAID'
-    );
-    if (unpaidSelected.length === 0) {
-      showNotification(
-        'warning',
-        'Chưa chọn phiếu lương hợp lệ',
-        'Vui lòng tích chọn ít nhất một phiếu lương ở trạng thái Chưa thanh toán để thực hiện chi trả.'
-      );
-      return;
-    }
-    setBatchPayingPayslips(unpaidSelected);
-  };
 
   /**
    * Kiểm tra số nhân viên có ca làm việc hợp lệ trong kỳ tháng, hiển thị `ConfirmModal` tóm tắt
@@ -455,8 +418,6 @@ export const PayslipManagementPage: React.FC = () => {
         onResetFilters={handleResetFilters}
         onRefresh={fetchPayslips}
         onOpenCreate={() => setIsCreateOpen(true)}
-        selectedCount={selectedIds.length}
-        onOpenBatchPay={handleOpenBatchPayModal}
         showActionDropdown={showActionDropdown}
         onToggleActionDropdown={() => setShowActionDropdown((prev) => !prev)}
         actionDropdownRef={actionDropdownRef}
@@ -469,13 +430,10 @@ export const PayslipManagementPage: React.FC = () => {
         isLoading={isLoading}
         errorMessage={errorMessage}
         payslips={filteredPayslips}
-        selectedIds={selectedIds}
         periodMonth={periodMonth}
         currentMonthIso={currentMonthIso}
         monthLabel={monthLabel}
         onRetry={fetchPayslips}
-        onSelectAll={handleSelectAll}
-        onToggleRow={handleToggleRow}
         onViewDetail={setViewingPayslipId}
         onPayRow={setPayingPayslip}
         onResetToCurrentMonth={handleCurrentMonth}
@@ -517,19 +475,16 @@ export const PayslipManagementPage: React.FC = () => {
 
       {/* Modal Thanh toán / Tạm ứng phiếu lương */}
       <PayslipPaymentModal
-        isOpen={!!advancingPayslip || !!payingPayslip || !!batchPayingPayslips}
+        isOpen={!!advancingPayslip || !!payingPayslip}
         onClose={() => {
           setAdvancingPayslip(null);
           setPayingPayslip(null);
-          setBatchPayingPayslips(null);
         }}
         mode={advancingPayslip ? 'advance' : 'pay'}
         payslip={advancingPayslip || payingPayslip}
-        batchPayslips={advancingPayslip ? null : batchPayingPayslips}
         onPaymentSuccess={(completedMode) => {
           setAdvancingPayslip(null);
           setPayingPayslip(null);
-          setBatchPayingPayslips(null);
           if (completedMode === 'advance') {
             showNotification(
               'success',
@@ -537,7 +492,6 @@ export const PayslipManagementPage: React.FC = () => {
               'Đã ghi nhận khoản tạm ứng, cập nhật khấu trừ và tự động tạo phiếu chi Sổ quỹ.'
             );
           } else {
-            setSelectedIds([]);
             showNotification(
               'success',
               'Thanh toán thành công',

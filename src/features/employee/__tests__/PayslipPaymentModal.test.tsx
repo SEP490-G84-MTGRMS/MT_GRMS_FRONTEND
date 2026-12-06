@@ -8,7 +8,6 @@ vi.mock('../api/payslipApi', () => ({
     getPayslipById: vi.fn().mockResolvedValue(null),
     payPayslip: vi.fn().mockResolvedValue({}),
     advanceSalary: vi.fn().mockResolvedValue({}),
-    batchPayPayslips: vi.fn().mockResolvedValue({}),
   },
   extractErrorMessage: (_err: unknown, fallback: string) => fallback,
 }));
@@ -113,29 +112,13 @@ describe('PayslipPaymentModal - VietQR Napas 247', () => {
     });
   });
 
-  it('không render EmployeeVietQrCard khi chọn CASH hoặc ở chế độ isBatchMode', async () => {
-    const { rerender } = render(<PayslipPaymentModal isOpen onClose={vi.fn()} payslip={basePayslip} />);
+  it('không render EmployeeVietQrCard khi chọn CASH', async () => {
+    render(<PayslipPaymentModal isOpen onClose={vi.fn()} payslip={basePayslip} />);
     await screen.findByTestId('employee-vietqr-card');
 
     const methodSelect = screen.getByDisplayValue('Chuyển khoản') as HTMLSelectElement;
     fireEvent.change(methodSelect, { target: { value: 'CASH' } });
     expect(screen.queryByTestId('employee-vietqr-card')).toBeNull();
-
-    rerender(
-      <PayslipPaymentModal
-        isOpen
-        onClose={vi.fn()}
-        batchPayslips={[
-          basePayslip,
-          { ...basePayslip, id: 'ps-2', employeeCode: 'NV002', employeeName: 'Trần Thị Bình', netSalary: 4200000 },
-        ]}
-      />
-    );
-    expect(screen.queryByTestId('employee-vietqr-card')).toBeNull();
-    expect(screen.getByText('Thanh toán hàng loạt chỉ áp dụng cho Tiền mặt.')).toBeDefined();
-    expect(screen.getByTestId('batch-payslip-breakdown')).toBeDefined();
-    expect(screen.getByText('Trần Thị Bình')).toBeDefined();
-    expect(screen.getByText('4,200,000đ')).toBeDefined();
   });
 
   it('cảnh báo và chặn tạo phiếu chi nếu số tiền vượt quá tiền trong phiếu lương', async () => {
@@ -186,41 +169,9 @@ describe('PayslipPaymentModal - VietQR Napas 247', () => {
     await waitFor(() => {
       expect(payslipApi.payPayslip).toHaveBeenCalledWith(
         'ps-1',
-        expect.objectContaining({ paymentMethod: 'VIETQR' })
-      );
-    });
-    expect(onPaymentSuccess).toHaveBeenCalledWith('pay');
-  });
-
-  it('hiển thị ConfirmModal cảnh báo khóa tháng lương trước khi thanh toán hàng loạt', async () => {
-    const { payslipApi } = await import('../api/payslipApi');
-    const onPaymentSuccess = vi.fn();
-
-    render(
-      <PayslipPaymentModal
-        isOpen
-        onClose={vi.fn()}
-        batchPayslips={[
-          basePayslip,
-          { ...basePayslip, id: 'ps-2', employeeCode: 'NV002', employeeName: 'Trần Thị Bình', netSalary: 4200000 },
-        ]}
-        onPaymentSuccess={onPaymentSuccess}
-      />
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: /Tạo phiếu chi/i }));
-
-    expect(await screen.findByText('Xác nhận thanh toán lương (2 nhân viên)')).toBeDefined();
-    expect(screen.getByText(/Tạo mới và chỉnh sửa lịch làm việc trong tháng/i)).toBeDefined();
-    expect(payslipApi.batchPayPayslips).not.toHaveBeenCalled();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận thanh toán' }));
-
-    await waitFor(() => {
-      expect(payslipApi.batchPayPayslips).toHaveBeenCalledWith(
         expect.objectContaining({
-          payslipIds: ['ps-1', 'ps-2'],
-          paymentMethod: 'CASH',
+          paymentMethod: 'VIETQR',
+          paidAt: expect.any(String),
         })
       );
     });
