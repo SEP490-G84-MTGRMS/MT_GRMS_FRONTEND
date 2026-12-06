@@ -5,7 +5,6 @@ import { ArrowLeft, ClipboardCheck, Loader2 } from 'lucide-react';
 import { useAuthStore } from '../../../stores/useAuthStore';
 import { AdminToast, type ToastState } from '../../admin/components';
 import { branchApi } from '../../purchase-order/api/branchApi';
-import { batchApi } from '../../batch/api/batchApi';
 import type { BatchItem } from '../../batch/types/batch.types';
 import { stocktakeApi } from '../api/stocktakeApi';
 import type { UpsertStocktakeLineInput } from '../types/stocktake.types';
@@ -19,7 +18,10 @@ import {
   type StocktakeCountPatch,
 } from '../components/form/StocktakeProductEntryTable';
 import { StocktakeFormFooter } from '../components/form/StocktakeFormFooter';
-import { fetchLotsForProduct } from '../utils/stocktakeLotExpand';
+import {
+  fetchBranchInventoryProducts,
+  type StocktakeCatalogProduct,
+} from '../utils/stocktakeLotExpand';
 import {
   buildCountUnitOptionsFromBatch,
   mergeProductUnitOptions,
@@ -76,6 +78,13 @@ const mapBatchToLine = (
 const formatBranchLabel = (code?: string | null, name?: string | null) =>
   `${code || ''} — ${name || ''}`.replace(/^ — /, '').replace(/ — $/, '').trim();
 
+const toLocalDateTimeValue = (isoOrDate?: string | Date | null): string => {
+  const d = isoOrDate ? new Date(isoOrDate) : new Date();
+  const safe = Number.isNaN(d.getTime()) ? new Date() : d;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${safe.getFullYear()}-${pad(safe.getMonth() + 1)}-${pad(safe.getDate())}T${pad(safe.getHours())}:${pad(safe.getMinutes())}`;
+};
+
 export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }> = ({
   defaultRole = 'store_owner',
 }) => {
@@ -101,10 +110,12 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
   const [createdByName, setCreatedByName] = useState<string>(
     user?.fullName || (isStoreOwner ? 'Chủ cửa hàng' : 'Nhân viên')
   );
-  const [createdAt, setCreatedAt] = useState<string>(new Date().toISOString());
+  const [stocktakeTime, setStocktakeTime] = useState<string>(() => toLocalDateTimeValue());
   const [status, setStatus] = useState<string>('DRAFT');
   const [note, setNote] = useState<string>('');
   const [lines, setLines] = useState<UpsertStocktakeLineInput[]>([]);
+  const [catalogProducts, setCatalogProducts] = useState<StocktakeCatalogProduct[]>([]);
+  const [isLoadingCatalog, setIsLoadingCatalog] = useState(false);
   const [searchKeyword, setSearchKeyword] = useState('');
   const [isSearching, setIsSearching] = useState(false);
   const [isLoadingEdit, setIsLoadingEdit] = useState(false);
@@ -222,7 +233,7 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
         setCreatedByName(
           detail.createdByName || user?.fullName || (isStoreOwner ? 'Chủ cửa hàng' : 'Nhân viên')
         );
-        setCreatedAt(detail.createdAt || new Date().toISOString());
+        setStocktakeTime(toLocalDateTimeValue(detail.createdAt));
         setStatus(detail.status);
         setNote(detail.note || '');
         setLines(
@@ -305,6 +316,41 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
     );
   };
 
+  useEffect(() => {
+    if (!branchId) {
+      setCatalogProducts([]);
+      return;
+    }
+    let active = true;
+    setIsLoadingCatalog(true);
+    fetchBranchInventoryProducts(branchId, '', 200)
+      .then((items) => {
+        if (!active) return;
+        setCatalogProducts(items);
+      })
+      .catch(() => {
+        if (!active) return;
+        setCatalogProducts([]);
+      })
+      .finally(() => {
+        if (active) setIsLoadingCatalog(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [branchId]);
+
+  const handleSelectCatalogProduct = useCallback(
+    (prod: StocktakeCatalogProduct) => {
+      if (!prod.lots.length) {
+        showToast(`Sản phẩm "${prod.productName}" không có lô tồn kho (> 0).`, 'warning');
+        return;
+      }
+      addBatchesToLines(prod.lots);
+    },
+    [addBatchesToLines, showToast]
+  );
+
   const handleQuickSearch = async () => {
     if (!branchId) {
       showToast(
@@ -317,45 +363,27 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
     }
     const kw = searchKeyword.trim();
     if (!kw) {
-      showToast('Nhập SKU hoặc tên sản phẩm để thêm vào phiếu.', 'warning');
+      showToast('Nhập SKU hoặc tên sản phẩm để tìm và thêm vào phiếu.', 'warning');
       return;
     }
 
     setIsSearching(true);
     try {
-      const res = await batchApi.getBatches({
-        keyword: kw,
-        productName: '',
-        sku: '',
-        batchCode: '',
-        supplierName: '',
-        branchId,
-        status: 'ALL',
-        pageIndex: 1,
-        pageSize: 50,
-      });
-      const matched = (res.items || []).filter((b) => b.qtyCurrent > 0);
+      const matched = await fetchBranchInventoryProducts(branchId, kw, 50);
       if (matched.length === 0) {
-        showToast(`Không tìm thấy tồn kho khớp "${kw}".`, 'warning');
+        showToast(`Không tìm thấy sản phẩm tồn kho khớp "${kw}".`, 'warning');
         return;
       }
 
       const kwLower = kw.toLowerCase();
-      const exactSku = matched.filter((b) => b.sku.toLowerCase() === kwLower);
-      const seed = exactSku.length > 0 ? exactSku : matched;
-      const productMap = new Map<string, BatchItem>();
-      for (const b of seed) {
-        if (!productMap.has(b.productId)) productMap.set(b.productId, b);
-      }
-
-      const allLots: BatchItem[] = [];
-      for (const [, sample] of productMap) {
-        const lots = await fetchLotsForProduct(branchId, sample.productId, sample.sku);
-        allLots.push(...lots);
-      }
+      const exact = matched.filter(
+        (p) => p.sku.toLowerCase() === kwLower || p.barcode.toLowerCase() === kwLower
+      );
+      const targets = exact.length > 0 ? exact : matched;
+      const allLots: BatchItem[] = targets.flatMap((p) => p.lots);
 
       if (allLots.length === 0) {
-        showToast(`Không tìm thấy lô tồn kho cho "${kw}".`, 'warning');
+        showToast(`Không tìm thấy lô tồn kho (> 0) cho "${kw}".`, 'warning');
         return;
       }
       addBatchesToLines(allLots);
@@ -446,14 +474,6 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
     }
   };
 
-  const createdAtLabel = (() => {
-    try {
-      return new Date(createdAt).toLocaleString('vi-VN');
-    } catch {
-      return createdAt;
-    }
-  })();
-
   const existingProductIds = new Set(lines.map((l) => l.productId));
 
   if (isLoadingEdit) {
@@ -474,17 +494,26 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
     );
   }
 
+  const totalSystemQty = lines.reduce((sum, l) => sum + (Number(l.systemQty) || 0), 0);
+  const totalActualQty = lines.reduce((sum, l) => sum + (Number(l.actualQty) || 0), 0);
+  const totalVarianceQty = totalActualQty - totalSystemQty;
+  const discrepancyLinesCount = lines.filter((l) => l.actualQty !== l.systemQty).length;
+  const totalVarianceValue = lines.reduce(
+    (sum, l) => sum + ((Number(l.actualQty) || 0) - (Number(l.systemQty) || 0)) * (Number(l.unitCost) || 0),
+    0
+  );
+
   return (
     <div
       style={{
-        padding: '16px 24px 24px',
-        backgroundColor: '#f7faff',
+        padding: '8px 12px 10px',
+        backgroundColor: '#ffffff',
         height: 'calc(100vh - 60px)',
         maxHeight: 'calc(100vh - 60px)',
         boxSizing: 'border-box',
         display: 'flex',
         flexDirection: 'column',
-        gap: 12,
+        gap: 8,
         overflow: 'hidden',
       }}
     >
@@ -503,9 +532,9 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
           type="button"
           onClick={() => navigate(basePath)}
           style={{
-            width: 36,
-            height: 36,
-            borderRadius: 9999,
+            width: 34,
+            height: 34,
+            borderRadius: 8,
             border: '1px solid #cbd5e1',
             backgroundColor: '#ffffff',
             color: '#334155',
@@ -531,59 +560,48 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
               gap: 8,
             }}
           >
-            <ClipboardCheck size={20} color="#0066ff" />
+            <ClipboardCheck size={20} color="#0d9488" />
             <span>
               {isEditMode
                 ? `Cập nhật phiếu kiểm kê ${stocktakeCode || ''}`.trim()
                 : 'Lập phiếu kiểm kê hàng hóa'}
             </span>
             {(isSaving || isSearching) && (
-              <Loader2 size={16} className="animate-spin" color="#0066ff" />
+              <Loader2 size={16} className="animate-spin" color="#0d9488" />
             )}
           </h1>
         </div>
       </div>
 
+      {/* Bố cục 2 cột tỷ lệ 2/3 Trái (Danh sách kiểm đếm) — 1/3 Phải (Thông tin phiếu, ghi chú & hành động) giống Lập phiếu nhập hàng */}
       <div
         style={{
           flex: 1,
           minHeight: 0,
-          backgroundColor: '#ffffff',
-          border: '1px solid #e5edf8',
-          borderRadius: 20,
-          boxShadow: '0 4px 16px rgba(0, 30, 90, 0.05)',
-          display: 'flex',
-          flexDirection: 'column',
+          display: 'grid',
+          gridTemplateColumns: 'minmax(0, 2fr) minmax(320px, 1fr)',
+          gap: 14,
           overflow: 'hidden',
         }}
       >
         <div
           style={{
-            flex: 1,
-            minHeight: 0,
-            overflow: 'auto',
             display: 'flex',
             flexDirection: 'column',
+            minWidth: 0,
+            minHeight: 0,
+            overflow: 'visible',
           }}
         >
-          <StocktakeFormHeaderCard
-            stocktakeCode={stocktakeCode}
-            branchId={branchId}
-            branches={branches}
-            createdBy={createdByName}
-            createdAtLabel={createdAtLabel}
-            statusLabel={STATUS_LABELS[status] || status}
-            canPickBranch={canPickBranch}
-            disabled={isSaving}
-            onBranchChange={handleBranchChange}
-          />
-
           <StocktakeProductEntryTable
             lines={lines}
             branchId={branchId}
+            catalogProducts={catalogProducts}
+            isLoadingCatalog={isLoadingCatalog}
             isSearching={isSearching}
             searchKeyword={searchKeyword}
             onSearchKeywordChange={setSearchKeyword}
+            onSelectProduct={handleSelectCatalogProduct}
             onQuickSearch={() => void handleQuickSearch()}
             onOpenFindModal={() => {
               if (!branchId) {
@@ -599,15 +617,48 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
           />
         </div>
 
-        <StocktakeFormFooter
-          notes={note}
-          isSaving={isSaving}
-          disabled={!branchId}
-          onNotesChange={setNote}
-          onCancel={() => navigate(basePath)}
-          onSaveDraft={() => void handleSave(false)}
-          onComplete={() => void handleSave(true)}
-        />
+        <aside
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            minWidth: 0,
+            minHeight: 0,
+            height: '100%',
+            gap: 10,
+            overflowY: 'auto',
+            paddingRight: 2,
+          }}
+        >
+          <StocktakeFormHeaderCard
+            stocktakeCode={stocktakeCode}
+            branchId={branchId}
+            branches={branches}
+            createdBy={createdByName}
+            stocktakeTime={stocktakeTime}
+            statusLabel={STATUS_LABELS[status] || status}
+            canPickBranch={canPickBranch}
+            disabled={isSaving}
+            totalLines={lines.length}
+            discrepancyLines={discrepancyLinesCount}
+            totalSystemQty={totalSystemQty}
+            totalActualQty={totalActualQty}
+            totalVarianceQty={totalVarianceQty}
+            onBranchChange={handleBranchChange}
+            onStocktakeTimeChange={setStocktakeTime}
+          />
+
+          <StocktakeFormFooter
+            notes={note}
+            isSaving={isSaving}
+            disabled={!branchId}
+            totalLinesCount={lines.length}
+            totalVarianceValue={totalVarianceValue}
+            onNotesChange={setNote}
+            onCancel={() => navigate(basePath)}
+            onSaveDraft={() => void handleSave(false)}
+            onComplete={() => void handleSave(true)}
+          />
+        </aside>
       </div>
     </div>
   );

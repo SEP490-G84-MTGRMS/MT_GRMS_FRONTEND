@@ -16,7 +16,6 @@ import {
 import { useBranchScope } from '../../../hooks/useBranchScope';
 import { AdminToast, type ToastState } from '../../admin/components';
 import { TablePagination } from '../../../components/common';
-import { branchApi } from '../../purchase-order/api/branchApi';
 import { stocktakeApi } from '../api/stocktakeApi';
 import {
   SCOPE_TYPE_LABELS,
@@ -56,7 +55,7 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
 }) => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { isEmployee, isBranchLocked, scopedBranchId } = useBranchScope(defaultRole);
+  const { isEmployee, scopedBranchId } = useBranchScope(defaultRole);
   const basePath = isEmployee ? '/employee/stocktakes' : '/store-owner/stocktakes';
   const batchPath = isEmployee ? '/employee/inventory' : '/store-owner/inventory';
 
@@ -65,15 +64,16 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
     branchId: scopedBranchId,
     status: '',
     pageIndex: 1,
-    pageSize: 15,
+    pageSize: 20,
   }));
   const [applied, setApplied] = useState<StocktakeFilterState>(() => ({
     keyword: '',
     branchId: scopedBranchId,
     status: '',
     pageIndex: 1,
-    pageSize: 15,
+    pageSize: 20,
   }));
+  const [searchTick, setSearchTick] = useState(0);
 
   useEffect(() => {
     setDraft((prev) =>
@@ -90,7 +90,6 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
   const [loadError, setLoadError] = useState('');
   const [toast, setToast] = useState<ToastState | null>(null);
   const [highlightId, setHighlightId] = useState<string | null>(null);
-  const [branches, setBranches] = useState<{ id: string; name: string }[]>([]);
 
   const [sortField, setSortField] = useState<SortField | null>(null);
   const [sortDir, setSortDir] = useState<SortDirection>('asc');
@@ -117,27 +116,6 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
     }
   }, [location.state, showToast]);
 
-  useEffect(() => {
-    let mounted = true;
-    branchApi
-      .getBranches({ status: 'active', pageIndex: 1, pageSize: 100 })
-      .then((res) => {
-        if (!mounted) return;
-        if (res.items?.length) {
-          setBranches(
-            res.items.map((b) => ({
-              id: b.id,
-              name: `${b.code || ''} — ${b.name}`.trim(),
-            }))
-          );
-        }
-      })
-      .catch(() => {});
-    return () => {
-      mounted = false;
-    };
-  }, []);
-
   const loadData = useCallback(async () => {
     setIsLoading(true);
     setLoadError('');
@@ -159,7 +137,7 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
     } finally {
       setIsLoading(false);
     }
-  }, [applied, showToast]);
+  }, [applied, searchTick, showToast]);
 
   useEffect(() => {
     void loadData();
@@ -243,7 +221,13 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
   };
 
   const handleApplySearch = () => {
-    setApplied({ ...draft, pageIndex: 1 });
+    setApplied({
+      ...draft,
+      keyword: draft.keyword.trim(),
+      branchId: scopedBranchId,
+      pageIndex: 1,
+    });
+    setSearchTick((t) => t + 1);
   };
 
   const handleReset = () => {
@@ -359,11 +343,17 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
       </div>
 
       <div style={{ flexShrink: 0, marginBottom: 8 }}>
-        <div className="so-list-filter">
+        <form
+          className="so-list-filter"
+          onSubmit={(e) => {
+            e.preventDefault();
+            handleApplySearch();
+          }}
+        >
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'minmax(240px, 1.4fr) minmax(200px, 1fr) minmax(200px, 1fr) auto',
+              gridTemplateColumns: 'minmax(260px, 1.5fr) minmax(200px, 1fr) auto',
               gap: '10px 14px',
               alignItems: 'center',
               minWidth: 0,
@@ -389,14 +379,13 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
                   placeholder="Nhập mã phiếu (KK-...), người tạo..."
                   value={draft.keyword}
                   onChange={(e) => setDraft((prev) => ({ ...prev, keyword: e.target.value }))}
-                  onKeyDown={(e) => e.key === 'Enter' && handleApplySearch()}
                   style={{
                     width: '100%',
                     height: 32,
                     paddingRight: draft.keyword ? 28 : 10,
                     fontWeight: 500,
-                    borderColor: draft.keyword ? '#0066ff' : '#cbd5e1',
-                    backgroundColor: draft.keyword ? '#f0f6ff' : '#ffffff',
+                    borderColor: draft.keyword ? '#0d9488' : '#cbd5e1',
+                    backgroundColor: draft.keyword ? '#f0fdfa' : '#ffffff',
                   }}
                 />
                 {draft.keyword && (
@@ -427,45 +416,6 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
               <label
-                htmlFor="stocktake-branch"
-                style={{
-                  fontSize: 12,
-                  fontWeight: 700,
-                  color: '#475569',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                Chi nhánh:
-              </label>
-              <select
-                id="stocktake-branch"
-                className={`so-list-filter-select ${draft.branchId && !isBranchLocked ? 'so-list-filter-select--active' : ''}`}
-                value={draft.branchId}
-                disabled={isBranchLocked}
-                onChange={(e) => {
-                  const nextBranch = e.target.value;
-                  setDraft((prev) => ({ ...prev, branchId: nextBranch, pageIndex: 1 }));
-                  setApplied((prev) => ({ ...prev, branchId: nextBranch, pageIndex: 1 }));
-                }}
-                style={{
-                  flex: 1,
-                  minWidth: 0,
-                  height: 32,
-                  backgroundColor: isBranchLocked ? '#f1f5f9' : undefined,
-                  cursor: isBranchLocked ? 'not-allowed' : 'pointer',
-                }}
-              >
-                <option value="">Tất cả chi nhánh</option>
-                {branches.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-              <label
                 htmlFor="stocktake-status"
                 style={{
                   fontSize: 12,
@@ -483,7 +433,6 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
                 onChange={(e) => {
                   const nextStatus = e.target.value as '' | StocktakeStatus;
                   setDraft((prev) => ({ ...prev, status: nextStatus, pageIndex: 1 }));
-                  setApplied((prev) => ({ ...prev, status: nextStatus, pageIndex: 1 }));
                 }}
                 style={{
                   flex: 1,
@@ -512,9 +461,8 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
               }}
             >
               <button
-                type="button"
+                type="submit"
                 className="so-list-filter-search"
-                onClick={handleApplySearch}
                 style={{ flexShrink: 0 }}
               >
                 <Search size={14} />
@@ -531,7 +479,7 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
               </button>
             </div>
           </div>
-        </div>
+        </form>
       </div>
 
       {loadError && (
@@ -632,47 +580,61 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
           </table>
         </div>
 
-        <div ref={bodyRef} className="so-list-table-body" onScroll={handleBodyScroll}>
-          <table className="so-list-table" style={{ minWidth: 1120, tableLayout: 'fixed' }}>
-            {tableColGroup}
-            <tbody>
-              {sortedItems.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={12}
-                    style={{
-                      padding: '48px 16px',
-                      textAlign: 'center',
-                      color: '#64748b',
-                      borderBottom: '1px solid #f1f5f9',
-                    }}
-                  >
-                    <div
-                      style={{
-                        display: 'flex',
-                        flexDirection: 'column',
-                        alignItems: 'center',
-                        gap: 8,
-                      }}
-                    >
-                      <ClipboardList size={36} color="#cbd5e1" />
-                      <span style={{ fontWeight: 600, color: '#475569' }}>
-                        Chưa có phiếu kiểm kê hàng hóa nào khớp bộ lọc
-                      </span>
-                      <button
-                        type="button"
-                        className="po-btn po-btn-primary"
-                        style={{ marginTop: 4 }}
-                        onClick={() => navigate(`${basePath}/create`)}
-                      >
-                        <Plus size={14} />
-                        <span>Tạo phiếu kiểm kê</span>
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ) : (
-                sortedItems.map((item, idx) => {
+        <div
+          ref={bodyRef}
+          className="so-list-table-body"
+          onScroll={handleBodyScroll}
+          style={
+            sortedItems.length === 0
+              ? { display: 'flex', flexDirection: 'column' }
+              : undefined
+          }
+        >
+          {sortedItems.length === 0 ? (
+            <div
+              style={{
+                flex: 1,
+                width: '100%',
+                minHeight: 280,
+                boxSizing: 'border-box',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 12,
+                padding: '32px 16px',
+                color: '#64748b',
+                fontSize: 14,
+                textAlign: 'center',
+              }}
+            >
+              <ClipboardList size={44} color="#cbd5e1" />
+              <span style={{ fontWeight: 600, color: '#475569', fontSize: 15 }}>
+                Chưa có phiếu kiểm kê hàng hóa nào khớp bộ lọc
+              </span>
+              <button
+                type="button"
+                className="po-btn po-btn-primary"
+                style={{
+                  marginTop: 4,
+                  height: 36,
+                  padding: '0 16px',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  fontSize: 13,
+                }}
+                onClick={() => navigate(`${basePath}/create`)}
+              >
+                <Plus size={15} />
+                <span>Tạo phiếu kiểm kê</span>
+              </button>
+            </div>
+          ) : (
+            <table className="so-list-table" style={{ minWidth: 1120, tableLayout: 'fixed' }}>
+              {tableColGroup}
+              <tbody>
+                {sortedItems.map((item, idx) => {
                   const st = stocktakeStatusBadge(item.status);
                   const canEdit = item.status === 'DRAFT';
                   const isHighlighted = highlightId === item.id;
@@ -862,17 +824,17 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
                       </td>
                     </tr>
                   );
-                })
-              )}
-            </tbody>
-          </table>
+                })}
+              </tbody>
+            </table>
+          )}
         </div>
 
         <TablePagination
           currentPage={applied.pageIndex}
           pageSize={applied.pageSize}
           totalItems={totalCount}
-          pageSizeOptions={[15, 25, 50]}
+          pageSizeOptions={[20, 30, 50, 100]}
           onPageChange={(page) => setApplied((prev) => ({ ...prev, pageIndex: page }))}
           onPageSizeChange={(size) =>
             setApplied((prev) => ({ ...prev, pageSize: size, pageIndex: 1 }))
