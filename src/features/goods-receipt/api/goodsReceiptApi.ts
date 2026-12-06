@@ -21,6 +21,9 @@ export interface BackendGoodsReceiptLineDto {
   expiryDate?: string;
   branchStockId?: string;
   note?: string;
+  returnedQty?: number;
+  returnableQty?: number;
+  availableStockBaseQty?: number | null;
 }
 
 export interface BackendGoodsReceiptDto {

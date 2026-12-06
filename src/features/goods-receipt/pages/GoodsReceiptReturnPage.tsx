@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, FC, ReactNode } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
@@ -19,6 +19,7 @@ import {
 import { batchApi } from '../../batch/api/batchApi';
 import {
   computeEffectiveReturnUnitPrice,
+  computeReturnLineAmount,
   formatDateVi,
   formatQuantity,
   formatVnd,
@@ -121,6 +122,11 @@ export const GoodsReceiptReturnPage: FC<{ defaultRole?: UserRole }> = ({
   const [note, setNote] = useState<string>('');
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
+  const submitIdempotencyKeyRef = useRef<string | null>(null);
+
+  const resetIdempotencyKey = () => {
+    submitIdempotencyKeyRef.current = null;
+  };
 
   const showToast = (message: string, type: ToastState['type'] = 'success') => {
     setToast({ id: Date.now().toString(), message, type });
@@ -172,12 +178,18 @@ export const GoodsReceiptReturnPage: FC<{ defaultRole?: UserRole }> = ({
       const initialLines: ReturnableLineState[] = (dto.lines ?? []).map((line) => {
         const rate = Number(line.conversionRate) > 0 ? Number(line.conversionRate) : 1;
         const receivedQty = Number(line.receivedQty) || 0;
+        const alreadyReturnedQty = Math.max(0, Number(line.returnedQty) || 0);
+        const remainingReceiptQty = Math.max(0, roundQty3(receivedQty - alreadyReturnedQty));
         const compKey = `${line.productId}::${(line.batchCode || '').trim().toLowerCase()}::${(line.expiryDate || '').slice(0, 10)}`;
 
-        let availableBase: number | null = null;
-        if (line.branchStockId && stockById.has(line.branchStockId)) {
+        // Ưu tiên tồn khả dụng trực tiếp từ Backend (chuẩn cho cả SP không quản lý lô & chi nhánh > 500 lô)
+        let availableBase: number | null =
+          line.availableStockBaseQty !== undefined && line.availableStockBaseQty !== null
+            ? Math.max(0, Number(line.availableStockBaseQty))
+            : null;
+        if (availableBase === null && line.branchStockId && stockById.has(line.branchStockId)) {
           availableBase = stockById.get(line.branchStockId)!;
-        } else if (line.hasBatches && stockByComposite.has(compKey)) {
+        } else if (availableBase === null && line.hasBatches && stockByComposite.has(compKey)) {
           availableBase = stockByComposite.get(compKey)!;
         }
 
@@ -185,8 +197,8 @@ export const GoodsReceiptReturnPage: FC<{ defaultRole?: UserRole }> = ({
           availableBase !== null ? roundQty3(availableBase / rate) : null;
         const maxReturnableQty =
           availableStockInUnit !== null
-            ? roundQty3(Math.min(receivedQty, availableStockInUnit))
-            : receivedQty;
+            ? roundQty3(Math.min(remainingReceiptQty, availableStockInUnit))
+            : remainingReceiptQty;
 
         return {
           detailId: line.id,
@@ -224,6 +236,7 @@ export const GoodsReceiptReturnPage: FC<{ defaultRole?: UserRole }> = ({
 
   const handleToggleLine = (detailId: string) => {
     setSubmitError(null);
+    resetIdempotencyKey();
     setLines((prev) =>
       prev.map((line) => {
         if (line.detailId !== detailId) return line;
@@ -241,6 +254,7 @@ export const GoodsReceiptReturnPage: FC<{ defaultRole?: UserRole }> = ({
 
   const handleToggleAll = () => {
     setSubmitError(null);
+    resetIdempotencyKey();
     const selectable = lines.filter((l) => l.maxReturnableQty > 0);
     const allSelected = selectable.length > 0 && selectable.every((l) => l.selected);
     setLines((prev) =>
@@ -260,6 +274,7 @@ export const GoodsReceiptReturnPage: FC<{ defaultRole?: UserRole }> = ({
 
   const handleReturnQtyChange = (detailId: string, rawInput: string) => {
     setSubmitError(null);
+    resetIdempotencyKey();
     const sanitized = rawInput.replace(/[^0-9.]/g, '');
     const parsed = sanitized === '' ? 0 : Number(sanitized);
     if (Number.isNaN(parsed)) return;
@@ -293,7 +308,10 @@ export const GoodsReceiptReturnPage: FC<{ defaultRole?: UserRole }> = ({
   );
 
   const totalReturnAmount = useMemo(
-    () => selectedLines.reduce((sum, l) => sum + Math.round(l.returnQty * l.unitPrice), 0),
+    () =>
+      Math.round(
+        selectedLines.reduce((sum, l) => sum + computeReturnLineAmount(l.returnQty, l.unitPrice), 0) * 100
+      ) / 100,
     [selectedLines]
   );
 
@@ -335,27 +353,38 @@ export const GoodsReceiptReturnPage: FC<{ defaultRole?: UserRole }> = ({
       const effectiveMethod: ReturnRefundMethod =
         effectiveRefundAmount > 0 ? refundMethod : null;
 
-      const created = await goodsReceiptReturnApi.createReturn({
-        goodsReceiptId: receipt.id,
-        branchId: receipt.branchId,
-        supplierId: receipt.supplierId,
-        returnDate: new Date(returnTime).toISOString(),
-        refundAmount: effectiveRefundAmount,
-        refundMethod: effectiveMethod,
-        note: note.trim() || null,
-        lines: selectedLines.map((l) => ({
-          goodsReceiptDetailId: l.detailId,
-          productId: l.productId,
-          unitId: l.unitId || null,
-          conversionRate: l.conversionRate,
-          branchStockId: l.branchStockId || null,
-          batchCode: l.batchCode || null,
-          expiryDate: l.expiryDate || null,
-          returnQty: l.returnQty,
-          unitPrice: l.unitPrice,
-        })),
-      });
+      if (!submitIdempotencyKeyRef.current) {
+        submitIdempotencyKeyRef.current =
+          typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+            ? crypto.randomUUID()
+            : `grr-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      }
 
+      const created = await goodsReceiptReturnApi.createReturn(
+        {
+          goodsReceiptId: receipt.id,
+          branchId: receipt.branchId,
+          supplierId: receipt.supplierId,
+          returnDate: new Date(returnTime).toISOString(),
+          refundAmount: effectiveRefundAmount,
+          refundMethod: effectiveMethod,
+          note: note.trim() || null,
+          lines: selectedLines.map((l) => ({
+            goodsReceiptDetailId: l.detailId,
+            productId: l.productId,
+            unitId: l.unitId || null,
+            conversionRate: l.conversionRate,
+            branchStockId: l.branchStockId || null,
+            batchCode: l.batchCode || null,
+            expiryDate: l.expiryDate || null,
+            returnQty: l.returnQty,
+            unitPrice: l.unitPrice,
+          })),
+        },
+        submitIdempotencyKeyRef.current
+      );
+
+      resetIdempotencyKey();
       showToast(`Đã lập phiếu trả hàng nhập ${created.code} thành công.`, 'success');
       setTimeout(() => navigate(`${basePath}/${receipt.id}${roleQuery}`), 500);
     } catch (err: any) {

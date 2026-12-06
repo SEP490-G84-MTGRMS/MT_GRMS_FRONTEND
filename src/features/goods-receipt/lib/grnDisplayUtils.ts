@@ -97,19 +97,24 @@ export const formatPaymentMethodLabel = (
 
 /**
  * Giá nhập thực tế sau giảm giá trên 1 đơn vị nhập (đã trừ giảm giá dòng & giảm giá toàn phiếu phân bổ).
+ * Giữ nguyên độ chính xác thập phân (không làm tròn trước khi nhân số lượng) để khớp tuyệt đối công thức Backend.
  */
 export const computeEffectiveReturnUnitPrice = (line: BackendGoodsReceiptLineDto): number => {
   const rate = Number(line.conversionRate) > 0 ? Number(line.conversionRate) : 1;
   const purchaseUnitCost = Number(line.purchaseUnitCost) || 0;
   if (purchaseUnitCost > 0) {
-    return Math.round(purchaseUnitCost * rate);
+    return purchaseUnitCost * rate;
   }
   const qty = Number(line.receivedQty) || 0;
   if (qty > 0 && Number(line.lineAmount) > 0) {
-    return Math.round(Number(line.lineAmount) / qty);
+    return Number(line.lineAmount) / qty;
   }
-  return Math.max(0, Math.round(Number(line.unitPrice) || 0));
+  return Math.max(0, Number(line.unitPrice) || 0);
 };
+
+/** Tính thành tiền dòng trả làm tròn 2 chữ số lẻ giống hệt Backend Math.Round(..., 2, AwayFromZero). */
+export const computeReturnLineAmount = (returnQty: number, effectiveUnitPrice: number): number =>
+  Math.round(Math.max(0, returnQty) * Math.max(0, effectiveUnitPrice) * 100) / 100;
 
 /**
  * Gom các dòng chi tiết cùng (Product, Unit, UnitPrice) thành 1 dòng sản phẩm chính,
