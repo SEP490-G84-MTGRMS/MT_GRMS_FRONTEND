@@ -20,7 +20,7 @@ const InfoRow: FC<{ label: string; children: ReactNode; alignTop?: boolean }> = 
   <div
     style={{
       display: 'grid',
-      gridTemplateColumns: '132px minmax(0, 1fr)',
+      gridTemplateColumns: '118px minmax(0, 1fr)',
       alignItems: alignTop ? 'start' : 'center',
       gap: 8,
       padding: '4px 0',
@@ -79,11 +79,12 @@ export const GrnDetailSidebar: FC<GrnDetailSidebarProps> = ({ receipt }) => {
       {/* Card 1: Thông tin chung */}
       <div
         style={{
-          padding: '12px 14px',
+          padding: '10px 14px',
           border: '1px solid #e2e8f0',
           borderRadius: 10,
           backgroundColor: '#ffffff',
           boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)',
+          boxSizing: 'border-box',
         }}
       >
         <div
@@ -184,11 +185,12 @@ export const GrnDetailSidebar: FC<GrnDetailSidebarProps> = ({ receipt }) => {
       {/* Card 2: Thông tin thanh toán */}
       <div
         style={{
-          padding: '12px 14px',
+          padding: '10px 14px',
           border: '1px solid #e2e8f0',
           borderRadius: 10,
           backgroundColor: '#ffffff',
           boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)',
+          boxSizing: 'border-box',
         }}
       >
         <div

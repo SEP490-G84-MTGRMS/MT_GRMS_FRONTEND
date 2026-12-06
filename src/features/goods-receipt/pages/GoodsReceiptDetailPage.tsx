@@ -138,14 +138,14 @@ export const GoodsReceiptDetailPage: FC<{ defaultRole?: UserRole }> = ({
   return (
     <div
       style={{
-        padding: '10px 14px 12px',
-        backgroundColor: '#f8fafc',
+        padding: '8px 12px 10px',
+        backgroundColor: '#ffffff',
         height: 'calc(100vh - 60px)',
         maxHeight: 'calc(100vh - 60px)',
         boxSizing: 'border-box',
         display: 'flex',
         flexDirection: 'column',
-        gap: 10,
+        gap: 8,
         overflow: 'hidden',
       }}
     >
@@ -262,11 +262,11 @@ export const GoodsReceiptDetailPage: FC<{ defaultRole?: UserRole }> = ({
           {/* Khu vực thao tác nằm ngay dưới Thông tin thanh toán (đồng bộ layout /goods-receipts/create) */}
           <div
             style={{
-              padding: '12px 14px',
+              padding: '10px 14px',
               borderRadius: 10,
               border: '1px solid #e2e8f0',
               backgroundColor: '#ffffff',
-              boxShadow: '0 1px 3px rgba(15, 23, 42, 0.05)',
+              boxShadow: '0 1px 3px rgba(15, 23, 42, 0.06)',
               display: 'flex',
               flexDirection: 'column',
               gap: 8,
