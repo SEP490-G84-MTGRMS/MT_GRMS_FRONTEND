@@ -8,8 +8,7 @@ import { branchApi } from '../../purchase-order/api/branchApi';
 import { batchApi } from '../../batch/api/batchApi';
 import type { BatchItem } from '../../batch/types/batch.types';
 import { stocktakeApi } from '../api/stocktakeApi';
-import { type UpsertStocktakeLineInput } from '../types/stocktake.types';
-import { uploadImageToCloudinary } from '../../../utils/cloudinary';
+import type { UpsertStocktakeLineInput } from '../types/stocktake.types';
 import { StocktakeAddProductModal } from '../components/StocktakeAddProductModal';
 import {
   StocktakeFormHeaderCard,
@@ -33,57 +32,16 @@ interface LocationState {
 }
 
 const STATUS_LABELS: Record<string, string> = {
-  DRAFT: 'Bản nháp',
-  PENDING_APPROVAL: 'Chờ Store Owner duyệt',
-  APPROVED: 'Đã duyệt kiểm kê',
-  REJECTED: 'Đã từ chối',
-  NEEDS_RECOUNT: 'Yêu cầu kiểm kê lại',
+  DRAFT: 'Bản nháp (Lưu tạm)',
+  COMPLETED: 'Đã cân bằng kho',
 };
-
-const lineActualQty = (l: UpsertStocktakeLineInput) =>
-  l.goodQty + l.defectiveQty + l.damagedQty + l.expiredQty;
 
 const lineKey = (l: UpsertStocktakeLineInput) =>
   l.branchStockId || `${l.productId}_${l.batchCode || ''}`;
 
-const applyCount = (
-  line: UpsertStocktakeLineInput,
-  patch: StocktakeCountPatch
-): UpsertStocktakeLineInput => {
-  let actual = patch.actualQty ?? lineActualQty(line);
-  let expired = patch.expiredQty ?? line.expiredQty;
-  let damaged = patch.damagedQty ?? line.damagedQty;
-
-  actual = Math.max(0, actual);
-  expired = Math.max(0, expired);
-  damaged = Math.max(0, damaged);
-  if (expired + damaged > actual) {
-    if (patch.actualQty !== undefined) actual = expired + damaged;
-    else if (patch.expiredQty !== undefined) expired = Math.max(0, actual - damaged);
-    else damaged = Math.max(0, actual - expired);
-  }
-
-  const evidenceUrl =
-    patch.evidenceUrl !== undefined ? patch.evidenceUrl : line.evidenceUrl;
-
-  return {
-    ...line,
-    goodQty: Math.max(0, actual - expired - damaged),
-    expiredQty: expired,
-    damagedQty: damaged,
-    defectiveQty: 0,
-    nearExpiryQty: 0,
-    nearExpiryAction: null,
-    defectiveReasonCode: null,
-    defectiveReasonDetail: null,
-    evidenceUrl: evidenceUrl ?? null,
-  };
-};
-
 const mapBatchToLine = (
   b: BatchItem & { confirmQty?: number }
 ): UpsertStocktakeLineInput => {
-  const isExpired = b.status === 'Expired';
   const confirmed =
     typeof b.confirmQty === 'number' && b.confirmQty >= 0 ? b.confirmQty : b.qtyCurrent;
   const countOpts = buildCountUnitOptionsFromBatch(b);
@@ -91,9 +49,10 @@ const mapBatchToLine = (
   const purchaseUnit = (b.unit || stockUnit).trim() || stockUnit;
   const purchaseRate =
     Number(b.purchaseToStockRate) > 0 ? Number(b.purchaseToStockRate) : 1;
-  // Mặc định nhập theo ĐVT tồn (base). User có thể đổi sang thùng/hộp trên từng dòng.
   const defaultCount = countOpts[0];
+
   return {
+    id: null,
     branchStockId: b.id,
     productId: b.productId,
     sku: b.sku,
@@ -107,24 +66,9 @@ const mapBatchToLine = (
     countUnitOptions: countOpts,
     batchCode: b.batchCode !== '—' ? b.batchCode : null,
     expiryDate: b.rawExpiryDate ? new Date(b.rawExpiryDate).toISOString() : null,
-    shelfLocation: b.shelfLocation !== '—' ? b.shelfLocation : null,
-    supplierId: b.supplierId || null,
-    supplierName: b.supplierName !== '—' ? b.supplierName : null,
-    goodsReceiptId: b.originalGrnId || null,
-    goodsReceiptNo: b.originalGrnNo || null,
-    goodsReceiptLineId: null,
     unitCost: b.costPrice || 0,
     systemQty: b.qtyCurrent,
-    goodQty: isExpired ? 0 : confirmed,
-    defectiveQty: 0,
-    damagedQty: 0,
-    nearExpiryQty: 0,
-    expiredQty: isExpired ? confirmed : 0,
-    defectiveReasonCode: null,
-    defectiveReasonDetail: null,
-    nearExpiryAction: null,
-    discountPercent: null,
-    evidenceUrl: null,
+    actualQty: confirmed,
     note: null,
   };
 };
@@ -165,7 +109,6 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
   const [isSearching, setIsSearching] = useState(false);
   const [isLoadingEdit, setIsLoadingEdit] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [uploadingIdx, setUploadingIdx] = useState<number | null>(null);
   const [addProductOpen, setAddProductOpen] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
 
@@ -190,7 +133,35 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
     return fallback;
   };
 
-  // Resolve branch list (Owner chọn CN; Employee dùng CN tài khoản)
+  const sortLinesByProduct = (list: UpsertStocktakeLineInput[]) =>
+    [...list].sort((a, b) => {
+      const c = (a.sku || '').localeCompare(b.sku || '');
+      if (c !== 0) return c;
+      return (a.batchCode || '').localeCompare(b.batchCode || '');
+    });
+
+  const enrichCountUnitsFromProduct = useCallback(async (productIds: string[]) => {
+    const unique = [...new Set(productIds.filter(Boolean))];
+    if (unique.length === 0) return;
+    await Promise.all(
+      unique.map(async (productId) => {
+        try {
+          const units = await productApi.getProductUnits(productId);
+          if (!units.length) return;
+          setLines((prev) =>
+            prev.map((line) => {
+              if (line.productId !== productId) return line;
+              const merged = mergeProductUnitOptions(line.countUnitOptions || [], units);
+              return { ...line, countUnitOptions: merged };
+            })
+          );
+        } catch {
+          // ignore
+        }
+      })
+    );
+  }, []);
+
   useEffect(() => {
     if (isEditMode) return;
     let mounted = true;
@@ -219,7 +190,6 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
         }
         setBranchId(resolved);
 
-        // Deep-link từ Batches: prefill các lô đã chọn — không load toàn bộ tồn
         const preselected = locState?.preselectedBatches;
         if (preselected?.length) {
           setLines(preselected.map(mapBatchToLine));
@@ -235,7 +205,6 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isEditMode]);
 
-  // Edit mode
   useEffect(() => {
     if (!id) return;
     setIsLoadingEdit(true);
@@ -259,6 +228,7 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
         setLines(
           sortLinesByProduct(
             detail.lines.map((l) => ({
+              id: l.id,
               branchStockId: l.branchStockId,
               productId: l.productId,
               sku: l.sku,
@@ -272,24 +242,9 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
               countUnitOptions: [{ name: l.unit || 'Cái', toStockRate: 1 }],
               batchCode: l.batchCode,
               expiryDate: l.expiryDate,
-              shelfLocation: l.shelfLocation,
-              supplierId: l.supplierId,
-              supplierName: l.supplierName,
-              goodsReceiptId: l.goodsReceiptId,
-              goodsReceiptNo: l.goodsReceiptNo,
-              goodsReceiptLineId: l.goodsReceiptLineId,
               unitCost: l.unitCost,
               systemQty: l.systemQty,
-              goodQty: l.goodQty,
-              defectiveQty: l.defectiveQty || 0,
-              damagedQty: l.damagedQty || 0,
-              nearExpiryQty: l.nearExpiryQty || 0,
-              expiredQty: l.expiredQty || 0,
-              defectiveReasonCode: l.defectiveReasonCode || null,
-              defectiveReasonDetail: l.defectiveReasonDetail || null,
-              nearExpiryAction: l.nearExpiryAction || null,
-              discountPercent: l.discountPercent || null,
-              evidenceUrl: l.evidenceUrl || null,
+              actualQty: l.actualQty,
               note: l.note || null,
             }))
           )
@@ -302,38 +257,8 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
         showToast(msg, 'error');
       })
       .finally(() => setIsLoadingEdit(false));
-    // enrichCountUnitsFromProduct ổn định (useCallback [])
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, showToast, user?.fullName, isStoreOwner]);
-
-  const sortLinesByProduct = (list: UpsertStocktakeLineInput[]) =>
-    [...list].sort((a, b) => {
-      const c = (a.sku || '').localeCompare(b.sku || '');
-      if (c !== 0) return c;
-      return (a.batchCode || '').localeCompare(b.batchCode || '');
-    });
-
-  const enrichCountUnitsFromProduct = useCallback(async (productIds: string[]) => {
-    const unique = [...new Set(productIds.filter(Boolean))];
-    if (unique.length === 0) return;
-    await Promise.all(
-      unique.map(async (productId) => {
-        try {
-          const units = await productApi.getProductUnits(productId);
-          if (!units.length) return;
-          setLines((prev) =>
-            prev.map((line) => {
-              if (line.productId !== productId) return line;
-              const merged = mergeProductUnitOptions(line.countUnitOptions || [], units);
-              return { ...line, countUnitOptions: merged };
-            })
-          );
-        } catch {
-          // ignore — vẫn dùng stock/purchase từ lô
-        }
-      })
-    );
-  }, []);
 
   const addBatchesToLines = useCallback(
     (batches: BatchItem[], toastOk = true) => {
@@ -418,7 +343,6 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
       const kwLower = kw.toLowerCase();
       const exactSku = matched.filter((b) => b.sku.toLowerCase() === kwLower);
       const seed = exactSku.length > 0 ? exactSku : matched;
-      // Chọn theo sản phẩm: expand mọi lô tồn của từng productId khớp
       const productMap = new Map<string, BatchItem>();
       for (const b of seed) {
         if (!productMap.has(b.productId)) productMap.set(b.productId, b);
@@ -444,25 +368,21 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
   };
 
   const handleCountChange = (idx: number, patch: StocktakeCountPatch) => {
-    setLines((prev) => prev.map((line, i) => (i === idx ? applyCount(line, patch) : line)));
+    setLines((prev) =>
+      prev.map((line, i) => {
+        if (i !== idx) return line;
+        return {
+          ...line,
+          actualQty:
+            patch.actualQty !== undefined ? Math.max(0, patch.actualQty) : line.actualQty,
+          note: patch.note !== undefined ? patch.note : line.note,
+        };
+      })
+    );
   };
 
   const handleRemoveLine = (idx: number) => {
     setLines((prev) => prev.filter((_, i) => i !== idx));
-  };
-
-  const handleEvidenceUpload = async (idx: number, file: File | null) => {
-    if (!file) return;
-    setUploadingIdx(idx);
-    try {
-      const url = await uploadImageToCloudinary(file, 'mtgrms/stocktakes');
-      handleCountChange(idx, { evidenceUrl: url });
-      showToast('Đã tải ảnh minh chứng lên thành công.', 'success');
-    } catch (err: unknown) {
-      showToast(extractErrorMessage(err, 'Không thể tải ảnh minh chứng.'), 'error');
-    } finally {
-      setUploadingIdx(null);
-    }
   };
 
   const handleBranchChange = (nextBranchId: string) => {
@@ -472,7 +392,7 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
     setSearchKeyword('');
   };
 
-  const handleSave = async (submitImmediately: boolean) => {
+  const handleSave = async (completeImmediately: boolean) => {
     if (!branchId) {
       showToast(
         isStoreOwner
@@ -487,47 +407,9 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
       return;
     }
 
-    // Lưu các dòng có bất thường (hư hỏng/hết hạn/lỗi NCC/cận hạn) HOẶC có chênh lệch thiếu/thừa (STK-05).
-    const abnormalLines = lines.filter((l) => {
-      const actual = lineActualQty(l);
-      return (
-        l.damagedQty > 0 ||
-        l.expiredQty > 0 ||
-        l.defectiveQty > 0 ||
-        l.nearExpiryQty > 0 ||
-        actual !== l.systemQty
-      );
-    });
-    if (abnormalLines.length === 0) {
-      showToast(
-        'Phiếu kiểm kê chưa có dòng nào chênh lệch hoặc hư hỏng/hết hạn để ghi nhận.',
-        'error'
-      );
-      return;
-    }
-
-    const skipped = lines.length - abnormalLines.length;
-    if (skipped > 0) {
-      showToast(
-        `Đã bỏ ${skipped} lô khớp tồn không có bất thường khỏi phiếu kiểm kê.`,
-        'warning'
-      );
-    }
-
-    for (const l of abnormalLines) {
-      const actual = lineActualQty(l);
-      if (l.expiredQty + l.damagedQty > actual) {
-        showToast(
-          `Dòng "${l.productName}": hết hạn + hư hỏng không được lớn hơn số lượng thực tế.`,
-          'error'
-        );
-        return;
-      }
-      if ((l.expiredQty > 0 || l.damagedQty > 0) && !l.evidenceUrl) {
-        showToast(
-          `Dòng "${l.productName}": cần ảnh minh chứng khi có số lượng hết hạn hoặc hư hỏng.`,
-          'error'
-        );
+    for (const l of lines) {
+      if (l.actualQty < 0) {
+        showToast(`Dòng "${l.productName}": số lượng thực tế không được nhỏ hơn 0.`, 'error');
         return;
       }
     }
@@ -536,12 +418,12 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
     try {
       const payload = {
         branchId,
-        scopeType: 'SELECTED_ITEMS',
-        scopeReference: null,
+        scopeType: 'LOT',
+        reasonType: 'PERIODIC',
         note: note.trim() || null,
-        submitImmediately,
+        completeImmediately,
         createdByName: createdByName || user?.fullName || null,
-        lines: abnormalLines.map((l) => applyCount(l, {})),
+        lines,
       };
 
       const saved =
@@ -549,17 +431,11 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
           ? await stocktakeApi.update(id, payload)
           : await stocktakeApi.create(payload);
 
-      showToast(
-        submitImmediately
-          ? 'Đã gửi phiếu kiểm kê lên Store Owner duyệt thành công!'
-          : 'Đã lưu nháp phiếu kiểm kê thành công!',
-        'success'
-      );
       navigate(basePath, {
         state: {
-          toastMessage: submitImmediately
-            ? `Đã gửi phiếu kiểm kê ${saved.code} lên Store Owner chờ phê duyệt!`
-            : `Đã lưu nháp phiếu kiểm kê ${saved.code} vào danh sách!`,
+          toastMessage: completeImmediately
+            ? `Đã hoàn thành phiếu kiểm kê ${saved.code} và cân bằng tồn kho thành công!`
+            : `Đã lưu tạm phiếu kiểm kê ${saved.code} vào danh sách!`,
           highlightId: saved.id,
         },
       });
@@ -592,7 +468,7 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
           color: '#64748b',
         }}
       >
-        <Loader2 size={20} className="animate-spin" color="#0d9488" />
+        <Loader2 size={20} className="animate-spin" color="#0066ff" />
         Đang tải phiếu kiểm kê…
       </div>
     );
@@ -602,7 +478,7 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
     <div
       style={{
         padding: '16px 24px 24px',
-        backgroundColor: '#f8fafc',
+        backgroundColor: '#f7faff',
         height: 'calc(100vh - 60px)',
         maxHeight: 'calc(100vh - 60px)',
         boxSizing: 'border-box',
@@ -627,9 +503,9 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
           type="button"
           onClick={() => navigate(basePath)}
           style={{
-            width: 34,
-            height: 34,
-            borderRadius: 8,
+            width: 36,
+            height: 36,
+            borderRadius: 9999,
             border: '1px solid #cbd5e1',
             backgroundColor: '#ffffff',
             color: '#334155',
@@ -655,14 +531,14 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
               gap: 8,
             }}
           >
-            <ClipboardCheck size={20} color="#0d9488" />
+            <ClipboardCheck size={20} color="#0066ff" />
             <span>
               {isEditMode
                 ? `Cập nhật phiếu kiểm kê ${stocktakeCode || ''}`.trim()
                 : 'Lập phiếu kiểm kê hàng hóa'}
             </span>
             {(isSaving || isSearching) && (
-              <Loader2 size={16} className="animate-spin" color="#0d9488" />
+              <Loader2 size={16} className="animate-spin" color="#0066ff" />
             )}
           </h1>
         </div>
@@ -673,9 +549,9 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
           flex: 1,
           minHeight: 0,
           backgroundColor: '#ffffff',
-          border: '1px solid #e2e8f0',
-          borderRadius: 10,
-          boxShadow: '0 1px 3px rgba(0, 0, 0, 0.04)',
+          border: '1px solid #e5edf8',
+          borderRadius: 20,
+          boxShadow: '0 4px 16px rgba(0, 30, 90, 0.05)',
           display: 'flex',
           flexDirection: 'column',
           overflow: 'hidden',
@@ -706,7 +582,6 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
             lines={lines}
             branchId={branchId}
             isSearching={isSearching}
-            uploadingIdx={uploadingIdx}
             searchKeyword={searchKeyword}
             onSearchKeywordChange={setSearchKeyword}
             onQuickSearch={() => void handleQuickSearch()}
@@ -720,9 +595,7 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
             onCountChange={handleCountChange}
             onCountUnitChange={handleCountUnitChange}
             onRemoveLine={handleRemoveLine}
-            onEvidenceUpload={(idx, file) => void handleEvidenceUpload(idx, file)}
             onAlert={(msg) => showToast(msg, 'warning')}
-            lineActualQty={lineActualQty}
           />
         </div>
 
@@ -733,7 +606,7 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
           onNotesChange={setNote}
           onCancel={() => navigate(basePath)}
           onSaveDraft={() => void handleSave(false)}
-          onSubmit={() => void handleSave(true)}
+          onComplete={() => void handleSave(true)}
         />
       </div>
     </div>

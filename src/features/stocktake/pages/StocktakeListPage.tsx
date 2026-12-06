@@ -8,10 +8,8 @@ import {
   RotateCcw,
   Eye,
   Edit3,
-  CheckCircle2,
   Package,
   Loader2,
-  Truck,
   ArrowUpDown,
   X,
 } from 'lucide-react';
@@ -31,19 +29,14 @@ import '../../supplier/supplier.css';
 import '../../../styles/so-list-page.css';
 
 const fmt = (n: number) => new Intl.NumberFormat('vi-VN').format(n);
+const fmtMoney = (n: number) => new Intl.NumberFormat('vi-VN').format(Math.round(n));
 
 export const stocktakeStatusBadge = (status: StocktakeStatus | string) => {
   switch (status) {
     case 'DRAFT':
       return { label: 'Bản nháp', bg: '#f1f5f9', color: '#475569', border: '#cbd5e1' };
-    case 'PENDING_APPROVAL':
-      return { label: 'Chờ Store Owner duyệt', bg: '#fff7ed', color: '#c2410c', border: '#fed7aa' };
-    case 'APPROVED':
-      return { label: 'Đã duyệt kiểm kê', bg: '#f0fdf4', color: '#15803d', border: '#bbf7d0' };
-    case 'REJECTED':
-      return { label: 'Đã từ chối', bg: '#fef2f2', color: '#b91c1c', border: '#fecaca' };
-    case 'NEEDS_RECOUNT':
-      return { label: 'Yêu cầu kiểm kê lại', bg: '#fefce8', color: '#a16207', border: '#fde047' };
+    case 'COMPLETED':
+      return { label: 'Đã cân bằng kho', bg: '#e8f9ee', color: '#008a38', border: '#bbf7d0' };
     default:
       return { label: status, bg: '#f1f5f9', color: '#475569', border: '#cbd5e1' };
   }
@@ -51,14 +44,11 @@ export const stocktakeStatusBadge = (status: StocktakeStatus | string) => {
 
 const STATUS_OPTIONS: { value: '' | StocktakeStatus; label: string }[] = [
   { value: '', label: 'Tất cả trạng thái' },
-  { value: 'PENDING_APPROVAL', label: 'Chờ Store Owner duyệt' },
-  { value: 'APPROVED', label: 'Đã duyệt kiểm kê' },
   { value: 'DRAFT', label: 'Bản nháp' },
-  { value: 'NEEDS_RECOUNT', label: 'Yêu cầu kiểm kê lại' },
-  { value: 'REJECTED', label: 'Đã từ chối' },
+  { value: 'COMPLETED', label: 'Đã cân bằng kho' },
 ];
 
-type SortField = 'code' | 'branchName' | 'createdAt' | 'lineCount' | 'abnormalLineCount' | 'status';
+type SortField = 'code' | 'branchName' | 'createdAt' | 'lineCount' | 'discrepancyLines' | 'status';
 type SortDirection = 'asc' | 'desc';
 
 export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }> = ({
@@ -66,7 +56,7 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
 }) => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { isStoreOwner, isEmployee, isBranchLocked, scopedBranchId } = useBranchScope(defaultRole);
+  const { isEmployee, isBranchLocked, scopedBranchId } = useBranchScope(defaultRole);
   const basePath = isEmployee ? '/employee/stocktakes' : '/store-owner/stocktakes';
   const batchPath = isEmployee ? '/employee/inventory' : '/store-owner/inventory';
 
@@ -211,9 +201,9 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
           valA = a.lineCount;
           valB = b.lineCount;
           break;
-        case 'abnormalLineCount':
-          valA = a.abnormalLineCount;
-          valB = b.abnormalLineCount;
+        case 'discrepancyLines':
+          valA = a.discrepancyLines;
+          valB = b.discrepancyLines;
           break;
         case 'status':
           valA = a.status;
@@ -271,17 +261,17 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
   const tableColGroup = (
     <colgroup>
       <col style={{ width: '4%' }} />
-      <col style={{ width: '11%' }} />
+      <col style={{ width: '12%' }} />
       <col style={{ width: '13%' }} />
       <col style={{ width: '11%' }} />
       <col style={{ width: '11%' }} />
       <col style={{ width: '10%' }} />
       <col style={{ width: '6%' }} />
-      <col style={{ width: '7%' }} />
       <col style={{ width: '6%' }} />
       <col style={{ width: '7%' }} />
       <col style={{ width: '9%' }} />
-      <col style={{ width: '10%' }} />
+      <col style={{ width: '9%' }} />
+      <col style={{ width: '7%' }} />
     </colgroup>
   );
 
@@ -312,7 +302,7 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
   const sortIcon = (field: SortField) => (
     <ArrowUpDown
       size={11}
-      style={{ color: sortField === field ? '#0f766e' : '#94a3b8', flexShrink: 0 }}
+      style={{ color: sortField === field ? '#0066ff' : '#94a3b8', flexShrink: 0 }}
     />
   );
 
@@ -332,17 +322,16 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
     >
       <AdminToast toast={toast} onClose={() => setToast(null)} />
 
-      {/* ── Header chuẩn StoreProductManagementPage ── */}
       <div className="so-list-header">
         <div>
           <h1 className="so-list-title">
-            <ClipboardList size={22} color="var(--blue-primary, #0f766e)" />
+            <ClipboardList size={22} color="var(--blue-primary, #0066ff)" />
             <span>Danh Sách Phiếu Kiểm Kê Hàng Hóa</span>
             {isLoading && (
               <Loader2
                 size={16}
                 className="animate-spin"
-                style={{ color: 'var(--blue-primary, #0f766e)' }}
+                style={{ color: 'var(--blue-primary, #0066ff)' }}
               />
             )}
           </h1>
@@ -369,7 +358,6 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
         </div>
       </div>
 
-      {/* ── Filter Bar 1 card gọn gàng đồng bộ StoreProductFilterBar ── */}
       <div style={{ flexShrink: 0, marginBottom: 8 }}>
         <div className="so-list-filter">
           <div
@@ -381,7 +369,6 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
               minWidth: 0,
             }}
           >
-            {/* Từ khóa */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
               <label
                 htmlFor="stocktake-keyword"
@@ -408,8 +395,8 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
                     height: 32,
                     paddingRight: draft.keyword ? 28 : 10,
                     fontWeight: 500,
-                    borderColor: draft.keyword ? '#0d9488' : '#cbd5e1',
-                    backgroundColor: draft.keyword ? '#f0fdfa' : '#ffffff',
+                    borderColor: draft.keyword ? '#0066ff' : '#cbd5e1',
+                    backgroundColor: draft.keyword ? '#f0f6ff' : '#ffffff',
                   }}
                 />
                 {draft.keyword && (
@@ -438,7 +425,6 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
               </div>
             </div>
 
-            {/* Chi nhánh */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
               <label
                 htmlFor="stocktake-branch"
@@ -478,7 +464,6 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
               </select>
             </div>
 
-            {/* Trạng thái */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
               <label
                 htmlFor="stocktake-status"
@@ -515,7 +500,6 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
               </select>
             </div>
 
-            {/* Nút Tìm kiếm + Đặt lại */}
             <div
               className="so-list-filter-actions"
               style={{
@@ -556,9 +540,9 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
             flexShrink: 0,
             marginBottom: 8,
             padding: '8px 12px',
-            borderRadius: 6,
-            background: '#fef2f2',
-            border: '1px solid #fecaca',
+            borderRadius: 12,
+            background: '#fff0f0',
+            border: '1px solid #ffd6d6',
             color: '#b91c1c',
             fontSize: 12.5,
           }}
@@ -567,14 +551,13 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
         </div>
       )}
 
-      {/* ── Table Card đồng bộ StoreProductTable (Sticky header + Sortable + TablePagination) ── */}
       <div className="so-list-table-card so-list-table-card--dense">
         <div
           ref={headerRef}
           className="so-list-table-head"
           style={{ paddingRight: hasScrollY ? 6 : 0 }}
         >
-          <table className="so-list-table" style={{ minWidth: 1180, tableLayout: 'fixed' }}>
+          <table className="so-list-table" style={{ minWidth: 1120, tableLayout: 'fixed' }}>
             {tableColGroup}
             <thead>
               <tr>
@@ -599,18 +582,18 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
                     {sortIcon('branchName')}
                   </div>
                 </th>
-                <th style={thStyle}>Phạm vi kiểm kê</th>
+                <th style={thStyle}>Phạm vi</th>
                 <th
                   style={{ ...thStyle, cursor: 'pointer' }}
                   onClick={() => handleSort('createdAt')}
-                  title="Sắp xếp theo ngày kiểm kê"
+                  title="Sắp xếp theo ngày lập"
                 >
                   <div style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                    <span>Ngày kiểm kê</span>
+                    <span>Ngày lập</span>
                     {sortIcon('createdAt')}
                   </div>
                 </th>
-                <th style={thStyle}>Người kiểm kê</th>
+                <th style={thStyle}>Người lập</th>
                 <th
                   style={{ ...thStyle, textAlign: 'right', cursor: 'pointer' }}
                   onClick={() => handleSort('lineCount')}
@@ -623,16 +606,16 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
                 </th>
                 <th
                   style={{ ...thStyle, textAlign: 'right', cursor: 'pointer' }}
-                  onClick={() => handleSort('abnormalLineCount')}
-                  title="Sắp xếp theo số dòng bất thường"
+                  onClick={() => handleSort('discrepancyLines')}
+                  title="Sắp xếp theo số dòng lệch"
                 >
                   <div style={{ display: 'inline-flex', alignItems: 'center', gap: 3, justifyContent: 'flex-end' }}>
-                    <span>Bất thường</span>
-                    {sortIcon('abnormalLineCount')}
+                    <span>Dòng lệch</span>
+                    {sortIcon('discrepancyLines')}
                   </div>
                 </th>
-                <th style={{ ...thStyle, textAlign: 'right', color: '#dc2626' }}>Lỗi NCC</th>
-                <th style={{ ...thStyle, textAlign: 'right', color: '#b45309' }}>Hỏng / Hết hạn</th>
+                <th style={{ ...thStyle, textAlign: 'right' }}>Tổng lệch SL</th>
+                <th style={{ ...thStyle, textAlign: 'right' }}>Giá trị lệch</th>
                 <th
                   style={{ ...thStyle, textAlign: 'center', cursor: 'pointer' }}
                   onClick={() => handleSort('status')}
@@ -650,7 +633,7 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
         </div>
 
         <div ref={bodyRef} className="so-list-table-body" onScroll={handleBodyScroll}>
-          <table className="so-list-table" style={{ minWidth: 1180, tableLayout: 'fixed' }}>
+          <table className="so-list-table" style={{ minWidth: 1120, tableLayout: 'fixed' }}>
             {tableColGroup}
             <tbody>
               {sortedItems.length === 0 ? (
@@ -691,19 +674,14 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
               ) : (
                 sortedItems.map((item, idx) => {
                   const st = stocktakeStatusBadge(item.status);
-                  const canEdit = item.status === 'DRAFT' || item.status === 'NEEDS_RECOUNT';
-                  const canApprove = isStoreOwner && item.status === 'PENDING_APPROVAL';
-                  const canCreateReturn =
-                    isStoreOwner &&
-                    item.status === 'APPROVED' &&
-                    ((item.returnEligibleLines ?? 0) > 0 || item.totalDefectiveQty > 0);
+                  const canEdit = item.status === 'DRAFT';
                   const isHighlighted = highlightId === item.id;
 
                   return (
                     <tr
                       key={item.id}
                       className="so-list-row"
-                      style={isHighlighted ? { backgroundColor: '#f0fdfa' } : undefined}
+                      style={isHighlighted ? { backgroundColor: '#f0f6ff' } : undefined}
                     >
                       <td style={{ ...tdStyle, textAlign: 'center', color: '#64748b' }}>
                         {(applied.pageIndex - 1) * applied.pageSize + idx + 1}
@@ -725,9 +703,9 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
                           <span
                             style={{
                               fontWeight: 700,
-                              color: '#0f766e',
+                              color: '#0066ff',
                               fontSize: 12.5,
-                              fontFamily: 'var(--font-mono, monospace)',
+                              fontFamily: "'JetBrains Mono', Consolas, monospace",
                             }}
                           >
                             {item.code}
@@ -759,10 +737,8 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
                             textOverflow: 'ellipsis',
                             whiteSpace: 'nowrap',
                           }}
-                          title={`${SCOPE_TYPE_LABELS[item.scopeType] || item.scopeType}${item.scopeReference ? ` (${item.scopeReference})` : ''}`}
                         >
                           {SCOPE_TYPE_LABELS[item.scopeType] || item.scopeType}
-                          {item.scopeReference ? ` (${item.scopeReference})` : ''}
                         </span>
                       </td>
                       <td style={{ ...tdStyle, fontSize: 12, color: '#475569', whiteSpace: 'nowrap' }}>
@@ -783,7 +759,15 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
                           {item.createdByName || 'Nhân viên'}
                         </span>
                       </td>
-                      <td style={{ ...tdStyle, textAlign: 'right', fontWeight: 600 }}>
+                      <td
+                        style={{
+                          ...tdStyle,
+                          textAlign: 'right',
+                          fontWeight: 600,
+                          fontFamily: "'JetBrains Mono', Consolas, monospace",
+                          fontVariantNumeric: 'tabular-nums',
+                        }}
+                      >
                         {fmt(item.lineCount)}
                       </td>
                       <td
@@ -791,36 +775,57 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
                           ...tdStyle,
                           textAlign: 'right',
                           fontWeight: 700,
-                          color: item.abnormalLineCount > 0 ? '#d97706' : '#64748b',
+                          fontFamily: "'JetBrains Mono', Consolas, monospace",
+                          fontVariantNumeric: 'tabular-nums',
+                          color: item.discrepancyLines > 0 ? '#ff9500' : '#64748b',
                         }}
                       >
-                        {fmt(item.abnormalLineCount)}
+                        {fmt(item.discrepancyLines)}
                       </td>
                       <td
                         style={{
                           ...tdStyle,
                           textAlign: 'right',
                           fontWeight: 700,
-                          color: item.totalDefectiveQty > 0 ? '#dc2626' : '#64748b',
+                          fontFamily: "'JetBrains Mono', Consolas, monospace",
+                          fontVariantNumeric: 'tabular-nums',
+                          color:
+                            item.totalVarianceQty < 0
+                              ? '#ff3b30'
+                              : item.totalVarianceQty > 0
+                                ? '#0066ff'
+                                : '#008a38',
                         }}
                       >
-                        {fmt(item.totalDefectiveQty)}
+                        {item.totalVarianceQty > 0
+                          ? `+${fmt(item.totalVarianceQty)}`
+                          : fmt(item.totalVarianceQty)}
                       </td>
                       <td
                         style={{
                           ...tdStyle,
                           textAlign: 'right',
                           fontWeight: 700,
-                          color: item.totalDamagedAndExpiredQty > 0 ? '#b45309' : '#64748b',
+                          fontFamily: "'JetBrains Mono', Consolas, monospace",
+                          fontVariantNumeric: 'tabular-nums',
+                          color:
+                            item.totalVarianceValue < 0
+                              ? '#ff3b30'
+                              : item.totalVarianceValue > 0
+                                ? '#0066ff'
+                                : '#64748b',
+                          whiteSpace: 'nowrap',
                         }}
                       >
-                        {fmt(item.totalDamagedAndExpiredQty)}
+                        {item.totalVarianceValue > 0
+                          ? `+${fmtMoney(item.totalVarianceValue)} đ`
+                          : `${fmtMoney(item.totalVarianceValue)} đ`}
                       </td>
                       <td className="so-list-td--status" style={{ ...tdStyle, textAlign: 'center' }}>
                         <span
                           style={{
                             display: 'inline-block',
-                            padding: '2px 8px',
+                            padding: '2px 10px',
                             borderRadius: 9999,
                             fontSize: 11,
                             fontWeight: 700,
@@ -848,37 +853,9 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
                               type="button"
                               className="so-list-action-btn so-list-action-btn--icon"
                               onClick={() => navigate(`${basePath}/${item.id}/edit`)}
-                              title="Chỉnh sửa / Kiểm đếm tiếp"
+                              title="Chỉnh sửa phiếu nháp"
                             >
                               <Edit3 size={13} />
-                            </button>
-                          )}
-                          {canApprove && (
-                            <button
-                              type="button"
-                              className="so-list-action-btn so-list-action-btn--success"
-                              onClick={() => navigate(`${basePath}/${item.id}`)}
-                              title="Xem và duyệt phiếu kiểm kê"
-                            >
-                              <CheckCircle2 size={13} />
-                              <span>Duyệt</span>
-                            </button>
-                          )}
-                          {canCreateReturn && (
-                            <button
-                              type="button"
-                              className="so-list-action-btn"
-                              style={{
-                                color: '#ea580c',
-                                borderColor: '#fed7aa',
-                                backgroundColor: '#fff7ed',
-                                fontWeight: 700,
-                              }}
-                              onClick={() => navigate(`${basePath}/${item.id}`)}
-                              title="Tạo phiếu trả hàng NCC từ phiếu kiểm kê này"
-                            >
-                              <Truck size={13} />
-                              <span>Trả NCC</span>
                             </button>
                           )}
                         </div>
@@ -891,7 +868,6 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
           </table>
         </div>
 
-        {/* ── Footer Phân trang chuẩn đồng bộ StoreProductTable ── */}
         <TablePagination
           currentPage={applied.pageIndex}
           pageSize={applied.pageSize}
