@@ -1,22 +1,26 @@
 import { useState, useEffect, type FC } from 'react';
-import { X, Ticket } from 'lucide-react';
+import { X } from 'lucide-react';
 import type {
   VoucherBatchItem,
   VoucherDiscountType,
-  VoucherCodeItem,
 } from '../../types/promotion.types';
+import {
+  promotionApi,
+  extractPromotionApiError,
+  stripVoucherConfigTag,
+} from '../../api/promotionApi';
 
 interface VoucherBatchModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSave: (batch: VoucherBatchItem) => Promise<void> | void;
+  onSaved: (batchName: string, isEdit: boolean) => Promise<void> | void;
   editingBatch?: VoucherBatchItem | null;
 }
 
 export const VoucherBatchModal: FC<VoucherBatchModalProps> = ({
   isOpen,
   onClose,
-  onSave,
+  onSaved,
   editingBatch,
 }) => {
   const [name, setName] = useState('');
@@ -49,8 +53,7 @@ export const VoucherBatchModal: FC<VoucherBatchModalProps> = ({
       setTotalQuantity(editingBatch.totalQuantity);
       setStartDate(editingBatch.startDate);
       setEndDate(editingBatch.endDate);
-      const cleanDesc = (editingBatch.description || '').replace(/\[CONFIG_JSON\][\s\S]*?\[\/CONFIG_JSON\]/gi, '').trim();
-      setDescription(cleanDesc);
+      setDescription(stripVoucherConfigTag(editingBatch.description));
       setAllowWithPromotions(editingBatch.allowWithPromotions !== false);
     } else {
       setName('');
@@ -73,16 +76,23 @@ export const VoucherBatchModal: FC<VoucherBatchModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const errors: string[] = [];
+    const isEdit = Boolean(editingBatch);
     if (!name.trim() || name.trim().length > 150) errors.push('Tên đợt voucher phải có từ 1 đến 150 ký tự');
-    if (batchCode.trim() && (batchCode.trim().length > 50 || !/^[A-Za-z0-9_-]+$/.test(batchCode.trim()))) errors.push('Mã đợt tối đa 50 ký tự và chỉ gồm chữ, số, _ hoặc -');
-    if (!prefix.trim() || prefix.trim().length > 20 || !/^[A-Za-z0-9_-]+$/.test(prefix.trim())) errors.push('Tiền tố phải có từ 1 đến 20 ký tự và chỉ gồm chữ, số, _ hoặc -');
+    if (!isEdit && batchCode.trim() && (batchCode.trim().length > 50 || !/^[A-Za-z0-9_-]+$/.test(batchCode.trim()))) {
+      errors.push('Mã đợt tối đa 50 ký tự và chỉ gồm chữ, số, _ hoặc -');
+    }
+    if (!isEdit && (!prefix.trim() || prefix.trim().length > 20 || !/^[A-Za-z0-9_-]+$/.test(prefix.trim()))) {
+      errors.push('Tiền tố phải có từ 1 đến 20 ký tự và chỉ gồm chữ, số, _ hoặc -');
+    }
     if (discountValue <= 0) errors.push('Giá trị giảm phải lớn hơn 0');
     if (discountType === 'PERCENT' && discountValue > 100) errors.push('Tỷ lệ giảm không được vượt quá 100%');
     if (minOrderValue < 0) errors.push('Đơn tối thiểu không được âm');
     if (maxDiscount !== undefined && maxDiscount <= 0) errors.push('Giảm tối đa phải lớn hơn 0 hoặc để trống');
-    if (!Number.isInteger(totalQuantity) || totalQuantity < 1 || totalQuantity > 10000) errors.push('Số lượng mã phải là số nguyên từ 1 đến 10.000');
+    if (!isEdit && (!Number.isInteger(totalQuantity) || totalQuantity < 1 || totalQuantity > 10000)) {
+      errors.push('Số lượng mã phải là số nguyên từ 1 đến 10.000');
+    }
     const today = new Date().toLocaleDateString('en-CA');
-    if (!editingBatch && startDate < today) errors.push('Ngày bắt đầu không được là ngày trong quá khứ');
+    if (!isEdit && startDate < today) errors.push('Ngày bắt đầu không được là ngày trong quá khứ');
     if (!startDate || !endDate || new Date(endDate) <= new Date(startDate)) errors.push('Ngày hết hạn phải sau ngày bắt đầu');
     if (description.trim().length > 1000) errors.push('Ghi chú không quá 1.000 ký tự');
     if (errors.length) {
@@ -91,65 +101,51 @@ export const VoucherBatchModal: FC<VoucherBatchModalProps> = ({
     }
     setValidationErrors([]);
 
-    const cleanDescription = description.replace(/\[CONFIG_JSON\][\s\S]*?\[\/CONFIG_JSON\]/gi, '').trim();
+    const cleanDescription = stripVoucherConfigTag(description);
+    const trimmedName = name.trim();
+    const effectiveStartDate = `${startDate}T00:00:00+07:00`;
+    const effectiveEndDate = `${endDate}T23:59:59+07:00`;
 
     try {
       setIsSubmitting(true);
       if (editingBatch) {
-        const updatedBatch: VoucherBatchItem = {
-          ...editingBatch,
-          name: name.trim(),
+        await promotionApi.updateVoucherBatch(editingBatch.id, {
+          name: trimmedName,
           discountType,
           discountValue: Number(discountValue),
           minOrderValue: Number(minOrderValue),
-          maxDiscount: maxDiscount ? Number(maxDiscount) : undefined,
-          totalQuantity: Number(totalQuantity),
-          startDate,
-          endDate,
+          maxDiscountAmount: maxDiscount ? Number(maxDiscount) : undefined,
+          startDate: effectiveStartDate,
+          endDate: effectiveEndDate,
           description: cleanDescription,
           allowWithPromotions,
-        };
-        await onSave(updatedBatch);
-        onClose();
-        return;
+        });
+      } else {
+        const effectiveBatchCode =
+          batchCode.trim().toUpperCase() ||
+          `DOT-${prefix.trim().toUpperCase()}-${Math.floor(100 + Math.random() * 900)}`;
+
+        await promotionApi.createVoucherBatch({
+          batchCode: effectiveBatchCode,
+          name: trimmedName,
+          discountType,
+          discountValue: Number(discountValue),
+          minOrderValue: Number(minOrderValue),
+          maxDiscountAmount: maxDiscount ? Number(maxDiscount) : undefined,
+          totalQuantity: Number(totalQuantity),
+          startDate: effectiveStartDate,
+          endDate: effectiveEndDate,
+          prefix: prefix.trim().toUpperCase(),
+          description: cleanDescription,
+          allowWithPromotions,
+        });
       }
 
-      const effectiveBatchCode =
-        batchCode.trim() ||
-        `DOT-${prefix.toUpperCase()}-${Math.floor(100 + Math.random() * 900)}`;
-
-      // Generate sample codes based on initial quantity (up to 8 for UI mock preview)
-      const initialCodesCount = Math.min(totalQuantity, 8);
-      const codes: VoucherCodeItem[] = Array.from({ length: initialCodesCount }).map((_, i) => ({
-        id: `code-${Date.now()}-${i}`,
-        code: `${prefix.toUpperCase()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}${i + 1}`,
-        status: 'UNUSED',
-        createdAt: new Date().toISOString().slice(0, 10),
-      }));
-
-      const newBatch: VoucherBatchItem = {
-        id: `batch-${Date.now()}`,
-        batchCode: effectiveBatchCode,
-        name: name.trim(),
-        discountType,
-        discountValue: Number(discountValue),
-        minOrderValue: Number(minOrderValue),
-        maxDiscount: maxDiscount ? Number(maxDiscount) : undefined,
-        totalQuantity: Number(totalQuantity),
-        usedQuantity: 0,
-        startDate,
-        endDate,
-        status: 'ACTIVE',
-        prefix: prefix.toUpperCase().trim(),
-        description: cleanDescription,
-        allowWithPromotions,
-        codes,
-      };
-
-      await onSave(newBatch);
+      await onSaved(trimmedName, isEdit);
       onClose();
-    } catch {
-      // Keep modal open so user doesn't lose inputs
+    } catch (err: unknown) {
+      // Giữ nguyên modal mở và hiển thị rõ lỗi trả về từ BE ngay trong form
+      setValidationErrors([extractPromotionApiError(err, 'Không thể lưu đợt voucher vào cơ sở dữ liệu.')]);
     } finally {
       setIsSubmitting(false);
     }
@@ -159,20 +155,13 @@ export const VoucherBatchModal: FC<VoucherBatchModalProps> = ({
     <div className="promo-modal-overlay">
       <div className="promo-modal-dialog">
         <div className="promo-modal-header">
-          <h3>
-            <Ticket className="w-5 h-5 text-teal-700" />
-            <span>
-              {editingBatch
-                ? 'Chỉnh sửa đợt Voucher / Coupon'
-                : 'Tạo mới đợt phát hành Voucher / Coupon'}
-            </span>
-          </h3>
-          <button onClick={onClose} className="promo-modal-close" title="Đóng">
-            <X className="w-5 h-5" />
+          <h3>{editingBatch ? 'Chỉnh sửa đợt voucher' : 'Tạo đợt voucher'}</h3>
+          <button type="button" onClick={onClose} className="promo-modal-close" title="Đóng" aria-label="Đóng">
+            <X size={18} />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' }}>
+        <form onSubmit={handleSubmit} className="promo-modal-form">
           <div className="promo-modal-body">
             {validationErrors.length > 0 && (
               <div role="alert" className="promo-validation-summary">
@@ -203,6 +192,7 @@ export const VoucherBatchModal: FC<VoucherBatchModalProps> = ({
                   onChange={(e) => setBatchCode(e.target.value)}
                   placeholder="Tự sinh nếu để trống"
                   className="form-input font-mono"
+                  disabled={Boolean(editingBatch)}
                 />
               </div>
             </div>
@@ -216,6 +206,7 @@ export const VoucherBatchModal: FC<VoucherBatchModalProps> = ({
                   onChange={(e) => setPrefix(e.target.value)}
                   placeholder="VD: SALE, CHAO, VIP"
                   className="form-input font-mono font-bold"
+                  disabled={Boolean(editingBatch)}
                   required
                 />
               </div>
@@ -271,14 +262,15 @@ export const VoucherBatchModal: FC<VoucherBatchModalProps> = ({
               </div>
 
               <div className="form-group">
-                <label className="form-label form-label-required">Số lượng mã cần tạo</label>
+                <label className="form-label form-label-required">Số lượng mã</label>
                 <input
                   type="number"
                   value={totalQuantity}
                   onChange={(e) => setTotalQuantity(Number(e.target.value))}
-                  min={1}
+                  min={editingBatch ? 0 : 1}
                   className="form-input font-bold"
-                  required
+                  disabled={Boolean(editingBatch)}
+                  required={!editingBatch}
                 />
               </div>
             </div>
@@ -307,58 +299,28 @@ export const VoucherBatchModal: FC<VoucherBatchModalProps> = ({
               </div>
             </div>
 
-            <div className="form-group" style={{ backgroundColor: '#f8fafc', padding: '12px 16px', borderRadius: '8px', border: '1px solid #e2e8f0', marginTop: '4px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px' }}>
-                <div>
-                  <div style={{ fontWeight: 600, fontSize: '14px', color: '#1e293b' }}>
-                    Áp dụng cùng khuyến mãi khác (Gộp KM)
-                  </div>
-                  <div style={{ fontSize: '12px', color: '#64748b', marginTop: '2px', lineHeight: 1.4 }}>
-                    Khi bật, khách có thể nhập mã voucher này ngay cả khi đơn hàng đã hưởng chiết khấu tự động (voucher sẽ trừ trên số tiền còn lại sau khuyến mãi). Khi tắt, voucher sẽ bị từ chối nếu đơn có khuyến mãi.
-                  </div>
-                </div>
-                <label className="switch-container" style={{ margin: 0, cursor: 'pointer', flexShrink: 0 }}>
-                  <input
-                    type="checkbox"
-                    checked={allowWithPromotions}
-                    onChange={(e) => setAllowWithPromotions(e.target.checked)}
-                    style={{ display: 'none' }}
-                  />
-                  <span
-                    style={{
-                      display: 'inline-block',
-                      width: 44,
-                      height: 24,
-                      borderRadius: 12,
-                      backgroundColor: allowWithPromotions ? '#0F766E' : '#cbd5e1',
-                      position: 'relative',
-                      transition: 'background-color 0.2s',
-                    }}
-                  >
-                    <span
-                      style={{
-                        position: 'absolute',
-                        top: 2,
-                        left: allowWithPromotions ? 22 : 2,
-                        width: 20,
-                        height: 20,
-                        borderRadius: '50%',
-                        backgroundColor: '#ffffff',
-                        boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
-                        transition: 'left 0.2s',
-                      }}
-                    />
-                  </span>
-                </label>
-              </div>
+            <div className="form-group">
+              <label className="promo-modal-check-row">
+                <input
+                  type="checkbox"
+                  checked={allowWithPromotions}
+                  onChange={(e) => setAllowWithPromotions(e.target.checked)}
+                />
+                <span>
+                  <strong>Cho phép áp dụng cùng khuyến mãi khác (Gộp KM)</strong>
+                  <small>
+                    Nếu bỏ chọn, mã voucher sẽ không áp dụng được khi đơn hàng đang hưởng khuyến mãi.
+                  </small>
+                </span>
+              </label>
             </div>
 
-            <div className="form-group">
-              <label className="form-label">Ghi chú / Mục đích phát hành</label>
+            <div className="form-group promo-form-group-last">
+              <label className="form-label">Ghi chú</label>
               <textarea
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="VD: Voucher tặng qua Zalo OA nhân dịp sinh nhật cửa hàng..."
+                placeholder="Ghi chú mục đích phát hành..."
                 rows={2}
                 className="form-textarea"
               />
@@ -366,11 +328,11 @@ export const VoucherBatchModal: FC<VoucherBatchModalProps> = ({
           </div>
 
           <div className="promo-modal-footer">
-            <button type="button" onClick={onClose} className="btn-secondary-pill">
-              Hủy bỏ
+            <button type="button" onClick={onClose} className="promo-btn-secondary" disabled={isSubmitting}>
+              Hủy
             </button>
-            <button type="submit" disabled={isSubmitting} className="btn-primary-pill">
-              {isSubmitting ? 'Đang lưu...' : editingBatch ? 'Lưu thay đổi' : 'Phát hành đợt Voucher'}
+            <button type="submit" disabled={isSubmitting} className="promo-btn-primary">
+              {isSubmitting ? 'Đang lưu...' : editingBatch ? 'Lưu thay đổi' : 'Tạo đợt voucher'}
             </button>
           </div>
         </form>

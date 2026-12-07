@@ -1,0 +1,885 @@
+/* ==========================================================================
+   AddScheduleModal — Modal Phân ca làm việc / Cập nhật ca làm việc
+   ========================================================================== */
+
+/* ─── Khung modal & Phần đầu (Header) ─── */
+.emp-modal-card.asm-card {
+  padding: 0;
+  overflow: hidden;
+}
+
+.asm-header {
+  padding: 18px 24px;
+  border-bottom: 1px solid #E2E8F0;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  background: #FFFFFF;
+  flex-shrink: 0;
+}
+
+.asm-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.asm-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: #0F172A;
+}
+
+.asm-edit-badge {
+  font-size: 11px;
+  font-weight: 600;
+  background: #F0FDFA;
+  color: #0F766E;
+  border: 1px solid #99F6E4;
+  padding: 2px 8px;
+  border-radius: 9999px;
+}
+
+.asm-subtitle {
+  font-size: 13px;
+  color: #64748B;
+  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.asm-emp-select {
+  font-weight: 600;
+  color: #0F766E;
+  border: 1px solid #CBD5E1;
+  border-radius: 4px;
+  padding: 2px 6px;
+  font-size: 13px;
+  background: #FFFFFF;
+  cursor: pointer;
+}
+
+.asm-emp-name {
+  font-weight: 600;
+  color: #334155;
+}
+
+.asm-subtitle-sep {
+  margin: 0 8px;
+  color: #CBD5E1;
+}
+
+.emp-modal-close-btn.asm-close-btn {
+  width: 28px;
+  height: 28px;
+  font-size: 18px;
+}
+
+/* ─── Thân modal & Tiêu đề khu vực ─── */
+.emp-modal-body.asm-body {
+  padding: 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.asm-section-label {
+  font-size: 14px;
+  font-weight: 700;
+  color: #0F172A;
+}
+
+.asm-section-label--spaced {
+  margin-bottom: 8px;
+}
+
+.asm-section-divider {
+  border-top: 1px solid #F1F5F9;
+  padding-top: 16px;
+}
+
+.asm-section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.asm-icon-shrink-0 {
+  flex-shrink: 0;
+}
+
+/* ─── Section 1: Dropdown chọn ca làm việc ─── */
+.asm-dropdown-anchor {
+  position: relative;
+}
+
+.asm-shift-trigger {
+  height: 42px;
+  padding: 6px 14px;
+  border: 1px solid #CBD5E1;
+  border-radius: 8px;
+  background: #FFFFFF;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  transition: all 0.15s ease;
+  box-shadow: none;
+}
+
+.asm-shift-trigger--open {
+  border-color: #0F766E;
+  box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.15);
+}
+
+.asm-shift-trigger-content {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  overflow: hidden;
+  flex: 1;
+}
+
+.asm-shift-selected {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow: hidden;
+}
+
+.asm-shift-selected-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: #0F172A;
+}
+
+.asm-shift-selected-time {
+  font-size: 12px;
+  color: #64748B;
+}
+
+.asm-shift-placeholder {
+  color: #94A3B8;
+  font-size: 13px;
+}
+
+.asm-chevron {
+  transform: none;
+  transition: transform 0.2s ease;
+  color: #64748B;
+  flex-shrink: 0;
+}
+
+.asm-chevron--open {
+  transform: rotate(180deg);
+}
+
+.asm-shift-menu {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  margin-top: 6px;
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 10px;
+  box-shadow:
+    0 10px 25px -5px rgba(0, 0, 0, 0.1),
+    0 8px 10px -6px rgba(0, 0, 0, 0.1);
+  z-index: 1000;
+  overflow: hidden;
+}
+
+.asm-shift-search-wrap {
+  padding: 8px 10px;
+  border-bottom: 1px solid #F1F5F9;
+}
+
+.asm-shift-search-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 6px;
+  padding: 5px 10px;
+}
+
+.asm-shift-search-input {
+  border: none;
+  background: transparent;
+  outline: none;
+  width: 100%;
+  font-size: 13px;
+  color: #1E293B;
+}
+
+.asm-search-clear-btn {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  color: #94A3B8;
+  padding: 0;
+  display: flex;
+}
+
+.asm-shift-status-bar {
+  padding: 6px 12px;
+  background: #F8FAFC;
+  border-bottom: 1px solid #F1F5F9;
+  font-size: 12px;
+  color: #64748B;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.asm-shift-sync-label {
+  font-size: 11px;
+  color: #0F766E;
+  font-weight: 500;
+}
+
+.asm-shift-list {
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 4px 0;
+}
+
+.asm-shift-loading {
+  padding: 16px 12px;
+  text-align: center;
+  color: #64748B;
+  font-size: 13px;
+}
+
+.asm-shift-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  cursor: pointer;
+  background: transparent;
+  transition: background 0.12s ease;
+}
+
+.asm-shift-option:hover {
+  background: #F8FAFC;
+}
+
+.asm-shift-option--selected,
+.asm-shift-option--selected:hover {
+  background: #F0FDFA;
+}
+
+.asm-shift-option-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #1E293B;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.asm-shift-option-title--selected {
+  font-weight: 700;
+  color: #0F766E;
+}
+
+.asm-branch-pill {
+  font-size: 10px;
+  padding: 1px 6px;
+  background: #F1F5F9;
+  color: #475569;
+  border-radius: 4px;
+  font-weight: 500;
+}
+
+.asm-shift-option-time {
+  font-size: 11px;
+  color: #64748B;
+  margin-top: 1px;
+}
+
+.asm-shift-empty {
+  padding: 16px 12px;
+  text-align: center;
+  color: #94A3B8;
+  font-size: 13px;
+}
+
+/* ─── Công tắc bật/tắt dùng chung (Toggle Switch) ─── */
+.asm-switch {
+  position: relative;
+  display: inline-block;
+  width: 38px;
+  height: 22px;
+  cursor: pointer;
+}
+
+.asm-switch-input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.asm-switch-track {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: #CBD5E1;
+  border-radius: 22px;
+  transition: 0.2s;
+}
+
+.asm-switch-track--on {
+  background: #0F766E;
+}
+
+.asm-switch-thumb {
+  position: absolute;
+  height: 16px;
+  width: 16px;
+  left: 3px;
+  bottom: 3px;
+  background: #FFFFFF;
+  border-radius: 50%;
+  transition: 0.2s;
+}
+
+.asm-switch-thumb--on {
+  left: 19px;
+}
+
+/* ─── Section 2: Lặp lại hàng tuần & Ngày kết thúc ─── */
+.asm-repeat-hint {
+  font-size: 12px;
+  color: #64748B;
+  margin-top: 2px;
+  font-weight: 400;
+}
+
+.asm-repeat-hint--single {
+  color: #0F766E;
+  font-weight: 600;
+}
+
+.asm-repeat-body {
+  margin-top: 14px;
+}
+
+.asm-series-summary {
+  margin-bottom: 10px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: #F0FDFA;
+  border: 1px solid #99F6E4;
+  font-size: 12px;
+  color: #115E59;
+  line-height: 1.5;
+}
+
+.asm-series-count {
+  font-weight: 700;
+}
+
+.asm-days-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.asm-day-btn {
+  padding: 6px 12px;
+  border: 1px solid #CBD5E1;
+  border-radius: 4px;
+  background: #FFFFFF;
+  color: #334155;
+  font-weight: 500;
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.asm-day-btn--selected {
+  border: 2px solid #0F766E;
+  background: #F0FDFA;
+  color: #0F766E;
+  font-weight: 700;
+}
+
+.asm-select-all-btn {
+  background: transparent;
+  border: none;
+  color: #0F766E;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  margin-left: 6px;
+  text-decoration: underline;
+}
+
+.asm-repeat-summary-text {
+  font-size: 12px;
+  color: #475569;
+  margin-top: 8px;
+  font-style: italic;
+}
+
+.asm-end-date-box {
+  margin-top: 14px;
+  padding: 12px 14px;
+  background: #F8FAFC;
+  border-radius: 8px;
+  border: 1px solid #E2E8F0;
+}
+
+.asm-end-date-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.asm-end-date-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #1E293B;
+}
+
+.asm-required-mark {
+  color: #EF4444;
+}
+
+.asm-end-date-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.asm-end-date-prefix {
+  font-size: 13px;
+  color: #64748B;
+}
+
+.asm-end-date-input-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.emp-form-input.asm-end-date-input {
+  height: 34px;
+  width: 168px;
+  font-size: 13px;
+  padding-right: 34px;
+  cursor: pointer;
+}
+
+.emp-form-input.asm-end-date-input::-webkit-calendar-picker-indicator {
+  opacity: 0;
+  width: 28px;
+  height: 100%;
+  cursor: pointer;
+  position: absolute;
+  right: 0;
+}
+
+.asm-end-date-picker-btn {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 24px;
+  height: 24px;
+  border: none;
+  background: transparent;
+  color: #0F766E;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  cursor: pointer;
+  padding: 0;
+}
+
+.asm-end-date-picker-btn:hover {
+  background: #F0FDFA;
+}
+
+.asm-end-date-note {
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.asm-end-date-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 500;
+}
+
+.asm-end-date-status--valid {
+  color: #0F766E;
+}
+
+.asm-end-date-status--warn {
+  color: #D97706;
+}
+
+.asm-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.asm-status-dot--valid {
+  background: #0F766E;
+}
+
+.asm-status-dot--warn {
+  background: #F59E0B;
+}
+
+/* ─── Section 3: Áp dụng cho nhân viên khác cùng chi nhánh ─── */
+.asm-other-emp-hint {
+  font-size: 12px;
+  color: #64748B;
+  margin-top: 2px;
+}
+
+.asm-branch-highlight {
+  color: #0F766E;
+}
+
+.asm-other-emp-body {
+  margin-top: 12px;
+  position: relative;
+}
+
+.asm-other-emp-search-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid #CBD5E1;
+  border-radius: 6px;
+  padding: 6px 12px;
+  background: #FFFFFF;
+}
+
+.asm-other-emp-search-input {
+  border: none;
+  outline: none;
+  width: 100%;
+  font-size: 13px;
+  color: #1E293B;
+}
+
+.asm-chip-list {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.asm-emp-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: #F0FDFA;
+  color: #0F766E;
+  border: 1px solid #99F6E4;
+  border-radius: 4px;
+  padding: 2px 8px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.asm-emp-chip-remove {
+  cursor: pointer;
+  display: flex;
+}
+
+.asm-other-emp-menu {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  margin-top: 4px;
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 8px;
+  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+  max-height: 180px;
+  overflow-y: auto;
+  z-index: 100;
+}
+
+.asm-other-emp-option {
+  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  background: #FFFFFF;
+  border-bottom: 1px solid #F1F5F9;
+}
+
+.asm-other-emp-option--checked {
+  background: #F0FDFA;
+}
+
+.asm-other-emp-option-text {
+  font-size: 13px;
+  color: #1E293B;
+}
+
+.asm-other-emp-option-text--checked {
+  color: #0F766E;
+}
+
+.asm-other-emp-option-name {
+  font-weight: 600;
+}
+
+.asm-other-emp-option-code {
+  color: #64748B;
+}
+
+.asm-other-emp-empty {
+  padding: 12px;
+  text-align: center;
+  color: #94A3B8;
+  font-size: 12px;
+}
+
+.asm-other-emp-footer {
+  padding: 6px 12px;
+  background: #F8FAFC;
+  text-align: right;
+  border-top: 1px solid #E2E8F0;
+}
+
+.asm-other-emp-close-btn {
+  border: none;
+  background: transparent;
+  color: #0F766E;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* ─── Banner thông báo lỗi ─── */
+.asm-error-banner {
+  background: #FEF2F2;
+  border: 1px solid #FCA5A5;
+  color: #991B1B;
+  padding: 10px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.asm-error-dismiss-btn {
+  background: transparent;
+  border: none;
+  color: #991B1B;
+  cursor: pointer;
+  font-size: 16px;
+  padding: 0;
+  line-height: 1;
+}
+
+/* ─── Thanh nút chân modal (Footer) ─── */
+.emp-modal-footer.asm-footer {
+  padding: 14px 24px;
+  border-top: 1px solid #E2E8F0;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+  background: #F8FAFC;
+}
+
+.emp-modal-footer.asm-footer.asm-footer--split {
+  justify-content: space-between;
+}
+
+.emp-btn.asm-delete-btn {
+  background: #FEF2F2;
+  border: 1px solid #FECACA;
+  color: #DC2626;
+  height: 36px;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 0 12px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.asm-footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.emp-btn.emp-btn-secondary.asm-cancel-btn {
+  min-width: 80px;
+  height: 36px;
+  font-size: 13px;
+}
+
+.emp-btn.emp-btn-primary.asm-submit-btn {
+  min-width: 80px;
+  height: 36px;
+  font-size: 13px;
+  opacity: 1;
+  cursor: pointer;
+}
+
+.emp-btn.emp-btn-primary.asm-submit-btn.asm-submit-btn--submitting {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+/* ─── Responsive ─── */
+@media (max-width: 1024px) {
+  .emp-modal-card.asm-card {
+    max-width: min(640px, calc(100vw - 32px));
+    max-height: calc(100dvh - 32px);
+    display: flex;
+    flex-direction: column;
+  }
+
+  .emp-modal-body.asm-body {
+    overflow-y: auto;
+    flex: 1;
+    min-height: 0;
+  }
+}
+
+@media (max-width: 768px) {
+  .emp-modal-card.asm-card {
+    width: calc(100vw - 24px);
+    max-width: calc(100vw - 24px);
+    max-height: calc(100dvh - 24px);
+    display: flex;
+    flex-direction: column;
+  }
+
+  .asm-header {
+    padding: 14px 16px;
+    gap: 10px;
+  }
+
+  .asm-title-row {
+    flex-wrap: wrap;
+  }
+
+  .asm-title {
+    font-size: 16px;
+  }
+
+  .emp-modal-body.asm-body {
+    padding: 16px;
+    gap: 16px;
+    overflow-y: auto;
+    flex: 1;
+    min-height: 0;
+  }
+
+  .asm-section-header {
+    gap: 10px;
+    align-items: flex-start;
+  }
+
+  .asm-day-btn {
+    padding: 6px 10px;
+  }
+
+  .asm-select-all-btn {
+    margin-left: 0;
+  }
+
+  .asm-end-date-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .asm-end-date-controls {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .asm-end-date-input-wrap {
+    flex: 1;
+    min-width: 0;
+    width: 100%;
+  }
+
+  .emp-form-input.asm-end-date-input {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .emp-modal-footer.asm-footer {
+    padding: 12px 16px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+}
+
+@media (max-width: 480px) {
+  .asm-emp-select {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .asm-subtitle-sep {
+    display: none;
+  }
+
+  .asm-subtitle {
+    gap: 4px 8px;
+  }
+
+  .asm-shift-selected {
+    flex-wrap: wrap;
+    gap: 2px 6px;
+  }
+
+  .emp-modal-footer.asm-footer,
+  .emp-modal-footer.asm-footer.asm-footer--split {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .asm-footer-actions {
+    width: 100%;
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .emp-btn.asm-delete-btn,
+  .emp-btn.emp-btn-secondary.asm-cancel-btn,
+  .emp-btn.emp-btn-primary.asm-submit-btn {
+    width: 100%;
+    min-width: 0;
+    justify-content: center;
+  }
+}

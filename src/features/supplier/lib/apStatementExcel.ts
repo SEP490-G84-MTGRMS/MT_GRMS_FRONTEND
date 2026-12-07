@@ -27,6 +27,7 @@ export interface ExportApStatementInput {
   toDate?: string;
 }
 
+/** Tạo và tải file Excel sao kê công nợ từ hồ sơ, nhóm tuổi nợ và các dòng giao dịch được truyền vào. */
 export async function exportSupplierApStatementExcel({
   supplier,
   aging,
@@ -71,14 +72,9 @@ export async function exportSupplierApStatementExcel({
   ws.getCell('B3').value = supplier.name;
   ws.getCell('D3').value = 'Điện thoại:';
   ws.getCell('E3').value = supplier.phone || '—';
-  ws.getCell('G3').value = 'Hạn thanh toán:';
-  ws.getCell('H3').value = `${supplier.paymentTermDays} ngày`;
 
   ws.getCell('A4').value = 'Mã số thuế:';
   ws.getCell('B4').value = supplier.taxCode || '—';
-  ws.getCell('D4').value = 'Hạn mức nợ:';
-  ws.getCell('E4').value = supplier.creditLimit || 0;
-  ws.getCell('E4').numFmt = numFmt;
   ws.getCell('G4').value = 'Dư nợ hiện tại:';
   ws.getCell('H4').value = currentDebt;
   ws.getCell('H4').numFmt = numFmt;

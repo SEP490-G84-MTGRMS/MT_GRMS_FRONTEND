@@ -5,21 +5,15 @@ import type {
   OpenShiftRequest,
   CashMovementRequest,
   ShiftCashMovementDto,
-  CloseShiftRequest,
   ConfirmHandoverRequest,
-  ZReportResponse,
   CashMovementSettingsDto,
   UpdateCashMovementSettingsRequest,
   PendingMovementsSummaryResponse,
   StartClosingShiftRequest,
   CancelClosingShiftRequest,
-  UpdateCountedCashRequest,
   ConfirmCloseShiftRequest,
   ForceCloseShiftRequest,
   CashierShiftEligibilityDto,
-  BusinessDayClosingPreview,
-  BusinessDateResponse,
-  BusinessDayClosingVersion,
 } from '../types/posShift.types';
 
 export const posShiftApi = {
@@ -45,8 +39,9 @@ export const posShiftApi = {
         return res.data.data ?? null;
       }
       return res.data || null;
-    } catch (err: any) {
-      if (err.response?.status === 404 || err.response?.data?.code === 'NO_ACTIVE_SHIFT') {
+    } catch (err: unknown) {
+      const axiosErr = err as { response?: { status?: number; data?: { code?: string } } };
+      if (axiosErr.response?.status === 404 || axiosErr.response?.data?.code === 'NO_ACTIVE_SHIFT') {
         return null;
       }
       throw err;
@@ -72,30 +67,12 @@ export const posShiftApi = {
   },
 
   /**
-   * Chốt ca bán hàng POS và kết toán kiểm đếm (Yêu cầu Idempotency-Key)
-   */
-  async closeShift(shiftId: string, request: CloseShiftRequest): Promise<ShiftDetailResponse> {
-    const res = await httpClient.post(`/pos/shifts/${shiftId}/close`, request, {
-      headers: { 'Idempotency-Key': generateUuidV7() },
-    });
-    return res.data?.data || res.data;
-  },
-
-  /**
    * Xác nhận bàn giao ca (CONFIRMED hoặc DISPUTED) (Yêu cầu Idempotency-Key)
    */
   async confirmHandover(shiftId: string, request: ConfirmHandoverRequest): Promise<ShiftDetailResponse> {
     const res = await httpClient.post(`/pos/shifts/${shiftId}/confirm-handover`, request, {
       headers: { 'Idempotency-Key': generateUuidV7() },
     });
-    return res.data?.data || res.data;
-  },
-
-  /**
-   * Lấy báo cáo Z-Report
-   */
-  async getZReport(shiftId: string): Promise<ZReportResponse> {
-    const res = await httpClient.get(`/pos/shifts/${shiftId}/z-report`);
     return res.data?.data || res.data;
   },
 
@@ -202,16 +179,6 @@ export const posShiftApi = {
   },
 
   /**
-   * Cập nhật số tiền thực đếm trong két khi ca đang Closing
-   */
-  async updateCountedCash(shiftId: string, request: UpdateCountedCashRequest): Promise<ShiftDetailResponse> {
-    const res = await httpClient.put(`/pos/shifts/${shiftId}/counted-cash`, request, {
-      headers: { 'Idempotency-Key': generateUuidV7() },
-    });
-    return res.data?.data || res.data;
-  },
-
-  /**
    * Nhân viên xác nhận số đếm và đóng ca chung
    */
   async confirmCloseShift(shiftId: string, request: ConfirmCloseShiftRequest): Promise<ShiftDetailResponse> {
@@ -226,48 +193,6 @@ export const posShiftApi = {
    */
   async forceCloseShift(shiftId: string, request: ForceCloseShiftRequest): Promise<ShiftDetailResponse> {
     const res = await httpClient.post(`/pos/shifts/${shiftId}/force-close`, request, {
-      headers: { 'Idempotency-Key': generateUuidV7() },
-    });
-    return res.data?.data || res.data;
-  },
-
-  async closeBusinessDay(request: {
-    branchId: string;
-    businessDate: string;
-    fundCounts: Array<{ fundId: string; actualCashCounted: number }>;
-    previewToken: string;
-    note?: string;
-  }): Promise<{
-    id: string;
-    status: string;
-    totalCashSales: number;
-    totalBankSales: number;
-    cashDiscrepancy: number;
-    referenceCode: string;
-  }> {
-    const res = await httpClient.post('/business-days/close', request, {
-      headers: { 'Idempotency-Key': generateUuidV7() },
-    });
-    return res.data?.data || res.data;
-  },
-
-  async getCurrentBusinessDate(branchId: string): Promise<BusinessDateResponse> {
-    const res = await httpClient.get('/business-days/current', { params: { branchId } });
-    return res.data?.data || res.data;
-  },
-
-  async previewBusinessDay(branchId: string, businessDate: string): Promise<BusinessDayClosingPreview> {
-    const res = await httpClient.get('/business-days/preview', { params: { branchId, businessDate } });
-    return res.data?.data || res.data;
-  },
-
-  async getBusinessDayHistory(branchId: string, businessDate: string): Promise<BusinessDayClosingVersion[]> {
-    const res = await httpClient.get(`/business-days/${branchId}/${businessDate}/history`);
-    return res.data?.data || res.data;
-  },
-
-  async reopenBusinessDay(id: string, reason: string): Promise<BusinessDayClosingVersion> {
-    const res = await httpClient.post(`/business-days/${id}/reopen`, { reason }, {
       headers: { 'Idempotency-Key': generateUuidV7() },
     });
     return res.data?.data || res.data;

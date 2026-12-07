@@ -4,6 +4,7 @@ import type {
   CreateScheduleApprovalRequestDto,
   ReviewScheduleApprovalRequestDto,
   ScheduleApprovalRequestDto,
+  ScheduleApprovalStatus,
   PendingApprovalRequestsResponse,
   ScheduleRequestType,
 } from '../types/scheduleApprovalTypes';
@@ -57,7 +58,7 @@ export const scheduleApprovalApi = {
   getAllRequests: async (
     branchId?: string,
     requestType?: ScheduleRequestType,
-    status?: string
+    status?: ScheduleApprovalStatus | 'ALL'
   ): Promise<PendingApprovalRequestsResponse> => {
     const params: Record<string, any> = {};
     if (branchId) params.branchId = branchId;

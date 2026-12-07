@@ -75,7 +75,6 @@ export interface ShiftDetailResponse {
   handoverStatus: HandoverStatus;
   status: ShiftState;
   notes?: string | null;
-  businessDate?: string | null;
   discrepancyReason?: string | null;
   openedScheduleId?: string | null;
   closedScheduleId?: string | null;
@@ -104,47 +103,9 @@ export interface CashMovementRequest {
   createdByName?: string | null;
 }
 
-export interface CloseShiftRequest {
-  actualCashCounted: number;
-  retainedFloatAmount: number;
-  droppedToSafeAmount: number;
-  receiverUserId?: string | null;
-  notes?: string | null;
-  earlyOrLateReason?: string | null;
-}
-
 export interface ConfirmHandoverRequest {
   status: 2 | 3; // 2 = CONFIRMED, 3 = DISPUTED
   disputeReason?: string | null;
-}
-
-export interface ZReportResponse {
-  shiftId: string;
-  shiftCode: string;
-  shiftName: string;
-  branchId: string;
-  branchName?: string | null;
-  tillId: string;
-  openedAtUtc: string;
-  closedAtUtc?: string | null;
-  openingFloat: number;
-  cashSales: number;
-  totalCashIn: number;
-  totalCashOut: number;
-  totalCashSales?: number;
-  totalBankRevenue: number;
-  totalOrdersCount: number;
-  expectedCashInTill: number;
-  actualCashCounted?: number | null;
-  discrepancy?: number | null;
-  retainedFloatAmount: number;
-  droppedToSafeAmount: number;
-  handoverStatus: HandoverStatus;
-  receiverUserId?: string | null;
-  notes?: string | null;
-  cashMovements: ShiftCashMovementDto[];
-  totalReturnRefunds?: number;
-  netCashSalesAfterRefunds?: number;
 }
 
 export interface CashMovementSettingsDto {
@@ -169,11 +130,6 @@ export interface StartClosingShiftRequest {
 
 export interface CancelClosingShiftRequest {
   reason?: string | null;
-}
-
-export interface UpdateCountedCashRequest {
-  countedCash: number;
-  notes?: string | null;
 }
 
 export interface ConfirmCloseShiftRequest {
@@ -212,73 +168,16 @@ export interface CashierShiftEligibilityDto {
   isFullTime?: boolean;
   hasClosedShiftToday?: boolean;
   salaryType?: string | null;
+  /** Có được phép mở ca POS mới hay không (null/undefined thì fallback về isAllowed). */
+  canOpenShift?: boolean | null;
+  /** Có được phép tạo đơn / bán hàng trong ca hiện tại hay không. */
+  canSell?: boolean | null;
+  /** Có được phép chốt/đóng ca hay không (vẫn true kể cả khi ca vừa hết giờ để NV kịp bàn giao). */
+  canCloseShift?: boolean | null;
+  /** Mã lý do chặn từ BE: NOT_CHECKED_IN, SHIFT_EXPIRED_NEED_OT, ALREADY_CHECKED_OUT, SHIFT_ON_LEAVE, NO_SCHEDULE... */
+  reasonCode?: string | null;
+  /** Mốc kết thúc ca hiệu lực theo giờ VN (đã cộng OT duyệt + 15 phút gia hạn). */
+  effectiveEndAtVn?: string | null;
+  /** Tổng số phút OT đã được duyệt cho ca hiện tại. */
+  approvedOvertimeMinutes?: number;
 }
-
-export interface BusinessDayFundPreview {
-  fundId: string;
-  fundName: string;
-  fundType: string;
-  expectedCash: number;
-  requiresPhysicalCount: boolean;
-  isInTransit: boolean;
-}
-
-export interface BusinessDayFundCount {
-  fundId: string;
-  actualCashCounted: number;
-}
-
-export interface BusinessDayBlocker {
-  code: string;
-  entityType: string;
-  entityId: string;
-  displayName: string;
-  amount?: number | null;
-  status: string;
-  actionPath?: string | null;
-}
-
-export interface BusinessDayClosingPreview {
-  branchId: string;
-  businessDate: string;
-  periodStartUtc: string;
-  periodEndUtc: string;
-  totalCashSales: number;
-  totalBankSales: number;
-  totalCashIn: number;
-  totalCashOut: number;
-  safeReturnRefunds?: number;
-  shiftReturnRefunds?: number;
-  totalRetainedFloat: number;
-  totalDroppedToSafe: number;
-  funds: BusinessDayFundPreview[];
-  blockers: BusinessDayBlocker[];
-  previewToken: string;
-}
-
-export interface BusinessDateResponse {
-  branchId: string;
-  businessDate: string;
-  businessDayStartTime: string;
-}
-
-export interface BusinessDayClosingVersion {
-  id: string;
-  branchId: string;
-  businessDate: string;
-  version: number;
-  status: string;
-  isActive: boolean;
-  supersedesClosingId?: string | null;
-  referenceCode: string;
-  totalCashSales: number;
-  totalBankSales: number;
-  totalCashIn: number;
-  totalCashOut: number;
-  totalDiscrepancy: number;
-  closedAtUtc?: string | null;
-  reopenedAtUtc?: string | null;
-  reopenedByUserId?: string | null;
-  reopenReason?: string | null;
-}
-

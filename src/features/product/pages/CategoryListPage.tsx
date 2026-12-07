@@ -228,7 +228,7 @@ export const CategoryListPage: React.FC = () => {
             fontSize: 13,
             fontWeight: 600,
             padding: '3px 10px',
-            borderRadius: 9999,
+            borderRadius: 6,
             backgroundColor: '#ccfbf1',
             color: '#0f766e',
           }}
@@ -245,7 +245,7 @@ export const CategoryListPage: React.FC = () => {
             <input
               type="text"
               className="filter-input"
-              style={{ paddingLeft: 34, borderRadius: 9999, width: '100%', height: 38 }}
+              style={{ paddingLeft: 34, borderRadius: 6, width: '100%', height: 38 }}
               placeholder="Tìm theo mã nhóm, tên nhóm hàng, mô tả..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
@@ -261,7 +261,7 @@ export const CategoryListPage: React.FC = () => {
               gap: 6,
               background: '#f8fafc',
               border: '1px solid #cbd5e1',
-              borderRadius: 9999,
+              borderRadius: 6,
               padding: '4px 14px',
               minHeight: 38,
             }}
@@ -513,7 +513,7 @@ export const CategoryListPage: React.FC = () => {
                           fontSize: 12,
                           fontWeight: 700,
                           padding: '3px 10px',
-                          borderRadius: 9999,
+                          borderRadius: 6,
                           backgroundColor: hasProducts ? '#CCFBF1' : '#F1F5F9',
                           color: hasProducts ? '#0F766E' : '#64748B',
                         }}

@@ -1,34 +1,14 @@
-export type GrnStatus = 'DRAFT' | 'COMPLETED' | 'CANCELLED' | 'TODAY' | 'CONFIRMED' | 'MISMATCH' | 'CANCELED';
+export type GrnStatus = 'DRAFT' | 'COMPLETED' | 'CANCELLED' | 'TODAY' | 'CONFIRMED';
 
 export type GrnType = 'FROM_PO' | 'TODAY_DELIVERY';
 
-export type RejectionReason =
-  | 'SHORT_DELIVERY'
-  | 'DAMAGE'
-  | 'EXPIRED'
-  | 'NEAR_EXPIRY'
-  | 'WRONG_SPEC'
-  | 'WRONG_ITEM'
-  | 'QUALITY_ISSUE'
-  | 'OTHER';
-
-export const REJECTION_REASON_LABELS: Record<RejectionReason, string> = {
-  DAMAGE: 'Hàng hư hỏng / móp méo (Trả về NCC)',
-  EXPIRED: 'Hàng đã hết hạn sử dụng (Trả về NCC)',
-  NEAR_EXPIRY: 'Hàng cận hạn không đạt chuẩn (Trả về NCC)',
-  WRONG_SPEC: 'Sai quy cách đóng gói (Trả về NCC)',
-  WRONG_ITEM: 'Giao sai sản phẩm (Trả về NCC)',
-  QUALITY_ISSUE: 'Chất lượng không đạt (Trả về NCC)',
-  SHORT_DELIVERY: 'NCC giao thiếu so với PO (Từ chối phần thiếu)',
-  OTHER: 'Lý do từ chối khác (Trả về NCC)',
-};
-
 export interface GrnBatchDetail {
   id: string;
+  branchStockId?: string;
   batchCode: string;
-  manufactureDate?: string;
   expiryDate: string;
   acceptedQty: number;
+  availableBaseQty?: number;
   daysLeft?: number;
   isNearExpiry?: boolean;
 }
@@ -36,29 +16,30 @@ export interface GrnBatchDetail {
 export interface GrnItemDetail {
   id: string;
   productId?: string;
-  purchaseOrderDetailId?: string;
+  unitId?: string;
+  conversionRate?: number;
   productCode: string;
   productName: string;
   unit: string;
-  orderedQty: number; // Số lượng đặt theo PO
-  receivedQty: number; // Số lượng thực nhận kiểm đếm từ NCC
-  acceptedQty?: number; // Số lượng chấp nhận nhập kho
-  rejectedQty?: number; // Số lượng bị từ chối = receivedQty - acceptedQty
-  shortageQty?: number; // Số lượng giao thiếu = Math.max(0, orderedQty - receivedQty)
-  differenceQty: number; // Chênh lệch thực tế nhập vs đặt = acceptedQty - orderedQty
-  rejectionReason?: RejectionReason; // Lý do từ chối nếu có hàng hỏng
-  rejectionNote?: string; // Ghi chú lý do từ chối nếu là OTHER
+  orderedQty: number;
+  receivedQty: number;
+  acceptedQty?: number;
+  differenceQty: number;
   hasBatches?: boolean; // Gợi ý từ Product catalog
+  /** Cho phép nhập số lượng thập phân (kế thừa cờ SellRawByWeight từ Master sản phẩm) */
+  sellRawByWeight?: boolean;
   /** User tick trên phiếu: bật thì bắt buộc MFG + EXP */
   manageBatch?: boolean;
   /** Dòng tách lô từ dòng PO gốc — có thể xóa */
   isSplitLine?: boolean;
   batches?: GrnBatchDetail[];
   unitPrice: number;
+  discountAmount?: number;
   lineTotal: number;
   batchCode?: string;
-  manufactureDate?: string;
   expiryDate?: string;
+  branchStockId?: string;
+  availableBaseQty?: number;
   note?: string;
 }
 
@@ -83,14 +64,11 @@ export interface GoodsReceiptListItem {
   status: GrnStatus;
   receiverName: string; // Họ tên người nhận / kiểm đếm
   confirmedByName?: string; // Họ tên người xác nhận nhập kho
-  cancelledByName?: string; // Họ tên người hủy phiếu
-  hasMismatch?: boolean;
   items: GrnItemDetail[];
   notes?: string;
-  cancelledReason?: string;
 }
 
-export type GrnFilterTab = 'ALL' | 'TODAY' | 'DRAFT' | 'COMPLETED' | 'MISMATCH' | 'CANCELLED';
+export type GrnFilterTab = 'ALL' | 'TODAY' | 'DRAFT' | 'COMPLETED';
 
 export interface GrnFilterState {
   keyword: string;
@@ -106,15 +84,7 @@ export interface GrnFilterState {
 
 export type UserRole = 'store_owner' | 'employee';
 
-export type PaymentTerm =
-  | '0'
-  | '15'
-  | '30'
-  | 'CREDIT_15'
-  | 'CREDIT_30'
-  | 'CREDIT_45'
-  | 'CASH_ON_DELIVERY'
-  | 'ADVANCE_PAID';
+export type PaymentTerm = string;
 
 export type PaymentMethod = 'Credit' | 'Cash' | 'Bank';
 

@@ -1,0 +1,411 @@
+/* ============================================================================
+ * ShiftConfigPage — Thanh công cụ & bảng danh sách cấu hình ca làm việc
+ * Prefix: scl-
+ * ============================================================================ */
+
+/* === 1. Thanh công cụ & bộ lọc === */
+.scl-toolbar {
+  background: #FFFFFF;
+  border-radius: 12px;
+  border: 1px solid #E2E8F0;
+  padding: 12px 16px;
+  margin-bottom: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.scl-filters {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  flex: 1;
+}
+
+.emp-search-box.scl-search-box {
+  width: 280px;
+  position: relative;
+}
+
+.emp-search-box.scl-search-box input.scl-search-input {
+  padding-right: 16px;
+}
+
+.emp-search-box.scl-search-box input.scl-search-input--has-value {
+  padding-right: 36px;
+}
+
+.scl-search-clear {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: none;
+  border: none;
+  color: #94A3B8;
+  cursor: pointer;
+  padding: 2px;
+  font-size: 18px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.scl-branch-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 8px;
+  background: #F0FDFA;
+  border: 1px solid #99F6E4;
+  color: #0F766E;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.scl-branch-name {
+  font-weight: 600;
+}
+
+.scl-status-wrap {
+  min-width: 150px;
+}
+
+.emp-form-select.scl-status-select {
+  height: 40px;
+  padding: 0 12px;
+  font-size: 13px;
+  background: #F8FAFC;
+}
+
+.scl-reset-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 14px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #94A3B8;
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 8px;
+  cursor: not-allowed;
+  transition: all 0.15s ease;
+}
+
+.scl-reset-btn--active {
+  color: #0F766E;
+  background: #F0FDFA;
+  border-color: #99F6E4;
+  cursor: pointer;
+}
+
+.scl-reset-btn--active:hover {
+  background: #CCFBF1;
+  border-color: #5EEAD4;
+}
+
+.emp-btn.emp-btn-primary.scl-primary-btn {
+  background: var(--blue-primary, #0F766E);
+  border-color: var(--blue-primary, #0F766E);
+}
+
+.emp-btn.emp-btn-secondary.scl-config-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* === 2. Trạng thái Loading & Empty === */
+.scl-loading {
+  padding: 60px 0;
+  text-align: center;
+  color: #64748B;
+}
+
+.spin-icon.scl-loading-icon {
+  margin: 0 auto 12px;
+  opacity: 0.6;
+}
+
+.emp-empty-state.scl-empty-state {
+  padding: 60px 20px;
+  text-align: center;
+}
+
+.scl-empty-icon {
+  margin: 0 auto 12px;
+  stroke-width: 1.5;
+}
+
+.scl-empty-title {
+  margin: 0 0 6px;
+  color: #1E293B;
+  font-size: 16px;
+}
+
+.emp-btn.emp-btn-primary.scl-empty-cta {
+  margin-top: 12px;
+  background: var(--blue-primary, #0F766E);
+  border-color: var(--blue-primary, #0F766E);
+}
+
+/* === 3. Cấu trúc cột & ô bảng danh sách ca === */
+.emp-table th.scl-col-stt {
+  width: 60px;
+  text-align: center;
+}
+
+.emp-table th.scl-col-name {
+  min-width: 150px;
+}
+
+.emp-table th.scl-col-time {
+  width: 160px;
+}
+
+.emp-table th.scl-col-duration {
+  width: 140px;
+}
+
+.emp-table th.scl-col-branch {
+  width: 500px;
+  max-width: 500px;
+}
+
+.emp-table th.scl-col-status {
+  width: 120px;
+  text-align: center;
+}
+
+.emp-table th.align-right.scl-col-actions {
+  width: 110px;
+}
+
+.emp-table td.scl-cell-stt {
+  text-align: center;
+  color: #64748B;
+  font-weight: 500;
+}
+
+.scl-shift-name {
+  font-weight: 600;
+  color: #0F172A;
+  font-size: 14px;
+}
+
+.scl-time-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 500;
+  color: #0F172A;
+  font-size: 13px;
+}
+
+.scl-duration {
+  font-weight: 600;
+  color: #0F172A;
+  font-size: 13px;
+}
+
+.emp-table td.scl-cell-branch {
+  max-width: 260px;
+}
+
+.scl-branch-text {
+  display: block;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  color: #334155;
+  font-weight: 500;
+}
+
+.emp-table td.scl-cell-status {
+  text-align: center;
+}
+
+/* === 4. Công tắc bật/tắt hoạt động (Switch) === */
+.scl-switch {
+  position: relative;
+  display: inline-block;
+  width: 38px;
+  height: 22px;
+  cursor: pointer;
+}
+
+.scl-switch-input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.scl-switch-track {
+  position: absolute;
+  cursor: pointer;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: #CBD5E1;
+  transition: 0.2s;
+  border-radius: 22px;
+}
+
+.scl-switch-track--active {
+  background-color: var(--blue-primary, #0F766E);
+}
+
+.scl-switch-thumb {
+  position: absolute;
+  height: 16px;
+  width: 16px;
+  left: 3px;
+  bottom: 3px;
+  background-color: #FFFFFF;
+  transition: 0.2s;
+  border-radius: 50%;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+
+.scl-switch-thumb--active {
+  left: 19px;
+}
+
+/* === 5. Cụm nút thao tác Sửa / Xóa === */
+.scl-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.scl-action-btn {
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 6px;
+  padding: 5px 8px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+}
+
+.scl-action-btn--edit {
+  color: var(--blue-primary, #0F766E);
+}
+
+.scl-action-btn--delete {
+  color: #DC2626;
+}
+
+/* === 6. Responsive (Tablet & Mobile) === */
+@media (max-width: 1024px) {
+  .scl-toolbar {
+    padding: 12px;
+  }
+
+  .emp-search-box.scl-search-box {
+    width: 100%;
+    flex: 1 1 220px;
+    min-width: 0;
+  }
+
+  .scl-status-wrap {
+    flex: 0 1 170px;
+    min-width: 140px;
+  }
+
+  .emp-table th.scl-col-branch {
+    width: 260px;
+    max-width: 260px;
+  }
+}
+
+@media (max-width: 768px) {
+  .scl-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 12px;
+    gap: 10px;
+  }
+
+  .scl-filters {
+    width: 100%;
+    gap: 8px;
+  }
+
+  .emp-search-box.scl-search-box {
+    width: 100%;
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .scl-branch-badge {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex: 1 1 auto;
+  }
+
+  .scl-status-wrap {
+    flex: 1 1 150px;
+    min-width: 0;
+  }
+
+  .emp-form-select.scl-status-select {
+    width: 100%;
+  }
+
+  .scl-reset-btn {
+    flex: 0 0 auto;
+    justify-content: center;
+  }
+
+  .emp-table th.scl-col-branch {
+    width: 200px;
+    max-width: 200px;
+  }
+
+  .emp-table td.scl-cell-branch,
+  .scl-branch-text {
+    max-width: 190px;
+  }
+
+  .scl-loading,
+  .emp-empty-state.scl-empty-state {
+    padding: 40px 16px;
+  }
+}
+
+@media (max-width: 480px) {
+  .scl-toolbar {
+    padding: 10px;
+  }
+
+  .scl-filters {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .scl-branch-badge,
+  .scl-status-wrap,
+  .scl-reset-btn {
+    width: 100%;
+  }
+
+  .emp-btn.emp-btn-primary.scl-primary-btn,
+  .emp-btn.emp-btn-secondary.scl-config-btn {
+    width: 100%;
+    justify-content: center;
+  }
+}

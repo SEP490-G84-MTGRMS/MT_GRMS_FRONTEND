@@ -3,14 +3,10 @@ import type { FC, CSSProperties } from 'react';
 import {
   ArrowUpDown,
   PackageOpen,
-  ArrowRightCircle,
-  FileCheck2,
-  FileEdit,
-  AlertCircle,
-  Layers,
-  FileText,
+  Eye,
 } from 'lucide-react';
 import type { GoodsReceiptListItem, GrnStatus } from '../types/grn.types';
+import { getGrnStatusBadgeMeta } from '../lib/grnDisplayUtils';
 import { TablePagination } from '../../../components/common';
 
 interface GrnTableProps {
@@ -26,7 +22,7 @@ interface GrnTableProps {
   onResetFilters: () => void;
 }
 
-type SortField = 'code' | 'receiveDate' | 'branchName' | 'supplierName' | 'totalAmount' | 'status';
+type SortField = 'code' | 'receiveDate' | 'supplierName' | 'totalAmount' | 'status';
 type SortOrder = 'asc' | 'desc';
 
 const formatCurrency = (val: number): string =>
@@ -76,10 +72,6 @@ export const GrnTable: FC<GrnTableProps> = ({
         case 'receiveDate':
           valA = a.rawDate;
           valB = b.rawDate;
-          break;
-        case 'branchName':
-          valA = a.branchName.toLowerCase();
-          valB = b.branchName.toLowerCase();
           break;
         case 'supplierName':
           valA = a.supplierName.toLowerCase();
@@ -135,16 +127,13 @@ export const GrnTable: FC<GrnTableProps> = ({
 
   const tableColGroup = (
     <colgroup>
-      <col style={{ width: '13%' }} />
-      <col style={{ width: '9%' }} />
-      <col style={{ width: '14%' }} />
-      <col style={{ width: '14%' }} />
+      <col style={{ width: '16%' }} />
       <col style={{ width: '11%' }} />
-      <col style={{ width: '5%' }} />
-      <col style={{ width: '10%' }} />
-      <col style={{ width: '8%' }} />
-      <col style={{ width: '8%' }} />
-      <col style={{ width: '8%' }} />
+      <col style={{ width: '23%' }} />
+      <col style={{ width: '13%' }} />
+      <col style={{ width: '13%' }} />
+      <col style={{ width: '13%' }} />
+      <col style={{ width: '11%' }} />
     </colgroup>
   );
 
@@ -181,16 +170,7 @@ export const GrnTable: FC<GrnTableProps> = ({
   };
 
   const renderStatusBadge = (status: GrnStatus) => {
-    const styles: Record<string, { bg: string; color: string; border: string; label: string }> = {
-      TODAY: { bg: '#f0f9ff', color: '#0369a1', border: '#bae6fd', label: 'Lịch nhận hôm nay' },
-      DRAFT: { bg: '#fffbeb', color: '#b45309', border: '#fde68a', label: 'Bản nháp' },
-      CONFIRMED: { bg: '#f0fdf4', color: '#15803d', border: '#bbf7d0', label: 'Đã nhập kho' },
-      COMPLETED: { bg: '#f0fdf4', color: '#15803d', border: '#bbf7d0', label: 'Đã nhập kho' },
-      MISMATCH: { bg: '#fef2f2', color: '#dc2626', border: '#fecaca', label: 'Chênh lệch' },
-      CANCELED: { bg: '#f8fafc', color: '#64748b', border: '#e2e8f0', label: 'Đã hủy' },
-      CANCELLED: { bg: '#f8fafc', color: '#64748b', border: '#e2e8f0', label: 'Đã hủy' },
-    };
-    const st = styles[status] || { bg: '#f8fafc', color: '#334155', border: '#e2e8f0', label: status };
+    const st = getGrnStatusBadgeMeta(status);
 
     return (
       <span
@@ -199,7 +179,7 @@ export const GrnTable: FC<GrnTableProps> = ({
           alignItems: 'center',
           justifyContent: 'center',
           padding: '3px 10px',
-          borderRadius: 9999,
+          borderRadius: 6,
           fontSize: 11.5,
           fontWeight: 600,
           whiteSpace: 'nowrap',
@@ -214,15 +194,17 @@ export const GrnTable: FC<GrnTableProps> = ({
   };
 
   const actionBtnBase: CSSProperties = {
-    height: 26,
-    padding: '0 8px',
-    fontSize: 11,
+    height: 28,
+    padding: '0 10px',
+    fontSize: 12,
     fontWeight: 600,
-    borderRadius: 4,
+    borderRadius: 6,
     cursor: 'pointer',
     display: 'inline-flex',
     alignItems: 'center',
-    gap: 3,
+    justifyContent: 'center',
+    gap: 5,
+    whiteSpace: 'nowrap',
   };
 
   return (
@@ -240,7 +222,6 @@ export const GrnTable: FC<GrnTableProps> = ({
                 [
                   ['code', 'Mã GRN'],
                   ['receiveDate', 'Ngày nhận'],
-                  ['branchName', 'Chi nhánh'],
                   ['supplierName', 'Nhà cung cấp'],
                 ] as Array<[SortField, string]>
               ).map(([field, label]) => (
@@ -255,8 +236,6 @@ export const GrnTable: FC<GrnTableProps> = ({
                   </div>
                 </th>
               ))}
-              <th style={thBaseStyle}>PO</th>
-              <th style={{ ...thBaseStyle, textAlign: 'center' }}>Dòng</th>
               <th
                 onClick={() => handleSort('totalAmount')}
                 style={{ ...thBaseStyle, cursor: 'pointer', userSelect: 'none', textAlign: 'right' }}
@@ -293,14 +272,14 @@ export const GrnTable: FC<GrnTableProps> = ({
           <tbody>
             {isLoading ? (
               <tr>
-                <td colSpan={10} style={{ textAlign: 'center', padding: '48px 16px', color: '#64748b' }}>
+                <td colSpan={7} style={{ textAlign: 'center', padding: '48px 16px', color: '#64748b' }}>
                   Đang tải danh sách phiếu nhập kho...
                 </td>
               </tr>
             ) : sortedReceipts.length === 0 ? (
               <tr>
                 <td
-                  colSpan={10}
+                  colSpan={7}
                   style={{
                     textAlign: 'center',
                     padding: '48px 16px',
@@ -315,7 +294,7 @@ export const GrnTable: FC<GrnTableProps> = ({
                       Không có phiếu nhập kho phù hợp bộ lọc
                     </span>
                     <span style={{ fontSize: 12, color: '#94a3b8' }}>
-                      Thử đổi điều kiện lọc hoặc tạo phiếu nhập kho từ PO.
+                      Thử đổi điều kiện lọc hoặc tạo phiếu nhập kho mới.
                     </span>
                     <button
                       type="button"
@@ -365,26 +344,8 @@ export const GrnTable: FC<GrnTableProps> = ({
                       {formatDisplayDate(row.rawDate, row.receiveDate)}
                     </td>
 
-                    <td style={{ ...cellEllipsis, fontSize: 12.5, fontWeight: 500 }} title={row.branchName}>
-                      {row.branchName}
-                    </td>
-
                     <td style={{ ...cellEllipsis, fontSize: 12.5, fontWeight: 600 }} title={row.supplierName}>
                       {row.supplierName}
-                    </td>
-
-                    <td style={cellEllipsis} title={row.poReference}>
-                      {row.poReference !== '—' && row.poReference !== '-' ? (
-                        <span style={{ color: '#0d9488', fontWeight: 600, fontFamily: 'monospace', fontSize: 12 }}>
-                          {row.poReference}
-                        </span>
-                      ) : (
-                        <span style={{ color: '#94a3b8' }}>—</span>
-                      )}
-                    </td>
-
-                    <td style={{ textAlign: 'center', fontSize: 12.5, color: '#475569' }}>
-                      {row.lineCount}
                     </td>
 
                     <td
@@ -407,108 +368,22 @@ export const GrnTable: FC<GrnTableProps> = ({
                     </td>
 
                     <td style={{ textAlign: 'center', overflow: 'visible' }}>
-                      <div className="so-list-actions" style={{ justifyContent: 'center', flexWrap: 'nowrap', gap: 4 }}>
-                        {row.status === 'TODAY' && (
-                          <button
-                            type="button"
-                            className="so-list-action-btn"
-                            onClick={() => onActionClick('RECEIVE_NOW', row)}
-                            style={{
-                              ...actionBtnBase,
-                              height: 26,
-                              padding: '0 8px',
-                              fontWeight: 700,
-                              border: 'none',
-                              backgroundColor: 'var(--blue-primary, #0f766e)',
-                              color: '#ffffff',
-                            }}
-                            title="Bắt đầu kiểm đếm và nhận hàng ngay"
-                          >
-                            <ArrowRightCircle size={13} />
-                          </button>
-                        )}
-
-                        {row.status === 'DRAFT' && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => onActionClick('APPROVE_DRAFT', row)}
-                              style={{
-                                ...actionBtnBase,
-                                fontWeight: 700,
-                                border: 'none',
-                                backgroundColor: '#d97706',
-                                color: '#ffffff',
-                              }}
-                              title="Duyệt hoàn tất phiếu nhập kho"
-                            >
-                              <FileCheck2 size={12} />
-                            </button>
-                            <button
-                              type="button"
-                              className="so-list-action-btn"
-                              onClick={() => onActionClick('EDIT_DRAFT', row)}
-                              style={actionBtnBase}
-                              title="Sửa chi tiết phiếu kiểm đếm"
-                            >
-                              <FileEdit size={12} />
-                            </button>
-                          </>
-                        )}
-
-                        {(row.status === 'MISMATCH' || (row.hasMismatch && row.status === 'CONFIRMED')) && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => onActionClick('RESOLVE_MISMATCH', row)}
-                              style={{
-                                ...actionBtnBase,
-                                fontWeight: 700,
-                                backgroundColor: '#fee2e2',
-                                color: '#dc2626',
-                                border: '1px solid #fca5a5',
-                              }}
-                              title="Xử lý lệch"
-                            >
-                              <AlertCircle size={12} />
-                            </button>
-                            <button
-                              type="button"
-                              className="so-list-action-btn"
-                              onClick={() => onSelectReceipt(row)}
-                              style={actionBtnBase}
-                              title="Chi tiết"
-                            >
-                              <FileText size={12} />
-                            </button>
-                          </>
-                        )}
-
-                        {(row.status === 'CONFIRMED' || row.status === 'COMPLETED') && !row.hasMismatch && (
-                          <>
-                            <button
-                              type="button"
-                              className="so-list-action-btn"
-                              onClick={() => onActionClick('VIEW_BATCH', row)}
-                              style={{ ...actionBtnBase, color: '#0d9488' }}
-                              title="Xem lô FEFO"
-                            >
-                              <Layers size={12} />
-                            </button>
-                          </>
-                        )}
-
-                        {(row.status === 'CANCELED' || row.status === 'CANCELLED') && (
-                          <button
-                            type="button"
-                            className="so-list-action-btn"
-                            onClick={() => onSelectReceipt(row)}
-                            style={{ ...actionBtnBase, color: '#64748b' }}
-                            title="Chi tiết"
-                          >
-                            <FileText size={12} />
-                          </button>
-                        )}
+                      <div className="so-list-actions" style={{ justifyContent: 'center', flexWrap: 'nowrap' }}>
+                        <button
+                          type="button"
+                          className="so-list-action-btn"
+                          onClick={() => onActionClick('VIEW_DETAIL', row)}
+                          style={{
+                            ...actionBtnBase,
+                            color: '#0f766e',
+                            borderColor: '#cbd5e1',
+                            backgroundColor: '#ffffff',
+                          }}
+                          title={`Xem chi tiết phiếu ${row.code}`}
+                        >
+                          <Eye size={13} />
+                          <span>Chi tiết</span>
+                        </button>
                       </div>
                     </td>
                   </tr>

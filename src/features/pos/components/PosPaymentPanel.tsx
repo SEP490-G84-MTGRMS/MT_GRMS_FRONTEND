@@ -1,14 +1,24 @@
 import { useState, useEffect, useRef } from 'react';
 import type { FC } from 'react';
-import { Plus, X, Phone, Gift, AlertTriangle, BookOpen } from 'lucide-react';
-import type { Customer } from '../types/pos.types';
+import {
+  Gift,
+  User,
+  QrCode,
+  Ticket,
+  MoreVertical,
+  Split,
+  RotateCcw,
+} from 'lucide-react';
+import type { Customer, PaymentMethod, SplitPaymentState } from '../types/pos.types';
 import { useAuthStore } from '../../../stores/useAuthStore';
+import { PosCustomerPicker } from './PosCustomerPicker';
 
 interface Props {
   customer: Customer | null;
   onSelectCustomer: (cust: Customer | null) => void;
   onOpenAddCustomerModal: () => void;
   totalItemAmount: number;
+  totalItemQuantity?: number;
   orderDiscountPercent: number;
   orderDiscountAmount?: number;
   couponCode: string;
@@ -30,10 +40,12 @@ interface Props {
   isLoyaltyEnabled?: boolean;
   appliedPromotions?: string[];
   giftItems?: { productName: string; quantity: number; unitName?: string; equivalentValue?: number; reason?: string }[];
-  paymentMethod: 'cash' | 'vietqr' | 'debt';
-  onPaymentMethodChange: (method: 'cash' | 'vietqr' | 'debt') => void;
+  paymentMethod: PaymentMethod;
+  onPaymentMethodChange: (method: PaymentMethod) => void;
   cashTendered: number;
   onCashTenderedChange: (val: number) => void;
+  splitPayment?: SplitPaymentState;
+  onSplitPaymentChange?: (next: SplitPaymentState) => void;
   onOpenVietQrModal: () => void;
   onSubmitCheckout: () => void;
   customerSearchList: Customer[];
@@ -44,6 +56,7 @@ interface Props {
 
 const FIXED_CASH_DENOMINATIONS = [50_000, 100_000, 200_000, 500_000];
 
+/** Tạo danh sách các nút gợi ý mệnh giá tiền mặt nhanh (Đủ tiền + các mệnh giá phổ biến). */
 function buildQuickCashOptions(finalAmount: number): Array<{ key: string; label: string; value: number; disabled?: boolean }> {
   const exact = Number.isFinite(finalAmount) && finalAmount > 0 ? Math.round(finalAmount) : 0;
   return [
@@ -56,11 +69,13 @@ function buildQuickCashOptions(finalAmount: number): Array<{ key: string; label:
   ];
 }
 
+/** Bảng thanh toán cột phải màn POS: khách hàng, giảm giá/voucher/điểm, phương thức (TM/VietQR/Ghi nợ/Kết hợp) và nút THANH TOÁN. */
 export const PosPaymentPanel: FC<Props> = ({
   customer,
   onSelectCustomer,
   onOpenAddCustomerModal,
   totalItemAmount,
+  totalItemQuantity = 0,
   orderDiscountPercent,
   orderDiscountAmount: externalOrderDiscount,
   couponCode,
@@ -74,7 +89,7 @@ export const PosPaymentPanel: FC<Props> = ({
   pointsDeduction: externalPointsDeduction,
   pointsToRedeem = 0,
   maxPointsCanUse: externalMaxPointsCanUse,
-  maxRedemptionPercent = 50,
+  maxRedemptionPercent: _maxRedemptionPercent = 50,
   onPointsToRedeemChange,
   isCustomPointsBelowMin = false,
   minPointsRequired = 20,
@@ -86,6 +101,8 @@ export const PosPaymentPanel: FC<Props> = ({
   onPaymentMethodChange,
   cashTendered,
   onCashTenderedChange,
+  splitPayment,
+  onSplitPaymentChange,
   onOpenVietQrModal,
   onSubmitCheckout,
   customerSearchList,
@@ -94,9 +111,26 @@ export const PosPaymentPanel: FC<Props> = ({
   disabledTooltip,
 }) => {
   const { user } = useAuthStore();
-  const isStoreOwner = user?.role === 'STORE_OWNER';
+  const isStoreOwner = user?.role === 'STORE_OWNER' || user?.role === 'ADMIN';
+  const cashierDisplayName = (user?.fullName || (isStoreOwner ? 'Chủ cửa hàng' : 'Thu ngân'))
+    .replace(/\s*\([^)]*\)/g, '')
+    .trim();
 
-  // Nếu vai trò là nhân viên thu ngân mà phương thức hiện tại đang là ghi nợ -> Tự động chuyển về tiền mặt
+  const [showVoucherInput, setShowVoucherInput] = useState(Boolean(couponCode));
+  const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
+  const moreMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!isMoreMenuOpen) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
+        setIsMoreMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [isMoreMenuOpen]);
+
   useEffect(() => {
     if (!isStoreOwner && paymentMethod === 'debt') {
       onPaymentMethodChange('cash');
@@ -109,582 +143,631 @@ export const PosPaymentPanel: FC<Props> = ({
     customer.name.trim().toLowerCase() === 'khách lẻ' ||
     customer.name.trim().toLowerCase() === 'khách hàng lẻ';
 
-  const [customerSearchInput, setCustomerSearchInput] = useState('');
-  const [isSearchingCustomer, setIsSearchingCustomer] = useState(false);
-  const dropdownRef = useRef<HTMLDivElement>(null);
+  const orderDiscountAmount =
+    externalOrderDiscount !== undefined
+      ? externalOrderDiscount
+      : Math.round((totalItemAmount * orderDiscountPercent) / 100);
+  const couponDiscountAmount = externalCouponDiscount ?? 0;
+  const totalDiscount = orderDiscountAmount + couponDiscountAmount;
+  const subTotalBeforePoints = Math.max(0, totalItemAmount - totalDiscount);
 
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
-        setIsSearchingCustomer(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
-
-  // Tính toán các khoản giảm giá và thành tiền
-  const orderDiscountAmount = externalOrderDiscount !== undefined
-    ? externalOrderDiscount
-    : Math.round((totalItemAmount * orderDiscountPercent) / 100);
-  const couponDiscountAmount = externalCouponDiscount !== undefined
-    ? externalCouponDiscount
-    : (couponCode.trim().toUpperCase() === 'VIP10' ? 20000 : 0);
-  const subTotalBeforePoints = Math.max(0, totalItemAmount - orderDiscountAmount - couponDiscountAmount);
-
-  // Điểm tích lũy
   const pointsDeduction = isPointsBlockedByPromo
     ? 0
-    : (externalPointsDeduction !== undefined
-        ? externalPointsDeduction
-        : (usePoints && customer ? Math.min(customer.loyaltyPoints * 1000, subTotalBeforePoints) : 0));
+    : externalPointsDeduction !== undefined
+    ? externalPointsDeduction
+    : usePoints && customer
+    ? Math.min(customer.loyaltyPoints * 1000, subTotalBeforePoints)
+    : 0;
 
   const finalAmount = Math.max(0, subTotalBeforePoints - pointsDeduction);
   const changeAmount = Math.max(0, cashTendered - finalAmount);
 
-  // Tìm kiếm khách hàng thuần túy CHỈ BẰNG SỐ ĐIỆN THOẠI (SĐT)
-  // Helper chuẩn hóa tiếng Việt không dấu
-  const removeVietnameseTones = (str: string) => {
-    return str
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .replace(/đ/g, 'd')
-      .replace(/Đ/g, 'D')
-      .toLowerCase();
+  const splitCash = Math.max(0, splitPayment?.cashAmount ?? 0);
+  const splitBank = Math.max(0, splitPayment?.bankAmount ?? 0);
+  const splitDebt = isStoreOwner ? Math.max(0, splitPayment?.debtAmount ?? 0) : 0;
+  const splitAllocatedTotal = splitCash + splitBank + splitDebt;
+  const splitRemaining = Math.max(0, finalAmount - splitAllocatedTotal);
+  const splitNonCashTotal = splitBank + splitDebt;
+  const splitNonCashExceeds = splitNonCashTotal > finalAmount;
+  const splitCashChange =
+    !splitNonCashExceeds && splitCash > 0 ? Math.max(0, splitAllocatedTotal - finalAmount) : 0;
+
+  /** Cập nhật một phần số tiền phân bổ (Tiền mặt / Chuyển khoản / Ghi nợ) trong chế độ Thanh toán kết hợp. */
+  const updateSplit = (patch: Partial<SplitPaymentState>) => {
+    onSplitPaymentChange?.({
+      cashAmount: patch.cashAmount !== undefined ? Math.max(0, patch.cashAmount) : splitCash,
+      bankAmount: patch.bankAmount !== undefined ? Math.max(0, patch.bankAmount) : splitBank,
+      debtAmount: isStoreOwner
+        ? patch.debtAmount !== undefined
+          ? Math.max(0, patch.debtAmount)
+          : splitDebt
+        : 0,
+    });
   };
 
-  // Tìm kiếm khách hàng theo Tên (không dấu/có dấu), Số điện thoại và Mã KH
-  const qRaw = customerSearchInput.trim();
-  const qLower = qRaw.toLowerCase();
-  const qClean = removeVietnameseTones(qRaw);
-  const phoneQuery = qRaw.replace(/\D/g, '');
+  /** Kích hoạt chế độ Thanh toán kết hợp và tự điền phần tiền còn thiếu vào Chuyển khoản nếu đang trả dở bằng Tiền mặt. */
+  const handleActivateSplitPayment = () => {
+    setIsMoreMenuOpen(false);
+    if (paymentMethod !== 'mixed') {
+      if (paymentMethod === 'cash' && cashTendered > 0 && cashTendered < finalAmount) {
+        onSplitPaymentChange?.({
+          cashAmount: cashTendered,
+          bankAmount: Math.max(0, finalAmount - cashTendered),
+          debtAmount: 0,
+        });
+      } else if (!splitPayment || splitAllocatedTotal === 0) {
+        onSplitPaymentChange?.({ cashAmount: 0, bankAmount: 0, debtAmount: 0 });
+      }
+      onPaymentMethodChange('mixed');
+    }
+  };
 
-  const filteredCustomers = customerSearchList.filter((c) => {
-    if (!qRaw) return false;
-    const cleanPhone = (c.phone || '').replace(/\D/g, '');
-    const matchPhone = phoneQuery.length > 0 && cleanPhone.includes(phoneQuery);
+  /** Focus vào ô tìm kiếm khách hàng. */
+  const focusCustomerInput = () => {
+    const el = document.getElementById('customer_search') as HTMLInputElement | null;
+    el?.focus();
+  };
 
-    const custNameRaw = c.name || '';
-    const matchNameExact = custNameRaw.toLowerCase().includes(qLower);
-    const matchNameNoTone = removeVietnameseTones(custNameRaw).includes(qClean);
+  const debtPrepaidCash = paymentMethod === 'debt'
+    ? Math.min(finalAmount, Math.max(0, cashTendered))
+    : 0;
+  const debtRemainingToRecord = Math.max(0, finalAmount - debtPrepaidCash);
 
-    const matchCode = (c.code || '').toLowerCase().includes(qLower);
+  /** Hiển thị thẻ đối chiếu công nợ khách hàng (Nợ hiện tại, Trả trước, Ghi nợ đơn này, Tổng nợ sau đơn). */
+  const renderCustomerDebtLedger = (debtAddAmount: number, prepaidCashAmount = 0) => {
+    if (!customer || isWalkIn) {
+      return (
+        <div className="pos-kv-debt-empty">
+          <span>Chưa chọn khách hàng để ghi nợ</span>
+          <button type="button" className="pos-kv-debt-pick-btn" onClick={focusCustomerInput}>
+            Chọn khách
+          </button>
+        </div>
+      );
+    }
 
-    return matchPhone || matchNameExact || matchNameNoTone || matchCode;
-  });
+    const currentDebt = Math.max(0, customer.currentDebt || 0);
+    const nextDebt = currentDebt + Math.max(0, debtAddAmount);
+    const debtCount = customer.debtCount || 0;
 
-  return (
-    <div className="pos-payment-panel">
-      {/* Vùng cuộn thông tin thanh toán (nếu màn hình thấp) */}
-      <div className="pos-payment-scroll-area">
-        {/* Header Quầy */}
-      <div className="pos-panel-top-row">
-        <div>
-          <b>Quầy #01</b>
+    return (
+      <div className="pos-kv-debt-ledger">
+        <div className="pos-kv-debt-ledger-head">
+          <span className="pos-kv-debt-ledger-name">{customer.name}</span>
+          <span className="pos-kv-debt-ledger-meta">
+            {debtCount > 0 ? `${debtCount} đơn nợ` : 'Chưa phát sinh nợ'}
+          </span>
+        </div>
+        <div className="pos-kv-debt-ledger-rows">
+          <div className="pos-kv-debt-ledger-row">
+            <span>Nợ hiện tại</span>
+            <span className={`pos-kv-debt-val ${currentDebt > 0 ? 'has-debt' : ''}`}>
+              {currentDebt.toLocaleString('vi-VN')} đ
+            </span>
+          </div>
+          {prepaidCashAmount > 0 && (
+            <div className="pos-kv-debt-ledger-row">
+              <span>Khách trả trước (Tiền mặt)</span>
+              <span className="pos-kv-debt-val pos-kv-text-green">
+                {prepaidCashAmount.toLocaleString('vi-VN')} đ
+              </span>
+            </div>
+          )}
+          <div className="pos-kv-debt-ledger-row">
+            <span>Tính vào công nợ đơn này</span>
+            <span className="pos-kv-debt-val">+{debtAddAmount.toLocaleString('vi-VN')} đ</span>
+          </div>
+          <div className="pos-kv-debt-ledger-total">
+            <span>Tổng nợ sau đơn</span>
+            <strong>{nextDebt.toLocaleString('vi-VN')} đ</strong>
+          </div>
         </div>
       </div>
+    );
+  };
 
-      <hr className="pos-divider" />
+  const quickCashOptions = buildQuickCashOptions(finalAmount);
 
-      {/* 1. KHÁCH HÀNG (F4) - TÌM KIẾM ĐA TIÊU CHÍ */}
-      <fieldset className="pos-fieldset">
-        <legend className="pos-legend">
-          <b>Khách hàng (F4) - Tên hoặc SĐT</b>
-        </legend>
+  return (
+    <div className="pos-kv-pay-panel">
+      <div className="pos-kv-pay-scroll">
+        {/* 1. Hàng trên cùng: Thu ngân */}
+        <div className="pos-kv-pay-meta">
+          <div className="pos-kv-pay-cashier">
+            <User size={14} />
+            <span>{cashierDisplayName}</span>
+          </div>
+        </div>
 
-        <div style={{ display: 'flex', gap: 6, position: 'relative' }} ref={dropdownRef}>
-          <input
-            type="text"
-            id="customer_search"
-            value={customerSearchInput}
-            onChange={(e) => {
-              setCustomerSearchInput(e.target.value);
-              setIsSearchingCustomer(true);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && filteredCustomers.length > 0) {
-                e.preventDefault();
-                onSelectCustomer(filteredCustomers[0]);
-                setCustomerSearchInput('');
-                setIsSearchingCustomer(false);
-              }
-            }}
-            onFocus={() => {
-              if (customerSearchInput.trim()) {
-                setIsSearchingCustomer(true);
-              }
-            }}
-            placeholder="Tìm theo Tên, SĐT, Mã KH (F4)..."
-            className="pos-input"
-            style={{ flex: 1 }}
-          />
-          <button
-            type="button"
-            className="pos-btn-secondary"
-            onClick={onOpenAddCustomerModal}
-            title="Thêm khách hàng mới"
-            style={{ padding: '0 10px', height: 32, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
-          >
-            <Plus size={14} />
-          </button>
+        {/* 2. Ô tìm khách hàng */}
+        <PosCustomerPicker
+          customer={customer}
+          onSelectCustomer={onSelectCustomer}
+          onOpenAddCustomerModal={onOpenAddCustomerModal}
+          customerSearchList={customerSearchList}
+          inputId="customer_search"
+        />
 
-          {/* Dropdown tìm kiếm khách hàng */}
-          {isSearchingCustomer && customerSearchInput.trim() && (
-            <div className="pos-customer-dropdown">
-              {filteredCustomers.length > 0 ? (
-                filteredCustomers.slice(0, 8).map((cust) => (
-                  <div
-                    key={cust.id}
-                    className="pos-customer-dropdown-item"
-                    onClick={() => {
-                      onSelectCustomer(cust);
-                      setCustomerSearchInput('');
-                      setIsSearchingCustomer(false);
-                    }}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <b style={{ color: '#0f766e', fontSize: 13 }}>{cust.name}</b>
-                      <span style={{ fontSize: 12.5, fontWeight: 600, color: '#334155', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                        <Phone size={12} color="#475569" /> {cust.phone}
-                      </span>
-                    </div>
-                    <div style={{ fontSize: 11.5, color: '#16a34a', display: 'flex', justifyContent: 'space-between', marginTop: 3 }}>
-                      <span>Mã: {cust.code}</span>
-                      <span>Tích lũy: {cust.loyaltyPoints} điểm</span>
-                    </div>
-                  </div>
-                ))
-              ) : (
-                <div style={{ padding: 12, fontSize: 12, color: '#64748b', textAlign: 'center' }}>
-                  Không tìm thấy khách hàng phù hợp với &quot;{customerSearchInput}&quot;. Bấm [+] để thêm mới.
-                </div>
+        {/* 3. Bảng tổng hợp tiền phẳng, tối giản */}
+        <div className="pos-kv-summary">
+          <div className="pos-kv-sum-row">
+            <span className="pos-kv-sum-label">
+              Tổng tiền hàng
+              {totalItemQuantity > 0 && (
+                <span className="pos-kv-sum-qty">{totalItemQuantity}</span>
+              )}
+            </span>
+            <span className="pos-kv-sum-val">{totalItemAmount.toLocaleString('vi-VN')}</span>
+          </div>
+
+          <div className="pos-kv-sum-row">
+            <span className="pos-kv-sum-label pos-kv-inline-gap">
+              <span>Giảm giá</span>
+              {onValidateCoupon && (
+                <button
+                  type="button"
+                  className="pos-kv-voucher-toggle"
+                  onClick={() => setShowVoucherInput((prev) => !prev)}
+                  title="Nhập mã voucher"
+                >
+                  <Ticket size={12} />
+                  <span>Voucher</span>
+                </button>
+              )}
+            </span>
+            <span
+              className={`pos-kv-sum-val pos-kv-sum-underline ${totalDiscount > 0 ? 'pos-kv-text-danger' : 'pos-kv-text-dark'}`}
+            >
+              {totalDiscount > 0 ? `-${totalDiscount.toLocaleString('vi-VN')}` : '0'}
+            </span>
+          </div>
+
+          {/* Nhập mã voucher gọn gàng khi mở */}
+          {(showVoucherInput || couponCode) && (
+            <div className="pos-kv-voucher-row">
+              <input
+                type="text"
+                value={couponCode}
+                onChange={(e) => onCouponCodeChange(e.target.value)}
+                placeholder="Nhập mã voucher..."
+                className="pos-kv-voucher-input"
+              />
+              {onValidateCoupon && (
+                <button
+                  type="button"
+                  className="pos-kv-voucher-apply"
+                  onClick={onValidateCoupon}
+                  disabled={!couponCode.trim() || isValidatingCoupon}
+                >
+                  {isValidatingCoupon ? '...' : 'Áp dụng'}
+                </button>
               )}
             </div>
           )}
+          {couponStatusText && (
+            <div className={`pos-kv-coupon-status ${couponDiscountAmount > 0 ? 'is-valid' : 'is-invalid'}`}>
+              {couponStatusText}
+            </div>
+          )}
+
+          {appliedPromotions && appliedPromotions.length > 0 && (
+            <div className="pos-kv-promo-mini">
+              {appliedPromotions.map((p, idx) => (
+                <div key={idx} className="pos-kv-promo-item">
+                  <Gift size={12} className="pos-kv-shrink-0" />
+                  <span>{p}</span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {giftItems && giftItems.length > 0 && (
+            <div className="pos-kv-gift-box">
+              <div className="pos-kv-gift-head">
+                <Gift size={12} /> Quà tặng kèm:
+              </div>
+              {giftItems.map((g, idx) => (
+                <div key={idx} className="pos-kv-gift-row">
+                  <span>{g.productName} (x{g.quantity}{g.unitName ? ` ${g.unitName}` : ''})</span>
+                  <b>0 đ</b>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Dùng điểm: chỉ hiển thị khi đã chọn khách thành viên */}
+          {!isWalkIn && customer && isLoyaltyEnabled !== false && (
+            <div className="pos-kv-sum-row">
+              <label
+                className={`pos-kv-sum-label pos-kv-points-label ${isPointsBlockedByPromo ? 'is-disabled' : ''}`}
+              >
+                <input
+                  type="checkbox"
+                  checked={usePoints && !isPointsBlockedByPromo}
+                  disabled={
+                    customer.loyaltyPoints < minPointsRequired ||
+                    (externalMaxPointsCanUse !== undefined && externalMaxPointsCanUse < minPointsRequired) ||
+                    isPointsBlockedByPromo
+                  }
+                  onChange={(e) => onToggleUsePoints(e.target.checked)}
+                />
+                <span>
+                  Dùng điểm
+                  <span className="pos-kv-points-cap">
+                    ({externalMaxPointsCanUse ?? pointsToRedeem})
+                  </span>
+                </span>
+              </label>
+              <span className="pos-kv-sum-val pos-kv-text-success">
+                {pointsDeduction > 0 ? `-${pointsDeduction.toLocaleString('vi-VN')}` : '0'}
+              </span>
+            </div>
+          )}
+
+          {usePoints && !isPointsBlockedByPromo && isLoyaltyEnabled !== false && !isWalkIn && customer && onPointsToRedeemChange && (
+            <div className="pos-kv-points-input-row">
+              <input
+                type="number"
+                aria-label="Số điểm muốn đổi"
+                min={0}
+                max={externalMaxPointsCanUse ?? pointsToRedeem}
+                step={1}
+                value={pointsToRedeem ?? 0}
+                onChange={(e) => {
+                  const raw = Math.floor(Number(e.target.value) || 0);
+                  const cap = externalMaxPointsCanUse ?? pointsToRedeem;
+                  onPointsToRedeemChange(Math.max(0, Math.min(raw, cap)));
+                }}
+                className="pos-kv-voucher-input pos-kv-points-input"
+              />
+              <button
+                type="button"
+                className="pos-kv-voucher-apply"
+                onClick={() => onPointsToRedeemChange(externalMaxPointsCanUse ?? pointsToRedeem)}
+              >
+                Tối đa
+              </button>
+              {isCustomPointsBelowMin && (
+                <span className="pos-kv-points-min-err">Min {minPointsRequired}</span>
+              )}
+            </div>
+          )}
+
+          {/* Khách cần trả */}
+          <div className="pos-kv-sum-row pos-kv-sum-due">
+            <span className="pos-kv-sum-due-label">Khách cần trả</span>
+            <span className="pos-kv-sum-due-val">{finalAmount.toLocaleString('vi-VN')}</span>
+          </div>
+
+          {/* Khách thanh toán */}
+          <div className="pos-kv-sum-row">
+            <span className="pos-kv-sum-label pos-kv-pay-label">
+              {paymentMethod === 'debt' ? 'Khách trả trước' : 'Khách thanh toán'}
+            </span>
+            {paymentMethod === 'cash' ? (
+              <input
+                type="text"
+                inputMode="numeric"
+                value={cashTendered > 0 ? cashTendered.toLocaleString('vi-VN') : ''}
+                placeholder={finalAmount > 0 ? finalAmount.toLocaleString('vi-VN') : '0'}
+                onChange={(e) => {
+                  const digits = e.target.value.replace(/\D/g, '');
+                  onCashTenderedChange(digits ? Number(digits) : 0);
+                }}
+                className="pos-kv-pay-input"
+              />
+            ) : paymentMethod === 'debt' ? (
+              <input
+                type="text"
+                inputMode="numeric"
+                aria-label="Khách trả trước khi ghi nợ"
+                title="Để 0 nếu ghi nợ toàn bộ"
+                value={cashTendered > 0 ? cashTendered.toLocaleString('vi-VN') : ''}
+                placeholder="0"
+                onChange={(e) => {
+                  const digits = e.target.value.replace(/\D/g, '');
+                  onCashTenderedChange(digits ? Number(digits) : 0);
+                }}
+                className="pos-kv-pay-input"
+              />
+            ) : paymentMethod === 'mixed' ? (
+              <span className="pos-kv-pay-display">
+                {splitAllocatedTotal.toLocaleString('vi-VN')}
+              </span>
+            ) : (
+              <span className="pos-kv-pay-display">
+                {finalAmount.toLocaleString('vi-VN')}
+              </span>
+            )}
+          </div>
         </div>
 
-        {/* Thẻ khách hàng đã chọn */}
-        {customer ? (
-          <div className="pos-selected-customer-card">
-            <div>
-              <b>{customer.name}</b> ({customer.code})<br />
-              <span className="pos-loyalty-text">
-                Điểm tích lũy: <b>{customer.loyaltyPoints} điểm</b>
-              </span>
-              <div style={{ marginTop: 4, fontSize: 12, color: '#334155', display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-                <span>Đã nợ: <b style={{ color: '#0f766e' }}>{customer.debtCount || 0} lần</b></span>
-                <span>&bull;</span>
-                <span>Đang nợ: <b style={{ color: customer.currentDebt > 0 ? '#dc2626' : '#16a34a' }}>{customer.currentDebt.toLocaleString('vi-VN')} đ</b></span>
-                {customer.totalDebtPurchased ? (
-                  <>
-                    <span>&bull;</span>
-                    <span>Tổng từng nợ: <b>{customer.totalDebtPurchased.toLocaleString('vi-VN')} đ</b></span>
-                  </>
-                ) : null}
-              </div>
-            </div>
-            <button
-              type="button"
-              className="pos-btn-secondary"
-              onClick={() => {
-                onSelectCustomer(null);
-                setCustomerSearchInput('');
-              }}
-              style={{ fontSize: 12, padding: '3px 9px', display: 'inline-flex', alignItems: 'center', gap: 4 }}
-            >
-              <X size={13} />
-              <span>Bỏ chọn</span>
-            </button>
-          </div>
-        ) : (
-          <div style={{ fontSize: 12.5, color: '#94a3b8', marginTop: 6, fontStyle: 'italic' }}>
-            Khách vãng lai (không tích điểm, không bán nợ)
-          </div>
-        )}
-      </fieldset>
-
-      {/* 2. TÍNH TIỀN HÓA ĐƠN */}
-      <fieldset className="pos-fieldset">
-        <legend className="pos-legend">
-          <b>Tính tiền hóa đơn</b>
-        </legend>
-
-        <table className="pos-calc-table">
-          <tbody>
-            <tr>
-              <td>Tổng tiền hàng:</td>
-              <td style={{ textAlign: 'right', fontWeight: 600 }}>
-                {totalItemAmount.toLocaleString('vi-VN')} đ
-              </td>
-            </tr>
-            <tr>
-              <td style={appliedPromotions && appliedPromotions.length > 0 ? { borderBottom: 'none', paddingBottom: 2 } : undefined}>
-                Giảm giá tự động [KM]:
-              </td>
-              <td
-                style={{
-                  textAlign: 'right',
-                  color: orderDiscountAmount > 0 ? '#dc2626' : '#64748b',
-                  ...(appliedPromotions && appliedPromotions.length > 0 ? { borderBottom: 'none', paddingBottom: 2 } : {}),
-                }}
-              >
-                -{orderDiscountAmount.toLocaleString('vi-VN')} đ
-              </td>
-            </tr>
-            {appliedPromotions && appliedPromotions.length > 0 && (
-              <tr>
-                <td colSpan={2} style={{ paddingTop: 0, paddingBottom: 6 }}>
-                  <div style={{ fontSize: 12, color: '#0d9488', display: 'flex', flexDirection: 'column', gap: 2 }}>
-                    {appliedPromotions.map((p, idx) => (
-                      <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                        <Gift size={12} color="#0d9488" style={{ flexShrink: 0 }} />
-                        <span>{p}</span>
-                      </div>
-                    ))}
-                  </div>
-                </td>
-              </tr>
-            )}
-            {giftItems && giftItems.length > 0 && (
-              <tr>
-                <td colSpan={2} style={{ background: '#f0fdf4', padding: '5px 8px', borderRadius: 4 }}>
-                  <div style={{ fontSize: 12.5, color: '#15803d', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 4 }}>
-                    <Gift size={13} color="#15803d" /> Quà tặng khuyến mãi xuất kho kèm đơn:
-                  </div>
-                  {giftItems.map((g, idx) => (
-                    <div key={idx} style={{ fontSize: 12, color: '#166534', display: 'flex', justifyContent: 'space-between' }}>
-                      <span>
-                        {g.productName} (x{g.quantity}{g.unitName ? ` ${g.unitName}` : ''})
-                      </span>
-                      <span style={{ fontWeight: 600 }}>
-                        0 đ{g.equivalentValue && g.equivalentValue > 0 ? ` (~${g.equivalentValue.toLocaleString('vi-VN')} đ)` : ''}
-                      </span>
-                    </div>
-                  ))}
-                </td>
-              </tr>
-            )}
-            <tr>
-              <td>Mã Voucher:</td>
-              <td style={{ textAlign: 'right' }}>
-                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                  <input
-                    type="text"
-                    value={couponCode}
-                    onChange={(e) => onCouponCodeChange(e.target.value)}
-                    placeholder="Mã voucher..."
-                    style={{ width: 112, fontSize: 13, padding: '3px 8px', textAlign: 'center' }}
-                    className="pos-input"
-                  />
-                  {onValidateCoupon && (
-                    <button
-                      type="button"
-                      className="pos-btn-secondary"
-                      onClick={onValidateCoupon}
-                      disabled={!couponCode.trim() || isValidatingCoupon}
-                      style={{ fontSize: 12, padding: '3px 10px', height: 28, whiteSpace: 'nowrap', flexShrink: 0 }}
-                    >
-                      {isValidatingCoupon ? '...' : 'Áp dụng'}
-                    </button>
-                  )}
-                </div>
-                {couponStatusText && (
-                  <div style={{ fontSize: 12, color: couponDiscountAmount > 0 ? '#16a34a' : '#dc2626', marginTop: 2 }}>
-                    {couponStatusText}
-                  </div>
-                )}
-                {couponDiscountAmount > 0 && (
-                  <div style={{ color: '#16a34a', fontWeight: 600, fontSize: 13, marginTop: 2 }}>
-                    -{couponDiscountAmount.toLocaleString('vi-VN')} đ
-                  </div>
-                )}
-              </td>
-            </tr>
-            <tr>
-              <td><b>Khách cần trả (trước điểm):</b></td>
-              <td style={{ textAlign: 'right', fontWeight: 700 }}>
-                {subTotalBeforePoints.toLocaleString('vi-VN')} đ
-              </td>
-            </tr>
-            <tr>
-              <td>
-                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: isPointsBlockedByPromo || isLoyaltyEnabled === false || isWalkIn ? 'not-allowed' : 'pointer' }}>
-                  <input
-                    type="checkbox"
-                    checked={usePoints && !isPointsBlockedByPromo && isLoyaltyEnabled !== false && !isWalkIn}
-                    disabled={
-                      isLoyaltyEnabled === false ||
-                      isWalkIn ||
-                      !customer ||
-                      customer.loyaltyPoints < minPointsRequired ||
-                      (externalMaxPointsCanUse !== undefined && externalMaxPointsCanUse < minPointsRequired) ||
-                      isPointsBlockedByPromo
-                    }
-                    onChange={(e) => onToggleUsePoints(e.target.checked)}
-                  />
-                  <span>
-                    Dùng điểm (tối đa {externalMaxPointsCanUse ?? pointsToRedeem} điểm / trần {maxRedemptionPercent}%):
-                    {isLoyaltyEnabled === false ? (
-                      <span style={{ display: 'block', fontSize: 11.5, color: '#94a3b8' }}>
-                        (Cấu hình tích/tiêu điểm đang tắt)
-                      </span>
-                    ) : isWalkIn ? (
-                      <span style={{ display: 'block', fontSize: 11.5, color: '#94a3b8' }}>
-                        (Khách lẻ không tích/tiêu điểm)
-                      </span>
-                    ) : isPointsBlockedByPromo ? (
-                      <span style={{ display: 'block', fontSize: 11.5, color: '#d97706' }}>
-                        (Không áp dụng cùng khuyến mãi)
-                      </span>
-                    ) : customer && customer.loyaltyPoints < minPointsRequired ? (
-                      <span style={{ display: 'block', fontSize: 11.5, color: '#94a3b8' }}>
-                        (Tối thiểu {minPointsRequired} điểm)
-                      </span>
-                    ) : externalMaxPointsCanUse !== undefined && externalMaxPointsCanUse < minPointsRequired && customer ? (
-                      <span style={{ display: 'block', fontSize: 11.5, color: '#94a3b8' }}>
-                        (Trần {maxRedemptionPercent}% hóa đơn chưa đạt mức tối thiểu {minPointsRequired} điểm)
-                      </span>
-                    ) : null}
-                  </span>
-                </label>
-                {usePoints && !isPointsBlockedByPromo && isLoyaltyEnabled !== false && !isWalkIn && customer && onPointsToRedeemChange && (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4, paddingLeft: 20 }}>
-                    <input
-                      type="number"
-                      aria-label="Số điểm muốn đổi"
-                      min={0}
-                      max={externalMaxPointsCanUse ?? pointsToRedeem}
-                      step={1}
-                      value={pointsToRedeem ?? 0}
-                      onChange={(e) => {
-                        const raw = Math.floor(Number(e.target.value) || 0);
-                        const cap = externalMaxPointsCanUse ?? pointsToRedeem;
-                        onPointsToRedeemChange(Math.max(0, Math.min(raw, cap)));
-                      }}
-                      className="pos-input"
-                      style={{ width: 92, textAlign: 'right', padding: '3px 8px', fontSize: 13, fontWeight: 700 }}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => onPointsToRedeemChange(externalMaxPointsCanUse ?? pointsToRedeem)}
-                      style={{ fontSize: 12, padding: '3px 8px', borderRadius: 4, border: '1px solid #cbd5e1', background: '#f8fafc', cursor: 'pointer' }}
-                    >
-                      Tối đa
-                    </button>
-                    {isCustomPointsBelowMin && (
-                      <span style={{ fontSize: 11.5, color: '#dc2626' }}>
-                        Tối thiểu {minPointsRequired} điểm
-                      </span>
-                    )}
-                  </div>
-                )}
-              </td>
-              <td style={{ textAlign: 'right', color: '#16a34a' }}>
-                -{pointsDeduction.toLocaleString('vi-VN')} đ
-              </td>
-            </tr>
-            <tr className="pos-total-row">
-              <td>
-                <b style={{ fontSize: 15 }}>KHÁCH CẦN TRẢ:</b>
-              </td>
-              <td style={{ textAlign: 'right' }}>
-                <b style={{ fontSize: 20, color: 'var(--blue-primary)' }}>
-                  {finalAmount.toLocaleString('vi-VN')} đ
-                </b>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </fieldset>
-
-      {/* 3. PHƯƠNG THỨC THANH TOÁN */}
-      <fieldset className="pos-fieldset">
-        <legend className="pos-legend">
-          <b>Hình thức thanh toán</b>
-        </legend>
-
-        <div style={{ display: 'flex', gap: 12, marginBottom: 6, fontSize: 13.5, flexWrap: 'wrap' }}>
-          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer' }}>
+        {/* 4. Phương thức thanh toán 1 hàng ngang + Nút 3 chấm dọc cho Thanh toán kết hợp */}
+        <div className="pos-kv-pay-methods">
+          <label className="pos-kv-radio-label">
             <input
               type="radio"
               name="pay_method"
               checked={paymentMethod === 'cash'}
               onChange={() => onPaymentMethodChange('cash')}
             />
-            <b>Tiền mặt (F8)</b>
+            <span>Tiền mặt</span>
           </label>
-          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer' }}>
+          <label className="pos-kv-radio-label">
             <input
               type="radio"
               name="pay_method"
               checked={paymentMethod === 'vietqr'}
               onChange={() => onPaymentMethodChange('vietqr')}
             />
-            <b>Chuyển khoản VietQR</b>
+            <span>Chuyển khoản</span>
           </label>
-          {/* Chỉ Chủ cửa hàng hoặc Quản trị viên mới nhìn thấy và được thực hiện Bán nợ */}
           {isStoreOwner && (
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer' }}>
+            <label className="pos-kv-radio-label">
               <input
                 type="radio"
                 name="pay_method"
                 checked={paymentMethod === 'debt'}
                 onChange={() => onPaymentMethodChange('debt')}
               />
-              <b style={{ color: paymentMethod === 'debt' ? '#d97706' : 'inherit' }}>
-                Ghi nợ (Bán nợ)
-              </b>
+              <span className={paymentMethod === 'debt' ? 'pos-kv-font-semibold' : undefined}>
+                Ghi nợ
+              </span>
             </label>
           )}
+
+          <div className="pos-kv-pay-more-wrap" ref={moreMenuRef}>
+            <button
+              type="button"
+              className={`pos-kv-pay-more-btn ${paymentMethod === 'mixed' || isMoreMenuOpen ? 'active' : ''}`}
+              onClick={() => setIsMoreMenuOpen((prev) => !prev)}
+              title="Thanh toán kết hợp (nhiều phương thức)"
+              aria-label="Tùy chọn thanh toán kết hợp"
+              aria-expanded={isMoreMenuOpen}
+            >
+              <MoreVertical size={16} />
+            </button>
+
+            {isMoreMenuOpen && (
+              <div className="pos-kv-pay-more-menu" role="menu">
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={`pos-kv-pay-more-item ${paymentMethod === 'mixed' ? 'is-selected' : ''}`}
+                  onClick={handleActivateSplitPayment}
+                >
+                  <Split size={14} />
+                  <div>
+                    <div className="pos-kv-pay-more-title">Thanh toán kết hợp</div>
+                    <div className="pos-kv-pay-more-desc">
+                      {isStoreOwner
+                        ? 'Chia tiền mặt, chuyển khoản, ghi nợ'
+                        : 'Chia tiền mặt và chuyển khoản'}
+                    </div>
+                  </div>
+                </button>
+                {paymentMethod === 'mixed' && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="pos-kv-pay-more-item"
+                    onClick={() => {
+                      setIsMoreMenuOpen(false);
+                      onPaymentMethodChange('cash');
+                    }}
+                  >
+                    <RotateCcw size={14} />
+                    <div>
+                      <div className="pos-kv-pay-more-title">Quay lại 1 phương thức</div>
+                    </div>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
         </div>
 
-        {/* Nhập tiền khách đưa & tiền thừa (ở chế độ tiền mặt) */}
-        {paymentMethod === 'cash' && (() => {
-          const quickCashOptions = buildQuickCashOptions(finalAmount);
-          return (
-            <table className="pos-calc-table" style={{ marginTop: 4 }}>
-              <tbody>
-                <tr>
-                  <td>Tiền khách đưa:</td>
-                  <td style={{ textAlign: 'right' }}>
-                    <input
-                      type="number"
-                      min={0}
-                      max={Number.MAX_SAFE_INTEGER}
-                      step={1000}
-                      value={cashTendered || ''}
-                      onChange={(e) => onCashTenderedChange(Number(e.target.value) || 0)}
-                      className="pos-input"
-                      style={{
-                        width: 136,
-                        textAlign: 'right',
-                        fontWeight: 800,
-                        fontSize: 15,
-                        padding: '4px 10px',
-                      }}
-                    />{' '}
-                    đ
-                  </td>
-                </tr>
-                {quickCashOptions.length > 0 && (
-                  <tr>
-                    <td colSpan={2} style={{ paddingTop: 2, paddingBottom: 6 }}>
-                      <div
-                        style={{
-                          display: 'grid',
-                          gridTemplateColumns: 'repeat(5, minmax(0, 1fr))',
-                          gap: 5,
-                        }}
-                      >
-                        {quickCashOptions.map((opt) => {
-                          const isSelected = !opt.disabled && cashTendered === opt.value;
-                          return (
-                            <button
-                              key={opt.key}
-                              type="button"
-                              disabled={opt.disabled}
-                              onClick={() => onCashTenderedChange(opt.value)}
-                              style={{
-                                padding: '4px 4px',
-                                fontSize: 11.5,
-                                fontWeight: 600,
-                                borderRadius: 6,
-                                border: isSelected ? '1px solid #0f766e' : '1px solid #cbd5e1',
-                                backgroundColor: opt.disabled ? '#f8fafc' : isSelected ? '#f0fdfa' : '#ffffff',
-                                color: opt.disabled ? '#94a3b8' : isSelected ? '#0f766e' : '#334155',
-                                cursor: opt.disabled ? 'not-allowed' : 'pointer',
-                                textAlign: 'center',
-                                whiteSpace: 'nowrap',
-                                fontVariantNumeric: 'tabular-nums',
-                              }}
-                            >
-                              {opt.label}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </td>
-                  </tr>
-                )}
-                <tr style={{ backgroundColor: '#f8fafc' }}>
-                  <td><b>Tiền thừa trả khách:</b></td>
-                  <td style={{ textAlign: 'right', fontWeight: 800, fontSize: 15, color: '#16a34a' }}>
-                    {changeAmount.toLocaleString('vi-VN')} đ
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          );
-        })()}
-
-        {/* Hiển thị thông tin sổ nợ khi chọn Ghi nợ (chỉ cho Chủ cửa hàng - không giới hạn hạn mức) */}
-        {isStoreOwner && paymentMethod === 'debt' && (
-          <div style={{ marginTop: 8, padding: 10, borderRadius: 6, backgroundColor: '#fffbeb', border: '1px solid #fde68a', fontSize: 13 }}>
-            {!customer ? (
-              <div style={{ color: '#b45309', display: 'flex', alignItems: 'center', gap: 6 }}>
-                <AlertTriangle size={15} color="#b45309" style={{ flexShrink: 0 }} />
-                <span><strong>Chưa chọn khách hàng:</strong> Vui lòng tìm và chọn khách hàng trước khi thực hiện ghi nợ.</span>
-              </div>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-                <div style={{ fontWeight: 700, color: '#92400e', marginBottom: 2, display: 'flex', alignItems: 'center', gap: 4 }}>
-                  <BookOpen size={14} color="#92400e" /> Thông tin sổ nợ khách hàng:
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', color: '#475569' }}>
-                  <span>Số lần đã mua nợ:</span>
-                  <strong style={{ color: '#0f766e' }}>{customer.debtCount || 0} lần</strong>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', color: '#475569' }}>
-                  <span>Tổng tiền từng mua nợ:</span>
-                  <span>{(customer.totalDebtPurchased ?? 0).toLocaleString('vi-VN')} đ</span>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', color: '#475569' }}>
-                  <span>Số tiền đang nợ hiện tại:</span>
-                  <strong style={{ color: customer.currentDebt > 0 ? '#dc2626' : '#16a34a' }}>
-                    {customer.currentDebt.toLocaleString('vi-VN')} đ
-                  </strong>
-                </div>
-                {customer.currentDebt > 0 && (customer.debtCount ?? 0) === 0 && (
-                  <div style={{ color: '#b45309', fontWeight: 600 }}>
-                    Dư nợ có sẵn nhưng không có đơn mua nợ còn hiệu lực; cần đối soát dữ liệu cũ.
-                  </div>
-                )}
-                <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px dashed #cbd5e1', paddingTop: 5, color: '#1e293b' }}>
-                  <span>Tổng nợ sau đơn này:</span>
-                  <strong style={{ color: '#b45309', fontSize: 13 }}>
-                    {(customer.currentDebt + finalAmount).toLocaleString('vi-VN')} đ
-                  </strong>
-                </div>
-                <div style={{ marginTop: 4, padding: '4px 8px', borderRadius: 4, backgroundColor: '#ecfdf5', color: '#047857', fontSize: 11.5 }}>
-                  {finalAmount > 0 ? <>Đơn hàng <b>{finalAmount.toLocaleString('vi-VN')} đ</b> sẽ được cộng dồn vào sổ nợ của khách.</> : 'Đơn 0 đ không làm tăng công nợ.'}
-                </div>
+        {/* Chi tiết theo phương thức thanh toán */}
+        {paymentMethod === 'cash' && (
+          <div className="pos-kv-cash-box">
+            <div className="pos-kv-quick-cash-grid">
+              {quickCashOptions.map((opt) => {
+                const isSelected = !opt.disabled && cashTendered === opt.value;
+                return (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    disabled={opt.disabled}
+                    onClick={() => onCashTenderedChange(opt.value)}
+                    className={`pos-kv-cash-chip ${isSelected ? 'active' : ''}`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+            {cashTendered > 0 && (
+              <div className="pos-kv-change-row">
+                <span>Tiền thừa trả khách</span>
+                <b>{changeAmount.toLocaleString('vi-VN')} đ</b>
               </div>
             )}
           </div>
         )}
-      </fieldset>
+
+        {paymentMethod === 'vietqr' && (
+          <div className="pos-kv-qr-box">
+            <QrCode size={16} className="pos-kv-qr-icon" />
+            <span>VIETQR — Tự động tạo mã QR khớp số tiền khi bấm Thanh toán</span>
+          </div>
+        )}
+
+        {isStoreOwner && paymentMethod === 'debt' && renderCustomerDebtLedger(debtRemainingToRecord, debtPrepaidCash)}
+
+        {paymentMethod === 'mixed' && (
+          <div className="pos-kv-split-box">
+            <div className="pos-kv-split-header">
+              <span>Thanh toán kết hợp</span>
+              <button
+                type="button"
+                className="pos-kv-split-reset"
+                onClick={() => onPaymentMethodChange('cash')}
+              >
+                Đóng
+              </button>
+            </div>
+
+            <div className="pos-kv-split-rows">
+              {/* Tiền mặt */}
+              <div className="pos-kv-split-row">
+                <span className="pos-kv-split-label">Tiền mặt</span>
+                <div className="pos-kv-split-input-wrap">
+                  {splitRemaining > 0 && (
+                    <button
+                      type="button"
+                      className="pos-kv-split-fill-btn"
+                      onClick={() => updateSplit({ cashAmount: splitCash + splitRemaining })}
+                      title="Điền phần còn thiếu vào tiền mặt"
+                    >
+                      Còn lại
+                    </button>
+                  )}
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={splitCash > 0 ? splitCash.toLocaleString('vi-VN') : ''}
+                    placeholder="0"
+                    onChange={(e) => {
+                      const digits = e.target.value.replace(/\D/g, '');
+                      updateSplit({ cashAmount: digits ? Number(digits) : 0 });
+                    }}
+                    className="pos-kv-split-input"
+                    aria-label="Số tiền mặt"
+                  />
+                </div>
+              </div>
+
+              {/* Chuyển khoản */}
+              <div className="pos-kv-split-row">
+                <span className="pos-kv-split-label">Chuyển khoản</span>
+                <div className="pos-kv-split-input-wrap">
+                  {splitRemaining > 0 && (
+                    <button
+                      type="button"
+                      className="pos-kv-split-fill-btn"
+                      onClick={() => updateSplit({ bankAmount: splitBank + splitRemaining })}
+                      title="Điền phần còn thiếu vào chuyển khoản"
+                    >
+                      Còn lại
+                    </button>
+                  )}
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={splitBank > 0 ? splitBank.toLocaleString('vi-VN') : ''}
+                    placeholder="0"
+                    onChange={(e) => {
+                      const digits = e.target.value.replace(/\D/g, '');
+                      updateSplit({ bankAmount: digits ? Number(digits) : 0 });
+                    }}
+                    className="pos-kv-split-input"
+                    aria-label="Số tiền chuyển khoản"
+                  />
+                </div>
+              </div>
+
+              {/* Ghi nợ (Chủ cửa hàng) */}
+              {isStoreOwner && (
+                <div className="pos-kv-split-row">
+                  <span className="pos-kv-split-label">Ghi nợ</span>
+                  <div className="pos-kv-split-input-wrap">
+                    {!customer || isWalkIn ? (
+                      <button
+                        type="button"
+                        className="pos-kv-debt-pick-btn"
+                        onClick={focusCustomerInput}
+                      >
+                        Chọn khách
+                      </button>
+                    ) : (
+                      splitRemaining > 0 && (
+                        <button
+                          type="button"
+                          className="pos-kv-split-fill-btn"
+                          onClick={() => updateSplit({ debtAmount: splitDebt + splitRemaining })}
+                          title="Điền phần còn thiếu vào ghi nợ"
+                        >
+                          Còn lại
+                        </button>
+                      )
+                    )}
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      disabled={!customer || isWalkIn}
+                      value={splitDebt > 0 ? splitDebt.toLocaleString('vi-VN') : ''}
+                      placeholder="0"
+                      onChange={(e) => {
+                        const digits = e.target.value.replace(/\D/g, '');
+                        updateSplit({ debtAmount: digits ? Number(digits) : 0 });
+                      }}
+                      className="pos-kv-split-input"
+                      aria-label="Số tiền ghi nợ"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="pos-kv-split-footer">
+              {splitNonCashExceeds ? (
+                <>
+                  <span className="pos-kv-text-danger">Chuyển khoản + Ghi nợ vượt quá cần trả</span>
+                  <strong className="pos-kv-text-danger">
+                    +{(splitNonCashTotal - finalAmount).toLocaleString('vi-VN')} đ
+                  </strong>
+                </>
+              ) : splitRemaining > 0 ? (
+                <>
+                  <span>Còn thiếu</span>
+                  <strong className="pos-kv-text-danger">
+                    {splitRemaining.toLocaleString('vi-VN')} đ
+                  </strong>
+                </>
+              ) : splitCashChange > 0 ? (
+                <>
+                  <span>Tiền thừa trả khách</span>
+                  <strong className="pos-kv-text-green">
+                    {splitCashChange.toLocaleString('vi-VN')} đ
+                  </strong>
+                </>
+              ) : (
+                <>
+                  <span>Trạng thái phân bổ</span>
+                  <strong className="pos-kv-text-primary">
+                    {finalAmount > 0 ? 'Đã đủ' : '0 đ'}
+                  </strong>
+                </>
+              )}
+            </div>
+
+            {splitBank > 0 && (
+              <div className="pos-kv-split-qr-hint">
+                <QrCode size={13} className="pos-kv-qr-icon" />
+                <span>Sẽ tạo mã VietQR cho phần chuyển khoản {splitBank.toLocaleString('vi-VN')} đ</span>
+              </div>
+            )}
+
+            {isStoreOwner && splitDebt > 0 && renderCustomerDebtLedger(splitDebt)}
+          </div>
+        )}
       </div>
 
-      {/* NÚT THANH TOÁN TO TOÀN CHIỀU RỘNG (Luôn cố định đáy) */}
+      {/* 5. Nút THANH TOÁN cố định đáy */}
       <button
         type="button"
         disabled={isCheckoutDisabled}
-        className={`pos-checkout-big-btn ${paymentMethod === 'debt' ? 'pos-btn-debt' : ''}`}
-        style={
-          isCheckoutDisabled
-            ? {
-                backgroundColor: '#e2e8f0',
-                borderColor: '#cbd5e1',
-                color: '#475569',
-                cursor: 'not-allowed',
-                whiteSpace: 'nowrap',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-              }
-            : paymentMethod === 'debt'
-            ? { backgroundColor: '#d97706', borderColor: '#b45309' }
-            : undefined
-        }
+        className={`pos-kv-checkout-btn ${paymentMethod === 'debt' ? 'is-debt' : ''}`}
         title={disabledTooltip || disabledReason}
         onClick={() => {
           if (isCheckoutDisabled) return;
@@ -698,8 +781,10 @@ export const PosPaymentPanel: FC<Props> = ({
         {isCheckoutDisabled && disabledReason
           ? disabledReason
           : paymentMethod === 'debt'
-          ? `GHI NỢ ĐƠN HÀNG (${finalAmount.toLocaleString('vi-VN')} đ)`
-          : `THANH TOÁN (${finalAmount.toLocaleString('vi-VN')} đ)`}
+          ? 'GHI NỢ'
+          : paymentMethod === 'mixed' && splitBank > 0
+          ? 'THANH TOÁN & TẠO QR'
+          : 'THANH TOÁN'}
       </button>
     </div>
   );

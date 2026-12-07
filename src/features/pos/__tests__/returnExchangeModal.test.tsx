@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ReturnExchangeModal } from '../components/modals/ReturnExchangeModal';
+import { posOrderApi } from '../api/posOrderApi';
 import { InvoiceDTO } from '../types/inventory.types';
 import type { Product } from '../types/pos.types';
 
@@ -61,80 +62,178 @@ const availableProducts: Product[] = [
 
 describe('ReturnExchangeModal new item barcode scan & search', () => {
   it('reduces debt without checking drawer cash for a credit sale return', async () => {
-    const onConfirm = vi.fn().mockResolvedValue(undefined);
-    const debtInvoice = new InvoiceDTO({ ...invoice, paymentMethod: 'CREDIT', items: [{ ...invoice.items[0], batchId: 'lot-a' }] });
-    render(<ReturnExchangeModal isOpen invoice={debtInvoice} availableProducts={availableProducts}
-      currentDrawerCash={0} onClose={vi.fn()} onConfirm={onConfirm} />);
+    const apiSpy = vi
+      .spyOn(posOrderApi, 'returnExchangeOrder')
+      .mockResolvedValue({ orderCode: 'DT2611120001' });
+    const onSaved = vi.fn();
+    const debtInvoice = new InvoiceDTO({
+      ...invoice,
+      paymentMethod: 'CREDIT',
+      items: [{ ...invoice.items[0], batchId: 'lot-a' }],
+    });
+    render(
+      <ReturnExchangeModal
+        isOpen
+        invoice={debtInvoice}
+        availableProducts={availableProducts}
+        currentDrawerCash={0}
+        onClose={vi.fn()}
+        onSaved={onSaved}
+      />
+    );
 
     fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '1' } });
     expect(screen.getByText(/Trừ công nợ khách hàng/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Xác Nhận Đổi \/ Trả Hàng/ }));
 
-    await waitFor(() => expect(onConfirm).toHaveBeenCalledWith(expect.objectContaining({
-      settlementMethod: 'REDUCE_DEBT',
-      returnedItems: [expect.objectContaining({ quantity: 1, batchId: 'lot-a' })],
-    })));
+    await waitFor(() =>
+      expect(apiSpy).toHaveBeenCalledWith(
+        'order-1',
+        expect.objectContaining({
+          settlementMethod: 'REDUCE_DEBT',
+          returnedItems: [expect.objectContaining({ quantity: 1, batchId: 'lot-a' })],
+        }),
+        expect.any(String)
+      )
+    );
+    expect(onSaved).toHaveBeenCalledWith({
+      invoiceId: 'HD2611120001',
+      returnOrderCode: 'DT2611120001',
+    });
   });
 
   it('allows choosing return condition before entering quantity', () => {
-    render(<ReturnExchangeModal isOpen invoice={invoice} availableProducts={availableProducts}
-      currentDrawerCash={500000} onClose={vi.fn()} onConfirm={vi.fn()} />);
-    const condition = screen.getByLabelText('Tình trạng hàng trả Mì Hảo Hảo Tôm Chua Cay') as HTMLSelectElement;
+    render(
+      <ReturnExchangeModal
+        isOpen
+        invoice={invoice}
+        availableProducts={availableProducts}
+        currentDrawerCash={500000}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+      />
+    );
+    const condition = screen.getByLabelText(
+      'Tình trạng hàng trả Mì Hảo Hảo Tôm Chua Cay'
+    ) as HTMLSelectElement;
     expect(condition.disabled).toBe(false);
     fireEvent.change(condition, { target: { value: 'Damaged' } });
     expect(condition.value).toBe('Damaged');
   });
 
-  it('shows the backend reason when a return is rejected with 422', async () => {
-    const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
-    const onConfirm = vi.fn().mockRejectedValue({ response: { status: 422, data: { code: 'RETURN_BATCH_EXPIRED', message: 'Lô đã hết hạn sử dụng.' } } });
-    const tracedInvoice = new InvoiceDTO({ ...invoice, items: [{ ...invoice.items[0], batchId: 'lot-a' }] });
-    render(<ReturnExchangeModal isOpen invoice={tracedInvoice} availableProducts={availableProducts}
-      currentDrawerCash={500000} onClose={vi.fn()} onConfirm={onConfirm} />);
+  it('shows the backend reason inline when a return is rejected with 422', async () => {
+    vi.spyOn(posOrderApi, 'returnExchangeOrder').mockRejectedValue({
+      response: { status: 422, data: { code: 'RETURN_BATCH_EXPIRED', message: 'Lô đã hết hạn sử dụng.' } },
+    });
+    const onSaved = vi.fn();
+    const tracedInvoice = new InvoiceDTO({
+      ...invoice,
+      items: [{ ...invoice.items[0], batchId: 'lot-a' }],
+    });
+    render(
+      <ReturnExchangeModal
+        isOpen
+        invoice={tracedInvoice}
+        availableProducts={availableProducts}
+        currentDrawerCash={500000}
+        onClose={vi.fn()}
+        onSaved={onSaved}
+      />
+    );
 
     fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '1' } });
     fireEvent.click(screen.getByRole('button', { name: /Xác Nhận Đổi \/ Trả Hàng/ }));
 
-    await waitFor(() => expect(alertSpy).toHaveBeenCalledWith('Lỗi khi xử lý đổi/trả hàng: Lô đã hết hạn sử dụng.'));
+    expect(
+      await screen.findByText('Lỗi khi xử lý đổi/trả hàng: Lô đã hết hạn sử dụng.')
+    ).toBeTruthy();
+    expect(onSaved).not.toHaveBeenCalled();
   });
 
   it('requires damaged condition before returning an expired lot', async () => {
     const { httpClient } = await import('../../../api/httpClient');
-    vi.spyOn(httpClient, 'get').mockResolvedValue({ data: { data: [{ batchId: 'lot-expired', expiryDate: '2020-01-01T00:00:00' }] } });
-    const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
-    const onConfirm = vi.fn().mockResolvedValue(undefined);
-    const tracedInvoice = new InvoiceDTO({ ...invoice, branchId: 'BR-01', items: [{ ...invoice.items[0], stockAllocations: [
-      { branchStockId: 'lot-expired', batchCode: 'EXP', quantityBase: 3, returnedBase: 0 },
-    ] }] });
-    render(<ReturnExchangeModal isOpen invoice={tracedInvoice} availableProducts={availableProducts}
-      currentDrawerCash={500000} onClose={vi.fn()} onConfirm={onConfirm} />);
+    vi.spyOn(httpClient, 'get').mockResolvedValue({
+      data: { data: [{ batchId: 'lot-expired', expiryDate: '2020-01-01T00:00:00' }] },
+    });
+    const apiSpy = vi.spyOn(posOrderApi, 'returnExchangeOrder').mockResolvedValue({});
+    const onSaved = vi.fn();
+    const tracedInvoice = new InvoiceDTO({
+      ...invoice,
+      branchId: 'BR-01',
+      items: [
+        {
+          ...invoice.items[0],
+          stockAllocations: [
+            { branchStockId: 'lot-expired', batchCode: 'EXP', quantityBase: 3, returnedBase: 0 },
+          ],
+        },
+      ],
+    });
+    render(
+      <ReturnExchangeModal
+        isOpen
+        invoice={tracedInvoice}
+        availableProducts={availableProducts}
+        currentDrawerCash={500000}
+        onClose={vi.fn()}
+        onSaved={onSaved}
+      />
+    );
     await screen.findByText(/HSD: 01\/01\/2020/);
     fireEvent.change(screen.getByLabelText('Số lượng hoàn lô EXP'), { target: { value: '1' } });
     fireEvent.click(screen.getByRole('button', { name: /Xác Nhận Đổi \/ Trả Hàng/ }));
 
-    expect(alertSpy).toHaveBeenCalledWith(expect.stringContaining('không thể nhập lại kho bán'));
-    expect(onConfirm).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert').textContent).toContain('không thể nhập lại kho bán');
+    expect(apiSpy).not.toHaveBeenCalled();
+    expect(onSaved).not.toHaveBeenCalled();
   });
 
   it('sends the selected sold lot and damaged condition for a returned item', async () => {
-    const onConfirm = vi.fn().mockResolvedValue(undefined);
+    const apiSpy = vi
+      .spyOn(posOrderApi, 'returnExchangeOrder')
+      .mockResolvedValue({ orderCode: 'DT2611120002' });
+    const onSaved = vi.fn();
     const tracedInvoice = new InvoiceDTO({
       ...invoice,
-      items: [{ ...invoice.items[0], stockAllocations: [
-        { branchStockId: 'lot-a', batchCode: 'A', quantityBase: 1, returnedBase: 0 },
-        { branchStockId: 'lot-b', batchCode: 'B', quantityBase: 2, returnedBase: 0 },
-      ] }],
+      items: [
+        {
+          ...invoice.items[0],
+          stockAllocations: [
+            { branchStockId: 'lot-a', batchCode: 'A', quantityBase: 1, returnedBase: 0 },
+            { branchStockId: 'lot-b', batchCode: 'B', quantityBase: 2, returnedBase: 0 },
+          ],
+        },
+      ],
     });
-    render(<ReturnExchangeModal isOpen invoice={tracedInvoice} availableProducts={availableProducts}
-      currentDrawerCash={500000} onClose={vi.fn()} onConfirm={onConfirm} />);
+    render(
+      <ReturnExchangeModal
+        isOpen
+        invoice={tracedInvoice}
+        availableProducts={availableProducts}
+        currentDrawerCash={500000}
+        onClose={vi.fn()}
+        onSaved={onSaved}
+      />
+    );
 
     fireEvent.change(screen.getByLabelText('Số lượng hoàn lô B'), { target: { value: '1' } });
-    fireEvent.change(screen.getByLabelText('Tình trạng hàng trả Mì Hảo Hảo Tôm Chua Cay'), { target: { value: 'Damaged' } });
+    fireEvent.change(screen.getByLabelText('Tình trạng hàng trả Mì Hảo Hảo Tôm Chua Cay'), {
+      target: { value: 'Damaged' },
+    });
     fireEvent.click(screen.getByRole('button', { name: /Xác Nhận Đổi \/ Trả Hàng/ }));
 
-    await waitFor(() => expect(onConfirm).toHaveBeenCalledWith(expect.objectContaining({
-      returnedItems: [expect.objectContaining({ batchId: 'lot-b', condition: 'Damaged', quantity: 1 })],
-    })));
+    await waitFor(() =>
+      expect(apiSpy).toHaveBeenCalledWith(
+        'order-1',
+        expect.objectContaining({
+          returnedItems: [
+            expect.objectContaining({ batchId: 'lot-b', condition: 'Damaged', quantity: 1 }),
+          ],
+        }),
+        expect.any(String)
+      )
+    );
+    expect(onSaved).toHaveBeenCalled();
   });
 
   it('adds exchange product immediately on exact barcode scan and increments on second scan', () => {
@@ -145,7 +244,7 @@ describe('ReturnExchangeModal new item barcode scan & search', () => {
         availableProducts={availableProducts}
         currentDrawerCash={500000}
         onClose={vi.fn()}
-        onConfirm={vi.fn().mockResolvedValue(undefined)}
+        onSaved={vi.fn()}
       />
     );
 
@@ -156,7 +255,6 @@ describe('ReturnExchangeModal new item barcode scan & search', () => {
     expect(screen.getByText('Coca-Cola Lon 330ml')).toBeTruthy();
     expect(screen.getAllByText('10.000 đ').length).toBeGreaterThanOrEqual(2);
 
-    // Quét lần 2 cùng barcode -> tự tăng số lượng lên 2 và cập nhật tổng tiền đổi 20.000 đ
     fireEvent.change(searchInput, { target: { value: '8934563138165' } });
     fireEvent.keyDown(searchInput, { key: 'Enter' });
 
@@ -173,7 +271,7 @@ describe('ReturnExchangeModal new item barcode scan & search', () => {
         availableProducts={availableProducts}
         currentDrawerCash={500000}
         onClose={vi.fn()}
-        onConfirm={vi.fn().mockResolvedValue(undefined)}
+        onSaved={vi.fn()}
       />
     );
 
@@ -187,8 +285,8 @@ describe('ReturnExchangeModal new item barcode scan & search', () => {
   });
 
   it('requires non-empty note when OTHER reason is selected', () => {
-    const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
-    const onConfirm = vi.fn().mockResolvedValue(undefined);
+    const apiSpy = vi.spyOn(posOrderApi, 'returnExchangeOrder').mockResolvedValue({});
+    const onSaved = vi.fn();
 
     render(
       <ReturnExchangeModal
@@ -197,7 +295,7 @@ describe('ReturnExchangeModal new item barcode scan & search', () => {
         availableProducts={availableProducts}
         currentDrawerCash={500000}
         onClose={vi.fn()}
-        onConfirm={onConfirm}
+        onSaved={onSaved}
       />
     );
 
@@ -209,8 +307,11 @@ describe('ReturnExchangeModal new item barcode scan & search', () => {
     fireEvent.change(reasonSelect, { target: { value: 'OTHER' } });
 
     fireEvent.click(screen.getByRole('button', { name: /Xác Nhận Đổi \/ Trả Hàng/ }));
-    expect(alertSpy).toHaveBeenCalledWith('Vui lòng nhập chi tiết lý do đổi/trả hàng vào ô ghi chú!');
-    expect(onConfirm).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Vui lòng nhập chi tiết lý do đổi/trả hàng vào ô ghi chú!'
+    );
+    expect(apiSpy).not.toHaveBeenCalled();
+    expect(onSaved).not.toHaveBeenCalled();
   });
 
   it('splits a return across sold lots and hides unrelated branch lots', async () => {
@@ -218,24 +319,42 @@ describe('ReturnExchangeModal new item barcode scan & search', () => {
     vi.spyOn(httpClient, 'get').mockResolvedValue({
       data: {
         data: [
-          { batchId: 'lot-a', batchCode: 'BATCH-A', expiryDate: '2026-12-15T00:00:00', daysLeft: 2, availableQty: 2, status: 'Active' },
+          {
+            batchId: 'lot-a',
+            batchCode: 'BATCH-A',
+            expiryDate: '2026-12-15T00:00:00',
+            daysLeft: 2,
+            availableQty: 2,
+            status: 'Active',
+          },
           { batchId: 'lot-c', batchCode: 'BATCH-C', daysLeft: 11, availableQty: 25, status: 'Active' },
-          { batchId: 'lot-exp', batchCode: 'BATCH-EXP', daysLeft: -3, availableQty: 5, status: 'Active' },
+          {
+            batchId: 'lot-exp',
+            batchCode: 'BATCH-EXP',
+            daysLeft: -3,
+            availableQty: 5,
+            status: 'Active',
+          },
         ],
       },
     });
 
-    const onConfirm = vi.fn().mockResolvedValue(undefined);
+    const apiSpy = vi
+      .spyOn(posOrderApi, 'returnExchangeOrder')
+      .mockResolvedValue({ orderCode: 'DT2611120003' });
+    const onSaved = vi.fn();
     const fefoInvoice = new InvoiceDTO({
       ...invoice,
       branchId: 'BR-01',
-      items: [{
-        ...invoice.items[0],
-        stockAllocations: [
-          { branchStockId: 'lot-a', batchCode: 'BATCH-A', quantityBase: 1, returnedBase: 0 },
-          { branchStockId: 'lot-b', batchCode: 'BATCH-B', quantityBase: 2, returnedBase: 0 },
-        ],
-      }],
+      items: [
+        {
+          ...invoice.items[0],
+          stockAllocations: [
+            { branchStockId: 'lot-a', batchCode: 'BATCH-A', quantityBase: 1, returnedBase: 0 },
+            { branchStockId: 'lot-b', batchCode: 'BATCH-B', quantityBase: 2, returnedBase: 0 },
+          ],
+        },
+      ],
     });
 
     render(
@@ -245,7 +364,7 @@ describe('ReturnExchangeModal new item barcode scan & search', () => {
         availableProducts={availableProducts}
         currentDrawerCash={500000}
         onClose={vi.fn()}
-        onConfirm={onConfirm}
+        onSaved={onSaved}
       />
     );
 
@@ -255,11 +374,41 @@ describe('ReturnExchangeModal new item barcode scan & search', () => {
     fireEvent.change(screen.getByLabelText('Số lượng hoàn lô BATCH-B'), { target: { value: '2' } });
     fireEvent.click(screen.getByRole('button', { name: /Xác Nhận Đổi \/ Trả Hàng/ }));
 
-    await waitFor(() => expect(onConfirm).toHaveBeenCalledWith(expect.objectContaining({
-      returnedItems: [
-        expect.objectContaining({ batchId: 'lot-a', condition: 'Restock', quantity: 1 }),
-        expect.objectContaining({ batchId: 'lot-b', condition: 'Restock', quantity: 2 }),
-      ],
-    })));
+    await waitFor(() =>
+      expect(apiSpy).toHaveBeenCalledWith(
+        'order-1',
+        expect.objectContaining({
+          returnedItems: [
+            expect.objectContaining({ batchId: 'lot-a', condition: 'Restock', quantity: 1 }),
+            expect.objectContaining({ batchId: 'lot-b', condition: 'Restock', quantity: 2 }),
+          ],
+        }),
+        expect.any(String)
+      )
+    );
+    expect(onSaved).toHaveBeenCalledWith({
+      invoiceId: 'HD2611120001',
+      returnOrderCode: 'DT2611120003',
+    });
+  });
+
+  it('does not fabricate a fake pack unit for a single-unit exchange product', () => {
+    render(
+      <ReturnExchangeModal
+        isOpen
+        invoice={invoice}
+        availableProducts={availableProducts}
+        currentDrawerCash={500000}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+      />
+    );
+
+    const searchInput = screen.getByLabelText('Quét Barcode hoặc tìm sản phẩm đổi mới');
+    fireEvent.change(searchInput, { target: { value: '8934588012345' } });
+    fireEvent.keyDown(searchInput, { key: 'Enter' });
+
+    expect(screen.getByText('Pepsi Lon 330ml')).toBeTruthy();
+    expect(screen.queryByText(/Thùng \(x10/)).toBeNull();
   });
 });

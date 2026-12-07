@@ -26,9 +26,7 @@ vi.mock('../../cashbook/services/cashbookService', () => ({
         accountName: 'Két tiền mặt',
         accountType: 'CASH',
         currentBalance: 50_000_000,
-        initialBalance: 0,
         isActive: true,
-        currency: 'VND',
       },
       {
         id: 'bank-acc-1',
@@ -38,9 +36,7 @@ vi.mock('../../cashbook/services/cashbookService', () => ({
         accountType: 'BANK',
         bankName: 'Vietcombank',
         currentBalance: 100_000_000,
-        initialBalance: 0,
         isActive: true,
-        currency: 'VND',
       },
     ]),
   },
@@ -50,7 +46,6 @@ const sampleSupplier: SupplierSummary = {
   id: 'sup-ap-001',
   code: 'SUP-AP-001',
   name: 'Công ty Thực phẩm Xanh',
-  supplierType: 'Goods',
   contactPerson: 'Trần Văn Nam',
   phone: '0901234567',
   email: 'xanh@mtgrms.vn',
@@ -59,11 +54,10 @@ const sampleSupplier: SupplierSummary = {
   bankName: 'Vietcombank',
   bankAccount: '007100123456',
   accountHolder: 'CONG TY THUC PHAM XANH',
-  paymentTermDays: 30,
-  creditLimit: 100_000_000,
+
   currentDebt: 15_000_000,
   overdueDebt: 10_000_000,
-  rating: 4.5,
+
   status: 'Active',
   createdAt: '2026-10-01T08:00:00Z',
 };
@@ -72,8 +66,7 @@ const sampleSummary: SupplierApSummary = {
   supplierId: sampleSupplier.id,
   currentDebt: 15_000_000,
   overdueDebt: 10_000_000,
-  creditLimit: 100_000_000,
-  paymentTermDays: 30,
+
   openPurchaseOrderCount: 2,
   aging: {
     current: 5_000_000,

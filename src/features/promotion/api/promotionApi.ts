@@ -1,4 +1,47 @@
 import { httpClient } from '../../../api/httpClient';
+import { mapProblemDetailsToVietnamese } from '../../../api/problemDetailsMapper';
+
+/** Chuẩn hóa thông báo lỗi trả về từ API Khuyến mãi & Voucher sang tiếng Việt dễ hiểu. */
+export const extractPromotionApiError = (error: unknown, fallback: string): string => {
+  if (!error) return fallback;
+  const axiosErr = error as {
+    response?: {
+      data?: {
+        message?: string;
+        detail?: string;
+      };
+    };
+    code?: string;
+    message?: string;
+  };
+  const data = axiosErr.response?.data;
+  if (data?.message && typeof data.message === 'string' && data.message.trim()) {
+    return data.message;
+  }
+  if (data?.detail && typeof data.detail === 'string' && data.detail.trim()) {
+    return data.detail;
+  }
+  if (axiosErr.response || axiosErr.code) {
+    return mapProblemDetailsToVietnamese(error);
+  }
+  return axiosErr.message || fallback;
+};
+
+/** Quy đổi chuỗi ISO UTC từ BE sang ngày YYYY-MM-DD theo múi giờ local của trình duyệt. */
+export const toLocalDateInput = (iso?: string): string => {
+  if (!iso) return '';
+  const hasTz = /[Zz]$|[+-]\d{2}:\d{2}$/.test(iso);
+  const parsed = new Date(hasTz ? iso : `${iso}Z`);
+  if (Number.isNaN(parsed.getTime())) return iso.slice(0, 10);
+  const yyyy = parsed.getFullYear();
+  const mm = String(parsed.getMonth() + 1).padStart(2, '0');
+  const dd = String(parsed.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+};
+
+/** Loại bỏ thẻ metadata kỹ thuật [CONFIG_JSON] khỏi mô tả hiển thị của đợt voucher. */
+export const stripVoucherConfigTag = (desc?: string): string =>
+  (desc || '').replace(/\[CONFIG_JSON\][\s\S]*?\[\/CONFIG_JSON\]/gi, '').trim();
 
 export interface PromotionConditionDto {
   id?: string;
@@ -186,30 +229,10 @@ export interface LoyaltyConfigDto {
   maxRedemptionPercent?: number;
 }
 
-export interface LoyaltyLedgerDto {
-  id: string;
-  transactionCode: string;
-  customerId: string;
-  customerName: string;
-  customerPhone: string;
-  type: 'EARN_PURCHASE' | 'REDEEM_PURCHASE' | 'MANUAL_ADJUST_ADD' | 'MANUAL_ADJUST_SUB' | 'EXPIRED';
-  pointsChanged: number;
-  balanceAfter: number;
-  orderCode?: string;
-  reason: string;
-  createdAt: string;
-  createdBy: string;
-}
-
 export const promotionApi = {
   // 1. Promotions
   async getPromotions(query?: PromotionFilterQuery) {
     const res = await httpClient.get<{ success: boolean; data: { items: PromotionDto[]; totalItems: number; page: number; pageSize: number } }>('/promotions', { params: query });
-    return res.data?.data;
-  },
-
-  async getPromotionById(id: string) {
-    const res = await httpClient.get<{ success: boolean; data: PromotionDto }>(`/promotions/${id}`);
     return res.data?.data;
   },
 
@@ -238,19 +261,9 @@ export const promotionApi = {
     return res.data?.data;
   },
 
-  async seedSampleData() {
-    const res = await httpClient.post<{ success: boolean; data: number }>('/promotions/seed-sample-data');
-    return res.data?.data;
-  },
-
   // 2. Vouchers
   async getVoucherBatches(params?: { pageIndex?: number; pageSize?: number; searchTerm?: string; status?: string }) {
     const res = await httpClient.get<{ success: boolean; data: { items: VoucherBatchDto[]; totalItems: number; page: number; pageSize: number } }>('/vouchers', { params });
-    return res.data?.data;
-  },
-
-  async getVoucherBatchById(id: string) {
-    const res = await httpClient.get<{ success: boolean; data: VoucherBatchDto }>(`/vouchers/${id}`);
     return res.data?.data;
   },
 
@@ -311,111 +324,6 @@ export const promotionApi = {
     };
   },
 
-  async redeemVoucher(data: { code: string; orderId: string; orderCode: string; customerId?: string; customerName?: string; customerPhone?: string }) {
-    const res = await httpClient.post<{ success: boolean; data: { success: boolean; message: string; code: string } }>('/vouchers/redeem', data);
-    return res.data?.data;
-  },
-
-  async printVoucherDirect(payload: {
-    voucherCode: string;
-    batchName: string;
-    discountType: 'FIXED_AMOUNT' | 'PERCENT';
-    discountValue: number;
-    minOrderValue: number;
-    maxDiscountAmount?: number;
-    startDate: string;
-    endDate: string;
-    status: string;
-    storeName?: string;
-    branchName?: string;
-    appliedBranches?: string;
-    storeAddress?: string;
-    storePhone?: string;
-    customerName?: string;
-    customerPhone?: string;
-    orderCode?: string;
-    usedAt?: string;
-    printerName?: string;
-  }): Promise<{ success: boolean; message: string }> {
-    // 1. Thử gửi qua Local Print Server (port 3300 của start.bat)
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 1500);
-    try {
-      const res3300 = await fetch('http://localhost:3300/api/print-direct', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: controller.signal,
-        body: JSON.stringify({
-          type: 'VOUCHER',
-          storeName: payload.storeName || '',
-          branchName: payload.branchName || '',
-          appliedBranches: payload.appliedBranches || '',
-          address: payload.storeAddress || '',
-          phone: payload.storePhone || '',
-          voucherCode: payload.voucherCode,
-          batchName: payload.batchName,
-          discountType: payload.discountType,
-          discountValue: payload.discountValue,
-          minOrderValue: payload.minOrderValue,
-          maxDiscountAmount: payload.maxDiscountAmount,
-          startDate: payload.startDate,
-          endDate: payload.endDate,
-          status: payload.status,
-          customerName: payload.customerName,
-          customerPhone: payload.customerPhone,
-          orderCode: payload.orderCode,
-          usedAt: payload.usedAt,
-          printerName: payload.printerName || 'POS-58',
-        }),
-      });
-      if (res3300.ok) {
-        const data = await res3300.json();
-        if (data.success) {
-          return { success: true, message: `Đã in trực tiếp phiếu voucher [${payload.voucherCode}] ra máy POS-58!` };
-        }
-      }
-    } catch {
-      // Local port 3300 chưa bật hoặc hết thời gian chờ
-    } finally {
-      window.clearTimeout(timer);
-    }
-
-    // 2. Thử gọi Backend API MT_GRMS .NET
-    try {
-      const backendRes = await httpClient.post<{ success: boolean; data: { success: boolean; message: string } }>('/vouchers/print', {
-        voucherCode: payload.voucherCode,
-        batchName: payload.batchName,
-        discountType: payload.discountType,
-        discountValue: payload.discountValue,
-        minOrderValue: payload.minOrderValue,
-        maxDiscountAmount: payload.maxDiscountAmount,
-        startDate: payload.startDate,
-        endDate: payload.endDate,
-        status: payload.status,
-        storeName: payload.storeName,
-        branchName: payload.branchName,
-        appliedBranches: payload.appliedBranches,
-        storeAddress: payload.storeAddress,
-        storePhone: payload.storePhone,
-        customerName: payload.customerName,
-        customerPhone: payload.customerPhone,
-        orderCode: payload.orderCode,
-        usedAt: payload.usedAt,
-        printerName: payload.printerName || 'POS-58',
-      });
-      if (backendRes.data?.data) {
-        return backendRes.data.data;
-      }
-    } catch (err: any) {
-      console.warn('Backend voucher print error:', err);
-    }
-
-    return {
-      success: false,
-      message: 'Chưa kết nối được máy in trực tiếp POS-58.',
-    };
-  },
-
   // 3. Loyalty Configuration
   async getLoyaltyConfig() {
     const res = await httpClient.get<{ success: boolean; data: LoyaltyConfigDto }>('/loyalty-config');
@@ -424,16 +332,6 @@ export const promotionApi = {
 
   async updateLoyaltyConfig(data: LoyaltyConfigDto) {
     const res = await httpClient.put<{ success: boolean; data: LoyaltyConfigDto }>('/loyalty-config', data);
-    return res.data?.data;
-  },
-
-  async getLoyaltyLedger() {
-    const res = await httpClient.get<{ success: boolean; data: LoyaltyLedgerDto[] }>('/loyalty-config/ledger');
-    return res.data?.data ?? [];
-  },
-
-  async adjustLoyaltyPoints(data: { customerPhone: string; adjustmentType: 'ADD' | 'SUB'; points: number; reason: string }) {
-    const res = await httpClient.post<{ success: boolean; data: LoyaltyLedgerDto }>('/loyalty-config/adjustments', data);
     return res.data?.data;
   },
 };

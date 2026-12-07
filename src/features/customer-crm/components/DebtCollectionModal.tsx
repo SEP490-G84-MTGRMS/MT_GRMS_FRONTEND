@@ -6,7 +6,7 @@ import type { CashAccount } from '../../cashbook/types/cashbook.types';
 import { VietQrDisplayCard } from './VietQrDisplayCard';
 import { cashbookService } from '../../cashbook/services/cashbookService';
 import { MoneyInput } from '../../../components/common/MoneyInput';
-import { formatMoney } from '../../finance/utils/formatters';
+import { formatMoney } from '../../../utils/formatters';
 import { buildVietQrUrl, normalizeVietQrContent, resolveBankDisplayName } from '../../../utils/vietQrHelper';
 
 interface DebtCollectionModalProps {

@@ -1,607 +1,314 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useState, useEffect, useCallback, useContext, useRef } from 'react';
 import type { FC } from 'react';
-import { useSearchParams, Link } from 'react-router-dom';
-import {
-  Wallet,
-  Plus,
-  FileSpreadsheet,
-  ArrowRightLeft,
-  AlertTriangle,
-  BarChart3,
-  Loader2,
-} from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { QueryClientContext } from '@tanstack/react-query';
+import { Wallet, Loader2 } from 'lucide-react';
+import { queryClient as sharedQueryClient } from '../../../api/queryClient';
 import type {
-  CashAccount,
-  LedgerTransaction,
-  CashbookFilterParams,
-  CreateReceiptDTO,
+  AccountingModeFilter,
+  CashbookFundTab,
   CreatePaymentDTO,
-  FundTransferDTO,
+  CreateReceiptDTO,
+  FundTransferResult,
+  LedgerTransaction,
 } from '../types/cashbook.types';
 import { cashbookService } from '../services/cashbookService';
-import { CashbookFilterToolbar } from '../components/CashbookFilterToolbar';
+import { useCashbookData, type CashbookAppliedFilter } from '../hooks/useCashbookData';
+import { CashbookHeaderActions } from '../components/CashbookHeaderActions';
+import { CashbookFilterBar } from '../components/CashbookFilterBar';
 import { CashbookLedgerTable } from '../components/CashbookLedgerTable';
-import { CreateReceiptModal } from '../components/CreateReceiptModal';
-import { CreatePaymentModal } from '../components/CreatePaymentModal';
+import { CashVoucherDialog } from '../components/CashVoucherDialog';
 import { InternalTransferModal } from '../components/InternalTransferModal';
-import { CashbookExportModal } from '../components/CashbookExportModal';
-import { PrintReceiptModal } from '../components/PrintReceiptModal';
-import { ReverseTransactionModal } from '../components/ReverseTransactionModal';
-import { TriageInboxModal } from '../components/TriageInboxModal';
+import { CashbookDetailModal } from '../components/CashbookDetailModal';
 import { AdminToast, type ToastState } from '../../admin/components/common/AdminToast';
-import { employeeApi } from '../../employee/api/employeeApi';
-import '../../purchase-order/purchase-order.css';
-import '../../../styles/so-list-page.css';
-import '../cashbook.css';
-import { useAuthStore } from '../../../stores/useAuthStore';
-import { PosShiftPage } from '../../pos/pages/PosShiftPage';
+import {
+  formatVnd,
+  getThisMonthRange,
+  type CashbookDraftFilter,
+} from '../utils/cashbookFormatters';
+import {
+  readSessionActiveBranch,
+  useActiveBranchStore,
+} from '../../../stores/useActiveBranchStore';
+import './cashbook-funds.css';
 
+interface VoucherDialogState {
+  mode: 'RECEIPT' | 'PAYMENT';
+  fundFilter?: 'CASH' | 'BANK';
+  defaultAccountId?: string;
+  initialCategoryCode?: string;
+}
+
+/**
+ * Trang Sổ quỹ thu chi (CashbookPage) — đóng vai trò Container điều phối:
+ * - Giữ state bộ lọc (draftFilter / appliedFilter), phân trang và trạng thái đóng/mở modal.
+ * - Ủy quyền toàn bộ việc tải 2 luồng API độc lập (Accounts / Ledger Table) cho `useCashbookData`.
+ * - Giao diện chia 3 tầng gọn gàng (số dư các quỹ xem tập trung tại trang Tổng quan Tài chính):
+ *   1. Tiêu đề + cụm nút thao tác nghiệp vụ (CashbookHeaderActions)
+ *   2. Thanh lọc 1 dòng (CashbookFilterBar)
+ *   3. Bảng sổ cái 6 cột + phân trang (CashbookLedgerTable)
+ */
 export const CashbookPage: FC = () => {
-  const { user } = useAuthStore();
-  const isEmployee = user?.role !== 'STORE_OWNER';
-  const [closingBranch, setClosingBranch] = useState<{ id: string; name: string } | null>(null);
-  const [operationBranch, setOperationBranch] = useState<{ id: string; code?: string; name: string }>(() => {
-    try {
-      const stored = localStorage.getItem('mtgrms_active_branch');
-      if (stored) return JSON.parse(stored);
-    } catch {
-      // Fallback về toàn hệ thống nếu dữ liệu lưu không hợp lệ.
-    }
-    return { id: 'ALL', code: 'ALL', name: 'Toàn hệ thống' };
-  });
-
-  useEffect(() => {
-    const handleBranchChange = (event: Event) => {
-      const branch = (event as CustomEvent).detail;
-      if (branch?.id) setOperationBranch(branch);
-    };
-    window.addEventListener('mtgrms:branch-changed', handleBranchChange);
-    return () => window.removeEventListener('mtgrms:branch-changed', handleBranchChange);
-  }, []);
-
+  const queryClient = useContext(QueryClientContext) ?? sharedQueryClient;
+  const storeActiveBranch = useActiveBranchStore((s) => s.activeBranch);
   const [searchParams, setSearchParams] = useSearchParams();
   const urlSearch = searchParams.get('search') || searchParams.get('keyword') || '';
-  const urlAccountId = searchParams.get('accountId') || 'ALL';
-  const urlBranchId = searchParams.get('branchId');
+  const urlBranchId = searchParams.get('branchId') || undefined;
+  const prevStoreBranchIdRef = useRef<string | undefined>(storeActiveBranch?.id);
 
-  const [accounts, setAccounts] = useState<CashAccount[]>([]);
-  const [transactions, setTransactions] = useState<LedgerTransaction[]>([]);
-  const [totalItems, setTotalItems] = useState(0);
-  const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(15);
-  const [isLoading, setIsLoading] = useState(false);
-  const [branches, setBranches] = useState<{ id: string; name: string }[]>([]);
+  // --- State bộ lọc và phân trang ---
+  const [activeFund, setActiveFund] = useState<CashbookFundTab>('ALL');
+  const [pageIndex, setPageIndex] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
-  // Tải danh sách chi nhánh để hiển thị trong bộ lọc
-  useEffect(() => {
-    let isMounted = true;
-    employeeApi
-      .getBranches()
-      .then((list) => {
-        if (isMounted && list && list.length > 0) {
-          setBranches(list);
-        }
-      })
-      .catch((err) => console.warn('Could not load branches in Cashbook:', err));
-    return () => {
-      isMounted = false;
-    };
-  }, []);
-
-  const getInitialPeriod = (): { datePeriod: CashbookFilterParams['datePeriod']; startDate?: string; endDate?: string } => {
-    if (urlSearch) {
-      return { datePeriod: 'all', startDate: undefined, endDate: undefined };
-    }
-    const now = new Date();
-    const year = now.getFullYear();
-    const month = now.getMonth();
-    const lastDay = new Date(year, month + 1, 0);
-    const startStr = `${year}-${String(month + 1).padStart(2, '0')}-01`;
-    const endStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(lastDay.getDate()).padStart(2, '0')}`;
+  // Tách draftFilter (đang nhập) và appliedFilter (đã áp dụng) để tránh gõ từng chữ đã bắn API
+  const [draftFilter, setDraftFilter] = useState<CashbookDraftFilter>(() => {
+    const monthRange = getThisMonthRange();
     return {
-      datePeriod: 'this_month',
-      startDate: startStr,
-      endDate: endStr,
-    };
-  };
-
-  const [filters, setFilters] = useState<CashbookFilterParams>(() => {
-    const period = getInitialPeriod();
-    return {
-      branchId: urlBranchId || 'ALL',
-      accountId: urlAccountId,
-      transactionType: 'ALL',
-      datePeriod: period.datePeriod,
-      startDate: period.startDate,
-      endDate: period.endDate,
       searchQuery: urlSearch,
-      status: 'ALL',
+      transactionType: 'ALL',
+      accountingMode: 'ALL',
+      startDate: urlSearch ? '' : monthRange.startDate,
+      endDate: urlSearch ? '' : monthRange.endDate,
+    };
+  });
+  const [appliedFilter, setAppliedFilter] = useState<CashbookAppliedFilter>(() => {
+    const sessionBranch = useActiveBranchStore.getState().activeBranch ?? readSessionActiveBranch();
+    return {
+      branchId: urlBranchId || sessionBranch?.id || 'ALL',
+      ...draftFilter,
     };
   });
 
-  useEffect(() => {
-    // A direct account link keeps its branch; otherwise follow the active branch.
-    if (urlBranchId) return;
-    try {
-      const stored = localStorage.getItem('mtgrms_active_branch');
-      if (stored) {
-        const b = JSON.parse(stored);
-        if (b?.id) {
-          setFilters((prev) => ({ ...prev, branchId: b.id }));
-          setCurrentPage(1);
-        }
-      }
-    } catch {}
-
-    const handleGlobalBranchChange = (e: Event) => {
-      const customEvent = e as CustomEvent<{ id?: string }>;
-      const branch = customEvent.detail;
-      if (branch?.id) {
-        setFilters((prev) => ({
-          ...prev,
-          branchId: branch.id,
-        }));
-        setCurrentPage(1);
-      }
-    };
-
-    window.addEventListener('mtgrms:branch-changed', handleGlobalBranchChange);
-    return () => {
-      window.removeEventListener('mtgrms:branch-changed', handleGlobalBranchChange);
-    };
-  }, [urlBranchId]);
-
-  useEffect(() => {
-    if (urlSearch) {
-      setFilters((prev) => ({
-        ...prev,
-        searchQuery: urlSearch,
-        ...(urlBranchId ? { branchId: urlBranchId } : {}),
-        ...(urlAccountId !== 'ALL' ? { accountId: urlAccountId, transactionType: 'ALL', status: 'ALL' } : {}),
-        datePeriod: 'all',
-        startDate: undefined,
-        endDate: undefined,
-      }));
-      setCurrentPage(1);
-    }
-  }, [urlSearch, urlAccountId, urlBranchId]);
-
-  const handleFilterChange = (updated: Partial<CashbookFilterParams>) => {
-    if (updated.searchQuery !== undefined) {
-      setSearchParams(
-        (prev) => {
-          const next = new URLSearchParams(prev);
-          if (updated.searchQuery) {
-            next.set('search', updated.searchQuery);
-          } else {
-            next.delete('search');
-            next.delete('keyword');
-          }
-          return next;
-        },
-        { replace: true }
-      );
-    }
-    setFilters((prev) => ({ ...prev, ...updated }));
-    setCurrentPage(1);
-  };
-
-  const handleResetFilters = () => {
-    setSearchParams(
-      (prev) => {
-        const next = new URLSearchParams(prev);
-        next.delete('search');
-        next.delete('keyword');
-        return next;
-      },
-      { replace: true }
-    );
-    const period = getInitialPeriod();
-    setFilters({
-      branchId: 'ALL',
-      accountId: 'ALL',
-      transactionType: 'ALL',
-      sourceType: undefined,
-      datePeriod: period.datePeriod,
-      startDate: period.startDate,
-      endDate: period.endDate,
-      searchQuery: '',
-      counterpartyQuery: '',
-      status: 'ALL',
-    });
-    setCurrentPage(1);
-  };
-
-  // Modal States
-  const [isReceiptModalOpen, setIsReceiptModalOpen] = useState(false);
-  const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
-  const [isTransferModalOpen, setIsTransferModalOpen] = useState(false);
-  const [isExportModalOpen, setIsExportModalOpen] = useState(false);
-  const [paymentInitialCategory, setPaymentInitialCategory] = useState<string | undefined>(undefined);
-  const [receiptInitialCategory, setReceiptInitialCategory] = useState<string | undefined>(undefined);
-  const [isTriageModalOpen, setIsTriageModalOpen] = useState(false);
-  const [triagePendingCount, setTriagePendingCount] = useState(0);
-  const [printingTx, setPrintingTx] = useState<LedgerTransaction | null>(null);
-  const [voidingTx, setVoidingTx] = useState<LedgerTransaction | null>(null);
-
-  // Toast Notification
+  // --- State đóng/mở các hộp thoại nghiệp vụ & thông báo Toast ---
+  const [voucherDialog, setVoucherDialog] = useState<VoucherDialogState | null>(null);
+  const [transferOpen, setTransferOpen] = useState(false);
+  const [detailTx, setDetailTx] = useState<LedgerTransaction | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
 
+  // Tách 2 luồng tải dữ liệu độc lập: đổi trang chỉ gọi /entries, không gọi lại /accounts
+  const {
+    accounts,
+    transactions,
+    totalItems,
+    isTableLoading,
+    isLoading,
+    loadError,
+    refreshAll,
+  } = useCashbookData({ appliedFilter, activeFund, pageIndex, pageSize });
+
   const showToast = useCallback(
-    (message: string, type: 'success' | 'info' | 'warning' | 'error' = 'success') => {
-      setToast({
-        id: `toast-${Date.now()}`,
-        message,
-        type,
-      });
+    (message: string, type: 'success' | 'error' | 'warning' = 'success') => {
+      setToast({ id: `${Date.now()}-${Math.random()}`, message, type });
     },
     []
   );
 
-  const closeToast = useCallback(() => {
-    setToast(null);
-  }, []);
-
-  const loadVersion = useRef(0);
-  const [loadError, setLoadError] = useState('');
-
-  // Load Data
-  const loadData = useCallback(async () => {
-    const version = ++loadVersion.current;
-    setIsLoading(true);
-    setLoadError('');
-    try {
-      const branchParam = filters.branchId !== 'ALL' ? filters.branchId : undefined;
-      const accs = await cashbookService.getCashAccounts(branchParam);
-      if (version !== loadVersion.current) return;
-      const txResult = await cashbookService.getTransactions(filters, currentPage, pageSize, accs);
-
-      if (version !== loadVersion.current) return;
-      setAccounts(accs);
-      setTransactions(txResult.items);
-      setTotalItems(txResult.totalItems);
-
-      try {
-        const triageItems = await cashbookService.getPendingTriage(branchParam);
-        if (version === loadVersion.current) setTriagePendingCount(triageItems.length);
-      } catch {
-        if (version === loadVersion.current) setTriagePendingCount(0);
-      }
-    } catch {
-      if (version !== loadVersion.current) return;
-      setAccounts([]);
-      setTransactions([]);
-      setTotalItems(0);
-      setTriagePendingCount(0);
-      setLoadError('Không tải được dữ liệu sổ quỹ.');
-    } finally {
-      if (version === loadVersion.current) setIsLoading(false);
-    }
-  }, [filters, currentPage, pageSize]);
-
+  // Đồng bộ chi nhánh đang xem từ Topbar Zustand store (không khóa cứng bởi ?branchId= trên URL)
   useEffect(() => {
-    void loadData();
-    return () => { loadVersion.current++; };
-  }, [loadData]);
-
-  // Create Receipt Handler
-  const handleCreateReceipt = async (dto: CreateReceiptDTO, idempotencyKey: string) => {
-    const newTx = await cashbookService.createReceipt(dto, idempotencyKey);
-    showToast(`Đã ghi nhận Phiếu thu [${newTx.transactionCode}] thành công!`, 'success');
-
-    void loadData();
-  };
-
-  // Create Payment Handler
-  const handleCreatePayment = async (dto: CreatePaymentDTO, idempotencyKey: string) => {
-    const newTx = await cashbookService.createPayment(dto, idempotencyKey);
-    showToast(`Đã ghi nhận Phiếu chi [${newTx.transactionCode}] thành công!`, 'success');
-
-    void loadData();
-  };
-
-  // Internal Fund Transfer Handler
-  const handleTransfer = async (dto: FundTransferDTO, idempotencyKey: string) => {
-    const result = await cashbookService.transferFunds(dto, idempotencyKey);
-    showToast(
-      `Đã tạo lệnh chuyển ${result.payment.amount.toLocaleString('vi-VN')} đ sang két sắt!`,
-      'success'
-    );
-
-    void loadData();
-  };
-
-  // Void Transaction Handler (Immutable Ledger)
-  const handleConfirmVoid = async (reason: string) => {
-    if (!voidingTx) return;
-    try {
-      const comp = await cashbookService.voidTransaction(voidingTx.id, reason);
-      showToast(
-        `Đã gạch bỏ phiếu ${voidingTx.transactionCode}. Bút toán bù trừ ${comp.transactionCode} đã được tạo tự động!`,
-        'success'
-      );
-      setVoidingTx(null);
-      void loadData();
-    } catch (err: unknown) {
-      showToast(err instanceof Error ? err.message : 'Lỗi khi gạch bỏ phiếu', 'error');
-      throw err;
-    }
-  };
-
-  const selectedAccountObj = useMemo(
-    () => accounts.find((a) => a.id === filters.accountId),
-    [accounts, filters.accountId]
-  );
-
-  const openOwnerDailySettlement = () => {
-    if (operationBranch.id === 'ALL') {
-      showToast('“Toàn hệ thống” chỉ dùng để xem báo cáo. Hãy chọn một chi nhánh cụ thể để chốt doanh thu.', 'warning');
+    const nextBranchId = storeActiveBranch?.id;
+    if (!nextBranchId) {
+      prevStoreBranchIdRef.current = undefined;
       return;
     }
-    setClosingBranch(operationBranch);
+
+    const storeBranchChanged = prevStoreBranchIdRef.current !== nextBranchId;
+    prevStoreBranchIdRef.current = nextBranchId;
+
+    // Trên lần mount đầu nếu URL có ?branchId= khác với store, chỉ cập nhật khi Topbar thay đổi
+    if (!storeBranchChanged && urlBranchId) return;
+
+    setAppliedFilter((prev) =>
+      prev.branchId === nextBranchId ? prev : { ...prev, branchId: nextBranchId }
+    );
+
+    if (storeBranchChanged) {
+      setPageIndex(1);
+      setVoucherDialog(null);
+      setTransferOpen(false);
+      setDetailTx(null);
+      if (urlBranchId) {
+        setSearchParams(
+          (prev) => {
+            const next = new URLSearchParams(prev);
+            next.delete('branchId');
+            return next;
+          },
+          { replace: true }
+        );
+      }
+    }
+  }, [storeActiveBranch?.id, urlBranchId, setSearchParams]);
+
+  /** Áp dụng từ khóa tìm kiếm & khoảng ngày, đồng bộ query `?search=` lên URL. */
+  const handleApplySearch = () => {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (draftFilter.searchQuery.trim()) next.set('search', draftFilter.searchQuery.trim());
+        else {
+          next.delete('search');
+          next.delete('keyword');
+        }
+        return next;
+      },
+      { replace: true }
+    );
+    setAppliedFilter((prev) => ({ ...prev, ...draftFilter }));
+    setPageIndex(1);
   };
 
+  /** Đặt lại toàn bộ bộ lọc về tháng hiện tại và tab Tất cả. */
+  const handleReset = () => {
+    const defaults = getThisMonthRange();
+    const resetDraft: CashbookDraftFilter = {
+      searchQuery: '',
+      transactionType: 'ALL',
+      accountingMode: 'ALL',
+      startDate: defaults.startDate,
+      endDate: defaults.endDate,
+    };
+    setSearchParams({}, { replace: true });
+    setActiveFund('ALL');
+    setDraftFilter(resetDraft);
+    const activeBranchId =
+      storeActiveBranch?.id || readSessionActiveBranch()?.id || 'ALL';
+    setAppliedFilter({ branchId: activeBranchId, ...resetDraft });
+    setPageIndex(1);
+  };
+
+  const handleCreateReceipt = async (dto: CreateReceiptDTO, key: string) => {
+    const tx = await cashbookService.createReceipt(dto, key);
+    showToast(`Đã lưu Phiếu thu ${tx.transactionCode}`, 'success');
+    refreshAll();
+    void queryClient.invalidateQueries({ queryKey: ['tax'] });
+    return tx;
+  };
+
+  const handleCreatePayment = async (dto: CreatePaymentDTO, key: string) => {
+    const tx = await cashbookService.createPayment(dto, key);
+    showToast(`Đã lưu Phiếu chi ${tx.transactionCode}`, 'success');
+    refreshAll();
+    void queryClient.invalidateQueries({ queryKey: ['tax'] });
+    return tx;
+  };
+
+  const handleTransferSuccess = (result: FundTransferResult) => {
+    showToast(
+      `Đã chuyển quỹ nội bộ ${formatVnd(result.payment.amount)} (${result.payment.transactionCode})`
+    );
+    refreshAll();
+    void queryClient.invalidateQueries({ queryKey: ['tax'] });
+  };
+
+  const handleVoidTransaction = async (tx: LedgerTransaction, reason: string) => {
+    const comp = await cashbookService.voidTransaction(tx.id, reason);
+    showToast(`Đã hủy phiếu ${tx.transactionCode} qua bút toán ${comp.transactionCode}`);
+    refreshAll();
+    void queryClient.invalidateQueries({ queryKey: ['tax'] });
+  };
   return (
-    <div
-      className="po-matrix-container"
-      style={{
-        width: '100%',
-        height: '100%',
-        maxHeight: '100%',
-        display: 'flex',
-        flexDirection: 'column',
-        minHeight: 0,
-        flex: 1,
-        overflow: 'hidden',
-      }}
-    >
-      <AdminToast toast={toast} onClose={closeToast} />
+    <div className="cb-page">
+      <AdminToast toast={toast} onClose={() => setToast(null)} />
 
-      {/* ── Header: Fixed Height ~44px Standard Store-Owner Header ── */}
-      <div className="so-list-header" style={{ minHeight: 44 }}>
-        <div>
-          <h1 className="so-list-title">
-            <Wallet size={22} color="var(--blue-primary, #0f766e)" />
-            <span>Sổ Quỹ Thu Chi</span>
-            <span className="so-list-filter-badge">{totalItems} giao dịch</span>
-            {isLoading && (
-              <Loader2 size={16} className="animate-spin" style={{ color: 'var(--blue-primary, #0f766e)' }} />
-            )}
-          </h1>
+      {/* 1. Tiêu đề & cụm nút thao tác nghiệp vụ */}
+      <div className="cb-header-row">
+        <div className="cb-header-title-wrap">
+          <Wallet size={21} color="#0f766e" />
+          <h1 className="cb-page-title">Sổ quỹ thu chi</h1>
+          <span className="cb-count-badge">{totalItems} phiếu</span>
+          {isLoading && <Loader2 size={15} className="animate-spin" color="#0f766e" />}
         </div>
 
-        <div className="so-list-header-actions">
-          <button
-            type="button"
-            id="btn-internal-transfer"
-            className="po-btn po-btn-secondary"
-            onClick={() => setIsTransferModalOpen(true)}
-            title="Chuyển quỹ nội bộ đối ứng giữa các két và tài khoản ngân hàng"
-          >
-            <ArrowRightLeft size={14} />
-            <span>Chuyển quỹ nội bộ</span>
-          </button>
-
-          <button
-            type="button"
-            id="btn-create-payment"
-            className="po-btn po-btn-secondary"
-            style={{ color: '#dc2626', borderColor: '#fecaca' }}
-            onClick={() => {
-              setPaymentInitialCategory(undefined);
-              setIsPaymentModalOpen(true);
-            }}
-            title="Lập phiếu chi tiền"
-          >
-            <span style={{ fontSize: '15px', fontWeight: 900, lineHeight: 1 }}>−</span>
-            <span>Chi tiền</span>
-          </button>
-
-          <button
-            type="button"
-            id="btn-create-receipt"
-            className="po-btn po-btn-primary"
-            onClick={() => {
-              setReceiptInitialCategory(undefined);
-              setIsReceiptModalOpen(true);
-            }}
-            title="Lập phiếu thu tiền"
-          >
-            <Plus size={14} />
-            <span>Thu tiền</span>
-          </button>
-          <details className="cb-more-actions" onClick={(event) => {
-            if (event.target instanceof Element && event.target.closest('button, a')) event.currentTarget.open = false;
-          }}>
-            <summary
-              className="po-btn po-btn-secondary"
-              style={
-                triagePendingCount > 0
-                  ? { display: 'inline-flex', alignItems: 'center', gap: 6, borderColor: '#fcd34d', background: '#fffbeb', color: '#92400e' }
-                  : undefined
-              }
-              title={
-                triagePendingCount > 0
-                  ? `Có ${triagePendingCount} giao dịch chờ phân loại`
-                  : undefined
-              }
-            >
-              <span>Thao tác khác</span>
-              {triagePendingCount > 0 && (
-                <span
-                  aria-label={`${triagePendingCount} giao dịch chờ phân loại`}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    minWidth: 18,
-                    height: 18,
-                    padding: '0 5px',
-                    borderRadius: 999,
-                    background: '#d97706',
-                    color: '#ffffff',
-                    fontSize: 11,
-                    fontWeight: 700,
-                    lineHeight: 1,
-                  }}
-                >
-                  {triagePendingCount}
-                </span>
-              )}
-            </summary>
-            <div className="cb-more-actions-menu">
-              <button
-                type="button"
-                className="cb-menu-item"
-                onClick={() => setIsExportModalOpen(true)}
-                title="Xuất sổ kế toán Excel"
-              >
-                <FileSpreadsheet size={14} />
-                <span>Xuất Excel</span>
-              </button>
-
-              {!isEmployee && operationBranch.id !== 'ALL' && (
-                <button
-                  type="button"
-                  className="cb-menu-item"
-                  onClick={openOwnerDailySettlement}
-                  title={`Chốt doanh thu ${operationBranch.name}`}
-                >
-                  <Wallet size={14} />
-                  <span>Chốt doanh thu ngày</span>
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={() => setIsTriageModalOpen(true)}
-                className={triagePendingCount > 0 ? 'cb-menu-item cb-menu-item--warning' : 'cb-menu-item'}
-                title="Phân loại giao dịch chưa rõ"
-              >
-                <AlertTriangle size={14} />
-                <span>
-                  {triagePendingCount > 0
-                    ? `Hộp phân loại (${triagePendingCount})`
-                    : 'Hộp phân loại'}
-                </span>
-              </button>
-
-              <Link
-                to="/store-owner/finance?tab=overview"
-                className="cb-menu-item"
-                title="Xem Báo cáo Tổng quan Dòng tiền"
-              >
-                <BarChart3 size={14} />
-                <span>Báo cáo dòng tiền</span>
-              </Link>
-            </div>
-          </details>
-        </div>
-      </div>
-
-      {loadError && (
-        <div role="alert" className="cb-load-error">
-          {loadError} <button type="button" className="po-btn po-btn-secondary" onClick={() => void loadData()}>Thử lại</button>
-        </div>
-      )}
-
-      {/* ── Filter Toolbar: CSS Grid 4 columns x 2 rows ~86px ── */}
-      <div style={{ flexShrink: 0, marginBottom: 8 }}>
-        <CashbookFilterToolbar
-          filters={filters}
-          accounts={accounts}
-          branches={branches}
-          onChangeFilter={handleFilterChange}
-          onResetFilter={handleResetFilters}
+        <CashbookHeaderActions
+          activeFund={activeFund}
+          disableTransfer={isLoading || Boolean(loadError)}
+          onOpenTransfer={() => setTransferOpen(true)}
+          onOpenVoucherDialog={(mode, fundFilter) => setVoucherDialog({ mode, fundFilter })}
         />
       </div>
 
-      {/* ── Table Card: Fixed Head, Scrollable Body, Pinned TablePagination ── */}
+      {/* 2. Thanh lọc gọn 1 hàng */}
+      <CashbookFilterBar
+        activeFund={activeFund}
+        draftFilter={draftFilter}
+        onChangeSearch={(value) => setDraftFilter((p) => ({ ...p, searchQuery: value }))}
+        onChangeFund={(fund) => {
+          setActiveFund(fund);
+          setPageIndex(1);
+        }}
+        onChangeType={(type) => {
+          setDraftFilter((p) => ({ ...p, transactionType: type }));
+          setAppliedFilter((p) => ({ ...p, transactionType: type }));
+          setPageIndex(1);
+        }}
+        onChangeAccountingMode={(mode: AccountingModeFilter) => {
+          setDraftFilter((p) => ({ ...p, accountingMode: mode }));
+          setAppliedFilter((p) => ({ ...p, accountingMode: mode }));
+          setPageIndex(1);
+        }}
+        onChangeStartDate={(startDate) => setDraftFilter((p) => ({ ...p, startDate }))}
+        onChangeEndDate={(endDate) => setDraftFilter((p) => ({ ...p, endDate }))}
+        onApply={handleApplySearch}
+        onReset={handleReset}
+      />
+
+      {loadError && (
+        <div className="cb-error-banner" role="alert">
+          <span className="cb-error-banner-text">{loadError}</span>
+          <button type="button" className="cb-btn cb-btn--secondary" onClick={refreshAll}>
+            Thử lại
+          </button>
+        </div>
+      )}
+
+      {/* 3. Bảng chứng từ Sổ quỹ 6 cột + phân trang */}
       <CashbookLedgerTable
         transactions={transactions}
         totalItems={totalItems}
-        currentPage={currentPage}
+        pageIndex={pageIndex}
         pageSize={pageSize}
-        isLoading={isLoading}
-        onPageChange={setCurrentPage}
-        onPageSizeChange={(newSize) => {
-          setPageSize(newSize);
-          setCurrentPage(1);
+        isLoading={isTableLoading}
+        onChangePageIndex={setPageIndex}
+        onChangePageSize={(size) => {
+          setPageSize(size);
+          setPageIndex(1);
         }}
-        onVoidTransaction={(tx) => setVoidingTx(tx)}
-        onPrintTransaction={(tx) => setPrintingTx(tx)}
+        onViewDetail={setDetailTx}
       />
 
-      {/* ── Modals ── */}
-      {!isEmployee && closingBranch && (
-        <PosShiftPage
-          dailyClosing={{
-            branchId: closingBranch.id,
-            branchName: closingBranch.name,
-            onClose: () => setClosingBranch(null),
-            onChange: loadData,
-          }}
-        />
-      )}
-
-      <CreateReceiptModal
-        isOpen={isReceiptModalOpen}
-        onClose={() => {
-          setIsReceiptModalOpen(false);
-          setReceiptInitialCategory(undefined);
-        }}
+      {/* 4. Các hộp thoại nghiệp vụ (chỉ mount nội dung khi mở) */}
+      <CashVoucherDialog
+        isOpen={Boolean(voucherDialog)}
+        mode={voucherDialog?.mode ?? 'PAYMENT'}
         accounts={accounts}
-        initialCategory={receiptInitialCategory}
-        onSubmit={handleCreateReceipt}
-      />
-
-      <CreatePaymentModal
-        isOpen={isPaymentModalOpen}
-        onClose={() => {
-          setIsPaymentModalOpen(false);
-          setPaymentInitialCategory(undefined);
-        }}
-        accounts={accounts}
-        initialCategory={paymentInitialCategory}
-        onSubmit={handleCreatePayment}
+        fundFilter={voucherDialog?.fundFilter}
+        defaultAccountId={voucherDialog?.defaultAccountId}
+        initialCategoryCode={voucherDialog?.initialCategoryCode}
+        onClose={() => setVoucherDialog(null)}
+        onCreateReceipt={handleCreateReceipt}
+        onCreatePayment={handleCreatePayment}
       />
 
       <InternalTransferModal
-        isOpen={isTransferModalOpen}
-        onClose={() => setIsTransferModalOpen(false)}
+        isOpen={transferOpen}
+        onClose={() => setTransferOpen(false)}
         accounts={accounts}
-        onSubmit={handleTransfer}
+        onSuccess={handleTransferSuccess}
+        onQuickDepositSafe={(safeAccount) =>
+          setVoucherDialog({
+            mode: 'RECEIPT',
+            fundFilter: 'CASH',
+            defaultAccountId: safeAccount.id,
+            initialCategoryCode: 'OWNER_DEPOSIT',
+          })
+        }
       />
 
-      <CashbookExportModal
-        isOpen={isExportModalOpen}
-        onClose={() => setIsExportModalOpen(false)}
-        transactions={transactions}
-        selectedAccount={selectedAccountObj}
-        onShowToast={showToast}
-      />
-
-      <PrintReceiptModal
-        isOpen={Boolean(printingTx)}
-        onClose={() => setPrintingTx(null)}
-        transaction={printingTx}
-      />
-
-      <ReverseTransactionModal
-        isOpen={Boolean(voidingTx)}
-        onClose={() => setVoidingTx(null)}
-        transaction={voidingTx}
-        onConfirm={handleConfirmVoid}
-      />
-
-      <TriageInboxModal
-        isOpen={isTriageModalOpen}
-        onClose={() => setIsTriageModalOpen(false)}
-        branchId={filters.branchId !== 'ALL' ? filters.branchId : undefined}
-        onSuccess={(msg) => {
-          showToast(msg, 'success');
-          void loadData();
-        }}
+      <CashbookDetailModal
+        transaction={detailTx}
+        onClose={() => setDetailTx(null)}
+        onVoidTransaction={handleVoidTransaction}
       />
     </div>
   );

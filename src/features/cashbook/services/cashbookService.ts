@@ -1,22 +1,27 @@
 import type {
   CashAccount,
-  LedgerTransaction,
   CashbookFilterParams,
-  CreateReceiptDTO,
+  CounterpartyType,
   CreatePaymentDTO,
+  CreateReceiptDTO,
+  CreateVoucherDTO,
   FundTransferDTO,
-  CashbookSummaryKPI,
-  TriageItem,
-  ResolveTriageDTO,
+  FundTransferResult,
+  LedgerTransaction,
 } from '../types/cashbook.types';
 import { financeHttpClient } from '../../../api/financeHttpClient';
 import { generateUuidV7 } from '../../../utils/uuid';
 
-export interface BackendCashbookEntryResponse {
+// =============================================================================
+// 1. KIỂU DỮ LIỆU RESPONSE TỪ BACKEND (khớp 1-1 với CashbookDtos.cs)
+// =============================================================================
+
+interface BackendCashbookEntryResponse {
   id: string;
   entryCode: string;
   accountId: string;
   accountType: string;
+  accountName?: string | null;
   branchId?: string | null;
   entryType: string;
   amount: number;
@@ -24,17 +29,21 @@ export interface BackendCashbookEntryResponse {
   sourceType: string;
   sourceId?: string | null;
   referenceCode: string;
-  auditHash: string;
-  isVoided?: boolean;
   description: string;
   occurredAtUtc: string;
   categoryCode?: string;
-  financialNature?: string;
-  taxTreatment?: LedgerTransaction['taxTreatment'];
-  taxTreatmentReason?: string | null;
+  isTaxApplicable?: boolean;
+  isVoided?: boolean;
+  operationId?: string | null;
+  shiftId?: string | null;
+  category?: string | null;
+  counterpartyType?: string | null;
+  counterpartyName?: string | null;
+  createdByName?: string | null;
+  reversedEntryId?: string | null;
 }
 
-export interface BackendCashAccountResponse {
+interface BackendCashAccountResponse {
   id: string;
   branchId?: string | null;
   branchName: string;
@@ -46,340 +55,239 @@ export interface BackendCashAccountResponse {
   isDefaultForVietQr?: boolean;
   accountNumber?: string;
   currentBalance: number;
-  initialBalance: number;
   isActive: boolean;
-  currency: string;
   isSafeDeposit: boolean;
 }
 
-export interface BackendCashbookSummaryResponse {
-  totalOpeningBalance: number;
-  totalReceipts: number;
-  totalPayments: number;
-  totalClosingBalance: number;
-  totalCashInDrawers: number;
-  totalBankDeposits: number;
-  totalSafeDepositBalance: number;
+const VALID_COUNTERPARTY_TYPES = new Set<CounterpartyType>([
+  'CUSTOMER',
+  'SUPPLIER',
+  'EMPLOYEE',
+  'TAX_AUTHORITY',
+  'INTERNAL',
+  'OTHER',
+]);
+
+// =============================================================================
+// 2. HÀM CHUẨN HÓA DỮ LIỆU 1-1 TỪ BACKEND DTO (không bịa hay suy diễn thêm field)
+// =============================================================================
+
+/** Chuẩn hóa DTO tài khoản quỹ từ Backend sang model CashAccount dùng chung trên FE. */
+function mapBackendAccount(raw: BackendCashAccountResponse): CashAccount {
+  return {
+    id: raw.id,
+    branchId: raw.branchId || 'ALL',
+    branchName: raw.branchName,
+    accountName: raw.accountName,
+    accountType: raw.accountType,
+    bankName: raw.bankName,
+    bankCode: raw.bankCode,
+    accountHolderName: raw.accountHolderName,
+    accountNumber: raw.accountNumber,
+    currentBalance: Number(raw.currentBalance),
+    isActive: raw.isActive,
+    isSafeDeposit: raw.isSafeDeposit,
+    isDefault: raw.isDefaultForVietQr === true,
+  };
 }
 
+/** Chỉ giữ đúng CounterpartyType hợp lệ mà Backend trả về; nếu BE trả null thì giữ nguyên null. */
+function parseCounterpartyType(rawType?: string | null): CounterpartyType | null {
+  if (!rawType) return null;
+  const upper = rawType.toUpperCase() as CounterpartyType;
+  return VALID_COUNTERPARTY_TYPES.has(upper) ? upper : null;
+}
+
+/**
+ * Chuyển DTO bút toán từ Backend sang LedgerTransaction (khớp 1-1 với CashbookEntryResponse,
+ * không bịa thêm field ngoài dữ liệu Backend trả về).
+ */
 function mapBackendEntryToLedgerTransaction(
-  entry: BackendCashbookEntryResponse,
-  accountNameLookup?: string
+  entry: BackendCashbookEntryResponse
 ): LedgerTransaction {
   const isReceipt = entry.entryType.toUpperCase() === 'RECEIPT';
   const isAdjustment = entry.sourceType === 'ADJUSTMENT';
   const isCompensating =
     entry.sourceType === 'COMPENSATING' || entry.sourceType === 'EXPENSE_REVERSAL';
-  const isExpense =
-    entry.sourceType === 'EXPENSE' ||
-    entry.sourceType === 'EXPENSE_REVERSAL' ||
-    entry.sourceType === 'SHIFT_EXPENSE';
-  const isSupplierPayment =
-    entry.sourceType === 'SUPPLIER_PAYMENT' || entry.sourceType === 'AP_PAYMENT';
-  const isSalary =
-    entry.sourceType === 'SALARY' ||
-    entry.sourceType === 'SALARY_ADVANCE' ||
-    entry.sourceType === 'PAYSLIP';
-  const isDebt =
-    entry.sourceType === 'DEBT' ||
-    entry.sourceType === 'DEBT_REPAYMENT' ||
-    Boolean(entry.description?.includes('Thu nợ'));
-  const isPos = entry.sourceType === 'POS' || entry.sourceType === 'POS_SALE';
-  const isTaxPayment = entry.sourceType === 'TAX_PAYMENT';
-  const isInternalTransfer =
-    entry.sourceType === 'CASH_DROP' ||
-    entry.sourceType === 'BANK_DEPOSIT' ||
-    entry.sourceType === 'INTERNAL_TRANSFER' ||
-    entry.sourceType === 'SHIFT_OPENING_FLOAT' ||
-    entry.sourceType === 'SHIFT_CASH_IN';
-
-  const categoryLabels: Record<string, string> = {
-    OWNER_DEPOSIT: 'Chủ nạp thêm vốn',
-    OFF_POS_SALE: 'Thu bán hàng ngoài POS',
-    INTERNAL_REIMBURSEMENT: 'Hoàn ứng nội bộ',
-    BANK_INTEREST: 'Thu lãi tiền gửi ngân hàng',
-    OTHER_INCOME: 'Thu nhập khác',
-    OWNER_DRAW: 'Rút vốn chủ',
-    TAX_PAYMENT: 'Nộp thuế nhà nước',
-    ASSET_PURCHASE: 'Mua sắm trang thiết bị / Tài sản',
-    OTHER_PAYMENT: 'Chi khác ngoài hóa đơn',
-    SUPPLIER_PAYMENT: 'Thanh toán công nợ NCC',
-    SHIFT_EXPENSE: 'Chi lặt vặt trong ca POS',
-    SHIFT_OPENING_FLOAT: 'Tiền đầu ca tại két quầy',
-    SHIFT_CASH_IN: 'Nạp tiền vào két quầy trong ca',
-    RETURN_REFUND: 'Hoàn tiền đổi/trả hàng',
-  };
-  const defaultCategory =
-    (entry.categoryCode && categoryLabels[entry.categoryCode]) ||
-    (isPos
-      ? 'Doanh thu bán hàng POS'
-      : isSupplierPayment
-      ? 'Thanh toán công nợ NCC'
-      : isExpense
-      ? 'Chi phí vận hành'
-      : isSalary
-      ? entry.sourceType === 'SALARY_ADVANCE'
-        ? 'Tạm ứng lương nhân viên'
-        : 'Chi lương nhân viên'
-      : isDebt
-      ? 'Thu nợ khách hàng'
-      : entry.sourceType === 'CASH_DROP'
-      ? 'Bàn giao tiền sang két sắt'
-      : entry.sourceType === 'BANK_DEPOSIT'
-      ? 'Nộp tiền vào ngân hàng'
-      : isAdjustment
-      ? 'Kiểm kê chênh lệch két'
-      : isCompensating
-      ? 'Bút toán đảo hủy giao dịch'
-      : 'Giao dịch thu chi');
-
-  const counterpartyType =
-    isPos || isDebt
-      ? 'CUSTOMER'
-      : isExpense || isSupplierPayment
-      ? 'SUPPLIER'
-      : 'INTERNAL';
-
-  const accountLabel =
-    accountNameLookup ||
-    (entry.accountType === 'Till'
-      ? 'Két thu ngân'
-      : entry.accountType === 'Safe'
-      ? 'Két sắt chủ shop'
-      : 'Tài khoản ngân hàng');
-
-  const sourceModuleName: LedgerTransaction['sourceModuleName'] = isPos
-    ? 'POS_RETAIL'
-    : isSupplierPayment
-    ? 'SUPPLIER_PO'
-    : isExpense
-    ? 'SERVICE_OPEX'
-    : isDebt
-    ? 'CRM_DEBT'
-    : isTaxPayment
-    ? 'TAX_SNAPSHOT'
-    : isInternalTransfer
-    ? 'INTERNAL_TRANSFER'
-    : 'MANUAL';
-
-  const referenceDocType: LedgerTransaction['referenceDocType'] = isPos
-    ? 'POS_ORDER'
-    : isSupplierPayment
-    ? 'PURCHASE_ORDER'
-    : isExpense
-    ? 'SERVICE_EXPENSE'
-    : isDebt
-    ? 'DEBT_PAYMENT'
-    : isTaxPayment
-    ? 'TAX_PAYMENT'
-    : isInternalTransfer
-    ? 'INTERNAL_TRANSFER'
-    : isAdjustment
-    ? 'AUDIT'
-    : 'MANUAL';
 
   return {
     id: entry.id,
     transactionCode: entry.entryCode,
     accountId: entry.accountId,
-    accountName: accountLabel,
+    accountName: entry.accountName?.trim() || '',
     branchId: entry.branchId || 'ALL',
     transactionType: isAdjustment ? 'ADJUSTMENT' : isReceipt ? 'RECEIPT' : 'PAYMENT',
-    category: defaultCategory,
-    amount: isAdjustment && !isReceipt ? -Math.abs(Number(entry.amount)) : Math.abs(Number(entry.amount)),
+    category: entry.category?.trim() || '',
+    // Riêng bút toán điều chỉnh kiểm kê (ADJUSTMENT) chiều chi được biểu diễn bằng số âm để phân biệt thiếu/thừa quỹ
+    amount:
+      isAdjustment && !isReceipt
+        ? -Math.abs(Number(entry.amount))
+        : Math.abs(Number(entry.amount)),
     balanceAfter: Number(entry.balanceAfter),
-    counterpartyType: counterpartyType,
-    counterpartyName: entry.referenceCode || entry.sourceType,
+    counterpartyType: parseCounterpartyType(entry.counterpartyType),
+    counterpartyName: entry.counterpartyName?.trim() || '',
     description: entry.description || '',
-    referenceDocType,
-    referenceDocId: entry.referenceCode || entry.sourceId || undefined,
+    referenceDocId: entry.referenceCode || undefined,
     sourceId: entry.sourceId,
-    sourceModuleName,
     sourceType: entry.sourceType,
     categoryCode: entry.categoryCode,
-    financialNature: entry.financialNature,
-    taxTreatment: entry.taxTreatment,
-    taxTreatmentReason: entry.taxTreatmentReason || undefined,
-    isAutomated: entry.sourceType !== 'MANUAL',
+    isTaxApplicable: Boolean(entry.isTaxApplicable),
+    operationId: entry.operationId ?? null,
+    shiftId: entry.shiftId ?? null,
     isVoided: entry.isVoided,
     isCompensating,
-    originalEntryId: isCompensating ? entry.sourceId || undefined : undefined,
-    linkedTransactionId: isCompensating || isInternalTransfer ? entry.sourceId || undefined : undefined,
-    createdBy: 'Hệ thống',
+    reversedEntryId: entry.reversedEntryId ?? null,
+    createdBy: entry.createdByName?.trim() || '',
     createdAt: entry.occurredAtUtc,
   };
 }
 
+/**
+ * Đóng gói bộ lọc của giao diện thành query string đúng định dạng Backend GET /cashbook/entries.
+ */
+function buildEntriesQueryParams(
+  params: CashbookFilterParams,
+  page: number,
+  pageSize: number
+): Record<string, unknown> {
+  const queryParams: Record<string, unknown> = { page, pageSize };
+
+  if (params.accountId && params.accountId !== 'ALL') queryParams.accountId = params.accountId;
+  if (params.branchId && params.branchId !== 'ALL') queryParams.branchId = params.branchId;
+  if (params.fundType && params.fundType !== 'ALL') queryParams.fundType = params.fundType;
+  if (params.accountingMode && params.accountingMode !== 'ALL') {
+    queryParams.accountingMode = params.accountingMode;
+  }
+  // Gắn mốc đầu/cuối ngày theo múi giờ Việt Nam (UTC+7) để Backend lọc trọn ngày chính xác
+  if (params.startDate) queryParams.fromDate = `${params.startDate}T00:00:00+07:00`;
+  if (params.endDate) queryParams.toDate = `${params.endDate}T23:59:59.999999+07:00`;
+
+  if (params.sourceType) {
+    queryParams.sourceType = params.sourceType;
+  } else if (params.transactionType === 'ADJUSTMENT') {
+    queryParams.sourceType = 'ADJUSTMENT';
+  } else if (params.transactionType && params.transactionType !== 'ALL') {
+    queryParams.entryType = params.transactionType;
+  }
+
+  if (params.status && params.status !== 'ALL') queryParams.status = params.status;
+  if (params.searchQuery?.trim()) queryParams.keyword = params.searchQuery.trim();
+  if (params.counterpartyQuery?.trim()) queryParams.counterparty = params.counterpartyQuery.trim();
+
+  return queryParams;
+}
+
+/** Xây payload gửi chung cho cả API lập Phiếu thu (/receipts) và Phiếu chi (/payments). */
+function buildVoucherPayload(dto: CreateVoucherDTO): Record<string, unknown> {
+  return {
+    accountId: dto.accountId,
+    amount: dto.amount,
+    category: dto.category,
+    categoryCode: dto.categoryCode,
+    isTaxApplicable: dto.isTaxApplicable,
+    entryCode: dto.entryCode?.trim() || undefined,
+    occurredAtUtc: dto.occurredAtUtc || undefined,
+    counterpartyType: dto.counterpartyType,
+    counterpartyName: dto.counterpartyName?.trim() || undefined,
+    description: dto.description,
+    referenceCode: dto.referenceCode?.trim() || undefined,
+  };
+}
+
+// =============================================================================
+// 3. LỚP SERVICE GIAO TIẾP API BACKEND (/api/cashbook/*)
+// =============================================================================
+
 export const cashbookService = {
-  /**
-   * Retrieves all cash, safe, and bank accounts from Backend
-   */
+  /** Lấy danh sách tài khoản quỹ đang hoạt động (Két quầy Till, Két sắt Safe, Ngân hàng Bank). */
   async getCashAccounts(branchId?: string): Promise<CashAccount[]> {
-    const params = branchId && branchId !== "ALL" ? { branchId } : {};
-    const res = await financeHttpClient.get<{ data: BackendCashAccountResponse[] }>("/cashbook/accounts", { params });
-    const backendAccounts = res.data.data;
-
-    return backendAccounts
-      .filter((b) => b.isActive)
-      .map((b) => ({
-        id: b.id,
-        branchId: b.branchId || "ALL",
-        branchName: b.branchName,
-        accountName: b.accountName,
-        accountType: b.accountType,
-        bankName: b.bankName,
-        bankCode: b.bankCode,
-        accountHolderName: b.accountHolderName,
-        accountNumber: b.accountNumber,
-        currentBalance: Number(b.currentBalance),
-        initialBalance: Number(b.initialBalance),
-        isActive: b.isActive,
-        currency: b.currency || "VND",
-        isSafeDeposit: b.isSafeDeposit,
-        isDefault: b.isDefaultForVietQr === true,
-      }));
+    const params = branchId && branchId !== 'ALL' ? { branchId } : {};
+    const res = await financeHttpClient.get<{ data: BackendCashAccountResponse[] }>(
+      '/cashbook/accounts',
+      { params }
+    );
+    return res.data.data.filter((acc) => acc.isActive).map(mapBackendAccount);
   },
 
   /**
-   * Retrieves account details by ID
-   */
-  async getCashAccountById(id: string): Promise<CashAccount | undefined> {
-    const accounts = await this.getCashAccounts();
-    return accounts.find((acc) => acc.id === id);
-  },
-
-  /**
-   * Retrieves paginated transactions with flexible filtering from Backend
+   * Lấy 1 trang danh sách bút toán Sổ quỹ theo bộ lọc hiện tại.
+   * Backend đã trả sẵn accountName, category, createdByName và reversedEntryId trong từng bút toán.
    */
   async getTransactions(
     params: CashbookFilterParams = {},
     page = 1,
-    pageSize = 10,
-    preloadedAccounts?: CashAccount[]
+    pageSize = 15
   ): Promise<{ items: LedgerTransaction[]; totalItems: number }> {
-    const queryParams: Record<string, unknown> = { page, pageSize };
-    if (params.accountId && params.accountId !== 'ALL') queryParams.accountId = params.accountId;
-    if (params.branchId && params.branchId !== 'ALL') queryParams.branchId = params.branchId;
-    if (params.startDate) queryParams.fromDate = params.startDate + 'T00:00:00+07:00';
-    if (params.endDate) queryParams.toDate = params.endDate + 'T23:59:59.999999+07:00';
-    if (params.sourceType) queryParams.sourceType = params.sourceType;
-    else if (params.transactionType === 'ADJUSTMENT') queryParams.sourceType = 'ADJUSTMENT';
-    else if (params.transactionType && params.transactionType !== 'ALL') queryParams.entryType = params.transactionType;
-    if (params.status && params.status !== 'ALL') queryParams.status = params.status;
-    if (params.searchQuery?.trim()) queryParams.keyword = params.searchQuery.trim();
-    if (params.counterpartyQuery?.trim()) queryParams.counterparty = params.counterpartyQuery.trim();
+    const queryParams = buildEntriesQueryParams(params, page, pageSize);
+    const res = await financeHttpClient.get<{
+      data: BackendCashbookEntryResponse[];
+      totalItems?: number;
+    }>('/cashbook/entries', { params: queryParams });
 
-    const res = await financeHttpClient.get<{ data: BackendCashbookEntryResponse[]; totalItems?: number }>(
-      '/cashbook/entries', { params: queryParams }
-    );
     const entries = res.data.data;
-    const accounts = preloadedAccounts && preloadedAccounts.length > 0
-      ? preloadedAccounts
-      : (entries.length ? await this.getCashAccounts() : []);
-    const accountMap = new Map(accounts.map((account) => [account.id, account.accountName]));
+
     return {
-      items: entries.map((entry) => mapBackendEntryToLedgerTransaction(entry, accountMap.get(entry.accountId))),
+      items: entries.map(mapBackendEntryToLedgerTransaction),
       totalItems: res.data.totalItems ?? entries.length,
     };
   },
 
-  /**
-   * Records a manual cash/bank receipt (Phiếu Thu)
-   */
-  async createReceipt(dto: CreateReceiptDTO, idempotencyKey = generateUuidV7()): Promise<LedgerTransaction> {
+  /** Lập Phiếu thu thủ công vào Két sắt (Safe) hoặc Ngân hàng (Bank). */
+  async createReceipt(
+    dto: CreateReceiptDTO,
+    idempotencyKey = generateUuidV7()
+  ): Promise<LedgerTransaction> {
     if (dto.amount <= 0) {
       throw new Error('Số tiền thu phải lớn hơn 0');
     }
 
     const res = await financeHttpClient.post<{ data: BackendCashbookEntryResponse }>(
       '/cashbook/receipts',
-      {
-        accountId: dto.accountId,
-        amount: dto.amount,
-        category: dto.category,
-        categoryCode: dto.categoryCode,
-        taxTreatment: dto.taxTreatment,
-        taxTreatmentReason: dto.taxTreatmentReason,
-        description: dto.description,
-        referenceCode: dto.referenceDocId,
-      },
-      {
-        headers: { 'Idempotency-Key': idempotencyKey },
-      }
+      buildVoucherPayload(dto),
+      { headers: { 'Idempotency-Key': idempotencyKey } }
     );
     return mapBackendEntryToLedgerTransaction(res.data.data);
   },
 
-  /**
-   * Records a cash/bank payment (Phiếu Chi) with strict GBR-CSH-03 zero-overdraft check
-   */
-  async createPayment(dto: CreatePaymentDTO, idempotencyKey = generateUuidV7()): Promise<LedgerTransaction> {
+  /** Lập Phiếu chi thủ công từ Két sắt (Safe) hoặc Ngân hàng (Bank). */
+  async createPayment(
+    dto: CreatePaymentDTO,
+    idempotencyKey = generateUuidV7()
+  ): Promise<LedgerTransaction> {
     if (dto.amount <= 0) {
       throw new Error('Số tiền chi phải lớn hơn 0');
     }
 
-    if (dto.categoryCode === 'TAX_PAYMENT') {
-      if (!dto.referenceDocId?.trim()) {
-        throw new Error('Nộp thuế bắt buộc có số giấy nộp tiền hoặc mã giao dịch ngân hàng');
-      }
-      const taxRes = await financeHttpClient.post<{ data: { entry: BackendCashbookEntryResponse } }>(
-        '/cashbook/tax-payments',
-        {
-          sourceAccountId: dto.accountId,
-          amount: dto.amount,
-          beneficiaryName: dto.counterpartyName,
-          paymentReference: dto.referenceDocId.trim(),
-          evidenceAttachmentUrl: null,
-          householdTaxSnapshotId: null,
-          note: dto.description,
-        },
-        { headers: { 'Idempotency-Key': idempotencyKey } }
-      );
-      return mapBackendEntryToLedgerTransaction(taxRes.data.data.entry);
-    }
     const res = await financeHttpClient.post<{ data: BackendCashbookEntryResponse }>(
       '/cashbook/payments',
-      {
-        accountId: dto.accountId,
-        amount: dto.amount,
-        category: dto.category,
-        categoryCode: dto.categoryCode,
-        taxTreatment: dto.taxTreatment,
-        taxTreatmentReason: dto.taxTreatmentReason,
-        description: dto.description,
-        referenceCode: dto.referenceDocId,
-      },
-      {
-        headers: { 'Idempotency-Key': idempotencyKey },
-      }
+      buildVoucherPayload(dto),
+      { headers: { 'Idempotency-Key': idempotencyKey } }
     );
     return mapBackendEntryToLedgerTransaction(res.data.data);
   },
 
   /**
-   * Voids an existing ledger entry by creating an opposite Compensating Entry
+   * Hủy (đảo) một phiếu thủ công: ghi thêm bút toán bù trừ COMPENSATING, giữ nguyên phiếu gốc (append-only).
+   * Header Idempotency-Key được financeHttpClient interceptor tự động gắn cho mọi POST request.
    */
   async voidTransaction(transactionId: string, reason: string): Promise<LedgerTransaction> {
-    const idempotencyKey = generateUuidV7();
     const res = await financeHttpClient.post<{ data: BackendCashbookEntryResponse }>(
       `/cashbook/entries/${transactionId}/void`,
-      { reason: reason.trim() },
-      {
-        headers: { 'Idempotency-Key': idempotencyKey },
-      }
+      { reason: reason.trim() }
     );
     return mapBackendEntryToLedgerTransaction(res.data.data);
   },
 
-  /**
-   * Transfers funds between two cash/bank accounts (Chuyển tiền nội bộ)
-   */
-  async transferFunds(dto: FundTransferDTO, idempotencyKey = generateUuidV7()): Promise<{ payment: LedgerTransaction; receipt: LedgerTransaction }> {
+  /** Chuyển tiền nội bộ giữa hai tài khoản quỹ bất kỳ (Két sắt, Két quầy, Ngân hàng). */
+  async transferFunds(
+    dto: FundTransferDTO,
+    idempotencyKey = generateUuidV7()
+  ): Promise<FundTransferResult> {
     if (dto.amount <= 0) {
       throw new Error('Số tiền chuyển quỹ phải lớn hơn 0');
     }
     if (dto.fromAccountId === dto.toAccountId) {
-      throw new Error('Tài khoản nguồn và tài khoản đích không được trùng nhau');
+      throw new Error('Quỹ nguồn và quỹ đích không được trùng nhau');
     }
 
     const res = await financeHttpClient.post<{
@@ -392,99 +300,11 @@ export const cashbookService = {
         amount: dto.amount,
         note: dto.note,
       },
-      {
-        headers: { 'Idempotency-Key': idempotencyKey },
-      }
+      { headers: { 'Idempotency-Key': idempotencyKey } }
     );
     return {
       payment: mapBackendEntryToLedgerTransaction(res.data.data.payment),
       receipt: mapBackendEntryToLedgerTransaction(res.data.data.receipt),
     };
-  },
-
-  async getSummaryKPI(branchId?: string): Promise<CashbookSummaryKPI> {
-    const params = branchId && branchId !== 'ALL' ? { branchId } : {};
-    const res = await financeHttpClient.get<{ data: BackendCashbookSummaryResponse }>('/cashbook/summary', { params });
-    const summary = res.data.data;
-    return {
-      totalOpeningBalance: Number(summary.totalOpeningBalance),
-      totalReceipts: Number(summary.totalReceipts),
-      totalPayments: Number(summary.totalPayments),
-      totalClosingBalance: Number(summary.totalClosingBalance),
-      totalCashInDrawers: Number(summary.totalCashInDrawers),
-      totalBankDeposits: Number(summary.totalBankDeposits),
-      totalSafeDepositBalance: Number(summary.totalSafeDepositBalance),
-    };
-  },
-
-  /**
-   * Generates UTF-8 BOM CSV text for Excel export
-   */
-  exportCashbookToCSV(transactions: LedgerTransaction[]): string {
-    const headers = [
-      'Mã giao dịch',
-      'Thời gian',
-      'Tài khoản quỹ',
-      'Loại bút toán',
-      'Danh mục',
-      'Đối tượng',
-      'Thu (VNĐ)',
-      'Chi (VNĐ)',
-      'Số dư sau GD (VNĐ)',
-      'Diễn giải',
-      'Trạng thái',
-      'Nguồn giao dịch',
-    ];
-
-    const rows = transactions.map((tx) => {
-      const isReceipt = tx.transactionType === 'RECEIPT';
-      const isPayment = tx.transactionType === 'PAYMENT';
-      const isAdj = tx.transactionType === 'ADJUSTMENT';
-
-      const thuAmount = isReceipt || (isAdj && tx.amount > 0) ? Math.abs(tx.amount) : 0;
-      const chiAmount = isPayment || (isAdj && tx.amount < 0) ? Math.abs(tx.amount) : 0;
-
-      return [
-        `"${tx.transactionCode}"`,
-        `"${new Date(tx.createdAt).toLocaleString('vi-VN')}"`,
-        `"${tx.accountName}"`,
-        `"${tx.transactionType}"`,
-        `"${tx.category}"`,
-        `"${tx.counterpartyName}"`,
-        thuAmount,
-        chiAmount,
-        tx.balanceAfter,
-        `"${tx.description.replace(/"/g, '""')}"`,
-        `"${tx.isVoided ? 'Đã gạch bỏ' : tx.isCompensating ? 'Phiếu bù trừ' : 'Hợp lệ'}"`,
-        `"${tx.sourceModuleName || 'MANUAL'}"`,
-      ].join(',');
-    });
-
-    return '\uFEFF' + [headers.join(','), ...rows].join('\r\n');
-  },
-
-  // --- Phân hệ Triage Inbox & Xử lý mục không rõ ---
-  async getPendingTriage(branchId?: string): Promise<TriageItem[]> {
-    const params = branchId && branchId !== 'ALL' ? { branchId } : {};
-    const res = await financeHttpClient.get<{ data: TriageItem[] }>('/cashbook/triage/pending', { params });
-    return res.data.data;
-  },
-
-  async resolveTriage(voucherId: string, data: ResolveTriageDTO): Promise<void> {
-    const normalizedPayload = {
-      ...data,
-      // Normalize legacy 0 -> 1 (FinancialNature.OperatingExpense) while preserving 4 (OtherIncome) and 5 (OwnerDraw)
-      nature: data.nature === 0 ? 1 : data.nature,
-    };
-    const idempotencyKey = generateUuidV7();
-    await financeHttpClient.post(
-      `/cashbook/triage/${voucherId}/resolve`,
-      normalizedPayload,
-      {
-        headers: {
-          'Idempotency-Key': idempotencyKey,
-        },
-      }
-    );
   },
 };

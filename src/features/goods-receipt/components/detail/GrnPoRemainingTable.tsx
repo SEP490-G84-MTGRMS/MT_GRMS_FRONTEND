@@ -113,9 +113,6 @@ export const GrnPoRemainingTable: FC<GrnPoRemainingTableProps> = ({
               <th style={{ padding: '9px 12px', textAlign: 'right', width: 110 }}>
                 Chấp nhận (+)
               </th>
-              <th style={{ padding: '9px 12px', textAlign: 'right', width: 95 }}>
-                Từ chối
-              </th>
               <th style={{ padding: '9px 12px', textAlign: 'right', width: 105 }}>
                 Giao thiếu
               </th>
@@ -129,7 +126,6 @@ export const GrnPoRemainingTable: FC<GrnPoRemainingTableProps> = ({
               const ordered = item.orderedQty || 0;
               const received = item.receivedQty || 0;
               const accepted = item.acceptedQty !== undefined ? item.acceptedQty : received;
-              const rejected = item.rejectedQty || Math.max(0, received - accepted);
               const shortage = Math.max(0, ordered - received);
 
               return (
@@ -175,11 +171,6 @@ export const GrnPoRemainingTable: FC<GrnPoRemainingTableProps> = ({
                     <strong style={{ color: '#0d9488' }}>
                       {accepted} {item.unit}
                     </strong>
-                  </td>
-
-                  {/* Rejected */}
-                  <td style={{ padding: '9px 12px', textAlign: 'right', color: rejected > 0 ? '#dc2626' : '#94a3b8', fontWeight: 600 }}>
-                    {rejected} {item.unit}
                   </td>
 
                   {/* Shortage */}

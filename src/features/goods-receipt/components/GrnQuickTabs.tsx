@@ -1,5 +1,5 @@
 import type { FC } from 'react';
-import { Truck, Clock, AlertTriangle, Layers } from 'lucide-react';
+import { Truck, Clock, Layers } from 'lucide-react';
 import type { GrnFilterTab } from '../types/grn.types';
 
 interface GrnQuickTabsProps {
@@ -9,7 +9,6 @@ interface GrnQuickTabsProps {
     all: number;
     today: number;
     draft: number;
-    mismatch: number;
   };
 }
 
@@ -142,42 +141,6 @@ export const GrnQuickTabs: FC<GrnQuickTabsProps> = ({
           }}
         >
           {counts.draft} nháp
-        </span>
-      </button>
-
-      {/* Tab: Lệch số lượng / Hàng lỗi */}
-      <button
-        type="button"
-        onClick={() => onTabChange('MISMATCH')}
-        style={{
-          height: 32,
-          padding: '0 12px',
-          fontSize: 12,
-          fontWeight: 600,
-          borderRadius: 6,
-          border: activeTab === 'MISMATCH' ? '2px solid #cf1322' : '1px solid #ffccc7',
-          backgroundColor: activeTab === 'MISMATCH' ? '#cf1322' : '#fff2f0',
-          color: activeTab === 'MISMATCH' ? '#ffffff' : '#cf1322',
-          cursor: 'pointer',
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: 6,
-          transition: 'all 0.15s ease',
-        }}
-      >
-        <AlertTriangle size={14} />
-        <span>Lệch số lượng / Hàng lỗi</span>
-        <span
-          style={{
-            padding: '1px 6px',
-            fontSize: 11,
-            borderRadius: 10,
-            backgroundColor: activeTab === 'MISMATCH' ? 'rgba(255,255,255,0.25)' : '#ffa39e',
-            color: activeTab === 'MISMATCH' ? '#ffffff' : '#a8071a',
-            fontWeight: 700,
-          }}
-        >
-          {counts.mismatch} phiếu
         </span>
       </button>
     </div>

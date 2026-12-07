@@ -10,6 +10,7 @@ const NOTIFICATION_TYPE_URL_MAP: Record<string, string> = {
   REQUEST_SUBMITTED: '/store-owner/employees/approval-requests',
   REQUEST_REVIEWED: '/employee/attendance',
   SCHEDULE_PUBLISHED: '/employee/attendance',
+  SCHEDULE_SWAPPED: '/employee/attendance',
   PAYSLIP_GENERATED: '/employee/payroll',
   PAYSLIP_PAID: '/employee/payroll',
 };

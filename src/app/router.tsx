@@ -13,38 +13,20 @@ import { TenantManagementPage } from '../pages/admin/TenantManagementPage';
 import {
   SupplierListPage,
   SupplierDetailPage,
-  SupplierProductManagementPage,
-  SupplierBranchManagementPage,
 } from '../features/supplier';
-
-// 2. Purchase Orders Feature
-import {
-  OrderMatrixPage,
-  BranchOrderListPage,
-  EmployeeOrderMatrixPage,
-  SupplierOrderDispatchHubPage,
-  SupplierDispatchDetailPage,
-  StoreOwnerPurchaseOrderListPage,
-} from '../features/purchase-order';
 
 // 2b. Goods Receipt Feature (FE-05 / UI-05-03)
 import {
   GoodsReceiptListPage,
   GoodsReceiptFormPage,
+  GoodsReceiptDetailPage,
+  GoodsReceiptReturnPage,
+  GoodsReceiptReturnListPage,
+  SupplierReturnCreatePage,
 } from '../features/goods-receipt';
-
-// 2c. Batch & Expiry Feature (FE-02 / UI-02-01)
-import { BatchListPage, BatchPackageManagePage } from '../features/batch';
 
 // 2d. Store inventory list (FE-04)
 import { InventoryListPage } from '../features/inventory';
-
-// 2e. Supplier Return Feature (RTV - Return to Vendor)
-import {
-  SupplierReturnListPage,
-  SupplierReturnFormPage,
-  SupplierReturnDetailPage,
-} from '../features/supplier-return';
 
 // 2f. Stocktake Feature (Phiếu kiểm kê hàng hóa)
 import {
@@ -53,14 +35,12 @@ import {
   StocktakeDetailPage,
 } from '../features/stocktake';
 
-// 3. Service Expenses Feature (FE-07)
-import { ServiceExpensesPage } from '../features/service-expenses/pages/ServiceExpensesPage';
-
 // 4. Customer CRM Feature (FE-08)
 import { CustomerManagementPage } from '../features/customer-crm';
 
 // 5. Product Management Feature (FE-01)
-import { ProductListPage, CategoryListPage, StoreProductManagementPage } from '../features/product';
+import { ProductSellingPricePage } from '../features/product/pages/ProductSellingPricePage';
+import { ProductListPage, ProductionListPage, CategoryListPage } from '../features/product';
 
 // 6. Transfer Feature (FE-15)
 import {
@@ -68,7 +48,6 @@ import {
   CreateTransferPage,
   ReceiveTransferPage,
   TransferDetailPage,
-  CreateUrgentTransferRequestPage,
 } from '../features/transfer';
 
 // 7. Employee Management Feature
@@ -104,10 +83,9 @@ import { TenantDetailPage } from '../pages/admin/TenantDetailPage';
 import { AuditLogPage } from '../pages/admin/AuditLogPage';
 import { LoginPage, RegisterPage, ForgotPasswordPage } from '../pages/auth';
 
-// 11. Accounting & Finance Features: Overview, P&L, Cashbook & Tax Snapshots
+// 11. Accounting & Finance Features: Cashbook & Tax Snapshots (P&L merged into Dashboard)
 import { CashbookPage } from '../features/cashbook';
-import { TaxSnapshotPage } from '../features/tax-snapshot';
-import { FinanceOverviewPage } from '../features/finance/pages/FinanceOverviewPage';
+import { HouseholdTaxPage } from '../features/household-tax';
 import { StoreSettingsHubPage } from '../pages/store/StoreSettingsHubPage';
 import { StaffManagementGate } from '../pages/store/components/StaffManagementGate';
 import { AccountManagementPage } from '../pages/store/AccountManagementPage';
@@ -143,10 +121,6 @@ export const router = createBrowserRouter([
       {
         path: 'tenants/:id',
         element: <TenantDetailPage />,
-      },
-      {
-        path: 'master-catalog',
-        element: <Navigate to="/admin/dashboard" replace />,
       },
       // ─── Chuyển hướng các nghiệp vụ bán lẻ cửa hàng sang /store-owner ───
       {
@@ -235,23 +209,23 @@ export const router = createBrowserRouter([
       },
       {
         path: 'purchase-orders/*',
-        element: <Navigate to="/store-owner/purchase-orders/branches" replace />,
+        element: <Navigate to="/admin/dashboard" replace />,
       },
       {
         path: 'goods-receipts/*',
-        element: <Navigate to="/store-owner/goods-receipts" replace />,
+        element: <Navigate to="/admin/dashboard" replace />,
       },
       {
         path: 'batches/*',
-        element: <Navigate to="/store-owner/batches" replace />,
+        element: <Navigate to="/store-owner/inventory" replace />,
       },
       {
         path: 'expiry/*',
-        element: <Navigate to="/store-owner/batches" replace />,
+        element: <Navigate to="/store-owner/inventory" replace />,
       },
       {
         path: 'expenses/*',
-        element: <Navigate to="/admin/dashboard" replace />,
+        element: <Navigate to="/store-owner/cashbook" replace />,
       },
       {
         path: 'customers/*',
@@ -311,15 +285,23 @@ export const router = createBrowserRouter([
     children: [
       {
         index: true,
-        element: <ProtectedRoute allowedRoles={['STORE_OWNER', 'StoreOwner']}><StoreOwnerDashboardPage /></ProtectedRoute>,
+        element: <StoreOwnerDashboardPage />,
       },
       {
         path: 'dashboard',
-        element: <ProtectedRoute allowedRoles={['STORE_OWNER', 'StoreOwner']}><StoreOwnerDashboardPage /></ProtectedRoute>,
+        element: <StoreOwnerDashboardPage />,
       },
       {
         path: 'products',
         element: <ProductListPage />,
+      },
+      {
+        path: 'productions',
+        element: <ProductionListPage />,
+      },
+      {
+        path: 'selling-prices',
+        element: <ProductSellingPricePage />,
       },
       {
         path: 'categories',
@@ -327,23 +309,19 @@ export const router = createBrowserRouter([
       },
       {
         path: 'transfers',
-        element: <ProtectedRoute allowedRoles={['STORE_OWNER', 'StoreOwner']}><TransferListPage /></ProtectedRoute>,
+        element: <TransferListPage />,
       },
       {
         path: 'transfers/create',
-        element: <ProtectedRoute allowedRoles={['STORE_OWNER', 'StoreOwner']}><CreateTransferPage /></ProtectedRoute>,
-      },
-      {
-        path: 'transfers/request',
-        element: <ProtectedRoute allowedRoles={['STORE_OWNER', 'StoreOwner']}><CreateUrgentTransferRequestPage /></ProtectedRoute>,
+        element: <CreateTransferPage />,
       },
       {
         path: 'transfers/:id',
-        element: <ProtectedRoute allowedRoles={['STORE_OWNER', 'StoreOwner']}><TransferDetailPage /></ProtectedRoute>,
+        element: <TransferDetailPage />,
       },
       {
         path: 'transfers/:id/receive',
-        element: <ProtectedRoute allowedRoles={['STORE_OWNER', 'StoreOwner']}><ReceiveTransferPage /></ProtectedRoute>,
+        element: <ReceiveTransferPage />,
       },
       {
         path: 'subscriptions',
@@ -367,19 +345,11 @@ export const router = createBrowserRouter([
       },
       {
         path: 'pos-cash-control',
-        element: (
-          <ProtectedRoute allowedRoles={['STORE_OWNER', 'StoreOwner']}>
-            <StorePosCashControlPage />
-          </ProtectedRoute>
-        ),
+        element: <StorePosCashControlPage />,
       },
       {
         path: 'cash-control',
-        element: (
-          <ProtectedRoute allowedRoles={['STORE_OWNER', 'StoreOwner']}>
-            <StorePosCashControlPage />
-          </ProtectedRoute>
-        ),
+        element: <StorePosCashControlPage />,
       },
       {
         path: 'cash-control/*',
@@ -403,11 +373,11 @@ export const router = createBrowserRouter([
       },
       {
         path: 'suppliers/products',
-        element: <SupplierProductManagementPage />,
+        element: <Navigate to="/store-owner/products" replace />,
       },
       {
         path: 'suppliers/branches',
-        element: <SupplierBranchManagementPage />,
+        element: <Navigate to="/store-owner/suppliers" replace />,
       },
       {
         path: 'suppliers/:id',
@@ -415,55 +385,31 @@ export const router = createBrowserRouter([
       },
       {
         path: 'suppliers/:id/products',
-        element: <SupplierProductManagementPage />,
+        element: <Navigate to="/store-owner/products" replace />,
       },
       {
         path: 'suppliers/:id/branches',
-        element: <SupplierBranchManagementPage />,
+        element: <Navigate to="/store-owner/suppliers" replace />,
       },
       {
         path: 'stores/products',
-        element: <StoreProductManagementPage />,
+        element: <Navigate to="/store-owner/products" replace />,
       },
       {
         path: 'stores/:id/products',
-        element: <StoreProductManagementPage />,
+        element: <Navigate to="/store-owner/products" replace />,
       },
       {
         path: 'branches/products',
-        element: <StoreProductManagementPage />,
+        element: <Navigate to="/store-owner/products" replace />,
+      },
+      {
+        path: 'purchase-orders/*',
+        element: <Navigate to="/store-owner/dashboard" replace />,
       },
       {
         path: 'purchase-orders',
-        element: <BranchOrderListPage />,
-      },
-      {
-        path: 'purchase-orders/branches',
-        element: <BranchOrderListPage />,
-      },
-      {
-        path: 'purchase-orders/create-matrix',
-        element: <OrderMatrixPage />,
-      },
-      {
-        path: 'purchase-orders/employee-matrix',
-        element: <OrderMatrixPage />,
-      },
-      {
-        path: 'purchase-orders/dispatch-hub',
-        element: <SupplierOrderDispatchHubPage />,
-      },
-      {
-        path: 'purchase-orders/dispatch-hub/:supplierId',
-        element: <SupplierDispatchDetailPage />,
-      },
-      {
-        path: 'purchase-orders/cutoff-hub',
-        element: <SupplierOrderDispatchHubPage />,
-      },
-      {
-        path: 'purchase-orders/list',
-        element: <StoreOwnerPurchaseOrderListPage />,
+        element: <Navigate to="/store-owner/dashboard" replace />,
       },
       {
         path: 'goods-receipts',
@@ -478,28 +424,28 @@ export const router = createBrowserRouter([
         element: <GoodsReceiptFormPage defaultRole="store_owner" />,
       },
       {
+        path: 'goods-receipts/:id/return',
+        element: <GoodsReceiptReturnPage defaultRole="store_owner" />,
+      },
+      {
         path: 'goods-receipts/:id',
-        element: <GoodsReceiptFormPage defaultRole="store_owner" />,
+        element: <GoodsReceiptDetailPage defaultRole="store_owner" />,
       },
       {
         path: 'goods-receipts/:id/confirm',
         element: <GoodsReceiptFormPage defaultRole="store_owner" />,
       },
       {
-        path: 'purchase-orders/receipts',
-        element: <GoodsReceiptListPage defaultRole="store_owner" />,
-      },
-      {
         path: 'supplier-returns',
-        element: <SupplierReturnListPage />,
+        element: <GoodsReceiptReturnListPage defaultRole="store_owner" />,
       },
       {
         path: 'supplier-returns/create',
-        element: <SupplierReturnFormPage />,
+        element: <SupplierReturnCreatePage defaultRole="store_owner" />,
       },
       {
         path: 'supplier-returns/:id',
-        element: <SupplierReturnDetailPage />,
+        element: <GoodsReceiptReturnListPage defaultRole="store_owner" />,
       },
       {
         path: 'inventory',
@@ -507,15 +453,11 @@ export const router = createBrowserRouter([
       },
       {
         path: 'batches',
-        element: <BatchListPage defaultRole="store_owner" />,
-      },
-      {
-        path: 'batches/:batchId/packages',
-        element: <BatchPackageManagePage defaultRole="store_owner" />,
+        element: <Navigate to="/store-owner/inventory" replace />,
       },
       {
         path: 'expiry',
-        element: <BatchListPage defaultRole="store_owner" />,
+        element: <Navigate to="/store-owner/inventory" replace />,
       },
       {
         path: 'stocktakes',
@@ -535,7 +477,7 @@ export const router = createBrowserRouter([
       },
       {
         path: 'expenses',
-        element: <ServiceExpensesPage />,
+        element: <Navigate to="/store-owner/cashbook" replace />,
       },
       {
         path: 'customers',
@@ -543,19 +485,15 @@ export const router = createBrowserRouter([
       },
       {
         path: 'reports/pnl',
-        element: <Navigate to="/store-owner/finance?tab=pnl" replace />,
+        element: <Navigate to="/store-owner/dashboard#pnl" replace />,
       },
       {
         path: 'pnl',
-        element: <Navigate to="/store-owner/finance?tab=pnl" replace />,
+        element: <Navigate to="/store-owner/dashboard#pnl" replace />,
       },
       {
         path: 'finance',
-        element: (
-          <ProtectedRoute allowedRoles={['STORE_OWNER']}>
-            <FinanceOverviewPage />
-          </ProtectedRoute>
-        ),
+        element: <Navigate to="/store-owner/dashboard#pnl" replace />,
       },
       {
         path: 'finance/cashbook',
@@ -563,191 +501,23 @@ export const router = createBrowserRouter([
       },
       {
         path: 'finance/*',
-        element: <Navigate to="/store-owner/finance" replace />,
+        element: <Navigate to="/store-owner/dashboard#pnl" replace />,
       },
       {
         path: 'cashbook',
-        element: (
-          <ProtectedRoute allowedRoles={['STORE_OWNER']}>
-            <CashbookPage />
-          </ProtectedRoute>
-        ),
-      },
-      {
-        path: 'tax-snapshots',
-        element: (
-          <ProtectedRoute allowedRoles={['STORE_OWNER']}>
-            <TaxSnapshotPage />
-          </ProtectedRoute>
-        ),
+        element: <CashbookPage />,
       },
       {
         path: 'tax',
-        element: <Navigate to="/store-owner/tax-snapshots" replace />,
+        element: <HouseholdTaxPage />,
+      },
+      {
+        path: 'tax-snapshots',
+        element: <Navigate to="/store-owner/tax" replace />,
       },
       {
         path: 'accounting-books',
-        element: <Navigate to="/store-owner/tax-snapshots" replace />,
-      },
-      {
-        path: 'employees',
-        element: (
-          <ProtectedRoute allowedRoles={['STORE_OWNER', 'ADMIN', 'StoreOwner', 'Admin']}>
-            <StaffManagementGate><EmployeeListPage /></StaffManagementGate>
-          </ProtectedRoute>
-        ),
-      },
-      {
-        path: 'employees/schedule',
-        element: (
-          <ProtectedRoute allowedRoles={['STORE_OWNER', 'ADMIN', 'StoreOwner', 'Admin']}>
-            <StaffManagementGate><WorkSchedulePage /></StaffManagementGate>
-          </ProtectedRoute>
-        ),
-      },
-      {
-        path: 'employees/shifts',
-        element: <StaffManagementGate><ShiftConfigPage /></StaffManagementGate>,
-      },
-      {
-        path: 'employees/attendance',
-        element: (
-          <ProtectedRoute allowedRoles={['STORE_OWNER', 'ADMIN', 'StoreOwner', 'Admin']}>
-            <StaffManagementGate><AttendancePage /></StaffManagementGate>
-          </ProtectedRoute>
-        ),
-      },
-      {
-        path: 'employees/approval-requests',
-        element: <StaffManagementGate><ApprovalRequestsPage /></StaffManagementGate>,
-      },
-      {
-        path: 'employees/payroll',
-        element: (
-          <ProtectedRoute allowedRoles={['STORE_OWNER', 'ADMIN', 'StoreOwner', 'Admin']}>
-            <StaffManagementGate><PayslipManagementPage /></StaffManagementGate>
-          </ProtectedRoute>
-        ),
-      },
-      {
-        path: 'promotions',
-        element: <PromotionListPage />,
-      },
-      {
-        path: 'vouchers',
-        element: <VoucherListPage />,
-      },
-      {
-        path: 'loyalty-config',
-        element: <LoyaltyConfigPage />,
-      },
-      {
-        path: 'orders',
-        element: <ProtectedRoute><InvoiceManagementPage /></ProtectedRoute>,
-      },
-      {
-        path: 'invoices',
-        element: <ProtectedRoute><InvoiceManagementPage /></ProtectedRoute>,
-      },
-          {
-            path: 'payment-config',
-            element: <Navigate to="/store-owner/subscriptions?tab=finance-accounts" replace />,
-          },
-          {
-            path: 'shifts',
-            element: (
-              <ProtectedRoute allowedRoles={['STORE_OWNER', 'StoreOwner', 'ADMIN', 'Admin']}>
-                <PosShiftPage />
-              </ProtectedRoute>
-            ),
-          },
-    ],
-  },
-
-  // ─── DASHBOARD ALIAS (/dashboard) ───
-  {
-    path: '/dashboard',
-    element: <StoreOwnerLayout />,
-    children: [
-      {
-        index: true,
-        element: <AdminDashboardPage />,
-      },
-      {
-        path: 'products',
-        element: <ProductListPage />,
-      },
-      {
-        path: 'categories',
-        element: <CategoryListPage />,
-      },
-      {
-        path: 'transfers',
-        element: <ProtectedRoute allowedRoles={['STORE_OWNER', 'StoreOwner']}><TransferListPage /></ProtectedRoute>,
-      },
-      {
-        path: 'transfers/create',
-        element: <ProtectedRoute allowedRoles={['STORE_OWNER', 'StoreOwner']}><CreateTransferPage /></ProtectedRoute>,
-      },
-      {
-        path: 'transfers/request',
-        element: <ProtectedRoute allowedRoles={['STORE_OWNER', 'StoreOwner']}><CreateUrgentTransferRequestPage /></ProtectedRoute>,
-      },
-      {
-        path: 'transfers/:id',
-        element: <ProtectedRoute allowedRoles={['STORE_OWNER', 'StoreOwner']}><TransferDetailPage /></ProtectedRoute>,
-      },
-      {
-        path: 'transfers/:id/receive',
-        element: <ProtectedRoute allowedRoles={['STORE_OWNER', 'StoreOwner']}><ReceiveTransferPage /></ProtectedRoute>,
-      },
-      {
-        path: 'tenants',
-        element: <TenantManagementPage />,
-      },
-      {
-        path: 'suppliers',
-        element: <SupplierListPage />,
-      },
-      {
-        path: 'suppliers/products',
-        element: <SupplierProductManagementPage />,
-      },
-      {
-        path: 'suppliers/branches',
-        element: <SupplierBranchManagementPage />,
-      },
-      {
-        path: 'suppliers/:id',
-        element: <SupplierDetailPage />,
-      },
-      {
-        path: 'suppliers/:id/products',
-        element: <SupplierProductManagementPage />,
-      },
-      {
-        path: 'suppliers/:id/branches',
-        element: <SupplierBranchManagementPage />,
-      },
-      {
-        path: 'purchase-orders',
-        element: <Navigate to="/store-owner/purchase-orders/branches" replace />,
-      },
-      {
-        path: 'purchase-orders/branches',
-        element: <Navigate to="/store-owner/purchase-orders/branches" replace />,
-      },
-      {
-        path: 'purchase-orders/create-matrix',
-        element: <OrderMatrixPage />,
-      },
-      {
-        path: 'expenses',
-        element: <Navigate to="/store-owner/expenses" replace />,
-      },
-      {
-        path: 'customers',
-        element: <CustomerManagementPage />,
+        element: <Navigate to="/store-owner/tax" replace />,
       },
       {
         path: 'employees',
@@ -755,11 +525,7 @@ export const router = createBrowserRouter([
       },
       {
         path: 'employees/schedule',
-        element: (
-          <ProtectedRoute allowedRoles={['STORE_OWNER', 'ADMIN', 'StoreOwner', 'Admin']}>
-            <StaffManagementGate><WorkSchedulePage /></StaffManagementGate>
-          </ProtectedRoute>
-        ),
+        element: <StaffManagementGate><WorkSchedulePage /></StaffManagementGate>,
       },
       {
         path: 'employees/shifts',
@@ -791,11 +557,143 @@ export const router = createBrowserRouter([
       },
       {
         path: 'orders',
-        element: <ProtectedRoute><InvoiceManagementPage /></ProtectedRoute>,
+        element: <InvoiceManagementPage />,
       },
       {
         path: 'invoices',
-        element: <ProtectedRoute><InvoiceManagementPage /></ProtectedRoute>,
+        element: <InvoiceManagementPage />,
+      },
+      {
+        path: 'payment-config',
+        element: <Navigate to="/store-owner/subscriptions?tab=finance-accounts" replace />,
+      },
+      {
+        path: 'shifts',
+        element: <PosShiftPage />,
+      },
+    ],
+  },
+
+  // ─── DASHBOARD ALIAS (/dashboard) ───
+  {
+    path: '/dashboard',
+    element: <StoreOwnerLayout />,
+    children: [
+      {
+        index: true,
+        element: <AdminDashboardPage />,
+      },
+      {
+        path: 'products',
+        element: <ProductListPage />,
+      },
+      {
+        path: 'categories',
+        element: <CategoryListPage />,
+      },
+      {
+        path: 'transfers',
+        element: <TransferListPage />,
+      },
+      {
+        path: 'transfers/create',
+        element: <CreateTransferPage />,
+      },
+      {
+        path: 'transfers/:id',
+        element: <TransferDetailPage />,
+      },
+      {
+        path: 'transfers/:id/receive',
+        element: <ReceiveTransferPage />,
+      },
+      {
+        path: 'tenants',
+        element: <TenantManagementPage />,
+      },
+      {
+        path: 'suppliers',
+        element: <SupplierListPage />,
+      },
+      {
+        path: 'suppliers/products',
+        element: <Navigate to="/store-owner/products" replace />,
+      },
+      {
+        path: 'suppliers/branches',
+        element: <Navigate to="/store-owner/suppliers" replace />,
+      },
+      {
+        path: 'suppliers/:id',
+        element: <SupplierDetailPage />,
+      },
+      {
+        path: 'suppliers/:id/products',
+        element: <Navigate to="/store-owner/products" replace />,
+      },
+      {
+        path: 'suppliers/:id/branches',
+        element: <Navigate to="/store-owner/suppliers" replace />,
+      },
+      {
+        path: 'purchase-orders/*',
+        element: <Navigate to="/store-owner/dashboard" replace />,
+      },
+      {
+        path: 'purchase-orders',
+        element: <Navigate to="/store-owner/dashboard" replace />,
+      },
+      {
+        path: 'expenses',
+        element: <Navigate to="/store-owner/cashbook" replace />,
+      },
+      {
+        path: 'customers',
+        element: <CustomerManagementPage />,
+      },
+      {
+        path: 'employees',
+        element: <StaffManagementGate><EmployeeListPage /></StaffManagementGate>,
+      },
+      {
+        path: 'employees/schedule',
+        element: <StaffManagementGate><WorkSchedulePage /></StaffManagementGate>,
+      },
+      {
+        path: 'employees/shifts',
+        element: <StaffManagementGate><ShiftConfigPage /></StaffManagementGate>,
+      },
+      {
+        path: 'employees/attendance',
+        element: <StaffManagementGate><AttendancePage /></StaffManagementGate>,
+      },
+      {
+        path: 'employees/approval-requests',
+        element: <StaffManagementGate><ApprovalRequestsPage /></StaffManagementGate>,
+      },
+      {
+        path: 'employees/payroll',
+        element: <StaffManagementGate><PayslipManagementPage /></StaffManagementGate>,
+      },
+      {
+        path: 'promotions',
+        element: <PromotionListPage />,
+      },
+      {
+        path: 'vouchers',
+        element: <VoucherListPage />,
+      },
+      {
+        path: 'loyalty-config',
+        element: <LoyaltyConfigPage />,
+      },
+      {
+        path: 'orders',
+        element: <InvoiceManagementPage />,
+      },
+      {
+        path: 'invoices',
+        element: <InvoiceManagementPage />,
       },
       {
         path: 'cashbook',
@@ -838,19 +736,19 @@ export const router = createBrowserRouter([
     children: [
       {
         index: true,
-        element: <ProtectedRoute allowedRoles={['STORE_OWNER', 'StoreOwner', 'STAFF', 'Staff']}><TransferListPage /></ProtectedRoute>,
+        element: <TransferListPage />,
       },
       {
         path: 'create',
-        element: <ProtectedRoute allowedRoles={['STORE_OWNER', 'StoreOwner']}><CreateTransferPage /></ProtectedRoute>,
+        element: <CreateTransferPage />,
       },
       {
         path: ':id',
-        element: <ProtectedRoute allowedRoles={['STORE_OWNER', 'StoreOwner', 'STAFF', 'Staff']}><TransferDetailPage /></ProtectedRoute>,
+        element: <TransferDetailPage />,
       },
       {
         path: ':id/receive',
-        element: <ProtectedRoute allowedRoles={['STORE_OWNER', 'StoreOwner', 'STAFF', 'Staff']}><ReceiveTransferPage /></ProtectedRoute>,
+        element: <ReceiveTransferPage />,
       },
     ],
   },
@@ -866,11 +764,7 @@ export const router = createBrowserRouter([
       },
       {
         path: 'schedule',
-        element: (
-          <ProtectedRoute allowedRoles={['STORE_OWNER', 'ADMIN', 'StoreOwner', 'Admin']}>
-            <StaffManagementGate><WorkSchedulePage /></StaffManagementGate>
-          </ProtectedRoute>
-        ),
+        element: <StaffManagementGate><WorkSchedulePage /></StaffManagementGate>,
       },
       {
         path: 'shifts',
@@ -902,19 +796,15 @@ export const router = createBrowserRouter([
       },
       {
         path: 'transfers',
-        element: <ProtectedRoute allowedRoles={['STORE_OWNER', 'StoreOwner', 'STAFF', 'Staff']}><TransferListPage /></ProtectedRoute>,
-      },
-      {
-        path: 'transfers/request',
-        element: <ProtectedRoute allowedRoles={['STORE_OWNER', 'StoreOwner', 'STAFF', 'Staff']}><CreateUrgentTransferRequestPage /></ProtectedRoute>,
+        element: <TransferListPage />,
       },
       {
         path: 'transfers/:id',
-        element: <ProtectedRoute allowedRoles={['STORE_OWNER', 'StoreOwner', 'STAFF', 'Staff']}><TransferDetailPage /></ProtectedRoute>,
+        element: <TransferDetailPage />,
       },
       {
         path: 'transfers/:id/receive',
-        element: <ProtectedRoute allowedRoles={['STORE_OWNER', 'StoreOwner', 'STAFF', 'Staff']}><ReceiveTransferPage /></ProtectedRoute>,
+        element: <ReceiveTransferPage />,
       },
     ],
   },
@@ -950,19 +840,7 @@ export const router = createBrowserRouter([
       },
       {
         path: 'batches',
-        element: (
-          <ProtectedRoute allowedRoles={['STAFF', 'Staff']}>
-            <BatchListPage defaultRole="employee" />
-          </ProtectedRoute>
-        ),
-      },
-      {
-        path: 'batches/:batchId/packages',
-        element: (
-          <ProtectedRoute allowedRoles={['STAFF', 'Staff']}>
-            <BatchPackageManagePage defaultRole="employee" />
-          </ProtectedRoute>
-        ),
+        element: <Navigate to="/employee/inventory" replace />,
       },
       {
         path: 'stocktakes',
@@ -998,79 +876,31 @@ export const router = createBrowserRouter([
       },
       {
         path: 'transfers',
-        element: <ProtectedRoute allowedRoles={['STAFF', 'Staff', 'STORE_OWNER', 'StoreOwner']}><TransferListPage /></ProtectedRoute>,
-      },
-      {
-        path: 'transfers/request',
-        element: <ProtectedRoute allowedRoles={['STAFF', 'Staff', 'STORE_OWNER', 'StoreOwner']}><CreateUrgentTransferRequestPage /></ProtectedRoute>,
+        element: <ProtectedRoute allowedRoles={['STAFF', 'Staff', 'EMPLOYEE', 'Employee', 'STORE_OWNER', 'StoreOwner']}><TransferListPage /></ProtectedRoute>,
       },
       {
         path: 'transfers/:id',
-        element: <ProtectedRoute allowedRoles={['STAFF', 'Staff', 'STORE_OWNER', 'StoreOwner']}><TransferDetailPage /></ProtectedRoute>,
+        element: <ProtectedRoute allowedRoles={['STAFF', 'Staff', 'EMPLOYEE', 'Employee', 'STORE_OWNER', 'StoreOwner']}><TransferDetailPage /></ProtectedRoute>,
       },
       {
         path: 'transfers/:id/receive',
-        element: <ProtectedRoute allowedRoles={['STAFF', 'Staff', 'STORE_OWNER', 'StoreOwner']}><ReceiveTransferPage /></ProtectedRoute>,
+        element: <ProtectedRoute allowedRoles={['STAFF', 'Staff', 'EMPLOYEE', 'Employee', 'STORE_OWNER', 'StoreOwner']}><ReceiveTransferPage /></ProtectedRoute>,
+      },
+      {
+        path: 'purchase-orders/*',
+        element: <Navigate to="/employee/attendance" replace />,
       },
       {
         path: 'purchase-orders',
-        element: <Navigate to="/employee/purchase-orders/create-matrix" replace />,
+        element: <Navigate to="/employee/attendance" replace />,
       },
       {
-        path: 'purchase-orders/create-matrix',
-        element: (
-          <ProtectedRoute allowedRoles={['STAFF', 'Staff']}>
-            <EmployeeOrderMatrixPage />
-          </ProtectedRoute>
-        ),
-      },
-      {
-        path: 'purchase-orders/list',
-        element: (
-          <ProtectedRoute allowedRoles={['STAFF', 'Staff']}>
-            <StoreOwnerPurchaseOrderListPage />
-          </ProtectedRoute>
-        ),
+        path: 'goods-receipts/*',
+        element: <Navigate to="/employee/attendance" replace />,
       },
       {
         path: 'goods-receipts',
-        element: (
-          <ProtectedRoute allowedRoles={['STAFF', 'Staff']}>
-            <GoodsReceiptListPage defaultRole="employee" />
-          </ProtectedRoute>
-        ),
-      },
-      {
-        path: 'goods-receipts/create',
-        element: (
-          <ProtectedRoute allowedRoles={['STAFF', 'Staff']}>
-            <GoodsReceiptFormPage defaultRole="employee" />
-          </ProtectedRoute>
-        ),
-      },
-      {
-        path: 'goods-receipts/:id/edit',
-        element: (
-          <ProtectedRoute allowedRoles={['STAFF', 'Staff']}>
-            <GoodsReceiptFormPage defaultRole="employee" />
-          </ProtectedRoute>
-        ),
-      },
-      {
-        path: 'goods-receipts/:id',
-        element: (
-          <ProtectedRoute allowedRoles={['STAFF', 'Staff']}>
-            <GoodsReceiptFormPage defaultRole="employee" />
-          </ProtectedRoute>
-        ),
-      },
-      {
-        path: 'goods-receipts/:id/confirm',
-        element: (
-          <ProtectedRoute allowedRoles={['STAFF', 'Staff']}>
-            <GoodsReceiptFormPage defaultRole="employee" />
-          </ProtectedRoute>
-        ),
+        element: <Navigate to="/employee/attendance" replace />,
       },
     ],
   },
@@ -1098,11 +928,11 @@ export const router = createBrowserRouter([
       },
       {
         path: 'products',
-        element: <SupplierProductManagementPage />,
+        element: <Navigate to="/store-owner/products" replace />,
       },
       {
         path: 'branches',
-        element: <SupplierBranchManagementPage />,
+        element: <Navigate to="/store-owner/suppliers" replace />,
       },
       {
         path: ':id',
@@ -1110,45 +940,45 @@ export const router = createBrowserRouter([
       },
       {
         path: ':id/products',
-        element: <SupplierProductManagementPage />,
+        element: <Navigate to="/store-owner/products" replace />,
       },
       {
         path: ':id/branches',
-        element: <SupplierBranchManagementPage />,
+        element: <Navigate to="/store-owner/suppliers" replace />,
       },
     ],
   },
 
-  // Expenses Shortcut (FE-07)
+  // Legacy Expenses Shortcut -> Redirect về Sổ quỹ
   {
     path: '/expenses',
-    element: <Navigate to="/store-owner/expenses" replace />,
+    element: <Navigate to="/store-owner/cashbook" replace />,
   },
   {
     path: '/expenses/*',
-    element: <Navigate to="/store-owner/expenses" replace />,
+    element: <Navigate to="/store-owner/cashbook" replace />,
   },
 
-  // Tax Snapshots Shortcut - Household Tax Books
+  // Household Tax Shortcut
   {
     path: '/tax-snapshots',
-    element: <Navigate to="/store-owner/tax-snapshots" replace />,
+    element: <Navigate to="/store-owner/tax" replace />,
   },
   {
     path: '/tax-snapshots/*',
-    element: <Navigate to="/store-owner/tax-snapshots" replace />,
+    element: <Navigate to="/store-owner/tax" replace />,
   },
   {
     path: '/tax',
-    element: <Navigate to="/store-owner/tax-snapshots" replace />,
+    element: <Navigate to="/store-owner/tax" replace />,
   },
   {
     path: '/accounting-books',
-    element: <Navigate to="/store-owner/tax-snapshots" replace />,
+    element: <Navigate to="/store-owner/tax" replace />,
   },
   {
     path: '/pnl',
-    element: <Navigate to="/store-owner/finance?tab=pnl" replace />,
+    element: <Navigate to="/store-owner/dashboard#pnl" replace />,
   },
 
   // Cashbook Shortcut - Cash & Bank Ledger
@@ -1316,91 +1146,29 @@ export const router = createBrowserRouter([
 
   // ─── BRANCH PORTAL (/branch) ───
   {
-    path: '/branch',
-    element: <StoreOwnerLayout />,
-    children: [
-      {
-        index: true,
-        element: <Navigate to="/branch/purchase-orders/create-matrix" replace />,
-      },
-      {
-        path: 'purchase-orders/create-matrix',
-        element: <EmployeeOrderMatrixPage />,
-      },
-      {
-        path: 'goods-receipts',
-        element: <GoodsReceiptListPage defaultRole="employee" />,
-      },
-      {
-        path: 'goods-receipts/create',
-        element: <GoodsReceiptFormPage defaultRole="employee" />,
-      },
-      {
-        path: 'goods-receipts/:id/edit',
-        element: <GoodsReceiptFormPage defaultRole="employee" />,
-      },
-      {
-        path: 'goods-receipts/:id',
-        element: <GoodsReceiptFormPage defaultRole="employee" />,
-      },
-      {
-        path: 'goods-receipts/:id/confirm',
-        element: <GoodsReceiptFormPage defaultRole="employee" />,
-      },
-    ],
+    path: '/branch/*',
+    element: <Navigate to="/store-owner/dashboard" replace />,
   },
 
   // ─── GOODS RECEIPTS SHORTCUTS ───
   {
+    path: '/goods-receipts/*',
+    element: <Navigate to="/store-owner/goods-receipts" replace />,
+  },
+  {
     path: '/goods-receipts',
-    element: <StoreOwnerLayout />,
-    children: [
-      {
-        index: true,
-        element: <GoodsReceiptListPage defaultRole="store_owner" />,
-      },
-      {
-        path: 'create',
-        element: <GoodsReceiptFormPage defaultRole="store_owner" />,
-      },
-      {
-        path: ':id/edit',
-        element: <GoodsReceiptFormPage defaultRole="store_owner" />,
-      },
-      {
-        path: ':id',
-        element: <GoodsReceiptFormPage defaultRole="store_owner" />,
-      },
-      {
-        path: ':id/confirm',
-        element: <GoodsReceiptFormPage defaultRole="store_owner" />,
-      },
-    ],
+    element: <Navigate to="/store-owner/goods-receipts" replace />,
   },
   // /employee/goods-receipts đã gắn dưới EmployeeLayout — không dùng StoreOwnerLayout (staff bị redirect)
 
-  // ─── BATCH & EXPIRY MANAGEMENT SHORTCUTS (FE-02) ───
   {
     path: '/batches',
-    element: <StoreOwnerLayout />,
-    children: [
-      {
-        index: true,
-        element: <BatchListPage defaultRole="store_owner" />,
-      },
-    ],
+    element: <Navigate to="/store-owner/inventory" replace />,
   },
   {
     path: '/expiry',
-    element: <StoreOwnerLayout />,
-    children: [
-      {
-        index: true,
-        element: <BatchListPage defaultRole="store_owner" />,
-      },
-    ],
+    element: <Navigate to="/store-owner/inventory" replace />,
   },
-  // /employee/batches đã gắn dưới EmployeeLayout — không dùng StoreOwnerLayout (staff bị redirect)
   {
     path: '/stocktakes',
     element: <StoreOwnerLayout />,

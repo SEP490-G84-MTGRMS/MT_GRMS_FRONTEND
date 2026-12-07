@@ -107,7 +107,10 @@ export const employeeApi = {
    */
   async updateEmployeeStatus(id: string, status: 'active' | 'inactive'): Promise<boolean> {
     const res = await httpClient.patch<ApiResponse<object>>(`/employees/${id}/status`, { status });
-    return !!res.data?.success;
+    if (!res.data?.success) {
+      throw new Error(res.data?.message || 'Cập nhật trạng thái nhân viên thất bại.');
+    }
+    return true;
   },
 
   /**
@@ -203,22 +206,6 @@ export const employeeApi = {
     } catch {
       return null;
     }
-  },
-
-  /**
-   * Đăng ký vector khuôn mặt FaceID cho nhân viên
-   * Backend: POST /api/v1/employees/{id}/face-descriptor
-   */
-  async registerFaceDescriptor(
-    employeeId: string,
-    faceDescriptor: string,
-    faceImageUrls?: string
-  ): Promise<boolean> {
-    const res = await httpClient.post<ApiResponse<boolean>>(`/employees/${employeeId}/face-descriptor`, {
-      faceDescriptor,
-      faceImageUrls,
-    });
-    return !!res.data?.success;
   },
 };
 

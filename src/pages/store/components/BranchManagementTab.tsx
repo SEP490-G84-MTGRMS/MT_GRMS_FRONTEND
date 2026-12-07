@@ -1,5 +1,7 @@
 // src/pages/store/components/BranchManagementTab.tsx
-import { useState, useEffect, type FC } from 'react';
+import { useState, useEffect, useContext, type FC } from 'react';
+import { QueryClientContext } from '@tanstack/react-query';
+import { queryClient as sharedQueryClient } from '../../../api/queryClient';
 import {
   Search,
   Building2,
@@ -31,6 +33,7 @@ export const BranchManagementTab: FC<BranchManagementTabProps> = ({
   onGoToSubscriptions,
   onBranchesChanged,
 }) => {
+  const queryClient = useContext(QueryClientContext) ?? sharedQueryClient;
   const [branches, setBranches] = useState<BranchItemResponse[]>([]);
   const [totalItems, setTotalItems] = useState<number>(0);
   const [pageIndex, setPageIndex] = useState<number>(1);
@@ -96,6 +99,7 @@ export const BranchManagementTab: FC<BranchManagementTabProps> = ({
 
   const loadData = async () => {
     await Promise.all([fetchQuota(), fetchBranches(keyword, statusFilter, pageIndex, pageSize)]);
+    void queryClient.invalidateQueries({ queryKey: ['tax'] });
     onBranchesChanged?.();
   };
 
@@ -109,6 +113,7 @@ export const BranchManagementTab: FC<BranchManagementTabProps> = ({
       const res = await branchManagementApi.toggleStatus(branch.id, nextActive);
       if (res.success) {
         await Promise.all([fetchQuota(), fetchBranches(keyword, statusFilter, pageIndex, pageSize)]);
+        void queryClient.invalidateQueries({ queryKey: ['tax'] });
         onBranchesChanged?.();
       } else {
         setActionError(res.message || 'Không thể thay đổi trạng thái chi nhánh.');
@@ -139,6 +144,7 @@ export const BranchManagementTab: FC<BranchManagementTabProps> = ({
       if (res.success) {
         setBranchToDelete(null);
         await Promise.all([fetchQuota(), fetchBranches(keyword, statusFilter, pageIndex, pageSize)]);
+        void queryClient.invalidateQueries({ queryKey: ['tax'] });
         onBranchesChanged?.();
       } else {
         setActionError(res.message || 'Không thể xóa chi nhánh.');

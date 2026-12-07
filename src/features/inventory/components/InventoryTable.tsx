@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, FC } from 'react';
-import { ArrowUpDown, Boxes, Hourglass } from 'lucide-react';
+import { ArrowUpDown, Boxes } from 'lucide-react';
 import type { InventoryItem } from '../types/inventory.types';
 import { TablePagination } from '../../../components/common';
 import '../../../styles/so-list-page.css';
@@ -12,13 +12,28 @@ interface Props {
   pageSize: number;
   onPageChange: (page: number) => void;
   onPageSizeChange: (size: number) => void;
-  onViewBatches: (item: InventoryItem) => void;
+  onRowClick?: (item: InventoryItem) => void;
 }
 
-type SortField = 'sku' | 'productName' | 'onHand' | 'available' | 'totalValue' | 'status';
+type SortField = 'sku' | 'productName' | 'onHand' | 'available' | 'expiredQty' | 'totalValue' | 'status';
 type SortDirection = 'asc' | 'desc';
 
 const fmt = (n: number) => new Intl.NumberFormat('vi-VN').format(n);
+
+const fmtMoneyFull = (n: number) =>
+  new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 0 }).format(Math.round(n || 0));
+
+const fmtMoneyCell = (n: number) => {
+  const rounded = Math.round(n || 0);
+  const abs = Math.abs(rounded);
+  if (abs >= 1_000_000_000_000) {
+    return `${new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 }).format(rounded / 1_000_000_000_000)} nghìn tỷ`;
+  }
+  if (abs >= 1_000_000_000) {
+    return `${new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 }).format(rounded / 1_000_000_000)} tỷ`;
+  }
+  return fmtMoneyFull(rounded);
+};
 
 const statusBadge = (status: InventoryItem['status']) => {
   if (status === 'Out') return { label: 'Hết hàng', bg: '#fef2f2', color: '#b91c1c', border: '#fecaca' };
@@ -28,20 +43,15 @@ const statusBadge = (status: InventoryItem['status']) => {
 };
 
 const COL_WIDTHS: CSSProperties[] = [
-  { width: '3%' },
+  { width: '3.5%' },
+  { width: '12.5%' },
+  { width: '26%' },
+  { width: '7%' },
+  { width: '10%' },
   { width: '9%' },
-  { width: '13%' },
-  { width: '6%' },
-  { width: '8%' },
-  { width: '5%' },
-  { width: '7%' },
-  { width: '8%' },
-  { width: '8%' },
-  { width: '7%' },
-  { width: '6%' },
-  { width: '6%' },
-  { width: '6%' },
-  { width: '8%' },
+  { width: '11%' },
+  { width: '12%' },
+  { width: '9%' },
 ];
 
 const tableColGroup = (
@@ -54,27 +64,31 @@ const tableColGroup = (
 
 const thBaseStyle: CSSProperties = {
   backgroundColor: '#f8fafc',
-  padding: '6px 5px',
-  fontSize: 10.5,
+  padding: '10px 12px',
+  fontSize: 12,
   fontWeight: 700,
   color: '#334155',
   textTransform: 'uppercase',
-  letterSpacing: '0.01em',
+  letterSpacing: '0.02em',
   whiteSpace: 'nowrap',
-  lineHeight: 1.2,
+  lineHeight: 1.25,
+  verticalAlign: 'middle',
   boxSizing: 'border-box',
   borderBottom: '1px solid #cbd5e1',
 };
 
 const tdBase: CSSProperties = {
-  padding: '5px 6px',
-  fontSize: 11,
+  padding: '8px 12px',
+  height: 44,
+  fontSize: 13,
   borderBottom: '1px solid #f1f5f9',
   color: '#1e293b',
   boxSizing: 'border-box',
+  verticalAlign: 'middle',
   lineHeight: 1.35,
-  overflowWrap: 'anywhere',
-  wordBreak: 'break-word',
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
 };
 
 export const InventoryTable: FC<Props> = ({
@@ -84,7 +98,7 @@ export const InventoryTable: FC<Props> = ({
   pageSize,
   onPageChange,
   onPageSizeChange,
-  onViewBatches,
+  onRowClick,
 }) => {
   const [sortField, setSortField] = useState<SortField | null>(null);
   const [sortDir, setSortDir] = useState<SortDirection>('asc');
@@ -124,6 +138,10 @@ export const InventoryTable: FC<Props> = ({
         case 'available':
           valA = a.available;
           valB = b.available;
+          break;
+        case 'expiredQty':
+          valA = a.expiredQty ?? 0;
+          valB = b.expiredQty ?? 0;
           break;
         case 'totalValue':
           valA = a.totalValue;
@@ -205,15 +223,16 @@ export const InventoryTable: FC<Props> = ({
 
   const tableStyle: CSSProperties = {
     width: '100%',
+    minWidth: 0,
     tableLayout: 'fixed',
     borderCollapse: 'separate',
     borderSpacing: 0,
     textAlign: 'left',
-    fontSize: 11,
+    fontSize: 13,
   };
 
   return (
-    <div className="so-list-table-card so-list-table-card--dense so-list-table-card--wrap">
+    <div className="so-list-table-card so-list-table-card--fit">
       <div
         ref={headerRef}
         className="so-list-table-head"
@@ -226,17 +245,12 @@ export const InventoryTable: FC<Props> = ({
               <th style={{ ...thBaseStyle, textAlign: 'center' }}>#</th>
               {renderSortTh('sku', 'Mã hàng')}
               {renderSortTh('productName', 'Tên sản phẩm')}
-              <th style={thBaseStyle}>Nhóm</th>
-              <th style={thBaseStyle}>Chi nhánh</th>
-              <th style={{ ...thBaseStyle, textAlign: 'center' }} title="Đơn vị nhập">ĐVT</th>
-              {renderSortTh('onHand', 'Tồn', 'right')}
-              <th style={{ ...thBaseStyle, textAlign: 'right' }}>Cách ly/Giữ</th>
-              {renderSortTh('available', 'Khả dụng', 'right')}
-              <th style={{ ...thBaseStyle, textAlign: 'right' }}>Đang đặt</th>
+              <th style={{ ...thBaseStyle, textAlign: 'center' }} title="Đơn vị cơ bản">ĐVT</th>
+              {renderSortTh('available', 'Khả dụng', 'center')}
+              {renderSortTh('expiredQty', 'Hết hạn', 'center')}
               <th style={{ ...thBaseStyle, textAlign: 'right' }}>Giá vốn</th>
               {renderSortTh('totalValue', 'Giá trị', 'right')}
               {renderSortTh('status', 'Trạng thái', 'center')}
-              <th style={{ ...thBaseStyle, textAlign: 'center' }}>Thao tác</th>
             </tr>
           </thead>
         </table>
@@ -246,20 +260,27 @@ export const InventoryTable: FC<Props> = ({
         ref={bodyRef}
         className="so-list-table-body supplier-table-scroll-container"
         onScroll={handleBodyScroll}
+        style={
+          sortedItems.length === 0
+            ? { display: 'flex', flexDirection: 'column' }
+            : undefined
+        }
       >
-        <table className="so-list-table" style={tableStyle}>
-          {tableColGroup}
-          <tbody>
-            {sortedItems.length > 0 ? (
-              sortedItems.map((item, idx) => {
+        {sortedItems.length > 0 ? (
+          <table className="so-list-table" style={tableStyle}>
+            {tableColGroup}
+            <tbody>
+              {sortedItems.map((item, idx) => {
                 const badge = statusBadge(item.status);
                 const rowNo = startItem + idx;
                 return (
                   <tr
                     key={item.id}
+                    onClick={() => onRowClick?.(item)}
                     style={{
                       backgroundColor: '#ffffff',
                       transition: 'background-color 0.12s ease',
+                      cursor: onRowClick ? 'pointer' : 'default',
                     }}
                     onMouseEnter={(e) => {
                       e.currentTarget.style.backgroundColor = '#f8fafc';
@@ -268,7 +289,9 @@ export const InventoryTable: FC<Props> = ({
                       e.currentTarget.style.backgroundColor = '#ffffff';
                     }}
                   >
-                    <td style={{ ...tdBase, textAlign: 'center', color: '#64748b' }}>{rowNo}</td>
+                    <td style={{ ...tdBase, textAlign: 'center', color: '#64748b', fontWeight: 600 }}>
+                      {rowNo}
+                    </td>
                     <td
                       style={{
                         ...tdBase,
@@ -280,139 +303,105 @@ export const InventoryTable: FC<Props> = ({
                     >
                       {item.sku}
                     </td>
-                    <td className="so-list-td--wrap" style={tdBase} title={item.productName}>
-                      <div className="so-list-name">{item.productName}</div>
+                    <td style={{ ...tdBase, fontWeight: 600 }} title={item.productName}>
+                      {item.productName}
                     </td>
-                    <td style={tdBase}>{item.categoryLabel}</td>
-                    <td style={tdBase}>{item.branchName}</td>
                     <td style={{ ...tdBase, textAlign: 'center' }}>{item.unit}</td>
                     <td
                       style={{
                         ...tdBase,
-                        textAlign: 'right',
-                        fontWeight: 700,
-                        color: item.onHand === 0 ? '#dc2626' : '#0f172a',
-                      }}
-                    >
-                      {fmt(item.onHand)}
-                    </td>
-                    <td
-                      style={{
-                        ...tdBase,
-                        textAlign: 'right',
-                        color: item.committed > 0 || (item.expiredQty ?? 0) > 0 ? '#dc2626' : '#64748b',
-                      }}
-                      title={`Giữ chỗ: ${fmt(item.reserved ?? 0)} | Cách ly: ${fmt(item.quarantined ?? 0)} | Hết hạn: ${fmt(item.expiredQty ?? 0)}`}
-                    >
-                      <div>{fmt(item.committed)}</div>
-                      {(item.expiredQty ?? 0) > 0 && (
-                        <div style={{ fontSize: 10, color: '#b91c1c', fontWeight: 600 }}>
-                          Hết hạn: {fmt(item.expiredQty ?? 0)}
-                        </div>
-                      )}
-                    </td>
-                    <td
-                      style={{
-                        ...tdBase,
-                        textAlign: 'right',
+                        textAlign: 'center',
                         fontWeight: 700,
                         color: item.available <= item.reorderPoint ? '#dc2626' : '#16a34a',
+                        fontVariantNumeric: 'tabular-nums',
                       }}
+                      title={`Số lượng còn hạn khả dụng bán (Tồn thực tế: ${fmt(item.onHand)})`}
                     >
                       {fmt(item.available)}
                     </td>
                     <td
                       style={{
                         ...tdBase,
-                        textAlign: 'right',
-                        fontWeight: 700,
-                        color: item.onOrder > 0 ? '#2563eb' : '#94a3b8',
+                        textAlign: 'center',
+                        fontWeight: (item.expiredQty ?? 0) > 0 ? 700 : 400,
+                        color: (item.expiredQty ?? 0) > 0 ? '#b91c1c' : '#94a3b8',
+                        fontVariantNumeric: 'tabular-nums',
                       }}
+                      title="Số lượng đã hết hạn sử dụng"
                     >
-                      {fmt(item.onOrder)}
+                      {fmt(item.expiredQty ?? 0)}
                     </td>
-                    <td style={{ ...tdBase, textAlign: 'right' }}>{fmt(item.avgCost)}</td>
-                    <td style={{ ...tdBase, textAlign: 'right', fontWeight: 600 }}>{fmt(item.totalValue)}</td>
+                    <td
+                      style={{
+                        ...tdBase,
+                        textAlign: 'right',
+                        fontVariantNumeric: 'tabular-nums',
+                        maxWidth: 0,
+                      }}
+                      title={`${fmtMoneyFull(item.avgCost)} đ`}
+                    >
+                      {fmtMoneyCell(item.avgCost)}
+                    </td>
+                    <td
+                      style={{
+                        ...tdBase,
+                        textAlign: 'right',
+                        fontWeight: 600,
+                        fontVariantNumeric: 'tabular-nums',
+                        maxWidth: 0,
+                      }}
+                      title={`${fmtMoneyFull(item.totalValue)} đ`}
+                    >
+                      {fmtMoneyCell(item.totalValue)}
+                    </td>
                     <td style={{ ...tdBase, textAlign: 'center' }}>
                       <span
                         style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          padding: '2px 7px',
-                          borderRadius: 9999,
-                          fontSize: 10.5,
+                          fontSize: 12.5,
                           fontWeight: 600,
-                          backgroundColor: badge.bg,
                           color: badge.color,
-                          border: `1px solid ${badge.border}`,
                           whiteSpace: 'nowrap',
                         }}
                       >
                         {badge.label}
                       </span>
                     </td>
-                      <td style={{ ...tdBase, textAlign: 'center', whiteSpace: 'nowrap' }}>
-                        <button
-                          type="button"
-                          onClick={() => onViewBatches(item)}
-                          title="Mở màn hạn sử dụng để xem từng lô của sản phẩm này"
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 4,
-                            height: 26,
-                            padding: '0 8px',
-                            borderRadius: 6,
-                            fontSize: 11,
-                            fontWeight: 600,
-                            background: '#ffffff',
-                            border: '1px solid #0d9488',
-                            color: '#0f766e',
-                            cursor: 'pointer',
-                            whiteSpace: 'nowrap',
-                          }}
-                        >
-                          <Hourglass size={12} />
-                          <span>HSD</span>
-                        </button>
-                      </td>
                   </tr>
                 );
-              })
-            ) : (
-              <tr>
-                <td
-                  colSpan={14}
-                  style={{
-                    textAlign: 'center',
-                    padding: '48px 16px',
-                    color: '#64748b',
-                    fontSize: 13,
-                    borderBottom: '1px solid #f1f5f9',
-                  }}
-                >
-                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
-                    <Boxes size={36} color="#cbd5e1" />
-                    <span style={{ fontWeight: 600, color: '#475569' }}>
-                      Không tìm thấy dòng tồn kho phù hợp
-                    </span>
-                    <span style={{ fontSize: 12, color: '#94a3b8' }}>
-                      Vui lòng thử thay đổi từ khóa tìm kiếm hoặc bấm &quot;Đặt lại&quot; bộ lọc.
-                    </span>
-                  </div>
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
+              })}
+            </tbody>
+          </table>
+        ) : (
+          <div
+            style={{
+              flex: 1,
+              width: '100%',
+              minHeight: 280,
+              boxSizing: 'border-box',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 12,
+              padding: '32px 16px',
+              color: '#64748b',
+              fontSize: 14,
+              textAlign: 'center',
+            }}
+          >
+            <Boxes size={44} color="#cbd5e1" />
+            <span style={{ fontWeight: 600, color: '#475569', fontSize: 15 }}>
+              Không tìm thấy dòng tồn kho phù hợp
+            </span>
+          </div>
+        )}
       </div>
 
       <TablePagination
         currentPage={pageIndex}
         pageSize={pageSize}
         totalItems={totalCount}
-        pageSizeOptions={[10, 15, 20, 50]}
+        pageSizeOptions={[20, 30, 50, 100]}
         onPageChange={onPageChange}
         onPageSizeChange={onPageSizeChange}
         itemLabel="dòng tồn kho"

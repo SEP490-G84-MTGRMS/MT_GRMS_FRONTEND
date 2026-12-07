@@ -1,251 +1,54 @@
 // src/layouts/StoreOwnerLayout/BranchSelectorDropdown.tsx
-import { useState, useEffect, useRef, useCallback, type FC } from "react";
+import { useState, useEffect, useRef, type FC } from "react";
 import { useNavigate } from "react-router-dom";
 import { ChevronDown, Check, Settings } from "lucide-react";
 import {
-  branchManagementApi,
   BRANCHES_UPDATED_EVENT,
-  type BranchItemResponse,
   type BranchesUpdatedEventDetail,
 } from "../../pages/store/api/branchManagementApi";
+import {
+  useActiveBranchStore,
+  type ActiveBranchOption,
+} from "../../stores/useActiveBranchStore";
 
-export interface BranchOption {
-  id: string;
-  code: string;
-  name: string;
-  address?: string;
-  isHeadquarter?: boolean;
-}
+export type BranchOption = ActiveBranchOption;
 
-const ALL_BRANCHES_OPTION: BranchOption = {
-  id: "ALL",
-  code: "ALL",
-  name: "Toàn hệ thống",
-  address: "Dữ liệu gộp toàn chuỗi",
+const EMPTY_BRANCH_PLACEHOLDER: BranchOption = {
+  id: "",
+  code: "",
+  name: "Đang tải chi nhánh…",
 };
-
-const STORAGE_KEY = "mtgrms_active_branch";
 
 export const BranchSelectorDropdown: FC = () => {
   const navigate = useNavigate();
   const [isOpen, setIsOpen] = useState(false);
-  const [branches, setBranches] = useState<BranchOption[]>([]);
-  const [selectedBranch, setSelectedBranch] = useState<BranchOption>(() => {
-    try {
-      const stored = localStorage.getItem(STORAGE_KEY);
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (
-          parsed.id === "01a181dc-5902-7b21-b424-1c9ea18e917d" ||
-          parsed.id === "01a181dc-5902-71fe-ba6d-aeb9700b4743"
-        ) {
-          return ALL_BRANCHES_OPTION;
-        }
-        return parsed;
-      }
-    } catch {
-      // fallback
-    }
-    return ALL_BRANCHES_OPTION;
-  });
+  const branches = useActiveBranchStore((s) => s.branches);
+  const activeBranch = useActiveBranchStore((s) => s.activeBranch);
+  const fetchBranches = useActiveBranchStore((s) => s.fetchBranches);
+  const selectBranch = useActiveBranchStore((s) => s.selectBranch);
+  const applyBranchesUpdatedEvent = useActiveBranchStore(
+    (s) => s.applyBranchesUpdatedEvent,
+  );
+  const selectedBranch = activeBranch ?? EMPTY_BRANCH_PLACEHOLDER;
 
   const dropdownRef = useRef<HTMLDivElement | null>(null);
 
-  // 1. Tải danh sách chi nhánh thực tế từ API Backend
-  const fetchBranches = useCallback(
-    async (options?: { selectBranchId?: string }) => {
-      try {
-        const res = await branchManagementApi.getBranches({ pageSize: 50 });
-        if (res.success && res.data?.items) {
-          const mapped: BranchOption[] = res.data.items.map(
-            (b: BranchItemResponse) => ({
-              id: b.id,
-              code: b.code,
-              name: b.name,
-              address: b.address,
-              isHeadquarter: b.isHeadquarter,
-            }),
-          );
-          setBranches(mapped);
-
-          // Cập nhật selectedBranch
-          setSelectedBranch((current) => {
-            // 1. Nếu chỉ có đúng 1 chi nhánh: Luôn luôn chọn chi nhánh đó, không chọn Toàn hệ thống
-            if (mapped.length === 1) {
-              const single = mapped[0];
-              try {
-                localStorage.setItem(STORAGE_KEY, JSON.stringify(single));
-                window.dispatchEvent(
-                  new CustomEvent("mtgrms:branch-changed", { detail: single }),
-                );
-              } catch {
-                // ignore
-              }
-              return single;
-            }
-
-            // 2. Nếu chưa có chi nhánh nào
-            if (mapped.length === 0) {
-              return ALL_BRANCHES_OPTION;
-            }
-
-            // 3. Nếu có >= 2 chi nhánh: Có quyền chọn chi nhánh cụ thể hoặc Toàn hệ thống
-            if (options?.selectBranchId) {
-              const target = mapped.find((b) => b.id === options.selectBranchId);
-              if (target) {
-                try {
-                  localStorage.setItem(STORAGE_KEY, JSON.stringify(target));
-                  window.dispatchEvent(
-                    new CustomEvent("mtgrms:branch-changed", { detail: target }),
-                  );
-                } catch {
-                  // ignore
-                }
-                return target;
-              }
-            }
-
-            // Nếu đang chọn "ALL", giữ nguyên
-            if (current.id === "ALL") return current;
-
-            // Nếu chi nhánh đang chọn có trong danh sách
-            const exists = mapped.find((b) => b.id === current.id);
-            if (exists) {
-              if (
-                exists.name !== current.name ||
-                exists.address !== current.address ||
-                exists.code !== current.code
-              ) {
-                try {
-                  localStorage.setItem(STORAGE_KEY, JSON.stringify(exists));
-                } catch {
-                  // ignore
-                }
-              }
-              return exists;
-            }
-
-            // Fallback về Toàn hệ thống khi có nhiều chi nhánh
-            return ALL_BRANCHES_OPTION;
-          });
-        }
-      } catch {
-        // ignore
-      }
-    },
-    [],
-  );
-
-  // 2. Tải danh sách chi nhánh ban đầu & lắng nghe sự kiện cập nhật chi nhánh toàn cục
+  // 1. Tải danh sách chi nhánh ban đầu & lắng nghe sự kiện cập nhật chi nhánh toàn cục
   useEffect(() => {
-    fetchBranches();
+    void fetchBranches();
 
     const handleBranchesUpdated = (event: Event) => {
       const customEvent = event as CustomEvent<BranchesUpdatedEventDetail>;
-      const detail = customEvent.detail;
-
-      // Cập nhật lạc quan (optimistic UI) tức thì
-      if (detail?.action === "create" && detail.branch) {
-        const createdBranch: BranchOption = {
-          id: detail.branch.id,
-          code: detail.branch.code,
-          name: detail.branch.name,
-          address: detail.branch.address,
-          isHeadquarter: detail.branch.isHeadquarter,
-        };
-
-        setBranches((prev) => {
-          const exists = prev.some((b) => b.id === createdBranch.id);
-          if (exists) return prev;
-          return [createdBranch, ...prev];
-        });
-
-        if (detail.selectCreated) {
-          setSelectedBranch(createdBranch);
-          try {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(createdBranch));
-            window.dispatchEvent(
-              new CustomEvent("mtgrms:branch-changed", { detail: createdBranch }),
-            );
-          } catch {
-            // ignore
-          }
-        }
-      } else if (detail?.action === "update" && detail.branch) {
-        const updated = detail.branch;
-        setBranches((prev) =>
-          prev.map((b) =>
-            b.id === updated.id
-              ? {
-                  ...b,
-                  code: updated.code,
-                  name: updated.name,
-                  address: updated.address,
-                  isHeadquarter: updated.isHeadquarter,
-                }
-              : b,
-          ),
-        );
-        setSelectedBranch((current) => {
-          if (current.id === updated.id) {
-            const next: BranchOption = {
-              ...current,
-              code: updated.code,
-              name: updated.name,
-              address: updated.address,
-              isHeadquarter: updated.isHeadquarter,
-            };
-            try {
-              localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-            } catch {
-              // ignore
-            }
-            return next;
-          }
-          return current;
-        });
-      } else if (detail?.action === "delete" && detail.branchId) {
-        const deletedId = detail.branchId;
-        setBranches((prev) => prev.filter((b) => b.id !== deletedId));
-        setSelectedBranch((current) => {
-          if (current.id === deletedId) {
-            return ALL_BRANCHES_OPTION;
-          }
-          return current;
-        });
-      }
-
-      // Luôn đồng bộ dữ liệu chuẩn xác với backend
-      const targetId =
-        detail?.selectCreated && detail?.branch ? detail.branch.id : undefined;
-      fetchBranches({ selectBranchId: targetId });
+      applyBranchesUpdatedEvent(customEvent.detail);
     };
 
     window.addEventListener(BRANCHES_UPDATED_EVENT, handleBranchesUpdated);
     return () => {
       window.removeEventListener(BRANCHES_UPDATED_EVENT, handleBranchesUpdated);
     };
-  }, [fetchBranches]);
+  }, [fetchBranches, applyBranchesUpdatedEvent]);
 
-  // 3. Lắng nghe thay đổi chi nhánh từ tab khác qua localStorage
-  useEffect(() => {
-    const handleStorageChange = (e: StorageEvent) => {
-      if (e.key === STORAGE_KEY && e.newValue) {
-        try {
-          const parsed = JSON.parse(e.newValue);
-          setSelectedBranch(parsed);
-        } catch {
-          // ignore
-        }
-      }
-    };
-    window.addEventListener("storage", handleStorageChange);
-    return () => {
-      window.removeEventListener("storage", handleStorageChange);
-    };
-  }, []);
-
-  // 4. Click outside để đóng dropdown
+  // 2. Click outside để đóng dropdown
   useEffect(() => {
     if (!isOpen) return;
 
@@ -272,19 +75,10 @@ export const BranchSelectorDropdown: FC = () => {
     };
   }, [isOpen]);
 
-  // 5. Chọn chi nhánh
+  // 3. Chọn chi nhánh (lưu vào sessionStorage theo tab qua useActiveBranchStore)
   const handleSelectBranch = (branch: BranchOption) => {
-    setSelectedBranch(branch);
+    selectBranch(branch);
     setIsOpen(false);
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(branch));
-      // Bắn event để các trang khác trong hệ thống có thể cập nhật
-      window.dispatchEvent(
-        new CustomEvent("mtgrms:branch-changed", { detail: branch }),
-      );
-    } catch {
-      // ignore
-    }
   };
 
   // 1. Trường hợp chưa có chi nhánh nào: Nút dẫn đến trang tạo chi nhánh, không có dropdown
@@ -478,7 +272,7 @@ export const BranchSelectorDropdown: FC = () => {
                 color: "#475569",
                 backgroundColor: "#E2E8F0",
                 padding: "2px 8px",
-                borderRadius: 9999,
+                borderRadius: 6,
               }}
             >
               {branches.length} chi nhánh
@@ -496,68 +290,6 @@ export const BranchSelectorDropdown: FC = () => {
               gap: 4,
             }}
           >
-            {/* Tùy chọn Toàn hệ thống */}
-            <button
-              type="button"
-              onClick={() => handleSelectBranch(ALL_BRANCHES_OPTION)}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                padding: "9px 12px",
-                borderRadius: 8,
-                border: "none",
-                backgroundColor:
-                  selectedBranch.id === "ALL" ? "#F0FDF4" : "transparent",
-                cursor: "pointer",
-                textAlign: "left",
-                transition: "background-color 0.12s ease",
-                width: "100%",
-              }}
-              onMouseEnter={(e) => {
-                if (selectedBranch.id !== "ALL") {
-                  e.currentTarget.style.backgroundColor = "#F8FAFC";
-                }
-              }}
-              onMouseLeave={(e) => {
-                if (selectedBranch.id !== "ALL") {
-                  e.currentTarget.style.backgroundColor = "transparent";
-                }
-              }}
-            >
-              <div
-                style={{
-                  display: "flex",
-                  flexDirection: "column",
-                  minWidth: 0,
-                }}
-              >
-                <span
-                  style={{
-                    fontSize: 13,
-                    fontWeight: selectedBranch.id === "ALL" ? 700 : 600,
-                    color: selectedBranch.id === "ALL" ? "#15803D" : "#0F172A",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
-                  }}
-                >
-                  Toàn hệ thống
-                </span>
-                <span style={{ fontSize: 11, color: "#64748B", marginTop: 2 }}>
-                  Dữ liệu gộp toàn chuỗi
-                </span>
-              </div>
-              {selectedBranch.id === "ALL" && (
-                <Check
-                  size={16}
-                  color="#15803D"
-                  strokeWidth={2.5}
-                  style={{ flexShrink: 0, marginLeft: 8 }}
-                />
-              )}
-            </button>
-
             {/* Từng chi nhánh cụ thể (Bỏ icon và bỏ mã chi nhánh, chỉ hiển thị tên & địa chỉ) */}
             {branches.length === 0 ? (
               <div

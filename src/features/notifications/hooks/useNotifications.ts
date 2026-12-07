@@ -1,16 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { HubConnectionBuilder, LogLevel } from '@microsoft/signalr';
 import { useAuthStore } from '../../../stores/useAuthStore';
 import { notificationApi } from '../api/notificationApi';
 import type { NotificationListResponse } from '../types';
-
-function resolveHubUrl(): string {
-  const apiBase = import.meta.env.VITE_API_BASE_URL as string | undefined;
-  if (apiBase && /^https?:\/\//i.test(apiBase)) {
-    return `${apiBase.replace(/\/api\/?$/, '')}/hubs/notifications`;
-  }
-  return '/hubs/notifications';
-}
 
 export function useNotifications(enabled = true) {
   const session = useAuthStore((state) => {
@@ -27,109 +18,94 @@ export function useNotifications(enabled = true) {
     setLoading(true);
     try {
       const data = await notificationApi.getMyNotifications(20);
-      if (version === requestVersion.current) setSnapshot({ session, data });
+      if (version === requestVersion.current) {
+        setSnapshot({ session, data });
+      }
     } catch {
       // Giữ nguyên state hiện tại nếu tạm mất kết nối
     } finally {
-      if (version === requestVersion.current) setLoading(false);
+      if (version === requestVersion.current) {
+        setLoading(false);
+      }
     }
   }, [enabled, session]);
 
-  // Mutations started in an old session must not trigger a refresh for that session.
   const refreshRef = useRef<typeof fetchNotifications | null>(null);
   useEffect(() => {
     refreshRef.current = fetchNotifications;
-    return () => { refreshRef.current = null; };
+    return () => {
+      refreshRef.current = null;
+    };
   }, [fetchNotifications]);
 
   useEffect(() => {
     if (!enabled || !session) return;
     void fetchNotifications();
 
-    const connection = new HubConnectionBuilder()
-      .withUrl(resolveHubUrl(), { withCredentials: true })
-      .withAutomaticReconnect()
-      .configureLogging(LogLevel.Warning)
-      .build();
-
-    let disposed = false;
-    let refreshTimer: number | undefined;
-    let startPromise: Promise<void> | null = null;
-    const scheduleRefresh = () => {
-      if (disposed || refreshTimer !== undefined) return;
-      refreshTimer = window.setTimeout(() => {
-        refreshTimer = undefined;
+    const refreshOnVisible = () => {
+      if (document.visibilityState === 'visible') {
         void fetchNotifications();
-      }, 150);
+      }
     };
-    connection.on('ReceiveNotification', scheduleRefresh);
-    connection.onreconnected(scheduleRefresh);
-    connection.onclose(() => {
-      if (!disposed) scheduleRefresh();
-    });
 
-    const startConnection = () => {
-      if (disposed || connection.state !== 'Disconnected' || startPromise) return;
-      startPromise = connection
-        .start()
-        .then(() => {
-          if (!disposed) scheduleRefresh();
-        })
-        .catch(() => {
-          // Ignore transient negotiation errors when unmounting or offline
-        })
-        .finally(() => {
-          startPromise = null;
-          if (disposed && connection.state !== 'Disconnected') {
-            void connection.stop().catch(() => undefined);
-          }
-        });
-    };
-    const refreshWhileVisible = () => {
-      if (document.visibilityState !== 'visible') return;
-      scheduleRefresh();
-      startConnection();
-    };
-    const connectTimer = window.setTimeout(startConnection, 50);
-    const poll = window.setInterval(refreshWhileVisible, 30_000);
-    window.addEventListener('focus', refreshWhileVisible);
-    document.addEventListener('visibilitychange', refreshWhileVisible);
+    window.addEventListener('focus', refreshOnVisible);
+    document.addEventListener('visibilitychange', refreshOnVisible);
 
     return () => {
-      disposed = true;
       requestVersion.current++;
-      window.clearTimeout(connectTimer);
-      window.clearTimeout(refreshTimer);
-      window.clearInterval(poll);
-      window.removeEventListener('focus', refreshWhileVisible);
-      document.removeEventListener('visibilitychange', refreshWhileVisible);
-      if (startPromise) {
-        void startPromise.finally(() => {
-          if (connection.state !== 'Disconnected') void connection.stop().catch(() => undefined);
-        });
-      } else if (connection.state !== 'Disconnected') {
-        void connection.stop().catch(() => undefined);
-      }
+      window.removeEventListener('focus', refreshOnVisible);
+      document.removeEventListener('visibilitychange', refreshOnVisible);
     };
   }, [enabled, session, fetchNotifications]);
 
-  const markAsRead = useCallback(async (id: string) => {
-    try {
-      await notificationApi.markAsRead(id);
-    } catch {
-      // Restore the server view if the mutation failed.
-    }
-    if (refreshRef.current === fetchNotifications) void fetchNotifications();
-  }, [fetchNotifications]);
+  const markAsRead = useCallback(
+    async (id: string) => {
+      setSnapshot((prev) => {
+        if (!prev || prev.session !== session) return prev;
+        const target = prev.data.items.find((item) => item.id === id);
+        if (!target || target.isRead) return prev;
+        return {
+          session: prev.session,
+          data: {
+            items: prev.data.items.map((item) =>
+              item.id === id ? { ...item, isRead: true } : item,
+            ),
+            unreadCount: Math.max(0, prev.data.unreadCount - 1),
+          },
+        };
+      });
+
+      try {
+        await notificationApi.markAsRead(id);
+      } catch {
+        if (refreshRef.current === fetchNotifications) {
+          void fetchNotifications();
+        }
+      }
+    },
+    [session, fetchNotifications],
+  );
 
   const markAllAsRead = useCallback(async () => {
+    setSnapshot((prev) => {
+      if (!prev || prev.session !== session) return prev;
+      return {
+        session: prev.session,
+        data: {
+          items: prev.data.items.map((item) => ({ ...item, isRead: true })),
+          unreadCount: 0,
+        },
+      };
+    });
+
     try {
       await notificationApi.markAllAsRead();
     } catch {
-      // Restore the server view if the mutation failed.
+      if (refreshRef.current === fetchNotifications) {
+        void fetchNotifications();
+      }
     }
-    if (refreshRef.current === fetchNotifications) void fetchNotifications();
-  }, [fetchNotifications]);
+  }, [session, fetchNotifications]);
 
   const current = enabled && snapshot?.session === session ? snapshot.data : undefined;
   return {

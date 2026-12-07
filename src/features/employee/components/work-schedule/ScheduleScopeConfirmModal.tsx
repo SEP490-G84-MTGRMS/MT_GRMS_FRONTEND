@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, Loader2 } from 'lucide-react';
 import { scheduleApi } from '../../api/scheduleApi';
 import { getVietnamToday } from '../../lib/vietnamTime';
+import '../../css/components/ScheduleScopeConfirmModal.css';
 
 export type ScopeActionType = 'update' | 'delete';
 export type ScheduleScopeType = 'single' | 'following' | 'all' | 'entire';
@@ -29,6 +30,10 @@ interface ScheduleScopeConfirmModalProps {
   onConfirm: (scope: ScheduleScopeType, dateRange?: ScheduleScopeDateRange) => void;
 }
 
+/**
+ * Phân tích chuỗi ngày dạng ISO (`YYYY-MM-DD`, có hoặc không có `T`) hoặc `dd/MM(/yyyy)` thành đối tượng `Date`.
+ * Trả về ngày hiện tại theo giờ Việt Nam nếu chuỗi rỗng hoặc không khớp định dạng.
+ */
 const parseDate = (str?: string): Date => {
   if (!str) return getVietnamToday();
   if (str.includes('T')) {
@@ -51,6 +56,7 @@ const parseDate = (str?: string): Date => {
   return getVietnamToday();
 };
 
+/** Định dạng đối tượng `Date` sang chuỗi hiển thị `dd/MM/yyyy`. */
 const formatDateStr = (d: Date): string => {
   const dd = String(d.getDate()).padStart(2, '0');
   const mm = String(d.getMonth() + 1).padStart(2, '0');
@@ -58,6 +64,7 @@ const formatDateStr = (d: Date): string => {
   return `${dd}/${mm}/${yyyy}`;
 };
 
+/** Định dạng đối tượng `Date` sang chuỗi ISO `YYYY-MM-DD`. */
 const formatIsoStr = (d: Date): string => {
   const dd = String(d.getDate()).padStart(2, '0');
   const mm = String(d.getMonth() + 1).padStart(2, '0');
@@ -65,10 +72,12 @@ const formatIsoStr = (d: Date): string => {
   return `${yyyy}-${mm}-${dd}`;
 };
 
+/** Trả về đối tượng `Date` ứng với ngày cuối cùng trong tháng của ngày truyền vào. */
 const getEndOfMonth = (d: Date): Date => {
   return new Date(d.getFullYear(), d.getMonth() + 1, 0);
 };
 
+/** Trích xuất đối tượng `Date` từ trường `workDate` hoặc `dateStr` của bản ghi lịch làm việc. */
 const parseWorkDate = (s: { workDate?: string; dateStr?: string }): Date | null => {
   if (s.workDate) {
     const raw = s.workDate.includes('T') ? s.workDate.split('T')[0] : s.workDate;
@@ -90,6 +99,10 @@ const parseWorkDate = (s: { workDate?: string; dateStr?: string }): Date | null 
   return null;
 };
 
+/**
+ * Modal xác nhận phạm vi áp dụng khi cập nhật hoặc xóa ca làm việc
+ * (chỉ ngày hiện tại, từ ngày mai đến hết tháng, tất cả các tuần theo lịch, hoặc toàn bộ ca chưa chấm công).
+ */
 export const ScheduleScopeConfirmModal: React.FC<ScheduleScopeConfirmModalProps> = ({
   isOpen,
   onClose,
@@ -116,6 +129,7 @@ export const ScheduleScopeConfirmModal: React.FC<ScheduleScopeConfirmModalProps>
     setSelectedScope('single');
 
     let isMounted = true;
+    /** Tải toàn bộ lịch làm việc của nhân viên để xác định ngày phân ca cuối cùng cho tùy chọn phạm vi `all`. */
     const fetchEmployeeSchedules = async () => {
       if (!employeeId) return;
 
@@ -194,6 +208,7 @@ export const ScheduleScopeConfirmModal: React.FC<ScheduleScopeConfirmModalProps>
   );
   const endOfLastMonthFormatted = formatDateStr(endOfLastMonth);
 
+  /** Tính khoảng ngày (`ScheduleScopeDateRange`) ứng với phạm vi đã chọn rồi gọi `onConfirm` và đóng modal. */
   const handleConfirm = () => {
     let dateRange: ScheduleScopeDateRange;
 
@@ -232,65 +247,30 @@ export const ScheduleScopeConfirmModal: React.FC<ScheduleScopeConfirmModalProps>
   };
 
   return (
-    <div className="emp-modal-overlay" style={{ zIndex: 1200 }} onClick={onClose}>
+    <div className="emp-modal-overlay sscm-overlay" onClick={onClose}>
       <div
-        className="emp-modal-card"
-        style={{ padding: '24px 28px', justifyContent: 'space-between', width: '100%', maxWidth: 640 }}
+        className="emp-modal-card sscm-card"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            marginBottom: 20,
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <h3
-              style={{
-                margin: 0,
-                fontSize: 18,
-                fontWeight: 700,
-                color: '#0F172A',
-                letterSpacing: '-0.2px',
-              }}
-            >
+        <div className="sscm-header">
+          <div className="sscm-title-wrap">
+            <h3 className="sscm-title">
               {actionType === 'delete' ? 'Áp dụng xóa ca cho' : 'Áp dụng thay đổi này cho'}
             </h3>
-            {isLoading && <Loader2 size={16} className="animate-spin" style={{ color: '#0F766E' }} />}
+            {isLoading && <Loader2 size={16} className="animate-spin sscm-loader" />}
           </div>
           <button
             type="button"
+            className="sscm-close-btn"
             onClick={onClose}
-            style={{
-              background: 'transparent',
-              border: 'none',
-              cursor: 'pointer',
-              color: '#64748B',
-              padding: 4,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              borderRadius: 6,
-              transition: 'all 0.15s ease',
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.backgroundColor = '#F1F5F9';
-              e.currentTarget.style.color = '#0F172A';
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.backgroundColor = 'transparent';
-              e.currentTarget.style.color = '#64748B';
-            }}
           >
             <X size={18} />
           </button>
         </div>
 
         {/* Radio Options: 3 lựa chọn với kích thước đồng nhất */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div className="sscm-options">
           {[
             {
               scope: 'single' as const,
@@ -322,50 +302,17 @@ export const ScheduleScopeConfirmModal: React.FC<ScheduleScopeConfirmModalProps>
               <label
                 key={item.scope}
                 onClick={() => setSelectedScope(item.scope)}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 12,
-                  padding: '11px 16px',
-                  borderRadius: 8,
-                  border: isSelected ? '1.5px solid #0F766E' : '1px solid #E2E8F0',
-                  backgroundColor: isSelected ? '#F0FDFA' : '#FFFFFF',
-                  cursor: 'pointer',
-                  userSelect: 'none',
-                  transition: 'all 0.15s ease',
-                }}
-                onMouseEnter={(e) => {
-                  if (!isSelected) e.currentTarget.style.backgroundColor = '#F8FAFC';
-                }}
-                onMouseLeave={(e) => {
-                  if (!isSelected) e.currentTarget.style.backgroundColor = '#FFFFFF';
-                }}
+                className={isSelected ? 'sscm-option sscm-option--selected' : 'sscm-option'}
               >
                 <input
                   type="radio"
                   name="schedule_scope"
                   checked={isSelected}
                   onChange={() => setSelectedScope(item.scope)}
-                  style={{
-                    width: 18,
-                    height: 18,
-                    minWidth: 18,
-                    minHeight: 18,
-                    maxWidth: 18,
-                    maxHeight: 18,
-                    flexShrink: 0,
-                    accentColor: '#0F766E',
-                    cursor: 'pointer',
-                    margin: 0,
-                  }}
+                  className="sscm-radio"
                 />
                 <span
-                  style={{
-                    fontSize: 14.5,
-                    fontWeight: isSelected ? 600 : 500,
-                    color: isSelected ? '#0F766E' : '#1E293B',
-                    lineHeight: 1.4,
-                  }}
+                  className={isSelected ? 'sscm-option-label sscm-option-label--selected' : 'sscm-option-label'}
                 >
                   {item.title}
                 </span>
@@ -375,7 +322,7 @@ export const ScheduleScopeConfirmModal: React.FC<ScheduleScopeConfirmModalProps>
         </div>
 
         {/* Lưu ý */}
-        <div style={{ marginTop: 20, marginBottom: 24, fontSize: 13.5, color: '#334155', lineHeight: 1.5, background: '#F8FAFC', padding: '10px 14px', borderRadius: 6, border: '1px solid #E2E8F0' }}>
+        <div className="sscm-note">
           <strong>Lưu ý:</strong>{' '}
           {selectedScope === 'entire' ? (
             <span>
@@ -392,58 +339,18 @@ export const ScheduleScopeConfirmModal: React.FC<ScheduleScopeConfirmModalProps>
         </div>
 
         {/* Footer Actions */}
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'flex-end',
-            alignItems: 'center',
-            gap: 10,
-          }}
-        >
+        <div className="sscm-footer">
           <button
             type="button"
+            className="sscm-btn-cancel"
             onClick={onClose}
-            style={{
-              background: '#FFFFFF',
-              border: '1px solid #CBD5E1',
-              borderRadius: 8,
-              padding: '8px 18px',
-              fontSize: 14,
-              fontWeight: 600,
-              color: '#334155',
-              cursor: 'pointer',
-              transition: 'all 0.15s ease',
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.backgroundColor = '#F8FAFC';
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.backgroundColor = '#FFFFFF';
-            }}
           >
             Bỏ qua
           </button>
           <button
             type="button"
+            className="sscm-btn-confirm"
             onClick={handleConfirm}
-            style={{
-              background: '#0F766E',
-              border: 'none',
-              borderRadius: 8,
-              padding: '8px 22px',
-              fontSize: 14,
-              fontWeight: 600,
-              color: '#FFFFFF',
-              cursor: 'pointer',
-              boxShadow: '0 2px 4px rgba(15, 118, 110, 0.2)',
-              transition: 'all 0.15s ease',
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.backgroundColor = '#115E59';
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.backgroundColor = '#0F766E';
-            }}
           >
             Đồng ý
           </button>

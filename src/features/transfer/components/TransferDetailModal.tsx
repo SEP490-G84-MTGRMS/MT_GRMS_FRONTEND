@@ -31,31 +31,17 @@ interface TransferDetailModalProps {
   onUpdateTransfer?: (updated: TransferOrder) => void;
 }
 
-const TRANSFER_ACTION_LABELS: Record<string, string> = {
-  Created: 'Tạo phiếu',
-  Submitted: 'Gửi duyệt',
-  Dispatched: 'Xuất kho gửi',
-  Received: 'Đã nhận hàng',
-  Cancelled: 'Hủy phiếu',
-  ReturnedToSource: 'Hoàn trả kho nguồn',
-  UrgentRequestAllocated: 'Phân bổ yêu cầu khẩn',
-};
-
 const TRANSFER_STATUS_LABELS: Record<string, string> = {
-  Draft: 'Phiếu tạm',
-  Pending: 'Chờ xử lý',
+  Pending: 'Chờ xuất kho',
   InTransit: 'Đang chuyển',
   Completed: 'Hoàn tất',
   Cancelled: 'Đã hủy',
+  Returned: 'Đã hoàn trả kho nguồn',
 };
 
 const getTransferStatusDisplayLabel = (transfer: TransferOrder): string => {
   if (transfer.status === 'Completed') {
-    if (transfer.completionResult === 'Returned') return 'Đã hoàn trả kho nguồn';
-    if (transfer.completionResult === 'ReceivedWithDiscrepancy' || transfer.hasDiscrepancy) {
-      return 'Hoàn tất có chênh lệch';
-    }
-    return 'Hoàn tất';
+    return transfer.hasDiscrepancy ? 'Hoàn tất có chênh lệch' : 'Hoàn tất';
   }
   return TRANSFER_STATUS_LABELS[transfer.status] || transfer.status;
 };
@@ -105,21 +91,19 @@ export const TransferDetailModal: React.FC<TransferDetailModalProps> = ({
 
   if (!isOpen || !currentTransfer) return null;
 
-  const isReturned = currentTransfer.status === 'Completed' && currentTransfer.completionResult === 'Returned';
+  const isReturned = currentTransfer.status === 'Returned';
   const isDiscrepancy =
-    currentTransfer.status === 'Completed' &&
-    !isReturned &&
-    (currentTransfer.completionResult === 'ReceivedWithDiscrepancy' || Boolean(currentTransfer.hasDiscrepancy));
+    currentTransfer.status === 'Completed' && Boolean(currentTransfer.hasDiscrepancy);
   const showReconciliationColumns =
-    (currentTransfer.status === 'Completed' && !isReturned) ||
-    currentTransfer.items.some((it) => (it.receivedQty ?? 0) > 0 || (it.damagedQty ?? 0) > 0 || Boolean(it.note));
+    currentTransfer.status === 'Completed' ||
+    currentTransfer.items.some((it) => (it.receivedQty ?? 0) > 0 || Boolean(it.note));
 
   const handleConfirmCancel = async (reason: string) => {
     if (isSubmittingAction) return;
     setIsSubmittingAction(true);
     setActionError(null);
     try {
-      const updated = await transferService.cancel(currentTransfer.id, reason);
+      const updated = await transferService.cancel(currentTransfer.id, reason, currentTransfer.rowVersion);
       setCurrentTransfer(updated);
       onUpdateTransfer?.(updated);
     } catch (error) {
@@ -129,14 +113,12 @@ export const TransferDetailModal: React.FC<TransferDetailModalProps> = ({
     }
   };
 
-  const applyAction = async (action: 'submit' | 'dispatch') => {
+  const handleDispatch = async () => {
     if (isSubmittingAction) return;
     setIsSubmittingAction(true);
     setActionError(null);
     try {
-      const updated = action === 'submit'
-        ? await transferService.submit(currentTransfer.id)
-        : await transferService.dispatch(currentTransfer.id);
+      const updated = await transferService.dispatch(currentTransfer.id, currentTransfer.rowVersion);
       setCurrentTransfer(updated);
       onUpdateTransfer?.(updated);
     } catch (error) {
@@ -162,7 +144,7 @@ export const TransferDetailModal: React.FC<TransferDetailModalProps> = ({
     setIsSubmittingAction(true);
     setActionError(null);
     try {
-      const updated = await transferService.returnToSource(currentTransfer.id, trimmed);
+      const updated = await transferService.returnToSource(currentTransfer.id, trimmed, currentTransfer.rowVersion);
       setCurrentTransfer(updated);
       onUpdateTransfer?.(updated);
       setIsReturnPromptOpen(false);
@@ -176,10 +158,7 @@ export const TransferDetailModal: React.FC<TransferDetailModalProps> = ({
 
   const handleDuplicate = () => {
     onClose();
-    navigate(
-      window.location.pathname.startsWith('/employee') ? `${transferBasePath}/request` : `${transferBasePath}/create`,
-      { state: { duplicateFrom: currentTransfer } }
-    );
+    navigate(`${transferBasePath}/create`, { state: { duplicateFrom: currentTransfer } });
   };
   const handleExport = async () => {
     const workbook = new ExcelJS.Workbook();
@@ -200,17 +179,15 @@ export const TransferDetailModal: React.FC<TransferDetailModalProps> = ({
       'Lô',
       'HSD',
       'SL gửi',
-      'SL nhận tốt',
-      'SL hỏng (cách ly)',
-      'SL thiếu',
+      'SL nhận đạt',
+      'Chênh lệch (hỏng/thiếu)',
       'Lý do chênh lệch',
-      ...(isOwner ? ['Đơn giá', 'Thành tiền'] : []),
+      ...(isOwner ? ['Giá vốn chuyển', 'Thành tiền'] : []),
     ]);
     currentTransfer.items.forEach((item) => {
       const recv = item.receivedQty ?? 0;
-      const dmg = item.damagedQty ?? 0;
-      const shortage = currentTransfer.status === 'Completed' && !isReturned
-        ? Math.max(0, item.sentQty - recv - dmg)
+      const diff = currentTransfer.status === 'Completed'
+        ? Math.max(0, Number((item.sentQty - recv).toFixed(3)))
         : 0;
       sheet.addRow([
         item.productCode,
@@ -219,8 +196,7 @@ export const TransferDetailModal: React.FC<TransferDetailModalProps> = ({
         item.expiryDate ? formatDateVN(item.expiryDate, '') : '',
         item.sentQty,
         recv,
-        dmg,
-        shortage,
+        diff,
         item.note ?? '',
         ...(isOwner ? [item.unitPrice, item.amount] : []),
       ]);
@@ -248,10 +224,9 @@ export const TransferDetailModal: React.FC<TransferDetailModalProps> = ({
     const rowsHtml = currentTransfer.items
       .map((item, idx) => {
         const recv = item.receivedQty ?? 0;
-        const dmg = item.damagedQty ?? 0;
-        const shortage =
-          currentTransfer.status === 'Completed' && !isReturned
-            ? Math.max(0, item.sentQty - recv - dmg)
+        const diff =
+          currentTransfer.status === 'Completed'
+            ? Math.max(0, Number((item.sentQty - recv).toFixed(3)))
             : 0;
         return `
           <tr>
@@ -264,8 +239,7 @@ export const TransferDetailModal: React.FC<TransferDetailModalProps> = ({
             ${
               showReconciliationColumns
                 ? `<td style="text-align:right;">${recv}</td>
-                   <td style="text-align:right;">${dmg}</td>
-                   <td style="text-align:right;">${shortage}</td>`
+                   <td style="text-align:right;">${diff}</td>`
                 : ''
             }
             ${
@@ -322,9 +296,8 @@ export const TransferDetailModal: React.FC<TransferDetailModalProps> = ({
               <th style="width:56px;text-align:right;">SL gửi</th>
               ${
                 showReconciliationColumns
-                  ? `<th style="width:62px;text-align:right;">Nhận tốt</th>
-                     <th style="width:56px;text-align:right;">Hỏng</th>
-                     <th style="width:56px;text-align:right;">Thiếu</th>`
+                  ? `<th style="width:68px;text-align:right;">Nhận đạt</th>
+                     <th style="width:68px;text-align:right;">Chênh lệch</th>`
                   : ''
               }
               ${
@@ -343,9 +316,8 @@ export const TransferDetailModal: React.FC<TransferDetailModalProps> = ({
             <div style="display:flex;justify-content:space-between;"><span>Tổng số lượng gửi:</span><strong>${totalSent}</strong></div>
             ${
               showReconciliationColumns
-                ? `<div style="display:flex;justify-content:space-between;"><span>Tổng số lượng nhận tốt:</span><strong>${totalReceivedGood}</strong></div>
-                   ${totalDamaged > 0 ? `<div style="display:flex;justify-content:space-between;"><span>Tổng số lượng hỏng:</span><strong>${totalDamaged}</strong></div>` : ''}
-                   ${totalShortage > 0 ? `<div style="display:flex;justify-content:space-between;"><span>Tổng số lượng thiếu:</span><strong>${totalShortage}</strong></div>` : ''}`
+                ? `<div style="display:flex;justify-content:space-between;"><span>Tổng số lượng nhận đạt:</span><strong>${totalReceivedGood}</strong></div>
+                   ${totalShortage > 0 ? `<div style="display:flex;justify-content:space-between;"><span>Tổng chênh lệch (hỏng/thiếu):</span><strong>${totalShortage}</strong></div>` : ''}`
                 : ''
             }
             ${
@@ -388,16 +360,8 @@ export const TransferDetailModal: React.FC<TransferDetailModalProps> = ({
   const isTransit = currentTransfer.status === 'InTransit';
   const isSourceBranch = user?.branchId === currentTransfer.fromBranchId;
   const isDestinationBranch = user?.branchId === currentTransfer.toBranchId;
-  const isCreator = Boolean(
-    user?.id &&
-      currentTransfer.history?.some(
-        (h) =>
-          (h.action === 'Created' || h.action === 'UrgentRequestAllocated') &&
-          h.actorUserId.toLowerCase() === user.id.toLowerCase()
-      )
-  );
   const canOperateSource = isOwner || isSourceBranch;
-  const canCancelTransfer = canOperateSource || isCreator;
+  const canCancelTransfer = canOperateSource;
   const canOperateDestination = isOwner || isDestinationBranch;
 
   // Filter items
@@ -413,38 +377,37 @@ export const TransferDetailModal: React.FC<TransferDetailModalProps> = ({
 
   const totalSent = currentTransfer.items.reduce((sum, it) => sum + it.sentQty, 0);
   const totalReceivedGood = currentTransfer.items.reduce((sum, it) => sum + (it.receivedQty ?? 0), 0);
-  const totalDamaged = currentTransfer.items.reduce((sum, it) => sum + (it.damagedQty ?? 0), 0);
   const totalShortage = currentTransfer.items.reduce(
-    (sum, it) => sum + Math.max(0, it.sentQty - (it.receivedQty ?? 0) - (it.damagedQty ?? 0)),
+    (sum, it) => sum + Math.max(0, Number((it.sentQty - (it.receivedQty ?? 0)).toFixed(3))),
     0
   );
 
   const formatVnd = (amount: number): string => `${amount.toLocaleString('vi-VN')} đ`;
 
   const renderStatus = (transfer: TransferOrder) => {
+    if (transfer.status === 'Returned') {
+      return (
+        <span
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 5,
+            padding: '3px 10px',
+            borderRadius: 9999,
+            fontSize: 12,
+            fontWeight: 700,
+            backgroundColor: '#f5f3ff',
+            color: '#6d28d9',
+            border: '1px solid #ddd6fe',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          <RotateCcw size={13} /> Đã hoàn trả kho nguồn
+        </span>
+      );
+    }
     if (transfer.status === 'Completed') {
-      if (transfer.completionResult === 'Returned') {
-        return (
-          <span
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 5,
-              padding: '3px 10px',
-              borderRadius: 9999,
-              fontSize: 12,
-              fontWeight: 700,
-              backgroundColor: '#f5f3ff',
-              color: '#6d28d9',
-              border: '1px solid #ddd6fe',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            <RotateCcw size={13} /> Đã hoàn trả kho nguồn
-          </span>
-        );
-      }
-      if (transfer.completionResult === 'ReceivedWithDiscrepancy' || transfer.hasDiscrepancy) {
+      if (transfer.hasDiscrepancy) {
         return (
           <span
             style={{
@@ -473,16 +436,10 @@ export const TransferDetailModal: React.FC<TransferDetailModalProps> = ({
     }
 
     switch (transfer.status) {
-      case 'Draft':
-        return (
-          <span className="transfer-status-text draft">
-            <Clock size={13} /> Phiếu tạm
-          </span>
-        );
       case 'Pending':
         return (
           <span className="transfer-status-text pending">
-            <Clock size={13} /> Chờ xử lý
+            <Clock size={13} /> Chờ xuất kho
           </span>
         );
       case 'InTransit':
@@ -491,7 +448,7 @@ export const TransferDetailModal: React.FC<TransferDetailModalProps> = ({
             <Truck size={13} /> Đang chuyển
           </span>
         );
-      case 'Cancelled':
+      default:
         return (
           <span className="transfer-status-text cancelled">
             <Ban size={13} /> Đã hủy
@@ -501,7 +458,7 @@ export const TransferDetailModal: React.FC<TransferDetailModalProps> = ({
   };
 
   const tableColSpan =
-    (showReconciliationColumns ? 7 : 3) + (isOwner ? 2 : 0);
+    (showReconciliationColumns ? 6 : 3) + (isOwner ? 2 : 0);
 
   return (
     <>
@@ -658,23 +615,24 @@ export const TransferDetailModal: React.FC<TransferDetailModalProps> = ({
               </div>
             </div>
 
-            {currentTransfer.history && currentTransfer.history.length > 0 && (
-              <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: 16 }}>
-                <h3 style={{ margin: '0 0 10px', fontSize: 14 }}>Lịch sử xử lý</h3>
-                {currentTransfer.history.map((entry) => (
-                  <div key={entry.id} style={{ display: 'grid', gridTemplateColumns: '145px 1fr', gap: 10, padding: '7px 0', fontSize: 12.5 }}>
-                    <span style={{ color: '#64748b' }}>{formatDateTimeVN(entry.createdAt)}</span>
-                    <span>
-                      <b>{TRANSFER_ACTION_LABELS[entry.action] || entry.action}</b>
-                      {entry.actorName ? ` · ${entry.actorName}` : ''} ·{' '}
-                      {entry.fromStatus ? (TRANSFER_STATUS_LABELS[entry.fromStatus] || entry.fromStatus) : 'Khởi tạo'} →{' '}
-                      {TRANSFER_STATUS_LABELS[entry.toStatus] || entry.toStatus}
-                      {entry.reason ? ` · ${entry.reason}` : ''}
-                    </span>
-                  </div>
-                ))}
+            {/* Mốc tiến độ & Người phụ trách xuất/nhận */}
+            <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: 14, display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, fontSize: 12.5 }}>
+              <div>
+                <div style={{ color: '#64748b' }}>Lập phiếu (Chờ xuất)</div>
+                <div style={{ fontWeight: 600, color: '#0f172a' }}>{currentTransfer.transferDate}</div>
+                <div style={{ color: '#475569' }}>{currentTransfer.createdBy || '—'}</div>
               </div>
-            )}
+              <div>
+                <div style={{ color: '#64748b' }}>Xuất kho nguồn</div>
+                <div style={{ fontWeight: 600, color: '#0f172a' }}>{currentTransfer.dispatchedAt ? formatDateTimeVN(currentTransfer.dispatchedAt) : 'Chưa xuất'}</div>
+                <div style={{ color: '#475569' }}>{currentTransfer.dispatchedByName || '—'}</div>
+              </div>
+              <div>
+                <div style={{ color: '#64748b' }}>{isReturned ? 'Hoàn trả kho nguồn' : 'Nhận kho đích'}</div>
+                <div style={{ fontWeight: 600, color: '#0f172a' }}>{currentTransfer.completedAt ? formatDateTimeVN(currentTransfer.completedAt) : 'Chưa nhận'}</div>
+                <div style={{ color: '#475569' }}>{currentTransfer.receivedByName || '—'}</div>
+              </div>
+            </div>
 
             {/* Hộp Chuyển từ & Chuyển đến */}
             <div
@@ -694,7 +652,7 @@ export const TransferDetailModal: React.FC<TransferDetailModalProps> = ({
                   {currentTransfer.fromBranchName}
                 </div>
                 <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
-                  {currentTransfer.transferDate}
+                  {currentTransfer.dispatchedAt ? formatDateTimeVN(currentTransfer.dispatchedAt) : currentTransfer.transferDate}
                 </div>
               </div>
 
@@ -708,7 +666,7 @@ export const TransferDetailModal: React.FC<TransferDetailModalProps> = ({
                     ? 'Không nhận (đã hoàn trả kho nguồn)'
                     : currentTransfer.receiveDate
                       ? currentTransfer.receiveDate
-                      : `Dự kiến: ${currentTransfer.expectedDeliveryDate ? formatDateVN(currentTransfer.expectedDeliveryDate) : 'Chưa cập nhật'}`}
+                      : 'Chưa nhận'}
                 </div>
               </div>
             </div>
@@ -736,9 +694,8 @@ export const TransferDetailModal: React.FC<TransferDetailModalProps> = ({
                 </div>
                 <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
                   <span>SL gửi: <b>{totalSent}</b></span>
-                  <span>SL nhận tốt: <b style={{ color: '#15803d' }}>{totalReceivedGood}</b></span>
-                  <span>SL hỏng (cách ly): <b style={{ color: '#dc2626' }}>{totalDamaged}</b></span>
-                  <span>SL thiếu: <b style={{ color: '#c2410c' }}>{totalShortage}</b></span>
+                  <span>SL nhận đạt: <b style={{ color: '#15803d' }}>{totalReceivedGood}</b></span>
+                  <span>Chênh lệch (hỏng/thiếu): <b style={{ color: '#c2410c' }}>{totalShortage}</b></span>
                 </div>
               </div>
             )}
@@ -780,22 +737,20 @@ export const TransferDetailModal: React.FC<TransferDetailModalProps> = ({
                     <th style={{ width: 90, textAlign: 'center' }}>SL gửi</th>
                     {showReconciliationColumns && (
                       <>
-                        <th style={{ width: 95, textAlign: 'center' }}>SL nhận tốt</th>
-                        <th style={{ width: 115, textAlign: 'center' }}>SL hỏng (cách ly)</th>
-                        <th style={{ width: 85, textAlign: 'center' }}>SL thiếu</th>
+                        <th style={{ width: 95, textAlign: 'center' }}>SL nhận đạt</th>
+                        <th style={{ width: 105, textAlign: 'center' }}>Chênh lệch</th>
                         <th style={{ minWidth: 160 }}>Lý do chênh lệch</th>
                       </>
                     )}
-                    {isOwner && <th style={{ width: 130, textAlign: 'right' }}>Giá chuyển/nhận</th>}
+                    {isOwner && <th style={{ width: 130, textAlign: 'right' }}>Giá vốn chuyển</th>}
                     {isOwner && <th style={{ width: 140, textAlign: 'right' }}>Thành tiền chuyển</th>}
                   </tr>
                 </thead>
                 <tbody>
                   {filteredItems.map((it: TransferItem) => {
                     const recvQty = it.receivedQty ?? 0;
-                    const dmgQty = it.damagedQty ?? 0;
-                    const shortage = Math.max(0, it.sentQty - recvQty - dmgQty);
-                    const lineHasIssue = showReconciliationColumns && (dmgQty > 0 || shortage > 0);
+                    const shortage = Math.max(0, Number((it.sentQty - recvQty).toFixed(3)));
+                    const lineHasIssue = showReconciliationColumns && shortage > 0;
                     return (
                       <tr key={it.id} style={lineHasIssue ? { backgroundColor: '#fffbeb' } : undefined}>
                         <td>
@@ -817,11 +772,8 @@ export const TransferDetailModal: React.FC<TransferDetailModalProps> = ({
                             <td style={{ textAlign: 'center', fontWeight: 700, color: '#15803d' }}>
                               {recvQty}
                             </td>
-                            <td style={{ textAlign: 'center', fontWeight: 700, color: dmgQty > 0 ? '#dc2626' : '#64748b' }}>
-                              {dmgQty}
-                            </td>
                             <td style={{ textAlign: 'center', fontWeight: 700, color: shortage > 0 ? '#c2410c' : '#64748b' }}>
-                              {shortage}
+                              {shortage > 0 ? `-${shortage}` : '0'}
                             </td>
                             <td style={{ fontSize: 12.5, color: it.note ? '#9a3412' : '#94a3b8' }}>
                               {it.note || '—'}
@@ -866,27 +818,8 @@ export const TransferDetailModal: React.FC<TransferDetailModalProps> = ({
             >
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 <div style={{ fontSize: 13, color: '#64748b' }}>
-                  {currentTransfer.note ? `Ghi chú chuyển: ${currentTransfer.note}` : 'Chưa có ghi chú chuyển'}
+                  {currentTransfer.note ? `Ghi chú: ${currentTransfer.note}` : 'Chưa có ghi chú'}
                 </div>
-                {currentTransfer.discrepancyNote && (
-                  <div
-                    style={{
-                      fontSize: 13,
-                      color: isReturned ? '#5b21b6' : '#b45309',
-                      backgroundColor: isReturned ? '#f5f3ff' : '#fffbeb',
-                      border: `1px solid ${isReturned ? '#ddd6fe' : '#fde68a'}`,
-                      borderRadius: 10,
-                      padding: '8px 12px',
-                    }}
-                  >
-                    {isReturned ? 'Lý do hoàn trả kho nguồn' : 'Ghi chú nhận / chênh lệch'}: {currentTransfer.discrepancyNote}
-                  </div>
-                )}
-                {currentTransfer.cancelReason && (
-                  <div style={{ fontSize: 13, color: '#b91c1c', backgroundColor: '#fef2f2', border: '1px solid #fecaca', borderRadius: 10, padding: '8px 12px' }}>
-                    Lý do hủy: {currentTransfer.cancelReason}
-                  </div>
-                )}
               </div>
 
               <div
@@ -908,16 +841,11 @@ export const TransferDetailModal: React.FC<TransferDetailModalProps> = ({
                 {showReconciliationColumns && (
                   <>
                     <div>
-                      Tổng SL nhận tốt: <b style={{ color: '#15803d' }}>{totalReceivedGood}</b>
+                      Tổng SL nhận đạt: <b style={{ color: '#15803d' }}>{totalReceivedGood}</b>
                     </div>
-                    {totalDamaged > 0 && (
-                      <div>
-                        Tổng SL hỏng (cách ly): <b style={{ color: '#dc2626' }}>{totalDamaged}</b>
-                      </div>
-                    )}
                     {totalShortage > 0 && (
                       <div>
-                        Tổng SL thiếu: <b style={{ color: '#c2410c' }}>{totalShortage}</b>
+                        Tổng chênh lệch (hỏng/thiếu): <b style={{ color: '#c2410c' }}>{totalShortage}</b>
                       </div>
                     )}
                   </>
@@ -949,7 +877,7 @@ export const TransferDetailModal: React.FC<TransferDetailModalProps> = ({
           >
             {/* Trái */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              {(currentTransfer.status === 'Draft' || currentTransfer.status === 'Pending') && canCancelTransfer && (
+              {currentTransfer.status === 'Pending' && canCancelTransfer && (
                 <button
                   type="button"
                   className="btn-secondary-white"
@@ -961,13 +889,15 @@ export const TransferDetailModal: React.FC<TransferDetailModalProps> = ({
                 </button>
               )}
 
-              <button
-                type="button"
-                className="btn-secondary-white"
-                onClick={handleDuplicate}
-              >
-                <Copy size={15} /> Sao chép
-              </button>
+              {isOwner && (
+                <button
+                  type="button"
+                  className="btn-secondary-white"
+                  onClick={handleDuplicate}
+                >
+                  <Copy size={15} /> Sao chép
+                </button>
+              )}
 
               <button
                 type="button"
@@ -980,12 +910,8 @@ export const TransferDetailModal: React.FC<TransferDetailModalProps> = ({
 
             {/* Phải */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              {currentTransfer.status === 'Draft' && isOwner ? (
-                <button type="button" className="btn-primary-teal" disabled={isSubmittingAction} onClick={() => void applyAction('submit')}>
-                  <ExternalLink size={15} /> Gửi phiếu
-                </button>
-              ) : currentTransfer.status === 'Pending' && canOperateSource ? (
-                <button type="button" className="btn-primary-teal" disabled={isSubmittingAction} onClick={() => void applyAction('dispatch')}>
+              {currentTransfer.status === 'Pending' && canOperateSource ? (
+                <button type="button" className="btn-primary-teal" disabled={isSubmittingAction} onClick={() => void handleDispatch()}>
                   <Truck size={15} /> Xác nhận xuất
                 </button>
               ) : isTransit ? (

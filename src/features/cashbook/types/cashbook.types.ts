@@ -1,46 +1,37 @@
 /**
- * Cashbook & Cash Flow Management Types
- * Corresponding to Capability: cashbook
+ * Định nghĩa toàn bộ kiểu dữ liệu (TypeScript types / interfaces) cho phân hệ Sổ quỹ (Cashbook).
+ * Thiết kế hai két vật lý:
+ * - Két quầy (TILL): tài khoản CASH có isSafeDeposit = false, chỉ nhân viên thao tác trong ca POS.
+ * - Két sắt chi nhánh (SAFE): tài khoản CASH có isSafeDeposit = true, do Chủ cửa hàng quản lý.
+ * - Ngân hàng (BANK): tài khoản chuyển khoản / VietQR.
  */
 
 export type CashAccountType = 'CASH' | 'BANK';
 
+/** Chiều giao dịch trên Sổ quỹ: Thu vào, Chi ra, hoặc Bút toán điều chỉnh kiểm kê. */
 export type TransactionType = 'RECEIPT' | 'PAYMENT' | 'ADJUSTMENT';
 
-export type CounterpartyType = 'CUSTOMER' | 'SUPPLIER' | 'EMPLOYEE' | 'TAX_AUTHORITY' | 'INTERNAL' | 'OTHER';
-export type CashbookTaxTreatment =
-  | 'ReviewRequired'
-  | 'TaxableRevenue'
-  | 'NonTaxableReceipt'
-  | 'DeductibleExpense'
-  | 'NonDeductibleExpense'
-  | 'TaxPayment'
-  | 'InternalTransfer';
+/** Nhóm đối tượng nộp / nhận tiền trên phiếu thu chi. */
+export type CounterpartyType =
+  | 'CUSTOMER'
+  | 'SUPPLIER'
+  | 'EMPLOYEE'
+  | 'TAX_AUTHORITY'
+  | 'INTERNAL'
+  | 'OTHER';
 
-export type ReferenceDocType =
-  | 'POS_ORDER'
-  | 'SERVICE_EXPENSE'
-  | 'PURCHASE_ORDER'
-  | 'DEBT_PAYMENT'
-  | 'TAX_PAYMENT'
-  | 'INTERNAL_TRANSFER'
-  | 'MANUAL'
-  | 'AUDIT'
-  | 'CASH_TRANSIT'
-  | 'COMPENSATING';
+/** Bộ lọc tab quỹ trên giao diện Sổ quỹ. */
+export type FundFilter = 'ALL' | 'CASH' | 'TILL' | 'SAFE' | 'BANK';
 
-export type SourceModuleName =
-  | 'POS'
-  | 'POS_RETAIL'
-  | 'CRM_DEBT'
-  | 'SERVICE_OPEX'
-  | 'TAX_SNAPSHOT'
-  | 'INTERNAL_TRANSFER'
-  | 'SUPPLIER_PO'
-  | 'PAYROLL'
-  | 'MANUAL'
-  | 'CASHBOOK_MANUAL';
+/** Giá trị chọn quỹ trên thanh lọc Sổ quỹ. */
+export type CashbookFundTab = 'ALL' | 'TILL' | 'SAFE' | 'BANK';
 
+/** Bộ lọc trạng thái tính thuế HKD. */
+export type AccountingModeFilter = 'ALL' | 'INCLUDED' | 'EXCLUDED';
+
+/**
+ * Tài khoản quỹ (ánh xạ từ bảng FinanceAccounts ở Backend).
+ */
 export interface CashAccount {
   id: string;
   branchId: string;
@@ -52,13 +43,17 @@ export interface CashAccount {
   accountHolderName?: string;
   accountNumber?: string;
   currentBalance: number;
-  initialBalance: number;
   isActive: boolean;
-  currency: string;
-  isSafeDeposit?: boolean; // True for store owner's safe box
-  isDefault?: boolean; // True for primary business bank account (VietQR)
+  /** true = Két sắt chủ (Safe), false = Két quầy thu ngân (Till) */
+  isSafeDeposit?: boolean;
+  /** true = Tài khoản ngân hàng mặc định sinh mã VietQR */
+  isDefault?: boolean;
 }
 
+/**
+ * Một dòng bút toán Sổ quỹ hiển thị trên bảng và modal chi tiết
+ * (ánh xạ từ CashbookEntryResponse của Backend).
+ */
 export interface LedgerTransaction {
   id: string;
   transactionCode: string;
@@ -69,36 +64,35 @@ export interface LedgerTransaction {
   category: string;
   amount: number;
   balanceAfter: number;
-  counterpartyType: CounterpartyType;
+  counterpartyType: CounterpartyType | null;
   counterpartyName: string;
   description: string;
-  referenceDocType: ReferenceDocType;
   referenceDocId?: string;
   sourceId?: string | null;
-  sourceModuleName?: SourceModuleName;
-  sourceType?: string;
+  sourceType: string;
   categoryCode?: string;
-  financialNature?: string;
-  taxTreatment?: CashbookTaxTreatment;
-  taxTreatmentReason?: string;
-  linkedTransactionId?: string;
-  isAutomated: boolean;
+  /** Cờ xác định bút toán có tính vào thuế HKD hay không (khớp 1-1 với CashbookEntryResponse.isTaxApplicable). */
+  isTaxApplicable: boolean;
+  operationId?: string | null;
+  shiftId?: string | null;
+  /** Tên người lập phiếu do Backend tra từ bảng Users (trả rỗng nếu hệ thống tự sinh). */
   createdBy: string;
-  createdAt: string; // ISO string
+  createdAt: string;
 
-  // Immutable Ledger Poka-yoke attributes
+  // Thuộc tính sổ bất biến (append-only): không xóa phiếu gốc, chỉ ghi thêm bút toán đảo
   isVoided?: boolean;
   isCompensating?: boolean;
-  originalEntryId?: string;
-  voidReason?: string;
+  reversedEntryId?: string | null;
 }
 
+/** Bộ tham số lọc gửi lên API GET /api/cashbook/entries. */
 export interface CashbookFilterParams {
   branchId?: string;
   accountId?: string;
+  fundType?: FundFilter;
+  accountingMode?: AccountingModeFilter;
   transactionType?: TransactionType | 'ALL';
   sourceType?: string;
-  datePeriod?: 'today' | 'last_7_days' | 'this_month' | 'last_month' | 'custom' | 'all';
   startDate?: string;
   endDate?: string;
   searchQuery?: string;
@@ -106,82 +100,41 @@ export interface CashbookFilterParams {
   status?: 'ALL' | 'ACTIVE' | 'VOIDED' | 'COMPENSATING';
 }
 
-export interface CreateReceiptDTO {
+/**
+ * Cấu trúc chung cho payload lập Phiếu thu / Phiếu chi thủ công gửi lên Backend.
+ * Chỉ giữ đúng các trường mà API POST /cashbook/receipts và /cashbook/payments thực sự nhận.
+ */
+export interface CreateVoucherDTO {
   accountId: string;
   amount: number;
   category: string;
-  counterpartyType: CounterpartyType;
-  counterpartyName: string;
-  description: string;
   categoryCode: string;
-  taxTreatment?: CashbookTaxTreatment;
-  taxTreatmentReason?: string;
-  referenceDocType?: ReferenceDocType;
-  referenceDocId?: string;
-  sourceModuleName?: SourceModuleName;
-  isAutomated?: boolean;
+  counterpartyType: CounterpartyType;
+  counterpartyName?: string;
+  description: string;
+  /** true = Tính vào thuế HKD (Thu -> doanh thu chịu thuế, Chi -> chi phí được trừ). */
+  isTaxApplicable: boolean;
+  entryCode?: string;
+  occurredAtUtc?: string;
+  referenceCode?: string;
 }
 
-export interface CreatePaymentDTO {
-  accountId: string;
-  amount: number;
-  category: string;
-  counterpartyType: CounterpartyType;
-  counterpartyName: string;
-  description: string;
-  categoryCode: string;
-  taxTreatment?: CashbookTaxTreatment;
-  taxTreatmentReason?: string;
-  referenceDocType?: ReferenceDocType;
-  referenceDocId?: string;
-  sourceModuleName?: SourceModuleName;
-  isAutomated?: boolean;
-  branchId?: string;
-}
+/** Payload lập Phiếu thu (dùng chung cấu trúc chuẩn CreateVoucherDTO). */
+export type CreateReceiptDTO = CreateVoucherDTO;
 
+/** Payload lập Phiếu chi (dùng chung cấu trúc chuẩn CreateVoucherDTO). */
+export type CreatePaymentDTO = CreateVoucherDTO;
+
+/** Payload chuyển quỹ nội bộ giữa hai tài khoản quỹ bất kỳ (khớp TransferFundRequest). */
 export interface FundTransferDTO {
   fromAccountId: string;
   toAccountId: string;
   amount: number;
-  transferFee?: number;
   note?: string;
-  performedBy?: string;
 }
 
-export interface CashbookSummaryKPI {
-  totalOpeningBalance: number;
-  totalReceipts: number;
-  totalPayments: number;
-  totalClosingBalance: number;
-  totalCashInDrawers: number;
-  totalBankDeposits: number;
-  totalSafeDepositBalance?: number;
-}
-
-export interface TriageItem {
-  id: string;
-  voucherCode: string;
-  referenceCode?: string;
-  category: string;
-  beneficiaryName?: string;
-  description?: string;
-  amount: number;
-  status: string;
-  paymentSourceType?: string;
-  branchName?: string;
-  nature: string | number;
-  suspiciousReason?: string;
-  isTaxDeductible?: boolean;
-  createdBy?: string;
-  note?: string;
-  expenseDate: string;
-}
-
-export interface ResolveTriageDTO {
-  nature: number;
-  isTaxDeductible: boolean;
-  category?: string;
-  resolutionNote: string;
-  resolutionAction?: 'CLASSIFY' | 'DISMISS_PERSONAL';
-  receiptCategoryCode?: 'OFF_POS_SALE' | 'OWNER_DEPOSIT' | 'BANK_INTEREST' | 'INTERNAL_REIMBURSEMENT';
+/** Kết quả chuyển quỹ nội bộ: cặp bút toán Chi ở quỹ nguồn và Thu ở quỹ đích. */
+export interface FundTransferResult {
+  payment: LedgerTransaction;
+  receipt: LedgerTransaction;
 }

@@ -11,7 +11,7 @@ interface StatusToggleProps {
   style?: CSSProperties;
 }
 
-/** Toggle xanh dương giống màn sản phẩm theo NCC / store product. */
+/** Hiển thị công tắc trạng thái và gửi giá trị mới qua callback; không tự lưu backend. */
 export const StatusToggle: FC<StatusToggleProps> = ({
   checked,
   onChange,
@@ -41,7 +41,7 @@ export const StatusToggle: FC<StatusToggleProps> = ({
       style={{
         width: 52,
         height: 28,
-        borderRadius: 999,
+        borderRadius: 6,
         border: 'none',
         padding: 3,
         cursor: disabled ? 'not-allowed' : 'pointer',

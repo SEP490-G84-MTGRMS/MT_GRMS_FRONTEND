@@ -1,5 +1,9 @@
 import type { PayslipDetailedRecord } from '../../types';
+import { groupPayslipAllowanceItems } from '../../api/payslipApi';
 
+/**
+ * Escape các ký tự đặc biệt HTML để tránh lỗi hiển thị hoặc XSS khi chèn dữ liệu vào mẫu in phiếu lương.
+ */
 const escapeHtml = (value: string): string =>
   value
     .replace(/&/g, '&amp;')
@@ -8,12 +12,21 @@ const escapeHtml = (value: string): string =>
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 
+/**
+ * Định dạng số tiền làm tròn sang chuỗi có dấu phẩy phân tách hàng nghìn theo chuẩn `en-US`.
+ */
 const formatCurrency = (num?: number | null): string =>
   Math.round(num || 0).toLocaleString('en-US');
 
+/**
+ * Định dạng số thực sang chuỗi cố định 2 chữ số thập phân (dùng cho ngày công, giờ làm, giờ OT).
+ */
 const formatDecimal = (num?: number | null): string =>
   Number(num || 0).toFixed(2);
 
+/**
+ * Chuyển đổi kỳ lương dạng `YYYY-MM` sang định dạng hiển thị `MM/YYYY`.
+ */
 const formatPeriodMonth = (periodMonth?: string): string => {
   if (!periodMonth) return '';
   const parts = periodMonth.split('-');
@@ -27,15 +40,26 @@ export interface PrintPayslipOptions {
   paidAmount?: number;
 }
 
+/**
+ * Sinh chuỗi tài liệu HTML hoàn chỉnh (kèm CSS khổ A4 và script tự động gọi `window.print()`)
+ * để in phiếu lương nhân viên gồm thông tin nhân sự, thu nhập, giảm trừ, thanh toán và tổng hợp công.
+ */
 export const buildPayslipPrintHtml = (
   payslip: PayslipDetailedRecord,
   options?: PrintPayslipOptions
 ): string => {
   const periodLabel = formatPeriodMonth(payslip.periodMonth);
-  const salaryRate = payslip.baseRate ?? payslip.contractBaseSalary ?? 0;
+  const salaryRate = payslip.baseRate ?? 0;
+  const { allowanceItems, bonusItems, penaltyItems } = groupPayslipAllowanceItems(payslip);
   const allowanceTotal =
     payslip.totalAllowance ??
-    (payslip.lunchAllowance || 0) + (payslip.travelAllowance || 0);
+    allowanceItems.reduce((sum, item) => sum + (item.amount || 0), 0);
+  const bonusTotal =
+    payslip.totalBonus ??
+    bonusItems.reduce((sum, item) => sum + (item.amount || 0), 0);
+  const penaltyTotal =
+    payslip.totalPenalty ??
+    penaltyItems.reduce((sum, item) => sum + (item.amount || 0), 0);
 
   const paidAmount =
     options?.paidAmount !== undefined
@@ -45,7 +69,43 @@ export const buildPayslipPrintHtml = (
         : 0;
   const remainingAmount = Math.max(0, (payslip.netSalary || 0) - paidAmount);
 
-  const subDeductions: Array<{ idx: string; label: string; amount: number }> = [];
+  const allowanceDetailRows = allowanceItems
+    .map(
+      (item) => `
+      <tr class="sub-item-row">
+        <td class="col-stt"></td>
+        <td class="col-label sub-item-label">- ${escapeHtml(item.name)}</td>
+        <td class="col-amount">${formatCurrency(item.amount)}</td>
+      </tr>`
+    )
+    .join('');
+
+  const bonusSectionRows =
+    bonusTotal > 0 || bonusItems.length > 0
+      ? `
+        <tr>
+          <td class="col-stt">4</td>
+          <td class="col-label bold-item">Thưởng</td>
+          <td class="col-amount">${formatCurrency(bonusTotal)}</td>
+        </tr>
+        ${bonusItems
+          .map(
+            (item) => `
+        <tr class="sub-item-row">
+          <td class="col-stt"></td>
+          <td class="col-label sub-item-label">- ${escapeHtml(item.name)}</td>
+          <td class="col-amount">${formatCurrency(item.amount)}</td>
+        </tr>`
+          )
+          .join('')}`
+      : '';
+
+  const subDeductions: Array<{
+    idx: string;
+    label: string;
+    amount: number;
+    details?: Array<{ name: string; amount: number }>;
+  }> = [];
   if ((payslip.socialInsurance || 0) > 0) {
     subDeductions.push({
       idx: String(subDeductions.length + 1),
@@ -53,18 +113,19 @@ export const buildPayslipPrintHtml = (
       amount: payslip.socialInsurance || 0,
     });
   }
+  if (penaltyTotal > 0 || penaltyItems.length > 0) {
+    subDeductions.push({
+      idx: String(subDeductions.length + 1),
+      label: 'Phạt / Khấu trừ',
+      amount: penaltyTotal,
+      details: penaltyItems.map((p) => ({ name: p.name, amount: p.amount })),
+    });
+  }
   if ((payslip.advanceDeduction || 0) > 0) {
     subDeductions.push({
       idx: String(subDeductions.length + 1),
       label: 'Trừ tạm ứng',
       amount: payslip.advanceDeduction || 0,
-    });
-  }
-  if ((payslip.violationDeduction || 0) > 0) {
-    subDeductions.push({
-      idx: String(subDeductions.length + 1),
-      label: 'Giảm trừ vi phạm',
-      amount: payslip.violationDeduction || 0,
     });
   }
 
@@ -75,7 +136,16 @@ export const buildPayslipPrintHtml = (
         <td class="col-stt">${d.idx}</td>
         <td class="col-label">${escapeHtml(d.label)}</td>
         <td class="col-amount">${formatCurrency(d.amount)}</td>
+      </tr>${(d.details || [])
+        .map(
+          (item) => `
+      <tr class="sub-item-row">
+        <td class="col-stt"></td>
+        <td class="col-label sub-item-label">- ${escapeHtml(item.name)}</td>
+        <td class="col-amount">${formatCurrency(item.amount)}</td>
       </tr>`
+        )
+        .join('')}`
     )
     .join('');
 
@@ -178,6 +248,14 @@ export const buildPayslipPrintHtml = (
       .main-table tr.section-row td.col-amount {
         font-weight: 700;
       }
+      .main-table tr.sub-item-row td {
+        color: #475569;
+        font-size: 11px;
+        padding: 4px 10px;
+      }
+      .main-table td.sub-item-label {
+        padding-left: 22px;
+      }
       .summary-table {
         width: 100%;
         border-collapse: collapse;
@@ -278,6 +356,8 @@ export const buildPayslipPrintHtml = (
           <td class="col-label bold-item">Phụ cấp</td>
           <td class="col-amount">${formatCurrency(allowanceTotal)}</td>
         </tr>
+        ${allowanceDetailRows}
+        ${bonusSectionRows}
         <tr class="section-row">
           <td class="col-stt">II</td>
           <td class="col-label">Các khoản giảm trừ</td>
@@ -360,6 +440,10 @@ export const buildPayslipPrintHtml = (
 </html>`;
 };
 
+/**
+ * Mở cửa sổ in riêng với mẫu HTML phiếu lương đã dựng và kích hoạt hộp thoại in của trình duyệt
+ * (dự phòng gọi `window.print()` nếu trình duyệt chặn popup).
+ */
 export const printPayslipForm = (
   payslip: PayslipDetailedRecord,
   options?: PrintPayslipOptions

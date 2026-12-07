@@ -6,11 +6,9 @@ import { TransferListPage } from '../pages/TransferListPage';
 import { CreateTransferPage } from '../pages/CreateTransferPage';
 import { ReceiveTransferPage } from '../pages/ReceiveTransferPage';
 import { TransferDetailPage } from '../pages/TransferDetailPage';
-import { CreateUrgentTransferRequestPage } from '../pages/CreateUrgentTransferRequestPage';
 import { transferService } from '../services/transferService';
 import type { TransferOrder } from '../types';
 
-// Mock transferService
 vi.mock('../services/transferService', () => ({
   getTransferErrorMessage: (err: unknown) => (err instanceof Error ? err.message : 'Lỗi'),
   transferService: {
@@ -18,14 +16,10 @@ vi.mock('../services/transferService', () => ({
     products: vi.fn(),
     batches: vi.fn(),
     stockBatches: vi.fn(),
-    availableUrgentProducts: vi.fn(),
-    previewUrgentAllocation: vi.fn(),
-    createUrgentRequest: vi.fn(),
     list: vi.fn(),
     get: vi.fn(),
     getById: vi.fn(),
     create: vi.fn(),
-    submit: vi.fn(),
     dispatch: vi.fn(),
     receive: vi.fn(),
     cancel: vi.fn(),
@@ -33,7 +27,6 @@ vi.mock('../services/transferService', () => ({
   },
 }));
 
-// Mock useAuthStore
 vi.mock('../../../stores/useAuthStore', () => ({
   useAuthStore: vi.fn((selector) =>
     selector({
@@ -47,7 +40,7 @@ vi.mock('../../../stores/useAuthStore', () => ({
   ),
 }));
 
-describe('INTEGRATION TEST SUITE – Transfer Management (FE-15)', () => {
+describe('INTEGRATION TEST SUITE – Transfer Management (FE-15 Single Flow)', () => {
   const mockBranches = [
     { id: 'branch-01', code: 'CN01', name: 'Kho Tổng Trung Tâm', address: 'Số 1', phone: '0901234567' },
     { id: 'branch-02', code: 'CN02', name: 'Chi nhánh Quận 1', address: 'Số 2', phone: '0907654321' },
@@ -62,14 +55,18 @@ describe('INTEGRATION TEST SUITE – Transfer Management (FE-15)', () => {
       toBranchId: 'branch-02',
       toBranchName: 'Chi nhánh Quận 1',
       createdBy: 'Nguyễn Quản Lý',
+      dispatchedByName: 'Thủ kho A',
+      createdAt: '2026-11-14T08:30:00Z',
       transferDate: '14/11/2026 08:30:00',
-      expectedDeliveryDate: '15/11/2026',
       status: 'InTransit',
+      hasDiscrepancy: false,
+      rowVersion: 2,
       totalAmount: 540000,
       note: 'Chuyển hàng định kỳ',
       items: [
         {
           id: 'item-01',
+          sourceBranchStockId: 'bs-01',
           productId: 'prod-01',
           productCode: 'SP-BIA',
           productName: 'Bia Heineken Sleek',
@@ -93,13 +90,17 @@ describe('INTEGRATION TEST SUITE – Transfer Management (FE-15)', () => {
       toBranchId: 'branch-02',
       toBranchName: 'Chi nhánh Quận 1',
       createdBy: 'Nguyễn Quản Lý',
+      createdAt: '2026-11-14T09:00:00Z',
       transferDate: '14/11/2026 09:00:00',
-      status: 'Draft',
+      status: 'Pending',
+      hasDiscrepancy: false,
+      rowVersion: 1,
       totalAmount: 160000,
-      note: 'Phiếu nháp mì gói',
+      note: 'Phiếu chờ xuất mì gói',
       items: [
         {
           id: 'item-02',
+          sourceBranchStockId: 'bs-02',
           productId: 'prod-02',
           productCode: 'SP-MI',
           productName: 'Mì Omachi Sườn Hầm',
@@ -128,39 +129,31 @@ describe('INTEGRATION TEST SUITE – Transfer Management (FE-15)', () => {
     });
   });
 
-  // =========================================================================
-  // FLOW 1: TransferListPage Integration
-  // =========================================================================
   describe('1. TransferListPage Integration Flow', () => {
-    it('TC-INT-01: Loads branches and transfer list, renders status badges and amounts', async () => {
+    it('TC-INT-01: Loads branches and transfer list, renders 5-status badges without Draft', async () => {
       render(
         <MemoryRouter>
           <TransferListPage />
         </MemoryRouter>
       );
 
-      // Verify API was called
       await waitFor(() => {
         expect(transferService.branches).toHaveBeenCalledTimes(1);
         expect(transferService.list).toHaveBeenCalledTimes(1);
       });
 
-      // Verify list rendering
       await waitFor(() => {
         expect(screen.getByText('TRF-20261114-001')).toBeInTheDocument();
         expect(screen.getByText('TRF-20261114-002')).toBeInTheDocument();
       });
 
-      // Verify branch names are displayed
       expect(screen.getAllByText('Kho Tổng Trung Tâm').length).toBeGreaterThan(0);
       expect(screen.getAllByText('Chi nhánh Quận 1').length).toBeGreaterThan(0);
-
-      // Verify Status tags
       expect(screen.getAllByText('Đang chuyển').length).toBeGreaterThan(0);
-      expect(screen.getAllByText('Phiếu tạm').length).toBeGreaterThan(0);
+      expect(screen.getAllByText('Chờ xuất kho').length).toBeGreaterThan(0);
     });
 
-    it('TC-INT-01b: Filters transfers by note keyword via server search and resets filters correctly', async () => {
+    it('TC-INT-01b: Filters transfers by note keyword via server search and resets filters', async () => {
       vi.mocked(transferService.list).mockImplementation(async (params?: Record<string, unknown>) => {
         const kw = typeof params?.search === 'string' ? params.search.trim().toLowerCase() : '';
         const filtered = kw
@@ -184,11 +177,10 @@ describe('INTEGRATION TEST SUITE – Transfer Management (FE-15)', () => {
         expect(screen.getByText('TRF-20261114-002')).toBeInTheDocument();
       });
 
-      // Search by note "mì gói"
-      const searchInput = screen.getByPlaceholderText('Mã phiếu, ghi chú...');
-      fireEvent.change(searchInput, { target: { value: 'mì gói' } });
-      const searchBtn = screen.getByText('Tìm kiếm');
-      fireEvent.click(searchBtn);
+      fireEvent.change(screen.getByPlaceholderText('Mã phiếu, ghi chú...'), {
+        target: { value: 'mì gói' },
+      });
+      fireEvent.click(screen.getByText('Tìm kiếm'));
 
       await waitFor(() => {
         expect(transferService.list).toHaveBeenCalledWith(
@@ -198,9 +190,7 @@ describe('INTEGRATION TEST SUITE – Transfer Management (FE-15)', () => {
         expect(screen.getByText('TRF-20261114-002')).toBeInTheDocument();
       });
 
-      // Click Reset
-      const resetBtn = screen.getByText('Đặt lại');
-      fireEvent.click(resetBtn);
+      fireEvent.click(screen.getByText('Đặt lại'));
 
       await waitFor(() => {
         expect(screen.getByText('TRF-20261114-001')).toBeInTheDocument();
@@ -225,7 +215,7 @@ describe('INTEGRATION TEST SUITE – Transfer Management (FE-15)', () => {
       });
     });
 
-    it('TC-INT-02: Clicking on transfer row opens TransferDetailModal with correct details', async () => {
+    it('TC-INT-02: Clicking on transfer row opens TransferDetailModal with details', async () => {
       render(
         <MemoryRouter>
           <TransferListPage />
@@ -236,27 +226,21 @@ describe('INTEGRATION TEST SUITE – Transfer Management (FE-15)', () => {
         expect(screen.getByText('TRF-20261114-001')).toBeInTheDocument();
       });
 
-      // Click on row
-      const rowItem = screen.getByText('TRF-20261114-001');
-      fireEvent.click(rowItem);
+      fireEvent.click(screen.getByText('TRF-20261114-001'));
 
-      // Detail Modal should open and show product
       await waitFor(() => {
         expect(screen.getAllByText('Bia Heineken Sleek').length).toBeGreaterThan(0);
       });
-
       expect(screen.getByText(/L01/)).toBeInTheDocument();
     });
   });
 
-  // =========================================================================
-  // FLOW 2: CreateTransferPage Integration
-  // =========================================================================
   describe('2. CreateTransferPage Integration Flow', () => {
-    it('TC-INT-03: Loads branches and products, validates source and destination branch selection', async () => {
+    it('TC-INT-03: Loads branches and products for Store Owner single-flow transfer creation', async () => {
       vi.mocked(transferService.products).mockResolvedValue([
         {
           id: 'prod-01',
+          sourceBranchStockId: 'bs-01',
           productId: 'prod-01',
           productCode: 'SP-BIA',
           productName: 'Bia Heineken Sleek',
@@ -267,49 +251,64 @@ describe('INTEGRATION TEST SUITE – Transfer Management (FE-15)', () => {
           unitPrice: 18000,
           amount: 18000,
           hasBatchManagement: true,
-          batches: [{ id: 'b1', batchNumber: 'L01', expiryDate: '2027-01-01', onHand: 100, isExpired: false }],
+          sellRawByWeight: false,
+          batches: [
+            {
+              id: 'bs-01',
+              branchStockId: 'bs-01',
+              productId: 'prod-01',
+              batchNumber: 'L01',
+              expiryDate: '2027-01-01',
+              onHand: 100,
+              isExpired: false,
+            },
+          ],
         },
       ]);
       vi.mocked(transferService.batches).mockResolvedValue([
-        { id: 'b1', productId: 'prod-01', batchNumber: 'L01', expiryDate: '2027-01-01', onHand: 100, isExpired: false },
+        {
+          id: 'bs-01',
+          branchStockId: 'bs-01',
+          productId: 'prod-01',
+          batchNumber: 'L01',
+          expiryDate: '2027-01-01',
+          onHand: 100,
+          isExpired: false,
+        },
       ]);
 
       render(
-        <MemoryRouter initialEntries={['/transfers/create']}>
+        <MemoryRouter initialEntries={['/store-owner/transfers/create']}>
           <Routes>
-            <Route path="/transfers/create" element={<CreateTransferPage />} />
+            <Route path="/store-owner/transfers/create" element={<CreateTransferPage />} />
           </Routes>
         </MemoryRouter>
       );
 
-      // Initial branches loaded
       await waitFor(() => {
         expect(transferService.branches).toHaveBeenCalled();
       });
-
       expect(screen.getAllByText('Chuyển hàng').length).toBeGreaterThan(0);
     });
   });
 
-  // =========================================================================
-  // FLOW 3: ReceiveTransferPage Integration
-  // =========================================================================
   describe('3. ReceiveTransferPage Integration Flow', () => {
-    it('TC-INT-04: Loads In-Transit transfer details and submits receive confirmation', async () => {
+    it('TC-INT-04: Loads InTransit transfer and submits partial receipt with note and rowVersion', async () => {
       vi.mocked(transferService.receive).mockResolvedValue({
         ...mockTransfers[0],
         status: 'Completed',
+        hasDiscrepancy: true,
+        rowVersion: 3,
       });
 
       render(
-        <MemoryRouter initialEntries={['/transfers/trf-001/receive']}>
+        <MemoryRouter initialEntries={['/store-owner/transfers/trf-001/receive']}>
           <Routes>
-            <Route path="/transfers/:id/receive" element={<ReceiveTransferPage />} />
+            <Route path="/store-owner/transfers/:id/receive" element={<ReceiveTransferPage />} />
           </Routes>
         </MemoryRouter>
       );
 
-      // Verify transfer details loaded
       await waitFor(() => {
         expect(transferService.get).toHaveBeenCalledWith('trf-001');
       });
@@ -318,26 +317,27 @@ describe('INTEGRATION TEST SUITE – Transfer Management (FE-15)', () => {
       expect(screen.getByText('Bia Heineken Sleek')).toBeInTheDocument();
 
       fireEvent.change(screen.getByLabelText('SL nhận Bia Heineken Sleek'), { target: { value: '29' } });
-      fireEvent.change(screen.getByLabelText('SL hỏng Bia Heineken Sleek'), { target: { value: '1' } });
-      fireEvent.change(screen.getByLabelText('Lý do chênh lệch Bia Heineken Sleek'), { target: { value: 'Móp khi vận chuyển' } });
-      fireEvent.change(screen.getByPlaceholderText('Nhập lý do chênh lệch nhận hàng...'), { target: { value: 'Kiểm nhận có 1 lon hỏng' } });
+      fireEvent.change(screen.getByLabelText('Lý do chênh lệch Bia Heineken Sleek'), {
+        target: { value: 'Móp 1 lon khi vận chuyển' },
+      });
+      fireEvent.change(screen.getByPlaceholderText('Nhập lý do chênh lệch nhận hàng...'), {
+        target: { value: 'Kiểm nhận thiếu 1 lon' },
+      });
       fireEvent.click(screen.getByRole('button', { name: 'Nhận hàng' }));
 
       await waitFor(() => {
         expect(transferService.receive).toHaveBeenCalledWith(
           'trf-001',
-          [expect.objectContaining({ receivedQty: 29, damagedQty: 1, note: 'Móp khi vận chuyển' })],
-          'Kiểm nhận có 1 lon hỏng'
+          [expect.objectContaining({ receivedQty: 29, note: 'Móp 1 lon khi vận chuyển' })],
+          'Kiểm nhận thiếu 1 lon',
+          2
         );
       });
     });
   });
 
-  // =========================================================================
-  // FLOW 4: TransferDetailPage & CreateUrgentTransferRequestPage (BUG-036/062/063)
-  // =========================================================================
-  describe('4. TransferDetailPage & Urgent Transfer Request Flow', () => {
-    it('TC-INT-05: TransferDetailPage shows error alert and retry button on load failure', async () => {
+  describe('4. TransferDetailPage Integration Flow', () => {
+    it('TC-INT-05: Shows error alert and retry button on load failure', async () => {
       vi.mocked(transferService.get).mockRejectedValueOnce(new Error('Không thể kết nối máy chủ'));
 
       render(
@@ -353,81 +353,6 @@ describe('INTEGRATION TEST SUITE – Transfer Management (FE-15)', () => {
       });
       expect(screen.getByRole('button', { name: /Quay lại danh sách điều chuyển/i })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /Thử lại/i })).toBeInTheDocument();
-    });
-
-    it('TC-INT-06: CreateUrgentTransferRequestPage calls availableUrgentProducts and sends relatedOrderCode', async () => {
-      vi.mocked(transferService.availableUrgentProducts).mockResolvedValue([
-        {
-          productId: 'prod-01',
-          productCode: 'SP-BIA',
-          productName: 'Bia Heineken Sleek',
-          baseUnit: 'Lon',
-          totalAvailableQuantity: 48,
-        },
-      ]);
-      vi.mocked(transferService.previewUrgentAllocation).mockResolvedValue({
-        toBranchId: 'branch-01',
-        isFullyAllocated: true,
-        totals: [
-          {
-            productId: 'prod-01',
-            productCode: 'SP-BIA',
-            productName: 'Bia Heineken Sleek',
-            requestedQuantity: 1,
-            allocatedQuantity: 1,
-            shortageQuantity: 0,
-            unit: 'Lon',
-          },
-        ],
-        sources: [
-          {
-            fromBranchId: 'branch-02',
-            fromBranchName: 'Chi nhánh Quận 1',
-            items: [
-              {
-                productId: 'prod-01',
-                productCode: 'SP-BIA',
-                productName: 'Bia Heineken Sleek',
-                requestedQuantity: 1,
-                allocatedQuantity: 1,
-                shortageQuantity: 0,
-                unit: 'Lon',
-              },
-            ],
-          },
-        ],
-      });
-
-      render(
-        <MemoryRouter initialEntries={['/employee/transfers/request']}>
-          <Routes>
-            <Route path="/employee/transfers/request" element={<CreateUrgentTransferRequestPage />} />
-          </Routes>
-        </MemoryRouter>
-      );
-
-      await waitFor(() => {
-        expect(transferService.availableUrgentProducts).toHaveBeenCalledWith('branch-01');
-      });
-      expect(transferService.products).not.toHaveBeenCalled();
-
-      const searchInput = await screen.findByPlaceholderText('Nhập mã hoặc tên sản phẩm');
-      fireEvent.change(searchInput, { target: { value: 'Bia' } });
-      fireEvent.click(screen.getByText(/Bia Heineken Sleek/));
-
-      const orderInput = screen.getByPlaceholderText(/HD261124001/i);
-      fireEvent.change(orderInput, { target: { value: 'HD261125001' } });
-      fireEvent.click(screen.getByRole('button', { name: /Xem phương án phân bổ/i }));
-
-      await waitFor(() => {
-        expect(transferService.previewUrgentAllocation).toHaveBeenCalledWith(
-          expect.objectContaining({
-            toBranchId: 'branch-01',
-            relatedOrderCode: 'HD261125001',
-            relatedOrderId: undefined,
-          })
-        );
-      });
     });
   });
 });

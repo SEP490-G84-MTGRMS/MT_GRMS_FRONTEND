@@ -1,24 +1,21 @@
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { useBranchScope } from '../../../hooks/useBranchScope';
+import { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
 import type { FC } from 'react';
-import { Link } from 'react-router-dom';
-import { Building2, Package, Store, Plus, Loader2 } from 'lucide-react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { Building2, Plus, Loader2 } from 'lucide-react';
 import { useAuthStore } from '../../../stores/useAuthStore';
 import type {
   SupplierSummary,
   SupplierFilterState,
-  CreateSupplierInput,
-  UpdateBasicSupplierInput,
 } from '../types/supplier.types';
 import { SupplierFilterBar } from '../components/SupplierFilterBar';
 import { SupplierTable } from '../components/SupplierTable';
 import { CreateSupplierModal } from '../components/CreateSupplierModal';
 import { EditSupplierModal } from '../components/EditSupplierModal';
-import { SupplierDetailPage } from './SupplierDetailPage';
 import { AdminToast, type ToastState } from '../../admin/components';
 import { supplierApi } from '../api/supplierApi';
 import {
   exportSuppliersToExcel,
-  formatDeliveryDaysForExcel,
   type SupplierExportDeliveryInfo,
 } from '../lib/supplierExcelExporter';
 import '../../purchase-order/purchase-order.css';
@@ -34,35 +31,49 @@ const DEFAULT_FILTERS: SupplierFilterState = {
   names: [],
   contactPersons: [],
   phones: [],
-  supplierType: '',
   debtStatus: '',
-  ratingFilter: '',
+
   status: '',
   pageIndex: 1,
   pageSize: 15,
 };
 
+/** Điều phối màn hình danh sách NCC: tải dữ liệu backend, tìm kiếm, phân trang, thêm/sửa, đổi trạng thái và xuất Excel. */
 export const SupplierListPage: FC = () => {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { scopedBranchId } = useBranchScope();
   const role = useAuthStore((s) => s.user?.role);
   const currentUserFullName = useAuthStore((s) => s.user?.fullName);
   const isStoreOwner = role === 'STORE_OWNER' || role === 'ADMIN' || !role;
+  const detailBasePath = location.pathname.startsWith('/employee')
+    ? '/employee/suppliers'
+    : '/store-owner/suppliers';
 
   const [suppliers, setSuppliers] = useState<SupplierSummary[]>([]);
   const [totalCount, setTotalCount] = useState<number>(0);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
   // Filters are only applied when user clicks "Tìm kiếm" or "Đặt lại"
-  const [appliedFilters, setAppliedFilters] = useState<SupplierFilterState>(DEFAULT_FILTERS);
+  const [appliedFilters, setAppliedFilters] = useState<SupplierFilterState>(() => ({ ...DEFAULT_FILTERS, branchId: scopedBranchId }));
 
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [editingSupplier, setEditingSupplier] = useState<SupplierSummary | null>(null);
-  const [selectedSupplier, setSelectedSupplier] = useState<SupplierSummary | null>(null);
 
   const [toast, setToast] = useState<ToastState | null>(null);
   const [isExporting, setIsExporting] = useState(false);
+  const requestIdRef = useRef(0);
+  const branchVersionRef = useRef(0);
+
+  // Vô hiệu kết quả request cũ ngay khi chuyển chi nhánh, kể cả chuyển A → B → A.
+  useLayoutEffect(() => {
+    branchVersionRef.current++;
+    requestIdRef.current++;
+  }, [scopedBranchId]);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  /** Hiển thị thông báo thành công/lỗi trên màn hình và tự ẩn sau thời gian chờ; không gọi API. */
   const showToast = (message: string, type: ToastState['type'] = 'success') => {
     if (toastTimerRef.current) {
       clearTimeout(toastTimerRef.current);
@@ -73,124 +84,81 @@ export const SupplierListPage: FC = () => {
     }, 3200);
   };
 
+  /** Gọi supplierApi.getSuppliers bằng bộ lọc đang áp dụng, cập nhật danh sách/tổng số dòng, quản lý loading và hiển thị lỗi nếu tải thất bại. */
   const fetchSuppliers = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
     setIsLoading(true);
     try {
-      const res = await supplierApi.getSuppliers(appliedFilters);
+      const res = await supplierApi.getSuppliers({ ...appliedFilters, branchId: scopedBranchId });
+      if (requestId !== requestIdRef.current) return;
+      const lastPage = Math.max(1, Math.ceil(res.total / appliedFilters.pageSize));
+      if (appliedFilters.pageIndex > lastPage) {
+        setAppliedFilters(previous => ({ ...previous, pageIndex: lastPage }));
+        return;
+      }
       setSuppliers(res.items);
       setTotalCount(res.total);
     } catch (err: any) {
-      showToast(err.message || 'Không thể tải danh sách nhà cung cấp từ máy chủ.', 'error');
+      if (requestId === requestIdRef.current) showToast(err.message || 'Không thể tải danh sách nhà cung cấp từ máy chủ.', 'error');
     } finally {
-      setIsLoading(false);
+      if (requestId === requestIdRef.current) setIsLoading(false);
     }
-  }, [appliedFilters]);
+  }, [appliedFilters, scopedBranchId]);
 
+  /** Tải danh sách khi mở màn hình hoặc khi bộ lọc/phân trang làm fetchSuppliers thay đổi. */
   useEffect(() => {
     fetchSuppliers();
   }, [fetchSuppliers]);
 
+  /** Áp dụng bộ lọc nhận từ thanh tìm kiếm; state thay đổi sẽ khiến useEffect tải lại danh sách backend. */
   const handleSearch = (newFilters: SupplierFilterState) => {
-    setAppliedFilters(newFilters);
+    setAppliedFilters({ ...newFilters, branchId: scopedBranchId });
   };
 
+  /** Đưa bộ lọc về mặc định; useEffect sẽ gọi backend để tải lại trang đầu. */
   const handleReset = () => {
-    setAppliedFilters(DEFAULT_FILTERS);
+    setAppliedFilters({ ...DEFAULT_FILTERS, branchId: scopedBranchId });
   };
 
+  /** Đổi số trang trong bộ lọc; useEffect sẽ tải dữ liệu trang tương ứng từ backend. */
   const handlePageChange = (page: number) => {
     setAppliedFilters((prev) => ({ ...prev, pageIndex: page }));
   };
 
+  /** Đổi số dòng mỗi trang và đưa về trang 1 để useEffect tải lại dữ liệu backend. */
   const handlePageSizeChange = (size: number) => {
     setAppliedFilters((prev) => ({ ...prev, pageSize: size, pageIndex: 1 }));
   };
 
-  const handleCreateSupplier = async (input: CreateSupplierInput) => {
-    const created = await supplierApi.createSupplier(input);
-    showToast(`Đã thêm mới nhà cung cấp ${created.name} (${created.code}) thành công!`, 'success');
-    setIsCreateModalOpen(false);
-    await fetchSuppliers();
+  /** Form đã lưu NCC; trang chỉ báo kết quả và cập nhật danh sách. */
+  const handleSupplierSaved = (saved: SupplierSummary) => {
+    showToast(`Đã lưu nhà cung cấp ${saved.name} thành công!`, 'success');
+    void fetchSuppliers();
   };
 
-  const handleEditSupplier = async (input: UpdateBasicSupplierInput) => {
-    const updated = await supplierApi.updateBasicSupplier(input.id, input);
-    showToast(`Đã cập nhật thông tin nhà cung cấp ${updated.name} thành công!`, 'success');
-    setIsEditModalOpen(false);
-    setEditingSupplier(null);
-    await fetchSuppliers();
-    if (selectedSupplier && selectedSupplier.id === input.id) {
-      setSelectedSupplier((prev) =>
-        prev
-          ? {
-              ...prev,
-              ...updated,
-            }
-          : null
-      );
-    }
-  };
-
-  const handleToggleStatus = async (supplier: SupplierSummary) => {
-    const newStatus = supplier.status === 'Active' ? 'Inactive' : 'Active';
-    if (newStatus === 'Inactive' && supplier.currentDebt > 0) {
-      showToast(`${supplier.name} vẫn còn dư nợ AP. Hệ thống sẽ ngừng giao dịch mới, không tự hủy đơn đã xác nhận.`, 'warning');
-    }
-    try {
-      await supplierApi.updateSupplierStatus(supplier.id, newStatus);
-      showToast(`Đã chuyển trạng thái ${supplier.name} sang [${newStatus}]!`, 'success');
-      await fetchSuppliers();
-      if (selectedSupplier && selectedSupplier.id === supplier.id) {
-        setSelectedSupplier((prev) => (prev ? { ...prev, status: newStatus } : null));
-      }
-    } catch (err: any) {
-      showToast(err.message || 'Không thể đổi trạng thái nhà cung cấp.', 'error');
-    }
-  };
-
-  const handleDeleteSupplier = async (supplier: SupplierSummary) => {
-    try {
-      await supplierApi.deleteSupplier(supplier.id);
-      showToast(`Đã xóa nhà cung cấp ${supplier.name}!`, 'success');
-      setSelectedSupplier(null);
-      await fetchSuppliers();
-    } catch (err: any) {
-      showToast(err.message || 'Không thể xóa nhà cung cấp.', 'error');
-    }
-  };
-
+  /** Tải các NCC khớp bộ lọc theo từng trang tối đa 100 dòng từ backend rồi xuất toàn bộ kết quả ra Excel. */
   const handleExportExcel = async () => {
     setIsExporting(true);
     try {
       const res = await supplierApi.getSuppliers({
         ...appliedFilters,
+        branchId: scopedBranchId,
         pageIndex: 1,
-        pageSize: Math.max(totalCount, appliedFilters.pageSize, 100),
+        pageSize: 100,
       });
-      if (res.items.length === 0) {
+      const exportItems = [...res.items];
+      for (let page = 2; page <= Math.ceil(res.total / 100); page++) {
+        const next = await supplierApi.getSuppliers({ ...appliedFilters, branchId: scopedBranchId, pageIndex: page, pageSize: 100 });
+        exportItems.push(...next.items);
+      }
+      if (exportItems.length === 0) {
         showToast('Không có nhà cung cấp để xuất file.', 'warning');
         return;
       }
 
-      const deliveryResults = await Promise.allSettled(
-        res.items.map((s) => supplierApi.getDeliveryConfig(s.id))
-      );
       const deliveryBySupplierId: Record<string, SupplierExportDeliveryInfo> = {};
-      res.items.forEach((s, idx) => {
-        const result = deliveryResults[idx];
-        if (result.status !== 'fulfilled' || !result.value) return;
-        const cfg = result.value;
-        const deliveryDays: string[] = Array.isArray(cfg.deliveryDays) ? cfg.deliveryDays : [];
-        deliveryBySupplierId[s.id] = {
-          deliveryDays,
-          deliveryDaysDisplay: formatDeliveryDaysForExcel(deliveryDays),
-          cutoffDayOffset: typeof cfg.cutoffDayOffset === 'number' ? cfg.cutoffDayOffset : null,
-          cutoffTime: cfg.cutoffTime || cfg.orderCutoffTime || null,
-          minOrderQuantity: typeof cfg.minOrderQuantity === 'number' ? cfg.minOrderQuantity : null,
-        };
-      });
 
-      exportSuppliersToExcel(res.items, {
+      exportSuppliersToExcel(exportItems, {
         storeName: 'HỆ THỐNG QUẢN LÝ BÁN LẺ MT-GRMS',
         exportedBy:
           currentUserFullName?.trim() ||
@@ -198,7 +166,7 @@ export const SupplierListPage: FC = () => {
         deliveryBySupplierId,
       });
 
-      showToast(`Đã xuất ${res.items.length} nhà cung cấp ra tệp Excel (.xlsx) chuẩn định dạng.`, 'success');
+      showToast(`Đã xuất ${exportItems.length} nhà cung cấp ra tệp Excel (.xlsx) chuẩn định dạng.`, 'success');
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Không thể xuất danh sách nhà cung cấp.';
       showToast(msg, 'error');
@@ -207,41 +175,13 @@ export const SupplierListPage: FC = () => {
     }
   };
 
-  const handleLinkCustomer = async (supplierId: string, customerId: string) => {
-    try {
-      await supplierApi.linkCustomer(supplierId, customerId);
-      showToast(`Đã liên kết thành công Khách hàng cho Nhà cung cấp!`, 'success');
-      await fetchSuppliers();
-      if (selectedSupplier && selectedSupplier.id === supplierId) {
-        setSelectedSupplier((prev) => (prev ? { ...prev, linkedCustomerId: customerId } : null));
-      }
-    } catch (err: any) {
-      showToast(err.message || 'Không thể liên kết khách hàng.', 'error');
-    }
-  };
 
-  // Khi chọn xem chi tiết NCC, hiển thị giao diện SupplierDetailPage toàn màn hình
-  if (selectedSupplier) {
-    return (
-      <div>
-        <AdminToast toast={toast} onClose={() => setToast(null)} />
-        <SupplierDetailPage
-          supplier={selectedSupplier}
-          onBack={() => {
-            setSelectedSupplier(null);
-            fetchSuppliers();
-          }}
-          onSupplierUpdated={(updated) => {
-            setSelectedSupplier(updated);
-            fetchSuppliers();
-          }}
-          onToggleStatus={handleToggleStatus}
-          onDelete={handleDeleteSupplier}
-          onLinkCustomer={handleLinkCustomer}
-        />
-      </div>
-    );
-  }
+  /** Khi đổi chi nhánh trên thanh điều hướng, quay về trang đầu và đóng các form đang mở. */
+  useEffect(() => {
+    setAppliedFilters(previous => previous.branchId === scopedBranchId ? previous : ({ ...previous, branchId: scopedBranchId, pageIndex: 1 }));
+    setIsCreateModalOpen(false);
+    setIsEditModalOpen(false);
+  }, [scopedBranchId]);
 
   return (
     <div
@@ -270,35 +210,17 @@ export const SupplierListPage: FC = () => {
         </div>
 
         <div className="so-list-header-actions">
-          <Link
-            to="/store-owner/suppliers/products"
-            className="po-btn po-btn-secondary"
-            title="Quản lý danh mục sản phẩm theo từng Nhà cung cấp"
-          >
-            <Package size={14} />
-            <span>Sản phẩm theo NCC</span>
-          </Link>
-          <Link
-            to="/store-owner/stores/products"
-            className="po-btn po-btn-secondary"
-            title="Quản lý sản phẩm theo cửa hàng / chi nhánh"
-          >
-            <Store size={14} />
-            <span>Sản phẩm theo Cửa hàng</span>
-          </Link>
-          <Link
-            to="/store-owner/suppliers/branches"
-            className="po-btn po-btn-secondary"
-            title="Gán nhà cung cấp phân bổ tới các cửa hàng / chi nhánh"
-          >
-            <Store size={14} />
-            <span>Gán NCC với Cửa hàng</span>
-          </Link>
           {isStoreOwner && (
             <button
               type="button"
               className="po-btn po-btn-primary"
-              onClick={() => setIsCreateModalOpen(true)}
+              onClick={() => {
+                if (!scopedBranchId) {
+                  showToast("Vui lòng chọn một chi nhánh cụ thể trên thanh trên cùng trước khi thêm nhà cung cấp.", "warning");
+                  return;
+                }
+                setIsCreateModalOpen(true);
+              }}
             >
               <Plus size={14} />
               <span>Thêm Nhà Cung Cấp</span>
@@ -310,7 +232,7 @@ export const SupplierListPage: FC = () => {
       {/* ── UNIFIED FILTER BAR ── */}
       <div style={{ flexShrink: 0, marginBottom: 8 }}>
         <SupplierFilterBar
-          filters={appliedFilters}
+          filters={{ ...appliedFilters, branchId: scopedBranchId }}
           onSearch={handleSearch}
           onReset={handleReset}
           onExportExcel={handleExportExcel}
@@ -326,9 +248,7 @@ export const SupplierListPage: FC = () => {
         pageSize={appliedFilters.pageSize}
         onPageChange={handlePageChange}
         onPageSizeChange={handlePageSizeChange}
-        onViewDetail={(s) => {
-          setSelectedSupplier(s);
-        }}
+        onViewDetail={(s) => navigate(`${detailBasePath}/${s.id}`)}
         onEdit={(s) => {
           setEditingSupplier(s);
           setIsEditModalOpen(true);
@@ -337,20 +257,21 @@ export const SupplierListPage: FC = () => {
       />
 
       {/* Modals */}
-      <CreateSupplierModal
+      <CreateSupplierModal key={`create-${scopedBranchId}`}
+        initialBranchId={scopedBranchId}
         isOpen={isCreateModalOpen}
         onClose={() => setIsCreateModalOpen(false)}
-        onSubmit={handleCreateSupplier}
+        onSaved={handleSupplierSaved}
       />
 
-      <EditSupplierModal
+      <EditSupplierModal key={`edit-${scopedBranchId}`}
         isOpen={isEditModalOpen}
         supplier={editingSupplier}
         onClose={() => {
           setIsEditModalOpen(false);
           setEditingSupplier(null);
         }}
-        onSubmit={handleEditSupplier}
+        onSaved={handleSupplierSaved}
       />
     </div>
   );

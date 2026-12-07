@@ -1,7 +1,9 @@
-import { useState, useEffect } from 'react';
+import { supplierApi } from '../api/supplierApi';
+import { isVietnamPhone, normalizeVietnamPhone, VIETNAM_PHONE_ERROR } from '../lib/vietnamPhone';
+import { useState, useEffect, useRef } from 'react';
 import type { CSSProperties, FC, FormEvent } from 'react';
 import { X, Save, Loader2, AlertCircle, Lock } from 'lucide-react';
-import type { SupplierSummary, SupplierStatus, UpdateBasicSupplierInput } from '../types/supplier.types';
+import type { SupplierSummary, SupplierStatus } from '../types/supplier.types';
 import { StatusToggle } from './StatusToggle';
 import '../supplier.css';
 
@@ -9,7 +11,7 @@ interface Props {
   isOpen: boolean;
   supplier: SupplierSummary | null;
   onClose: () => void;
-  onSubmit: (input: UpdateBasicSupplierInput) => Promise<void>;
+  onSaved: (supplier: SupplierSummary) => void;
 }
 
 const LABEL_WIDTH = 168;
@@ -46,10 +48,17 @@ const errorStyle: CSSProperties = {
   display: 'block',
 };
 
-export const EditSupplierModal: FC<Props> = ({ isOpen, supplier, onClose, onSubmit }) => {
+/** Hiển thị form sửa thông tin cơ bản NCC, kiểm tra dữ liệu và xác nhận khi đóng form có thay đổi chưa lưu. */
+export const EditSupplierModal: FC<Props> = ({ isOpen, supplier, onClose, onSaved }) => {
+  const formVersionRef = useRef(0);
+  // Request của form đã đóng không được tác động vào lần mở form tiếp theo.
+  useEffect(() => {
+    formVersionRef.current++;
+    return () => { formVersionRef.current++; };
+  }, [isOpen]);
+
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
-  const [contactPerson, setContactPerson] = useState('');
   const [email, setEmail] = useState('');
   const [taxCode, setTaxCode] = useState('');
   const [status, setStatus] = useState<SupplierStatus>('Active');
@@ -63,11 +72,11 @@ export const EditSupplierModal: FC<Props> = ({ isOpen, supplier, onClose, onSubm
   const [showUnsavedConfirm, setShowUnsavedConfirm] = useState(false);
 
   // Initialize data when modal opens or supplier changes
+  /** Khi mở form sửa, nạp các trường từ NCC được chọn và đặt lại lỗi/trạng thái form. */
   useEffect(() => {
     if (isOpen && supplier) {
       setName(supplier.name || '');
       setPhone(supplier.phone || '');
-      setContactPerson(supplier.contactPerson || '');
       setEmail(supplier.email || '');
       setTaxCode(supplier.taxCode || '');
       setStatus(supplier.status || 'Active');
@@ -82,8 +91,10 @@ export const EditSupplierModal: FC<Props> = ({ isOpen, supplier, onClose, onSubm
   }, [isOpen, supplier]);
 
   // Handle ESC key
+  /** Đăng ký phím Escape để yêu cầu đóng form qua bước kiểm tra dữ liệu chưa lưu; gỡ listener khi không còn dùng. */
   useEffect(() => {
     if (!isOpen) return;
+    /** Khi nhấn Escape và không đang lưu, yêu cầu đóng form qua bước kiểm tra thay đổi chưa lưu. */
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !isSubmitting) {
         handleRequestClose();
@@ -95,6 +106,7 @@ export const EditSupplierModal: FC<Props> = ({ isOpen, supplier, onClose, onSubm
 
   if (!isOpen || !supplier) return null;
 
+  /** Nếu form có thay đổi chưa lưu thì mở hộp xác nhận; nếu chưa thay đổi thì đóng modal ngay. */
   const handleRequestClose = () => {
     if (isDirty) {
       setShowUnsavedConfirm(true);
@@ -103,6 +115,7 @@ export const EditSupplierModal: FC<Props> = ({ isOpen, supplier, onClose, onSubm
     }
   };
 
+  /** Kiểm tra các trường của form trên FE, cập nhật lỗi cạnh từng ô và trả về form có hợp lệ hay không. */
   const validate = (): boolean => {
     const errors: Record<string, string> = {};
 
@@ -117,21 +130,13 @@ export const EditSupplierModal: FC<Props> = ({ isOpen, supplier, onClose, onSubm
     if (!trimmedPhone) {
       errors.phone = 'Vui lòng nhập số điện thoại.';
     } else {
-      const cleanDigits = trimmedPhone.replace(/[\s\-()]/g, '');
-      const phoneRegex = /^\+?[0-9]{8,15}$/;
-      if (!phoneRegex.test(cleanDigits)) {
-        errors.phone = 'Số điện thoại không hợp lệ (chỉ chứa 8 - 15 chữ số, không chứa chữ cái).';
+      if (!isVietnamPhone(trimmedPhone)) {
+        errors.phone = VIETNAM_PHONE_ERROR;
       }
     }
 
-    if (contactPerson.trim().length > 100) {
-      errors.contactPerson = 'Tên người liên hệ tối đa 100 ký tự.';
-    }
-
     const trimmedEmail = email.trim();
-    if (!trimmedEmail) {
-      errors.email = 'Vui lòng nhập địa chỉ email.';
-    } else {
+    if (trimmedEmail) {
       const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
       if (!emailRegex.test(trimmedEmail)) {
         errors.email = 'Địa chỉ email không đúng định dạng (VD: example@domain.com).';
@@ -160,6 +165,7 @@ export const EditSupplierModal: FC<Props> = ({ isOpen, supplier, onClose, onSubm
     return Object.keys(errors).length === 0;
   };
 
+  /** Chặn submit mặc định, kiểm tra dữ liệu rồi gọi API với dữ liệu hợp lệ; hiển thị lỗi nếu lưu thất bại. */
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (isSubmitting || !supplier) return;
@@ -167,13 +173,14 @@ export const EditSupplierModal: FC<Props> = ({ isOpen, supplier, onClose, onSubm
     setApiError(null);
     if (!validate()) return;
 
+    const formVersion = formVersionRef.current;
     setIsSubmitting(true);
     try {
-      await onSubmit({
+      const saved = await supplierApi.updateBasicSupplier(supplier.id, {
         id: supplier.id,
         name: name.trim(),
-        contactPerson: contactPerson.trim() || undefined,
-        phone: phone.trim(),
+        contactPerson: supplier.contactPerson || name.trim(),
+        phone: normalizeVietnamPhone(phone),
         email: email.trim(),
         status,
         taxCode: taxCode.trim(),
@@ -181,11 +188,14 @@ export const EditSupplierModal: FC<Props> = ({ isOpen, supplier, onClose, onSubm
         note: note.trim(),
       });
       setIsDirty(false);
+      if (formVersion !== formVersionRef.current) return;
+      onSaved(saved);
       onClose();
     } catch (err: any) {
+      if (formVersion !== formVersionRef.current) return;
       setApiError(err.message || 'Không thể cập nhật nhà cung cấp. Vui lòng thử lại.');
     } finally {
-      setIsSubmitting(false);
+      if (formVersion === formVersionRef.current) setIsSubmitting(false);
     }
   };
 
@@ -375,30 +385,8 @@ export const EditSupplierModal: FC<Props> = ({ isOpen, supplier, onClose, onSubm
               </div>
 
               <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, width: '100%' }}>
-                <label style={labelStyle}>Người Liên Hệ</label>
-                <div style={fieldColStyle}>
-                  <input
-                    type="text"
-                    data-testid="input-supplier-contact"
-                    placeholder="VD: Anh Nam (Phòng Kinh Doanh)"
-                    value={contactPerson}
-                    onChange={(e) => {
-                      setContactPerson(e.target.value);
-                      setIsDirty(true);
-                      if (fieldErrors.contactPerson) setFieldErrors((prev) => ({ ...prev, contactPerson: '' }));
-                    }}
-                    className="form-input"
-                    style={inputStyle}
-                  />
-                  {fieldErrors.contactPerson && (
-                    <span style={errorStyle}>{fieldErrors.contactPerson}</span>
-                  )}
-                </div>
-              </div>
-
-              <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, width: '100%' }}>
                 <label style={labelStyle}>
-                  Email Liên Hệ <span style={{ color: '#dc2626' }}>*</span>
+                  Email Liên Hệ (tùy chọn)
                 </label>
                 <div style={fieldColStyle}>
                   <input

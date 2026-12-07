@@ -1,15 +1,22 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { posOrderApi } from '../services/posOrderApi';
-import { financeHttpClient } from '../../../api/financeHttpClient';
+import { posOrderApi } from '../api/posOrderApi';
+import { httpClient } from '../../../api/httpClient';
 
-vi.mock('../../../api/financeHttpClient', () => ({
-  financeHttpClient: {
+vi.mock('../../../api/httpClient', () => ({
+  httpClient: {
     get: vi.fn(),
     post: vi.fn(),
+    put: vi.fn(),
+    delete: vi.fn(),
   },
 }));
 
-describe('posOrderApi Live Integration Tests', () => {
+describe('posOrderApi Integration Tests', () => {
+  it('does not expose removed preorder operations', () => {
+    expect(posOrderApi).not.toHaveProperty('createPreOrder');
+    expect(posOrderApi).not.toHaveProperty('fulfillPreOrder');
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
   });
@@ -19,6 +26,7 @@ describe('posOrderApi Live Integration Tests', () => {
       const mockResponse = {
         id: 'ord-123',
         orderCode: 'HD-20261102-001',
+        branchId: 'branch-1',
         totalAmount: 130000,
         discountAmount: 0,
         finalAmount: 130000,
@@ -29,11 +37,12 @@ describe('posOrderApi Live Integration Tests', () => {
         items: [],
       };
 
-      vi.mocked(financeHttpClient.post).mockResolvedValueOnce({
-        data: { success: true, data: mockResponse },
-      } as any);
+      vi.mocked(httpClient.post).mockResolvedValueOnce({
+        data: { data: mockResponse },
+      } as never);
 
       const result = await posOrderApi.createOrder({
+        branchId: 'branch-1',
         paymentMethod: 'CASH',
         items: [
           {
@@ -45,9 +54,10 @@ describe('posOrderApi Live Integration Tests', () => {
         ],
       });
 
-      expect(financeHttpClient.post).toHaveBeenCalledWith(
-        '/orders',
+      expect(httpClient.post).toHaveBeenCalledWith(
+        '/v1/pos/orders',
         expect.objectContaining({
+          branchId: 'branch-1',
           paymentMethod: 'CASH',
           items: expect.arrayContaining([
             expect.objectContaining({
@@ -71,6 +81,7 @@ describe('posOrderApi Live Integration Tests', () => {
       const mockResponse = {
         id: 'ord-credit-456',
         orderCode: 'HD-CREDIT-002',
+        branchId: 'branch-1',
         totalAmount: 500000,
         discountAmount: 0,
         finalAmount: 500000,
@@ -81,11 +92,12 @@ describe('posOrderApi Live Integration Tests', () => {
         items: [],
       };
 
-      vi.mocked(financeHttpClient.post).mockResolvedValueOnce({
-        data: { success: true, data: mockResponse },
-      } as any);
+      vi.mocked(httpClient.post).mockResolvedValueOnce({
+        data: { data: mockResponse },
+      } as never);
 
       const result = await posOrderApi.createOrder({
+        branchId: 'branch-1',
         customerId: '11111111-aaaa-aaaa-aaaa-111111111111',
         paymentMethod: 'CREDIT',
         items: [
@@ -100,8 +112,8 @@ describe('posOrderApi Live Integration Tests', () => {
         note: 'Duyệt nợ ngoại lệ',
       });
 
-      expect(financeHttpClient.post).toHaveBeenCalledWith(
-        '/orders',
+      expect(httpClient.post).toHaveBeenCalledWith(
+        '/v1/pos/orders',
         expect.objectContaining({
           customerId: '11111111-aaaa-aaaa-aaaa-111111111111',
           paymentMethod: 'CREDIT',
@@ -114,18 +126,91 @@ describe('posOrderApi Live Integration Tests', () => {
       expect(result.paymentStatus).toBe('DEBT');
     });
 
-    it('should throw error when server returns failure', async () => {
-      vi.mocked(financeHttpClient.post).mockResolvedValueOnce({
-        data: { success: false, message: 'CREDIT_LIMIT_EXCEEDED: Hạn mức không đủ' },
-      } as any);
+    it('should reject when server returns error', async () => {
+      vi.mocked(httpClient.post).mockRejectedValueOnce(
+        new Error('CREDIT_LIMIT_EXCEEDED: Hạn mức không đủ')
+      );
 
       await expect(
         posOrderApi.createOrder({
+          branchId: 'branch-1',
           paymentMethod: 'CREDIT',
           items: [],
         })
       ).rejects.toThrow('CREDIT_LIMIT_EXCEEDED: Hạn mức không đủ');
     });
   });
-});
 
+  describe('confirmOrderPayment & refundOverpayment (R18-BUG-01)', () => {
+    it('confirmOrderPayment sends Idempotency-Key header', async () => {
+      vi.mocked(httpClient.post).mockResolvedValueOnce({
+        data: { data: { id: 'ord-qr-1', status: 'Completed' } },
+      } as never);
+
+      await posOrderApi.confirmOrderPayment('ord-qr-1', { remainingSettlementMethod: 'CASH' });
+
+      expect(httpClient.post).toHaveBeenCalledWith(
+        '/v1/pos/orders/ord-qr-1/confirm-payment',
+        { remainingSettlementMethod: 'CASH' },
+        expect.objectContaining({
+          headers: expect.objectContaining({
+            'Idempotency-Key': expect.any(String),
+          }),
+        })
+      );
+    });
+
+    it('refundOverpayment sends Idempotency-Key header', async () => {
+      vi.mocked(httpClient.post).mockResolvedValueOnce({
+        data: { data: { id: 'ord-qr-2', overpaidRefunded: true } },
+      } as never);
+
+      await posOrderApi.refundOverpayment('ord-qr-2', '  Thối tiền dư  ');
+
+      expect(httpClient.post).toHaveBeenCalledWith(
+        '/v1/pos/orders/ord-qr-2/refund-overpayment',
+        { note: 'Thối tiền dư' },
+        expect.objectContaining({
+          headers: expect.objectContaining({
+            'Idempotency-Key': expect.any(String),
+          }),
+        })
+      );
+    });
+  });
+
+  describe('POS Hold Tabs API (Status=Draft)', () => {
+    it('getHoldOrders fetches active hold tabs for branch', async () => {
+      vi.mocked(httpClient.get).mockResolvedValueOnce({
+        data: { data: [{ id: 'hold-1', tabName: 'Hóa đơn 1', items: [] }] },
+      } as never);
+
+      const res = await posOrderApi.getHoldOrders('branch-1');
+
+      expect(httpClient.get).toHaveBeenCalledWith('/v1/pos/hold-orders', {
+        params: { branchId: 'branch-1' },
+        signal: undefined,
+      });
+      expect(res).toHaveLength(1);
+      expect(res[0].id).toBe('hold-1');
+    });
+
+    it('saveHoldOrder puts payload and releaseHoldOrder deletes hold', async () => {
+      vi.mocked(httpClient.put).mockResolvedValueOnce({
+        data: { data: { id: 'hold-2', tabName: 'Hóa đơn 2', items: [] } },
+      } as never);
+      vi.mocked(httpClient.delete).mockResolvedValueOnce({ data: {} } as never);
+
+      const saved = await posOrderApi.saveHoldOrder({
+        branchId: 'branch-1',
+        tabName: 'Hóa đơn 2',
+        items: [{ productId: 'prod-1', quantity: 2, unitPrice: 10000 }],
+      });
+      expect(saved?.id).toBe('hold-2');
+      expect(httpClient.put).toHaveBeenCalledWith('/v1/pos/hold-orders', expect.objectContaining({ branchId: 'branch-1' }));
+
+      await posOrderApi.releaseHoldOrder('hold-2');
+      expect(httpClient.delete).toHaveBeenCalledWith('/v1/pos/hold-orders/hold-2');
+    });
+  });
+});

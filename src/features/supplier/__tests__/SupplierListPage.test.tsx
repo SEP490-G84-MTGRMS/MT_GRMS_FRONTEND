@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { SupplierListPage } from '../pages/SupplierListPage';
+import { SupplierDetailPage } from '../pages/SupplierDetailPage';
 import { supplierApi } from '../api/supplierApi';
 import * as excelExporter from '../lib/supplierExcelExporter';
 import type { SupplierSummary } from '../types/supplier.types';
@@ -9,16 +10,14 @@ import type { SupplierSummary } from '../types/supplier.types';
 // Mock dependencies
 vi.mock('../api/supplierApi', () => ({
   supplierApi: {
+    getBranches: vi.fn().mockResolvedValue([{ id: 'branch-a', isActive: true }, { id: 'branch-b', isActive: true }]),
     getSuppliers: vi.fn(),
     getSupplierById: vi.fn(),
     getSupplierTransactions: vi.fn().mockResolvedValue([]),
-    getReturnPolicy: vi.fn().mockResolvedValue(null),
-    getDeliveryConfig: vi.fn().mockResolvedValue(null),
     createSupplier: vi.fn(),
     updateBasicSupplier: vi.fn(),
     updateSupplierStatus: vi.fn(),
     deleteSupplier: vi.fn(),
-    linkCustomer: vi.fn(),
     getSearchSuggestions: vi.fn().mockResolvedValue({ codes: [], names: [], contactPersons: [], phones: [] }),
   },
 }));
@@ -40,16 +39,14 @@ const mockSuppliers: SupplierSummary[] = [
     id: 'sup-1',
     code: 'SUP-001',
     name: 'Công Ty Sữa Vinamilk',
-    supplierType: 'Goods',
     contactPerson: 'Nguyễn Văn A',
     phone: '0912345678',
     email: 'vinamilk@gmail.com',
     address: '10 Tân Trào, Q7, TP.HCM',
-    paymentTermDays: 30,
-    creditLimit: 100000000,
+
     currentDebt: 25000000,
     overdueDebt: 0,
-    rating: 5,
+
     status: 'Active',
     createdAt: '2026-11-01T00:00:00Z',
   },
@@ -57,16 +54,14 @@ const mockSuppliers: SupplierSummary[] = [
     id: 'sup-2',
     code: 'SUP-002',
     name: 'Tập Đoàn Masan Consumer',
-    supplierType: 'Goods',
     contactPerson: 'Trần Thị B',
     phone: '0987654321',
     email: 'masan@gmail.com',
     address: 'Lê Duẩn, Q1, TP.HCM',
-    paymentTermDays: 45,
-    creditLimit: 200000000,
+
     currentDebt: 50000000,
     overdueDebt: 10000000,
-    rating: 4.5,
+
     status: 'Inactive',
     createdAt: '2026-10-15T00:00:00Z',
   },
@@ -75,6 +70,7 @@ const mockSuppliers: SupplierSummary[] = [
 describe('Master Supplier Management — SupplierListPage Component Tests', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    localStorage.setItem("mtgrms_active_branch", JSON.stringify({ id: "branch-a", name: "Chi nhánh A", code: "A" }));
     vi.mocked(supplierApi.getSuppliers).mockResolvedValue({
       items: mockSuppliers,
       total: 2,
@@ -86,8 +82,11 @@ describe('Master Supplier Management — SupplierListPage Component Tests', () =
 
   const renderComponent = () =>
     render(
-      <MemoryRouter>
-        <SupplierListPage />
+      <MemoryRouter initialEntries={['/store-owner/suppliers']}>
+        <Routes>
+          <Route path="/store-owner/suppliers" element={<SupplierListPage />} />
+          <Route path="/store-owner/suppliers/:id" element={<SupplierDetailPage />} />
+        </Routes>
       </MemoryRouter>
     );
 
@@ -95,9 +94,6 @@ describe('Master Supplier Management — SupplierListPage Component Tests', () =
     renderComponent();
 
     expect(screen.getByText('Quản lý Nhà Cung Cấp')).toBeDefined();
-    expect(screen.getByText('Sản phẩm theo NCC')).toBeDefined();
-    expect(screen.getByText('Gán NCC với Cửa hàng')).toBeDefined();
-    expect(screen.getByText('Xuất Excel')).toBeDefined();
     expect(screen.getByText('Thêm Nhà Cung Cấp')).toBeDefined();
 
     await waitFor(() => {
@@ -132,21 +128,20 @@ describe('Master Supplier Management — SupplierListPage Component Tests', () =
       id: 'sup-3',
       code: 'SUP-003',
       name: 'Nước Ngọt PepsiCo',
-      supplierType: 'Goods',
       contactPerson: 'Lê Văn C',
       phone: '0933112233',
       status: 'Active',
-      paymentTermDays: 30,
-      creditLimit: 50000000,
+
       currentDebt: 0,
       overdueDebt: 0,
-      rating: 5,
+
       createdAt: '2026-11-06T00:00:00Z',
     });
 
     renderComponent();
 
     fireEvent.click(screen.getByText('Thêm Nhà Cung Cấp'));
+    expect(screen.queryByLabelText(/Chi nhánh/)).toBeNull();
 
     await waitFor(() => {
       expect(screen.getByText(/Thêm Mới Nhà Cung Cấp/i)).toBeDefined();
@@ -155,29 +150,19 @@ describe('Master Supplier Management — SupplierListPage Component Tests', () =
     // Fill required fields
     const nameInput = screen.getByPlaceholderText(/Nông Sản Sạch Ba Miền/i);
     const phoneInput = screen.getByPlaceholderText(/0912345678/i);
-    const emailInput = screen.getByPlaceholderText(/contact@nongsanbamien\.vn/i);
 
     fireEvent.change(nameInput, { target: { value: 'Nước Ngọt PepsiCo' } });
     fireEvent.change(phoneInput, { target: { value: '0933112233' } });
 
-    // Submit without email should fail validation
+    // Email is optional: creating in the selected branch must still succeed.
     const submitBtn = screen.getByRole('button', { name: /Tạo Nhà Cung Cấp/i });
-    await act(async () => {
-      fireEvent.click(submitBtn);
-    });
-    expect(screen.getByText('Vui lòng nhập địa chỉ email.')).toBeDefined();
-    expect(supplierApi.createSupplier).not.toHaveBeenCalled();
-
-    // Fill email and submit
-    fireEvent.change(emailInput, { target: { value: 'contact@pepsico.vn' } });
-    await act(async () => {
-      fireEvent.click(submitBtn);
-    });
+    await act(async () => { fireEvent.click(submitBtn); });
 
     await waitFor(() => {
       expect(supplierApi.createSupplier).toHaveBeenCalled();
       expect(supplierApi.getSuppliers).toHaveBeenCalledTimes(2);
     });
+    expect(supplierApi.createSupplier).toHaveBeenCalledWith(expect.objectContaining({ branchId: 'branch-a' }));
   });
 
   it('TC-05: Handles Excel export when clicking "Xuất Excel"', async () => {
@@ -244,7 +229,7 @@ describe('Master Supplier Management — SupplierListPage Component Tests', () =
     });
   });
 
-  it('TC-09: Navigates to Supplier Detail view when clicking "Chi tiết" and returns on back click', async () => {
+  it('TC-09: Navigates to dedicated supplier detail page and returns to list on back', async () => {
     renderComponent();
 
     await waitFor(() => {
@@ -254,12 +239,14 @@ describe('Master Supplier Management — SupplierListPage Component Tests', () =
     const detailBtns = screen.getAllByTitle('Xem chi tiết nhà cung cấp');
     fireEvent.click(detailBtns[0]);
 
-    // Detail view should render supplier code / name in header or breadcrumb
+    // Dedicated full-page detail renders without a modal dialog overlay.
     await waitFor(() => {
       expect(screen.getByTestId('supplier-header-back-btn')).toBeDefined();
     });
+    expect(screen.queryByRole('dialog', { name: /Chi tiết nhà cung cấp/ })).toBeNull();
+    expect(screen.queryByText('Quản lý Nhà Cung Cấp')).toBeNull();
 
-    // Click back button
+    // Click back button returns to supplier list
     fireEvent.click(screen.getByTestId('supplier-header-back-btn'));
 
     await waitFor(() => {
@@ -274,9 +261,131 @@ describe('Master Supplier Management — SupplierListPage Component Tests', () =
       expect(screen.getByText('Công Ty Sữa Vinamilk')).toBeDefined();
     });
 
-    const resetBtn = screen.getByTitle('Đặt lại toàn bộ tiêu chí lọc');
+    const resetBtn = screen.getByText('Đặt lại');
     expect(resetBtn).toBeDefined();
     fireEvent.click(resetBtn);
     expect(resetBtn).toBeTruthy();
   });
+
+  it('Escape in the nested edit form closes only the edit modal on detail page', async () => {
+    renderComponent();
+    await waitFor(() => expect(screen.getAllByTitle('Xem chi tiết nhà cung cấp').length).toBeGreaterThan(0));
+    fireEvent.click(screen.getAllByTitle('Xem chi tiết nhà cung cấp')[0]);
+    fireEvent.click(await screen.findByTestId('btn-edit-general-info'));
+    expect(screen.getByText('Sửa Thông Tin Chung')).toBeDefined();
+    const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    const input = screen.getByPlaceholderText('Nhập tên nhà cung cấp...');
+    act(() => { input.dispatchEvent(escape); });
+    expect(screen.queryByText('Sửa Thông Tin Chung')).toBeNull();
+    expect(screen.getByTestId('supplier-detail-header')).toBeDefined();
+  });
+
+  it('uses the topbar branch for listing and follows branch-change events', async () => {
+    renderComponent();
+    await waitFor(() => expect(supplierApi.getSuppliers).toHaveBeenCalledWith(expect.objectContaining({ branchId: 'branch-a' })));
+    act(() => {
+      window.dispatchEvent(new CustomEvent('mtgrms:branch-changed', { detail: { id: 'branch-b', name: 'Branch B', code: 'B' } }));
+    });
+    await waitFor(() => expect(supplierApi.getSuppliers).toHaveBeenLastCalledWith(expect.objectContaining({ branchId: 'branch-b', pageIndex: 1 })));
+    fireEvent.click(screen.getByRole('button', { name: 'Đặt lại' }));
+    await waitFor(() => expect(supplierApi.getSuppliers).toHaveBeenLastCalledWith(expect.objectContaining({ branchId: 'branch-b' })));
+  });
+
+  it('requires a concrete topbar branch before opening the create form', async () => {
+    localStorage.setItem('mtgrms_active_branch', JSON.stringify({ id: 'ALL', name: 'Toàn hệ thống', code: 'ALL' }));
+    renderComponent();
+    fireEvent.click(screen.getByRole('button', { name: 'Thêm Nhà Cung Cấp' }));
+    expect(screen.queryByText('Thêm Mới Nhà Cung Cấp')).toBeNull();
+    expect(screen.getByText(/Vui lòng chọn một chi nhánh cụ thể trên thanh trên cùng/)).toBeDefined();
+    expect(supplierApi.createSupplier).not.toHaveBeenCalled();
+  });
+
+  it('confirms deletion once, navigates back to list and refreshes', async () => {
+    vi.mocked(supplierApi.deleteSupplier).mockResolvedValueOnce(true);
+    renderComponent();
+    await waitFor(() => expect(screen.getAllByTitle('Xem chi tiết nhà cung cấp').length).toBeGreaterThan(0));
+    fireEvent.click(screen.getAllByTitle('Xem chi tiết nhà cung cấp')[0]);
+    fireEvent.click(await screen.findByRole('button', { name: 'Xóa nhà cung cấp' }));
+    expect(supplierApi.deleteSupplier).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận xóa' }));
+    await waitFor(() => expect(supplierApi.deleteSupplier).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByText('Quản lý Nhà Cung Cấp')).toBeDefined());
+  });
+
+  it('keeps the profile when backend refuses deletion and displays the reason', async () => {
+    vi.mocked(supplierApi.deleteSupplier).mockRejectedValueOnce(new Error('Nhà cung cấp đã có phiếu nhập nháp.'));
+    renderComponent();
+    await waitFor(() => expect(screen.getAllByTitle('Xem chi tiết nhà cung cấp').length).toBeGreaterThan(0));
+    fireEvent.click(screen.getAllByTitle('Xem chi tiết nhà cung cấp')[0]);
+    fireEvent.click(await screen.findByRole('button', { name: 'Xóa nhà cung cấp' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận xóa' }));
+    await screen.findByText('Nhà cung cấp đã có phiếu nhập nháp.');
+    expect(screen.getByTestId('supplier-detail-header')).toBeDefined();
+  });
+  it('shows a detail load failure and supports retry', async () => {
+    vi.mocked(supplierApi.getSupplierById).mockRejectedValueOnce(new Error('Không thể tải hồ sơ.'));
+    renderComponent();
+    fireEvent.click((await screen.findAllByTitle('Xem chi tiết nhà cung cấp'))[0]);
+    await screen.findByText('Không thể tải hồ sơ.');
+    fireEvent.click(screen.getByRole('button', { name: 'Thử lại' }));
+    await screen.findByTestId('btn-edit-general-info');
+    expect(supplierApi.getSupplierById).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not show an empty history when its request fails', async () => {
+    vi.mocked(supplierApi.getSupplierTransactions).mockRejectedValueOnce(new Error('Không thể tải lịch sử.'));
+    renderComponent();
+    fireEvent.click((await screen.findAllByTitle('Xem chi tiết nhà cung cấp'))[0]);
+    fireEvent.click(await screen.findByText('Lịch sử nhập/trả hàng'));
+    await screen.findByText('Không thể tải lịch sử.');
+    expect(screen.queryByText(/Chưa có phiếu nhập hoặc trả hàng/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Thử lại' }));
+    await waitFor(() => expect(screen.queryByText('Không thể tải lịch sử.')).toBeNull());
+  });
+
+  it('returns to the previous page after deleting the final row', async () => {
+    let deleted = false;
+    vi.mocked(supplierApi.getSuppliers).mockImplementation(async filter => ({
+      items: filter?.pageIndex === 2 && deleted ? [] : mockSuppliers,
+      total: deleted ? 15 : 16, page: filter?.pageIndex || 1, pageSize: 15,
+    }));
+    vi.mocked(supplierApi.deleteSupplier).mockImplementationOnce(async () => { deleted = true; return true; });
+    renderComponent();
+    fireEvent.click(await screen.findByRole('button', { name: 'Next Page' }));
+    await waitFor(() => expect(supplierApi.getSuppliers).toHaveBeenLastCalledWith(expect.objectContaining({ pageIndex: 2 })));
+    fireEvent.click((await screen.findAllByTitle('Xem chi tiết nhà cung cấp'))[0]);
+    fireEvent.click(await screen.findByRole('button', { name: 'Xóa nhà cung cấp' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận xóa' }));
+    await waitFor(() => expect(supplierApi.getSuppliers).toHaveBeenLastCalledWith(expect.objectContaining({ pageIndex: 1 })));
+  });
+
+  it('does not close the new branch form when an old create request completes', async () => {
+    let finish!: (supplier: SupplierSummary) => void;
+    vi.mocked(supplierApi.createSupplier).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    renderComponent();
+    fireEvent.click(screen.getByRole('button', { name: 'Thêm Nhà Cung Cấp' }));
+    await act(async () => {});
+    fireEvent.change(screen.getByPlaceholderText(/Nông Sản Sạch Ba Miền/), { target: { value: 'Old request' } });
+    fireEvent.change(screen.getByPlaceholderText(/0912345678/), { target: { value: '0912345678' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Tạo Nhà Cung Cấp' }));
+    await waitFor(() => expect(supplierApi.createSupplier).toHaveBeenCalledTimes(1));
+    act(() => window.dispatchEvent(new CustomEvent('mtgrms:branch-changed', { detail: { id: 'branch-b' } })));
+    fireEvent.click(screen.getByRole('button', { name: 'Thêm Nhà Cung Cấp' }));
+    await act(async () => { finish(mockSuppliers[0]); });
+    expect(screen.getByText('Thêm Mới Nhà Cung Cấp')).toBeDefined();
+    expect(screen.queryByText(/Đã thêm mới nhà cung cấp/)).toBeNull();
+  });
+
+  it('lets the edit form save through the API once and refresh the profile', async () => {
+    vi.mocked(supplierApi.updateBasicSupplier).mockResolvedValueOnce({ ...mockSuppliers[0], name: 'Tên đã sửa' });
+    renderComponent();
+    fireEvent.click((await screen.findAllByTitle('Xem chi tiết nhà cung cấp'))[0]);
+    fireEvent.click(await screen.findByTestId('btn-edit-general-info'));
+    fireEvent.change(screen.getByPlaceholderText('Nhập tên nhà cung cấp...'), { target: { value: 'Tên đã sửa' } });
+    fireEvent.click(screen.getByTestId('btn-save-general-info'));
+    await waitFor(() => expect(supplierApi.updateBasicSupplier).toHaveBeenCalledTimes(1));
+    expect(supplierApi.updateBasicSupplier).toHaveBeenCalledWith('sup-1', expect.objectContaining({ name: 'Tên đã sửa' }));
+    await waitFor(() => expect(screen.queryByText('Sửa Thông Tin Chung')).toBeNull());
+  });
+
 });

@@ -10,6 +10,7 @@ import {
   MenuIcon,
 } from "../../features/admin/components";
 import {
+  Award,
   Gift,
   MessageCircle,
   Settings,
@@ -113,16 +114,16 @@ const NAV_GROUPS: NavGroup[] = [
             to: "/store-owner/products",
           },
           {
+            label: "Sản xuất",
+            to: "/store-owner/productions",
+          },
+          {
+            label: "Cấu hình giá bán",
+            to: "/store-owner/selling-prices",
+          },
+          {
             label: "Nhóm hàng",
             to: "/store-owner/categories",
-          },
-          {
-            label: "Sản phẩm theo NCC",
-            to: "/store-owner/suppliers/products",
-          },
-          {
-            label: "Sản phẩm theo Cửa hàng",
-            to: "/store-owner/stores/products",
           },
         ],
       },
@@ -132,10 +133,6 @@ const NAV_GROUPS: NavGroup[] = [
           {
             label: "Tồn kho cửa hàng",
             to: "/store-owner/inventory",
-          },
-          {
-            label: "Chi tiết lô & Hạn sử dụng",
-            to: "/store-owner/batches",
           },
           {
             label: "Kiểm kê hàng hóa",
@@ -155,41 +152,19 @@ const NAV_GROUPS: NavGroup[] = [
     icon: TruckIcon,
     sections: [
       {
-        title: "Nhà cung cấp",
-        items: [
-          { label: "Danh sách nhà cung cấp", to: "/store-owner/suppliers" },
-          {
-            label: "Cửa Hàng với nhà cung cấp",
-            to: "/store-owner/suppliers/branches",
-          },
-        ],
-      },
-      {
-        title: "Đặt hàng & Nhập kho",
+        title: "Nhập hàng & Nhà cung cấp",
         items: [
           {
-            label: "Đặt hàng theo chi nhánh",
-            to: "/store-owner/purchase-orders/branches",
-          },
-          {
-            label: "Đề xuất đặt hàng",
-            to: "/store-owner/purchase-orders/create-matrix",
-          },
-          {
-            label: "Chốt đơn với nhà cung cấp",
-            to: "/store-owner/purchase-orders/dispatch-hub",
-          },
-          {
-            label: "Danh sách đơn mua hàng",
-            to: "/store-owner/purchase-orders/list",
-          },
-          {
-            label: "Phiếu nhập kho & Lịch nhận",
+            label: "Nhập hàng",
             to: "/store-owner/goods-receipts",
           },
           {
             label: "Trả hàng nhà cung cấp",
             to: "/store-owner/supplier-returns",
+          },
+          {
+            label: "Danh sách nhà cung cấp",
+            to: "/store-owner/suppliers",
           },
         ],
       },
@@ -205,10 +180,6 @@ const NAV_GROUPS: NavGroup[] = [
         items: [
           { label: "Sổ quỹ", to: "/store-owner/cashbook" },
           {
-            label: "Chi phí vận hành",
-            to: "/store-owner/expenses",
-          },
-          {
             label: "Khách hàng & Nợ khách",
             to: "/store-owner/customers",
           },
@@ -217,11 +188,7 @@ const NAV_GROUPS: NavGroup[] = [
       {
         title: "Báo cáo",
         items: [
-          {
-            label: "Tổng quan tài chính & lãi lỗ",
-            to: "/store-owner/finance",
-          },
-          { label: "Thuế & sổ sách", to: "/store-owner/tax-snapshots" },
+          { label: "Thuế & sổ sách", to: "/store-owner/tax" },
         ],
       },
     ],
@@ -289,15 +256,6 @@ const NAV_GROUPS: NavGroup[] = [
           },
         ],
       },
-      {
-        title: "Tích điểm & Hội viên",
-        items: [
-          {
-            label: "Thiết lập tích điểm",
-            to: "/store-owner/loyalty-config",
-          },
-        ],
-      },
     ],
   },
 ];
@@ -335,15 +293,13 @@ const NAV_PATH_EXCLUSIONS: Record<
     excludedParams: ["view"],
   },
   "/store-owner/suppliers/products": { excludedParams: ["view"] },
-  "/store-owner/expenses": { excludedParams: ["view", "tab"] },
   "/store-owner/employees": {
-    excludedSegments: ["/schedule", "/shifts", "/attendance", "/payroll"],
+    excludedSegments: ["/schedule", "/shifts", "/attendance", "/payroll", "/approval-requests"],
     excludedParams: ["view"],
   },
   "/store-owner/employees/schedule": { excludedParams: ["view"] },
   "/store-owner/promotions": { excludedParams: ["view", "action"] },
   "/store-owner/vouchers": { excludedParams: ["view", "action"] },
-  "/store-owner/loyalty-config": { excludedParams: ["view", "action"] },
 };
 
 function matchesQueryParams(currQuery: string, toQuery: string): boolean {
@@ -1096,20 +1052,22 @@ export const AppTopNav: FC = () => {
         location.pathname === "/admin/suppliers/products" ||
         location.pathname.startsWith("/admin/suppliers/products/");
       const isPurchaseOrder = location.pathname.includes("/purchase-orders");
-      return (isSupplier && !isProduct) || isPurchaseOrder;
+      const isGoodsReceipt =
+        location.pathname === "/store-owner/goods-receipts" ||
+        location.pathname.startsWith("/store-owner/goods-receipts/");
+      const isSupplierReturn =
+        location.pathname === "/store-owner/supplier-returns" ||
+        location.pathname.startsWith("/store-owner/supplier-returns/");
+      return (isSupplier && !isProduct) || isPurchaseOrder || isGoodsReceipt || isSupplierReturn;
     }
     if (group.id === "finance") {
       return (
-        location.pathname === "/store-owner/finance" ||
-        location.pathname.startsWith("/store-owner/finance/") ||
         location.pathname === "/store-owner/cashbook" ||
         location.pathname.startsWith("/store-owner/cashbook/") ||
+        location.pathname === "/store-owner/tax" ||
+        location.pathname.startsWith("/store-owner/tax/") ||
         location.pathname === "/store-owner/tax-snapshots" ||
         location.pathname.startsWith("/store-owner/tax-snapshots/") ||
-        location.pathname === "/store-owner/expenses" ||
-        location.pathname.startsWith("/store-owner/expenses/") ||
-        location.pathname === "/admin/expenses" ||
-        location.pathname.startsWith("/admin/expenses/") ||
         location.pathname === "/store-owner/customers" ||
         location.pathname.startsWith("/store-owner/customers/") ||
         location.pathname === "/customers" ||
@@ -1251,11 +1209,11 @@ export const AppTopNav: FC = () => {
                     style={{
                       display: "inline-flex",
                       alignItems: "center",
-                      gap: 7,
-                      padding: "0 clamp(6px, calc((100vw - 1240px) / 50), 14px)",
+                      gap: 5,
+                      padding: "0 clamp(5px, calc((100vw - 1280px) / 50), 12px)",
                       height: "100%",
                       textDecoration: "none",
-                      fontSize: 13.5,
+                      fontSize: 13,
                       fontFamily: "var(--font-sans)",
                       fontWeight: active ? 700 : 500,
                       color: "#ffffff",
@@ -1319,8 +1277,8 @@ export const AppTopNav: FC = () => {
                     style={{
                       display: "inline-flex",
                       alignItems: "center",
-                      gap: 7,
-                      padding: "0 clamp(6px, calc((100vw - 1240px) / 50), 14px)",
+                      gap: 5,
+                      padding: "0 clamp(5px, calc((100vw - 1280px) / 50), 12px)",
                       height: "100%",
                       background: "none",
                       border: "none",
@@ -1331,7 +1289,7 @@ export const AppTopNav: FC = () => {
                       backgroundColor:
                         active || isOpen ? "rgba(0,0,0,0.2)" : "transparent",
                       color: "#ffffff",
-                      fontSize: 13.5,
+                      fontSize: 13,
                       fontWeight: active || isOpen ? 700 : 500,
                       cursor: "pointer",
                       fontFamily: "var(--font-sans)",
@@ -1476,7 +1434,7 @@ export const AppTopNav: FC = () => {
                   width: 32,
                   height: 32,
                   borderRadius: "50%",
-                  backgroundColor: settingsMenuOpen || location.pathname === "/store-owner/pos-cash-control" || location.pathname === "/store-owner/cash-control"
+                  backgroundColor: settingsMenuOpen || location.pathname === "/store-owner/pos-cash-control" || location.pathname === "/store-owner/cash-control" || location.pathname === "/store-owner/loyalty-config"
                     ? "rgba(255, 255, 255, 0.4)"
                     : "transparent",
                   display: "flex",
@@ -1492,7 +1450,7 @@ export const AppTopNav: FC = () => {
                     "rgba(255, 255, 255, 0.25)";
                 }}
                 onMouseLeave={(e) => {
-                  e.currentTarget.style.backgroundColor = settingsMenuOpen || location.pathname === "/store-owner/pos-cash-control" || location.pathname === "/store-owner/cash-control"
+                  e.currentTarget.style.backgroundColor = settingsMenuOpen || location.pathname === "/store-owner/pos-cash-control" || location.pathname === "/store-owner/cash-control" || location.pathname === "/store-owner/loyalty-config"
                     ? "rgba(255, 255, 255, 0.4)"
                     : "transparent";
                 }}
@@ -1609,6 +1567,65 @@ export const AppTopNav: FC = () => {
                             }}
                           >
                             Hạn mức chi quầy &amp; duyệt phiếu két thu ngân
+                          </div>
+                        </div>
+                      </Link>
+
+                      {/* Mục 2: Thiết lập tích điểm & đổi thưởng */}
+                      <Link
+                        to="/store-owner/loyalty-config"
+                        onClick={() => setSettingsMenuOpen(false)}
+                        style={{
+                          display: "flex",
+                          alignItems: "flex-start",
+                          gap: 12,
+                          padding: "10px 16px",
+                          textDecoration: "none",
+                          color: "inherit",
+                          borderTop: "1px solid #f1f5f9",
+                          transition: "background-color 0.15s ease",
+                        }}
+                        onMouseEnter={(e) => {
+                          e.currentTarget.style.backgroundColor = "#f0fdfa";
+                        }}
+                        onMouseLeave={(e) => {
+                          e.currentTarget.style.backgroundColor = "transparent";
+                        }}
+                      >
+                        <div
+                          style={{
+                            width: 36,
+                            height: 36,
+                            borderRadius: 8,
+                            backgroundColor: "#ccfbf1",
+                            color: "#0f766e",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            flexShrink: 0,
+                            marginTop: 1,
+                          }}
+                        >
+                          <Award size={18} />
+                        </div>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div
+                            style={{
+                              fontSize: 13.5,
+                              fontWeight: 700,
+                              color: "#0f766e",
+                            }}
+                          >
+                            Thiết lập tích điểm &amp; đổi thưởng
+                          </div>
+                          <div
+                            style={{
+                              fontSize: 12,
+                              color: "#64748b",
+                              marginTop: 2,
+                            }}
+                          >
+                            Quy tắc cộng điểm &amp; đổi thưởng thành viên tại POS
                           </div>
                         </div>
                       </Link>

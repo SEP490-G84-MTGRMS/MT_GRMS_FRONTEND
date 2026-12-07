@@ -11,7 +11,6 @@ import {
 import type {
   GoodsReceiptListItem,
   GrnFilterState,
-  GrnFilterTab,
   UserRole,
 } from '../types/grn.types';
 import { goodsReceiptApi } from '../api/goodsReceiptApi';
@@ -19,7 +18,6 @@ import { branchApi } from '../../purchase-order/api/branchApi';
 import { supplierApi } from '../../supplier/api/supplierApi';
 import { GrnFilterBar, type GrnFilterOption } from '../components/GrnFilterBar';
 import { GrnTable } from '../components/GrnTable';
-import { GrnDetailDrawer } from '../components/GrnDetailDrawer';
 import { AdminToast, type ToastState } from '../../admin/components';
 import { useBranchScope } from '../../../hooks/useBranchScope';
 import '../../purchase-order/purchase-order.css';
@@ -64,9 +62,7 @@ export const GoodsReceiptListPage: FC<{ defaultRole?: UserRole }> = ({
   const [receipts, setReceipts] = useState<GoodsReceiptListItem[]>([]);
   const [totalCount, setTotalCount] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
-  const [tabCounts, setTabCounts] = useState({ all: 0, today: 0, draft: 0, mismatch: 0 });
 
-  const [activeTab, setActiveTab] = useState<GrnFilterTab>('ALL');
   const [filterInputs, setFilterInputs] = useState<GrnFilterState>(() => ({
     ...DEFAULT_FILTERS,
     branchId: scopedBranchIdOrAll,
@@ -85,8 +81,6 @@ export const GoodsReceiptListPage: FC<{ defaultRole?: UserRole }> = ({
     );
   }, [scopedBranchIdOrAll]);
 
-  const [selectedReceipt, setSelectedReceipt] = useState<GoodsReceiptListItem | null>(null);
-  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -101,10 +95,6 @@ export const GoodsReceiptListPage: FC<{ defaultRole?: UserRole }> = ({
     return byLabel?.id || branchParam;
   }, [lockedBranchId, branchParam, branches]);
 
-  const employeeBranchLabel = useMemo(() => {
-    return branches.find((b) => b.id === employeeBranchId)?.label || employeeBranchId || 'Chi nhánh';
-  }, [branches, employeeBranchId]);
-
   const showToast = (message: string, type: ToastState['type'] = 'success') => {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     setToast({ id: Date.now().toString(), message, type });
@@ -115,7 +105,10 @@ export const GoodsReceiptListPage: FC<{ defaultRole?: UserRole }> = ({
     const loadLookups = async () => {
       try {
         const [branchRes, supplierRes] = await Promise.all([
-          branchApi.getBranches({ status: 'active', pageIndex: 1, pageSize: 100 }),
+          branchApi.getBranches(
+            { status: 'active', pageIndex: 1, pageSize: 100 },
+            { includeSummaries: false }
+          ),
           supplierApi.getSuppliers({ status: 'Active', pageIndex: 1, pageSize: 100 }),
         ]);
         setBranches(
@@ -138,19 +131,21 @@ export const GoodsReceiptListPage: FC<{ defaultRole?: UserRole }> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const activeEmployeeBranchId = role === 'employee' ? employeeBranchId : '';
+
   const buildQuery = useCallback(
     (overrides: Partial<GrnFilterState> = {}): Partial<GrnFilterState> => {
       const base: GrnFilterState = {
         ...appliedFilters,
-        tab: activeTab,
+        tab: 'ALL',
         ...overrides,
       };
-      if (role === 'employee' && employeeBranchId) {
-        base.branchId = employeeBranchId;
+      if (activeEmployeeBranchId) {
+        base.branchId = activeEmployeeBranchId;
       }
       return base;
     },
-    [appliedFilters, activeTab, role, employeeBranchId]
+    [appliedFilters, activeEmployeeBranchId]
   );
 
   const fetchReceipts = useCallback(async () => {
@@ -169,33 +164,9 @@ export const GoodsReceiptListPage: FC<{ defaultRole?: UserRole }> = ({
     }
   }, [buildQuery]);
 
-  const fetchTabCounts = useCallback(async () => {
-    try {
-      const base = buildQuery({ pageIndex: 1, pageSize: 1, tab: 'ALL', status: 'ALL' });
-      const [allRes, todayRes, draftRes, mismatchRes] = await Promise.all([
-        goodsReceiptApi.getGoodsReceipts({ ...base, tab: 'ALL' }),
-        goodsReceiptApi.getGoodsReceipts({ ...base, tab: 'TODAY' }),
-        goodsReceiptApi.getGoodsReceipts({ ...base, tab: 'DRAFT' }),
-        goodsReceiptApi.getGoodsReceipts({ ...base, tab: 'MISMATCH' }),
-      ]);
-      setTabCounts({
-        all: allRes.totalCount,
-        today: todayRes.totalCount,
-        draft: draftRes.totalCount,
-        mismatch: mismatchRes.totalCount,
-      });
-    } catch {
-      // counts are non-critical
-    }
-  }, [buildQuery]);
-
   useEffect(() => {
     void fetchReceipts();
   }, [fetchReceipts]);
-
-  useEffect(() => {
-    void fetchTabCounts();
-  }, [fetchTabCounts]);
 
   const handleToggleRole = (newRole: UserRole) => {
     setRole(newRole);
@@ -230,7 +201,7 @@ export const GoodsReceiptListPage: FC<{ defaultRole?: UserRole }> = ({
   };
 
   const handleSearch = () => {
-    setAppliedFilters({ ...filterInputs, pageIndex: 1, tab: activeTab });
+    setAppliedFilters({ ...filterInputs, pageIndex: 1, tab: 'ALL' });
   };
 
   const handleReset = () => {
@@ -241,12 +212,6 @@ export const GoodsReceiptListPage: FC<{ defaultRole?: UserRole }> = ({
     };
     setFilterInputs(resetState);
     setAppliedFilters(resetState);
-    setActiveTab('ALL');
-  };
-
-  const handleTabChange = (tab: GrnFilterTab) => {
-    setActiveTab(tab);
-    setAppliedFilters((prev) => ({ ...prev, pageIndex: 1, tab }));
   };
 
   const handlePageChange = (page: number) => {
@@ -257,36 +222,19 @@ export const GoodsReceiptListPage: FC<{ defaultRole?: UserRole }> = ({
     setAppliedFilters((prev) => ({ ...prev, pageSize: size, pageIndex: 1 }));
   };
 
-  const handleSelectReceipt = (receipt: GoodsReceiptListItem) => {
-    setSelectedReceipt(receipt);
-    setIsDrawerOpen(true);
-  };
-
   const basePath = role === 'employee' ? '/employee/goods-receipts' : '/store-owner/goods-receipts';
   const roleQuery =
     role === 'employee'
       ? `?branch=${encodeURIComponent(employeeBranchId)}&role=employee`
       : '';
 
+  const openReceiptDetail = (receipt: GoodsReceiptListItem) => {
+    navigate(`${basePath}/${receipt.id}${roleQuery}`);
+  };
+
   const handleActionClick = (action: string, receipt: GoodsReceiptListItem) => {
-    if (action === 'RECEIVE_NOW') {
-      navigate(
-        role === 'employee'
-          ? `${basePath}/create?poCode=${encodeURIComponent(receipt.poReference)}&branch=${employeeBranchId}&role=employee`
-          : `${basePath}/create?poCode=${encodeURIComponent(receipt.poReference)}`
-      );
-    } else if (action === 'APPROVE_DRAFT') {
-      navigate(`${basePath}/${receipt.id}/confirm${roleQuery}`);
-    } else if (
-      action === 'VIEW_DETAIL' ||
-      action === 'EDIT_DRAFT' ||
-      action === 'RESOLVE_MISMATCH'
-    ) {
-      navigate(`${basePath}/${receipt.id}${roleQuery}`);
-    } else if (action === 'VIEW_BATCH') {
-      navigate(`/store-owner/batches?keyword=${encodeURIComponent(receipt.code)}`);
-    } else if (action === 'PRINT_RECEIPT') {
-      return;
+    if (action === 'VIEW_DETAIL') {
+      openReceiptDetail(receipt);
     }
   };
 
@@ -310,7 +258,7 @@ export const GoodsReceiptListPage: FC<{ defaultRole?: UserRole }> = ({
         <div>
           <h1 className="so-list-title">
             <PackageCheck size={22} color="var(--blue-primary, #0f766e)" />
-            <span>Danh sách phiếu nhập kho</span>
+            <span>Danh sách nhập hàng</span>
             {isLoading && (
               <Loader2 size={16} className="animate-spin" style={{ color: 'var(--blue-primary, #0f766e)' }} />
             )}
@@ -387,10 +335,10 @@ export const GoodsReceiptListPage: FC<{ defaultRole?: UserRole }> = ({
               )
             }
             className="po-btn po-btn-primary"
-            title="Lập phiếu nhập kho từ đơn mua hàng"
+            title="Lập phiếu nhập hàng"
           >
             <Plus size={14} />
-            <span>Lập phiếu nhập kho</span>
+            <span>Lập phiếu nhập hàng</span>
           </button>
         </div>
       </div>
@@ -398,13 +346,7 @@ export const GoodsReceiptListPage: FC<{ defaultRole?: UserRole }> = ({
       <div style={{ flexShrink: 0, marginBottom: 8 }}>
         <GrnFilterBar
           filterInputs={filterInputs}
-          role={role}
-          employeeBranchLabel={employeeBranchLabel}
-          branches={branches}
           suppliers={suppliers}
-          activeTab={activeTab}
-          tabCounts={tabCounts}
-          onTabChange={handleTabChange}
           onFilterChange={handleFilterChange}
           onSearch={handleSearch}
           onReset={handleReset}
@@ -419,17 +361,9 @@ export const GoodsReceiptListPage: FC<{ defaultRole?: UserRole }> = ({
         isLoading={isLoading}
         onPageChange={handlePageChange}
         onPageSizeChange={handlePageSizeChange}
-        onSelectReceipt={handleSelectReceipt}
+        onSelectReceipt={openReceiptDetail}
         onActionClick={handleActionClick}
         onResetFilters={handleReset}
-      />
-
-      <GrnDetailDrawer
-        receipt={selectedReceipt}
-        isOpen={isDrawerOpen}
-        onClose={() => setIsDrawerOpen(false)}
-        onPrint={(r) => showToast(`Đang in phiếu ${r.code}...`, 'success')}
-        onAction={handleActionClick}
       />
     </div>
   );

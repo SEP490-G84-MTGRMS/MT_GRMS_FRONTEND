@@ -1,6 +1,7 @@
 // src/pages/store/StoreSettingsHubPage.tsx
-import { useState, useEffect, type FC } from "react";
+import { useState, useEffect, useContext, type FC } from "react";
 import { useSearchParams, useNavigate, Navigate } from "react-router-dom";
+import { QueryClientContext } from "@tanstack/react-query";
 import {
   INITIAL_STORE_INFO,
   SUBSCRIPTION_PLANS,
@@ -21,6 +22,7 @@ import { TermsOfServiceTab } from "./components/TermsOfServiceTab";
 import { WalletLedgerTab } from "./components/WalletLedgerTab";
 import { BranchManagementTab } from "./components/BranchManagementTab";
 import { storeApi, mapBackendStoreToFrontend, type TrialStatus } from "./api/storeApi";
+import { useAuthStore } from "../../stores/useAuthStore";
 import { BranchAddonModal } from "./components/BranchAddonModal";
 import { StaffAddonModal } from "./components/StaffAddonModal";
 import { TrialStatusBanner } from "./components/TrialStatusBanner";
@@ -38,6 +40,7 @@ const VALID_TABS: StoreHubTabKey[] = [
 
 export const StoreSettingsHubPage: FC = () => {
   const navigate = useNavigate();
+  const queryClient = useContext(QueryClientContext);
   const [searchParams] = useSearchParams();
   const rawTab = searchParams.get("tab");
   const isAccountProfileRedirect = rawTab === "account-profile";
@@ -202,6 +205,8 @@ export const StoreSettingsHubPage: FC = () => {
         setStoreInfo((prev) =>
           mapBackendStoreToFrontend(res.data, prev.walletBalance),
         );
+        useAuthStore.getState().updateUser({ tenantName: res.data.name });
+        void queryClient?.invalidateQueries({ queryKey: ['tax', 'profile'] });
         return true;
       }
       return false;

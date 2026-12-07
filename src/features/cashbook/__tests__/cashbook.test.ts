@@ -30,12 +30,11 @@ describe('Sổ quỹ dùng dữ liệu từ API', () => {
     expect(result.totalItems).toBe(28);
   });
 
-  it('chuyển tiếp lỗi khi tải sổ hoặc tải tổng hợp', async () => {
+  it('chuyển tiếp lỗi khi tải sổ quỹ', async () => {
     const failure = new Error('API unavailable');
     vi.spyOn(financeHttpClient, 'get').mockRejectedValue(failure);
 
     await expect(cashbookService.getTransactions()).rejects.toBe(failure);
-    await expect(cashbookService.getSummaryKPI()).rejects.toBe(failure);
   });
 
   it('chuyển tiếp lỗi chuyển quỹ và gạch bỏ, không ghi dữ liệu cục bộ', async () => {
@@ -56,24 +55,60 @@ describe('Sổ quỹ dùng dữ liệu từ API', () => {
           {
             id: 'adj-pay', entryCode: 'CB-ADJ-1', accountId: 'acc-1', accountType: 'Till',
             entryType: 'Payment', amount: 150000, balanceAfter: 850000, sourceType: 'ADJUSTMENT',
-            referenceCode: 'ADJ-1', auditHash: 'H1', description: 'Thiếu quỹ kiểm kê', occurredAtUtc: '2026-11-24T10:00:00Z',
+            referenceCode: 'ADJ-1', description: 'Thiếu quỹ kiểm kê', occurredAtUtc: '2026-11-24T10:00:00Z',
           },
           {
             id: 'adj-rec', entryCode: 'CB-ADJ-2', accountId: 'acc-1', accountType: 'Till',
             entryType: 'Receipt', amount: 50000, balanceAfter: 900000, sourceType: 'ADJUSTMENT',
-            referenceCode: 'ADJ-2', auditHash: 'H2', description: 'Thừa quỹ kiểm kê', occurredAtUtc: '2026-11-24T11:00:00Z',
+            referenceCode: 'ADJ-2', description: 'Thừa quỹ kiểm kê', occurredAtUtc: '2026-11-24T11:00:00Z',
           },
         ],
         totalItems: 2,
       },
     });
 
-    const result = await cashbookService.getTransactions({}, 1, 10, [
-      { id: 'acc-1', branchId: 'b-1', branchName: 'CN1', accountName: 'Két 1', accountType: 'CASH', currentBalance: 900000, initialBalance: 0, isActive: true, currency: 'VND' },
-    ]);
+    const result = await cashbookService.getTransactions({}, 1, 10);
     expect(result.items[0].transactionType).toBe('ADJUSTMENT');
     expect(result.items[0].amount).toBe(-150000);
     expect(result.items[1].transactionType).toBe('ADJUSTMENT');
     expect(result.items[1].amount).toBe(50000);
+  });
+
+  it('dùng thẳng accountName và createdByName từ Backend, không gọi thêm /accounts và không đoán nghiệp vụ qua description', async () => {
+    const get = vi.spyOn(financeHttpClient, 'get').mockResolvedValueOnce({
+      data: {
+        data: [
+          {
+            id: 'entry-1',
+            entryCode: 'PT-2026-99',
+            accountId: 'safe-1',
+            accountType: 'Safe',
+            accountName: 'Két sắt Chi nhánh Quận 1',
+            entryType: 'Receipt',
+            amount: 500_000,
+            balanceAfter: 5_500_000,
+            sourceType: 'MANUAL',
+            referenceCode: 'PT-99',
+            category: 'Thu nhập khác',
+            categoryCode: 'OTHER_INCOME',
+            description: 'Ghi chú: không phải Thu nợ khách hàng',
+            occurredAtUtc: '2026-12-04T08:00:00Z',
+            createdByName: 'Nguyễn Văn Quản Lý',
+          },
+        ],
+        totalItems: 1,
+      },
+    });
+
+    const result = await cashbookService.getTransactions({}, 1, 10);
+
+    // Chỉ gọi đúng 1 API /cashbook/entries, không gọi phụ /cashbook/accounts để tự nối Map
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(result.items[0].accountName).toBe('Két sắt Chi nhánh Quận 1');
+    expect(result.items[0].createdBy).toBe('Nguyễn Văn Quản Lý');
+    // Giữ nguyên đúng sourceType và category Backend trả về, không bịa thêm enum hay đoán từ description
+    expect(result.items[0].sourceType).toBe('MANUAL');
+    expect(result.items[0].category).toBe('Thu nhập khác');
+    expect(result.items[0].counterpartyType).toBeNull();
   });
 });

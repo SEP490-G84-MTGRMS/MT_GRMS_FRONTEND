@@ -32,19 +32,21 @@ export interface ProductResponse {
   isFavorite: boolean;
   taxCategory?: string;
   eligibleForVatReduction?: boolean;
-  allowRepack?: boolean;
+  isRawMaterial?: boolean;
   sellRawByWeight?: boolean;
-  /** Giá đ/kg khi đóng khay (PROCESSED). Null/0 = dùng sellingPrice (RAW). */
-  processedSellingPricePerKg?: number | null;
   isBaseUnitPurchaseUnit?: boolean;
   purchaseUnit?: string | null;
   unitPrices?: ProductUnitResponse[];
+  comboComponents?: ComboComponent[];
   createdAt: string;
   rawCreatedAt?: string;
   updatedAt?: string | null;
+  branchId?: string;
+  uomConversions?: UomConversion[];
 }
 
 export interface ProductQueryFilter {
+  branchId?: string;
   searchTerm?: string;
   skus?: string[];
   names?: string[];
@@ -132,6 +134,11 @@ export interface ProductUnitUpdatePayload {
   isPurchaseUnit?: boolean;
 }
 
+export interface ProductInitialLot {
+  expiryDate: string;
+  quantity: number;
+}
+
 export interface ProductCreatePayload {
   name: string;
   categoryId: string;
@@ -152,11 +159,17 @@ export interface ProductCreatePayload {
   internalNote?: string | null;
   hasBatches?: boolean;
   nearExpiryThresholdDays?: number | null;
-  allowRepack?: boolean;
-  processedSellingPricePerKg?: number | null;
+  isRawMaterial?: boolean;
   isFavorite?: boolean;
   isBaseUnitPurchaseUnit?: boolean;
   sellRawByWeight?: boolean;
+  productType?: string;
+  comboComponents?: ComboComponent[];
+  branchId?: string;
+  units?: ProductUnitCreatePayload[];
+  initialStock?: number | null;
+  initialExpiryDate?: string | null;
+  initialLots?: ProductInitialLot[];
 }
 
 export interface ProductUpdatePayload {
@@ -177,12 +190,18 @@ export interface ProductUpdatePayload {
   internalNote?: string | null;
   hasBatches?: boolean;
   nearExpiryThresholdDays?: number | null;
-  allowRepack?: boolean;
-  processedSellingPricePerKg?: number | null;
+  isRawMaterial?: boolean;
   isFavorite?: boolean;
   eligibleForVatReduction?: boolean;
   isBaseUnitPurchaseUnit?: boolean;
   sellRawByWeight?: boolean;
+  productType?: string;
+  comboComponents?: ComboComponent[];
+  branchId?: string;
+  units?: ProductUnitCreatePayload[];
+  initialStock?: number | null;
+  initialExpiryDate?: string | null;
+  initialLots?: ProductInitialLot[];
 }
 
 export interface ComboComponent {
@@ -229,9 +248,8 @@ export interface ProductItem {
   isFavorite?: boolean;
   hasBatches?: boolean;
   nearExpiryThresholdDays?: number | null;
-  allowRepack?: boolean;
+  isRawMaterial?: boolean;
   sellRawByWeight?: boolean;
-  processedSellingPricePerKg?: number | null;
   isCombo?: boolean;
   status: 'Active' | 'Discontinued' | 'Inactive';
   createdAt: string;
@@ -251,9 +269,26 @@ export interface ProductItem {
   purchaseUnit?: string;
   uomConversions?: UomConversion[];
   comboComponents?: ComboComponent[];
+  productionQuantity?: number;
   stockLedger?: StockLedgerEntry[];
   branchStocks?: BranchStock[];
 }
+
+export type ProductFormValues = Pick<
+  ProductItem,
+  'productName' | 'categoryId' | 'baseUnit' | 'sellingPrice'
+> & Partial<Pick<
+  ProductItem,
+  'productCode' | 'barcode' | 'categoryName' | 'costPrice' | 'vatRate' |
+  'status' | 'imageUrl' | 'imageUrls' | 'description' | 'internalNote' |
+  'isFavorite' | 'hasBatches' | 'nearExpiryThresholdDays' | 'isRawMaterial' |
+  'eligibleForVatReduction' | 'taxCategory' | 'sellRawByWeight' |
+  'isBaseUnitPurchaseUnit' | 'purchaseUnit' | 'uomConversions' | 'comboComponents'
+>> & {
+  initialStock?: number | null;
+  initialExpiryDate?: string | null;
+  initialLots?: ProductInitialLot[];
+};
 
 export interface ProductFilterState {
   search: string;
@@ -267,40 +302,4 @@ export interface ProductFilterState {
   pageSize: number;
 }
 
-export interface ProductPriceHistoryDto {
-  id: string;
-  productId: string;
-  branchId?: string | null;
-  branchName?: string | null;
-  productUnitId?: string | null;
-  productUnitName?: string | null;
-  priceScope: 'MASTER' | 'BRANCH' | string;
-  priceType: 'SELLING_PRICE' | 'COST_PRICE' | string;
-  oldPrice: number;
-  newPrice: number;
-  costPriceSnapshot?: number | null;
-  isBelowCost: boolean;
-  managerApprovedBy?: string | null;
-  managerApprovalReason?: string | null;
-  changedByUserId: string;
-  changedByUserName: string;
-  reason: string;
-  createdAt: string;
-}
-
-export interface ProductPriceHistoryQuery {
-  productUnitId?: string;
-  priceScope?: 'MASTER' | 'BRANCH';
-  fromDate?: string;
-  toDate?: string;
-  searchTerm?: string;
-  page?: number;
-  pageSize?: number;
-}
-
-export interface ProductPriceHistoryPagedResult {
-  items: ProductPriceHistoryDto[];
-  page: number;
-  pageSize: number;
-  totalItems: number;
-}
+export * from './production.types';

@@ -72,14 +72,6 @@ export const StoreProductTable: FC<StoreProductTableProps> = ({
         ? [`${item.unit || 'Cái'}:${fmtCompact(item.retailPrice)}`]
         : units.map((u) => `${u.unitName}:${fmtCompact(u.price)}`);
 
-    if (item.allowRepack) {
-      const trayPerKg =
-        item.processedSellingPricePerKg && item.processedSellingPricePerKg > 0
-          ? item.processedSellingPricePerKg
-          : item.retailPrice;
-      parts.push(`Khay:${fmtCompact(trayPerKg)}/kg`);
-    }
-
     return parts.join(' ');
   };
 

@@ -1,4 +1,8 @@
+import { branchManagementApi } from '../../../pages/store/api/branchManagementApi';
+import type { SupplierResponseDto, CreateSupplierRequestDto } from '../types/supplierApi.types';
 import { httpClient } from '../../../api/httpClient';
+import { mapProblemDetailsToVietnamese } from '../../../api/problemDetailsMapper';
+
 import type { ApiResponse, PagedResult } from '../../../api/types';
 import type {
   SupplierSummary,
@@ -9,30 +13,21 @@ import type {
   UpdateSupplierBankInput,
   UpdateSupplierVatInput,
   SupplierStatus,
-  SupplierType,
+
   APLedgerEntry,
   APLedgerQueryParams,
   SupplierApSummary,
+  SupplierOpenBill,
   RecordAPTransactionCommand,
   SupplierSearchSuggestions,
 } from '../types/supplier.types';
 
-// Map enums between Frontend and Backend
-const typeMapFrontendToBackend = (type?: string): number | undefined => {
-  if (!type) return undefined;
-  if (type === 'Goods') return 1;
-  if (type === 'Service') return 2;
-  if (type === 'Both') return 3;
-  return undefined;
+/** Đọc lý do backend từ chối yêu cầu để form hiển thị thay cho thông báo HTTP của Axios. */
+const throwSupplierRequestError = (error: unknown): never => {
+  throw new Error(mapProblemDetailsToVietnamese(error));
 };
 
-const typeMapBackendToFrontend = (type: any): SupplierType => {
-  if (type === 1 || type === '1' || type === 'Goods') return 'Goods';
-  if (type === 2 || type === '2' || type === 'Service') return 'Service';
-  if (type === 3 || type === '3' || type === 'Both') return 'Both';
-  return 'Goods';
-};
-
+/** Đổi Active/Inactive trên FE thành mã trạng thái 1/2 gửi backend. */
 const statusMapFrontendToBackend = (status?: string): number | undefined => {
   if (!status) return undefined;
   if (status === 'Active') return 1;
@@ -40,43 +35,55 @@ const statusMapFrontendToBackend = (status?: string): number | undefined => {
   return undefined;
 };
 
-const statusMapBackendToFrontend = (status: any): SupplierStatus => {
+/** Đổi mã hoặc tên trạng thái backend thành Active/Inactive dùng trên giao diện. */
+const statusMapBackendToFrontend = (status: unknown): SupplierStatus => {
   if (status === 1 || status === '1' || status === 'Active') return 'Active';
   if (status === 2 || status === '2' || status === 'Inactive') return 'Inactive';
   return 'Active';
 };
 
-export const mapBackendSupplierToFrontend = (item: any): SupplierSummary => ({
+/** Chuyển response backend thành SupplierSummary: đổi enum, tên trường ngân hàng/ghi chú và giữ số công nợ tính toán. */
+export const mapBackendSupplierToFrontend = (item: SupplierResponseDto): SupplierSummary => ({
   id: item.id || '',
+  branchId: item.branchId,
+  branchName: item.branchName,
   code: item.code || '',
   name: item.name || '',
   tradeName: item.tradeName || item.name || '',
-  supplierType: typeMapBackendToFrontend(item.supplierType),
   contactPerson: item.contactPerson || '',
   phone: item.phone || '',
   email: item.email || undefined,
   address: item.address || undefined,
-  paymentTermDays: item.paymentTermDays ?? 30,
-  creditLimit: item.creditLimit ?? 0,
-  currentDebt: item.currentDebt ?? 0,
-  overdueDebt: item.overdueDebt ?? 0,
-  rating: item.rating ?? 5.0,
+
+  currentDebt: Number(item.currentDebt ?? 0),
+  overdueDebt: Number(item.overdueDebt ?? 0),
+
   status: statusMapBackendToFrontend(item.status),
-  linkedCustomerId: item.linkedCustomerId || undefined,
+
   taxCode: item.taxCode || undefined,
   companyName: item.companyName || undefined,
   invoiceAddress: item.invoiceAddress || undefined,
   bankName: item.bankName || undefined,
-  bankAccount: item.bankAccount || item.bankAccountNumber || undefined,
-  accountHolder: item.accountHolder || item.bankAccountHolder || undefined,
-  note: item.note || item.notes || undefined,
-  createdAt: item.createdAt || new Date().toISOString(),
+  bankAccount: item.bankAccountNumber || undefined,
+  accountHolder: item.bankAccountHolder || undefined,
+  note: item.notes || undefined,
+  createdAt: item.createdAt,
 });
 
 export const supplierApi = {
-  /**
-   * Lấy danh sách nhà cung cấp từ backend
-   */
+  /** Lấy các chi nhánh để form kiểm tra chi nhánh tạo NCC còn hoạt động. */
+  async getBranches(): Promise<{ id: string; name: string; isActive: boolean }[]> {
+    const branches = [];
+    for (let pageIndex = 1; ; pageIndex++) {
+      const response = await branchManagementApi.getBranches({ pageIndex, pageSize: 100 });
+      if (!response.success || !response.data) throw new Error(response.message || 'Không thể tải chi nhánh.');
+      const page = response.data.items;
+      branches.push(...page.map(branch => ({ id: branch.id, name: branch.name, isActive: branch.status.toLowerCase() === 'active' })));
+      if (pageIndex * 100 >= response.data.totalItems || page.length === 0) return branches;
+    }
+  },
+
+  /** Gọi GET /api/v1/suppliers với bộ lọc/phân trang; map các DTO và trả items, tổng số dòng, trang, kích thước trang. Lỗi được chuyển cho màn hình hiển thị. */
   async getSuppliers(filter?: Partial<SupplierFilterState>): Promise<{
     items: SupplierSummary[];
     total: number;
@@ -85,8 +92,8 @@ export const supplierApi = {
   }> {
     try {
       const params: Record<string, any> = {
+        branchId: filter?.branchId || undefined,
         searchTerm: filter?.searchTerm || undefined,
-        supplierType: typeMapFrontendToBackend(filter?.supplierType),
         status: statusMapFrontendToBackend(filter?.status),
         pageIndex: filter?.pageIndex || 1,
         pageSize: filter?.pageSize || 15,
@@ -112,7 +119,7 @@ export const supplierApi = {
       if (filter?.supplierIds?.length) params.supplierIds = filter.supplierIds;
       if (filter?.productIds?.length) params.productIds = filter.productIds;
 
-      const res = await httpClient.get<ApiResponse<PagedResult<any>>>('/suppliers', {
+      const res = await httpClient.get<ApiResponse<PagedResult<SupplierResponseDto>>>('/v1/suppliers', {
         params,
         paramsSerializer: (p) => {
           const search = new URLSearchParams();
@@ -136,9 +143,9 @@ export const supplierApi = {
         const items = (paged.items || []).map(mapBackendSupplierToFrontend);
         return {
           items,
-          total: paged.totalItems || items.length,
-          page: paged.page || 1,
-          pageSize: paged.pageSize || 15,
+          total: paged.totalItems ?? 0,
+          page: paged.page ?? 1,
+          pageSize: paged.pageSize ?? 15,
         };
       }
       throw new Error(res.data?.message || 'Không thể tải danh sách nhà cung cấp.');
@@ -147,12 +154,10 @@ export const supplierApi = {
     }
   },
 
-  /**
-   * Gợi ý tìm kiếm nhanh phân nhóm đa thực thể (REQ-SEARCH-01)
-   */
+  /** Gọi GET /api/v1/suppliers/search-suggestions để lấy các nhóm gợi ý; trả nhóm rỗng nếu request thất bại. */
   async getSearchSuggestions(query: string, limit = 10): Promise<SupplierSearchSuggestions> {
     try {
-      const res = await httpClient.get<ApiResponse<SupplierSearchSuggestions>>('/suppliers/search-suggestions', {
+      const res = await httpClient.get<ApiResponse<SupplierSearchSuggestions>>('/v1/suppliers/search-suggestions', {
         params: { query, limit },
       });
       if (res.data?.success && res.data.data) {
@@ -164,90 +169,72 @@ export const supplierApi = {
     }
   },
 
-  /**
-   * Lấy lịch sử giao dịch đơn hàng và nhập kho của nhà cung cấp (REQ-HIST-01)
-   */
+  /** Tải lịch sử; chuyển lỗi cho giao diện, không coi lỗi mạng là lịch sử rỗng. */
   async getSupplierTransactions(supplierId: string, pageIndex = 1, pageSize = 20): Promise<any> {
-    try {
-      const res = await httpClient.get<ApiResponse<any>>(`/suppliers/${supplierId}/transactions`, {
-        params: { pageIndex, pageSize },
-      });
-      return res.data?.data || { items: [], totalItems: 0 };
-    } catch {
-      return { items: [], totalItems: 0 };
-    }
+    const res = await httpClient.get<ApiResponse<any>>(`/v1/suppliers/${supplierId}/transactions`, {
+      params: { pageIndex, pageSize },
+    }).catch(throwSupplierRequestError);
+    if (res.data?.success && res.data.data) return res.data.data;
+    throw new Error(res.data?.message || 'Không thể tải lịch sử nhập hàng.');
   },
 
-  /**
-   * Lấy chi tiết nhà cung cấp theo ID
-   */
+  /** Tải hồ sơ mới nhất; giữ nguyên lý do lỗi để giao diện có thể báo và cho thử lại. */
   async getSupplierById(id: string): Promise<SupplierSummary | null> {
-    try {
-      const res = await httpClient.get<ApiResponse<any>>(`/suppliers/${id}`);
-      if (res.data?.success && res.data.data) {
-        return mapBackendSupplierToFrontend(res.data.data);
-      }
-      return null;
-    } catch {
-      return null;
-    }
+    const res = await httpClient.get<ApiResponse<SupplierResponseDto>>(`/v1/suppliers/${id}`)
+      .catch(throwSupplierRequestError);
+    if (res.data?.success && res.data.data) return mapBackendSupplierToFrontend(res.data.data);
+    throw new Error(res.data?.message || 'Không tìm thấy nhà cung cấp.');
   },
 
-  /**
-   * Tạo mới nhà cung cấp
-   */
+  /** Map dữ liệu form thành CreateSupplierRequestDto, gọi POST /api/v1/suppliers rồi map NCC vừa tạo; không gửi kỳ hạn/hạn mức/rating đã bỏ. */
   async createSupplier(input: CreateSupplierInput): Promise<SupplierSummary> {
-    const payload = {
-      code: input.code || undefined,
-      name: input.name,
-      supplierType: typeMapFrontendToBackend(input.supplierType) || 1,
+    const payload: CreateSupplierRequestDto = {
+      branchId: input.branchId,
+      code: input.code?.trim() || undefined,
+      name: input.name.trim(),
+      tradeName: input.tradeName?.trim() || undefined,
       status: statusMapFrontendToBackend(input.status) || 1,
-      phone: input.phone,
-      email: input.email || undefined,
+      phone: input.phone.trim(),
+      email: input.email?.trim() || undefined,
       taxCode: input.taxCode || undefined,
       address: input.address || undefined,
       contactPerson: input.contactPerson || input.name,
-      paymentTermDays: input.paymentTermDays ?? 30,
-      creditLimit: input.creditLimit ?? 0,
+
       bankName: input.bankName || undefined,
       bankAccountNumber: input.bankAccount || undefined,
       bankAccountHolder: input.accountHolder || undefined,
       notes: input.note || undefined,
-      linkedCustomerId: input.linkedCustomerId || undefined,
+
     };
 
-    const res = await httpClient.post<ApiResponse<any>>('/suppliers', payload);
+    const res = await httpClient.post<ApiResponse<SupplierResponseDto>>('/v1/suppliers', payload).catch(throwSupplierRequestError);
     if (res.data?.success && res.data.data) {
       return mapBackendSupplierToFrontend(res.data.data);
     }
     throw new Error(res.data?.message || 'Không thể tạo mới nhà cung cấp.');
   },
 
-  /**
-   * Cập nhật thông tin cơ bản của nhà cung cấp (bảo toàn toàn bộ thông tin chi tiết)
-   */
+  /** Chuẩn hóa dữ liệu cơ bản của form, gọi PUT /api/v1/suppliers/{id}/basic và trả hồ sơ sau cập nhật. */
   async updateBasicSupplier(id: string, input: UpdateBasicSupplierInput): Promise<SupplierSummary> {
     const payload = {
       name: input.name.trim(),
       contactPerson: input.contactPerson !== undefined ? input.contactPerson.trim() : undefined,
       phone: input.phone.trim(),
-      email: input.email !== undefined ? (input.email.trim() || undefined) : undefined,
+      email: input.email?.trim(),
       status: statusMapFrontendToBackend(input.status) || 1,
       taxCode: input.taxCode !== undefined ? input.taxCode.trim() : undefined,
       address: input.address !== undefined ? input.address.trim() : undefined,
       notes: input.note !== undefined ? input.note.trim() : undefined,
     };
 
-    const res = await httpClient.put<ApiResponse<any>>(`/suppliers/${id}/basic`, payload);
+    const res = await httpClient.put<ApiResponse<SupplierResponseDto>>(`/v1/suppliers/${id}/basic`, payload).catch(throwSupplierRequestError);
     if (res.data?.success && res.data.data) {
       return mapBackendSupplierToFrontend(res.data.data);
     }
     throw new Error(res.data?.message || 'Không thể cập nhật nhà cung cấp.');
   },
 
-  /**
-   * Cập nhật thông tin tài khoản ngân hàng nhà cung cấp
-   */
+  /** Đổi tên trường ngân hàng theo DTO backend, gọi PUT /api/v1/suppliers/{id}/bank; ô trống gửi null để xóa giá trị. */
   async updateSupplierBank(id: string, input: UpdateSupplierBankInput): Promise<SupplierSummary> {
     const payload = {
       bankName: input.bankName?.trim() || null,
@@ -255,16 +242,14 @@ export const supplierApi = {
       bankAccountHolder: input.accountHolder?.trim() || null,
     };
 
-    const res = await httpClient.put<ApiResponse<any>>(`/suppliers/${id}/bank`, payload);
+    const res = await httpClient.put<ApiResponse<SupplierResponseDto>>(`/v1/suppliers/${id}/bank`, payload).catch(throwSupplierRequestError);
     if (res.data?.success && res.data.data) {
       return mapBackendSupplierToFrontend(res.data.data);
     }
     throw new Error(res.data?.message || 'Không thể cập nhật thông tin tài khoản ngân hàng.');
   },
 
-  /**
-   * Cập nhật thông tin hóa đơn VAT nhà cung cấp
-   */
+  /** Chuẩn hóa thông tin hóa đơn rồi gọi PUT /api/v1/suppliers/{id}/vat; ô trống gửi null để xóa giá trị. */
   async updateSupplierVat(id: string, input: UpdateSupplierVatInput): Promise<SupplierSummary> {
     const payload = {
       companyName: input.companyName?.trim() || null,
@@ -272,73 +257,63 @@ export const supplierApi = {
       invoiceAddress: input.invoiceAddress?.trim() || null,
     };
 
-    const res = await httpClient.put<ApiResponse<any>>(`/suppliers/${id}/vat`, payload);
+    const res = await httpClient.put<ApiResponse<SupplierResponseDto>>(`/v1/suppliers/${id}/vat`, payload).catch(throwSupplierRequestError);
     if (res.data?.success && res.data.data) {
       return mapBackendSupplierToFrontend(res.data.data);
     }
     throw new Error(res.data?.message || 'Không thể cập nhật thông tin hóa đơn VAT.');
   },
 
-  /**
-   * Cập nhật nhà cung cấp
-   */
+  /** Map dữ liệu cập nhật đầy đủ rồi gọi PUT /api/v1/suppliers/{id}; trả hồ sơ đã map sau khi backend lưu. */
   async updateSupplier(id: string, input: UpdateSupplierInput): Promise<SupplierSummary> {
     const payload = {
       name: input.name,
-      supplierType: typeMapFrontendToBackend(input.supplierType) || 1,
       status: statusMapFrontendToBackend((input as any).status),
       phone: input.phone,
-      email: input.email || undefined,
+      email: input.email?.trim() || undefined,
       taxCode: input.taxCode || undefined,
       address: input.address || undefined,
       contactPerson: input.contactPerson || input.name,
-      paymentTermDays: input.paymentTermDays ?? 30,
-      creditLimit: input.creditLimit ?? 0,
+
       bankName: input.bankName || undefined,
       bankAccountNumber: input.bankAccount || undefined,
       bankAccountHolder: input.accountHolder || undefined,
       notes: input.note || undefined,
-      linkedCustomerId: input.linkedCustomerId || undefined,
+
     };
 
-    const res = await httpClient.put<ApiResponse<any>>(`/suppliers/${id}`, payload);
+    const res = await httpClient.put<ApiResponse<SupplierResponseDto>>(`/v1/suppliers/${id}`, payload).catch(throwSupplierRequestError);
     if (res.data?.success && res.data.data) {
       return mapBackendSupplierToFrontend(res.data.data);
     }
     throw new Error(res.data?.message || 'Không thể cập nhật nhà cung cấp.');
   },
 
-  /**
-   * Chuyển trạng thái hoạt động Active / Inactive
-   */
+  /** Đổi trạng thái FE thành mã số, gọi PATCH /api/v1/suppliers/{id}/status kèm lý do nếu có. */
   async updateSupplierStatus(id: string, status: SupplierStatus, reason?: string): Promise<SupplierSummary> {
-    const res = await httpClient.patch<ApiResponse<any>>(`/suppliers/${id}/status`, {
+    const res = await httpClient.patch<ApiResponse<SupplierResponseDto>>(`/v1/suppliers/${id}/status`, {
       status: statusMapFrontendToBackend(status),
       reason,
-    });
+    }).catch(throwSupplierRequestError);
     if (res.data?.success && res.data.data) {
       return mapBackendSupplierToFrontend(res.data.data);
     }
     throw new Error(res.data?.message || 'Không thể cập nhật trạng thái nhà cung cấp.');
   },
 
-  /**
-   * Xóa mềm nhà cung cấp
-   */
+  /** Gọi DELETE /api/v1/suppliers/{id} để backend kiểm tra điều kiện và xóa mềm NCC; báo lỗi nếu không được xóa. */
   async deleteSupplier(id: string): Promise<boolean> {
-    const res = await httpClient.delete<ApiResponse<boolean>>(`/suppliers/${id}`);
+    const res = await httpClient.delete<ApiResponse<boolean>>(`/v1/suppliers/${id}`).catch(throwSupplierRequestError);
     if (res.data?.success) {
       return true;
     }
     throw new Error(res.data?.message || 'Không thể xóa nhà cung cấp.');
   },
 
-  /**
-   * Lấy tổng hợp công nợ & tuổi nợ (AP Summary + Aging Buckets) của nhà cung cấp
-   */
+  /** Gọi GET /api/v1/suppliers/{id}/ap/summary, chuẩn hóa số dư và các nhóm tuổi nợ trước khi trả cho tab công nợ. */
   async getAPSummary(id: string): Promise<SupplierApSummary> {
     try {
-      const res = await httpClient.get<ApiResponse<SupplierApSummary>>(`/suppliers/${id}/ap/summary`);
+      const res = await httpClient.get<ApiResponse<SupplierApSummary>>(`/v1/suppliers/${id}/ap/summary`);
       if (res.data?.success && res.data.data) {
         const data = res.data.data;
         const currentDebt = Number(data.currentDebt ?? 0);
@@ -356,8 +331,7 @@ export const supplierApi = {
           supplierId: data.supplierId || id,
           currentDebt,
           overdueDebt,
-          creditLimit: Number(data.creditLimit ?? 0),
-          paymentTermDays: Number(data.paymentTermDays ?? 0),
+
           openPurchaseOrderCount: Number(data.openPurchaseOrderCount ?? 0),
           aging: {
             current: Number(aging.current ?? 0),
@@ -376,9 +350,7 @@ export const supplierApi = {
     }
   },
 
-  /**
-   * Lấy sổ cái công nợ AP của nhà cung cấp
-   */
+  /** Gọi GET /api/v1/suppliers/{id}/ap/ledger theo thời gian, loại chứng từ và phân trang; trả các dòng lịch sử công nợ. */
   async getAPLedger(
     id: string,
     params?: APLedgerQueryParams
@@ -392,7 +364,7 @@ export const supplierApi = {
       if (params?.toDate) cleanParams.toDate = params.toDate;
       if (params?.docType) cleanParams.docType = params.docType;
 
-      const res = await httpClient.get<ApiResponse<PagedResult<APLedgerEntry>>>(`/suppliers/${id}/ap/ledger`, {
+      const res = await httpClient.get<ApiResponse<PagedResult<APLedgerEntry>>>(`/v1/suppliers/${id}/ap/ledger`, {
         params: cleanParams,
       });
       if (res.data?.success && res.data.data) {
@@ -404,12 +376,30 @@ export const supplierApi = {
     }
   },
 
-  /**
-   * Ghi nhận giao dịch công nợ AP (ví dụ: thanh toán công nợ NCC)
-   */
+  /** Gọi GET /api/v1/suppliers/{id}/ap/open-bills để lấy danh sách phiếu nhập hàng còn dư nợ thực tế cho bảng phân bổ. */
+  async getOpenBills(id: string): Promise<SupplierOpenBill[]> {
+    try {
+      const res = await httpClient.get<ApiResponse<SupplierOpenBill[]>>(`/v1/suppliers/${id}/ap/open-bills`);
+      if (res.data?.success && Array.isArray(res.data.data)) {
+        return res.data.data.map((b) => ({
+          goodsReceiptId: b.goodsReceiptId,
+          docNo: b.docNo,
+          transactionDate: b.transactionDate,
+          totalAmount: Number(b.totalAmount ?? 0),
+          previouslyPaid: Number(b.previouslyPaid ?? 0),
+          remainingDue: Number(b.remainingDue ?? 0),
+        }));
+      }
+      throw new Error(res.data?.message || 'Không thể tải danh sách phiếu nhập còn nợ.');
+    } catch (err: any) {
+      throw new Error(err?.response?.data?.message || err?.message || 'Không thể tải danh sách phiếu nhập còn nợ.');
+    }
+  },
+
+  /** Gọi POST /api/v1/suppliers/{id}/ap/transactions để ghi tăng/giảm công nợ hoặc thanh toán; trả giao dịch backend đã lưu. */
   async recordAPTransaction(id: string, command: RecordAPTransactionCommand): Promise<APLedgerEntry> {
     try {
-      const res = await httpClient.post<ApiResponse<APLedgerEntry>>(`/suppliers/${id}/ap/transactions`, command);
+      const res = await httpClient.post<ApiResponse<APLedgerEntry>>(`/v1/suppliers/${id}/ap/transactions`, command).catch(throwSupplierRequestError);
       if (res.data?.success && res.data.data) {
         return res.data.data;
       }
@@ -419,115 +409,4 @@ export const supplierApi = {
     }
   },
 
-  /**
-   * Lấy cấu hình giao hàng & ngày nghỉ lễ
-   */
-  async getDeliveryConfig(id: string): Promise<any> {
-    const res = await httpClient.get<ApiResponse<any>>(`/suppliers/${id}/delivery-config`);
-    if (res.data?.success && res.data.data) {
-      return res.data.data;
-    }
-    return null;
-  },
-
-  /**
-   * Cập nhật cấu hình giao hàng & ngày nghỉ lễ
-   */
-  async updateDeliveryConfig(id: string, config: any): Promise<any> {
-    const res = await httpClient.put<ApiResponse<any>>(`/suppliers/${id}/delivery-config`, config);
-    if (res.data?.success && res.data.data) {
-      return res.data.data;
-    }
-    throw new Error(res.data?.message || 'Không thể lưu cấu hình giao hàng.');
-  },
-
-  async getReturnPolicy(id: string): Promise<import('../types/supplier.types').SupplierReturnPolicy | null> {
-    const res = await httpClient.get<ApiResponse<any>>(`/suppliers/${id}/return-policy`);
-    if (res.data?.success && res.data.data) {
-      const d = res.data.data;
-      return {
-        id: d.id || '',
-        supplierId: d.supplierId || id,
-        allowReturn: d.allowReturn ?? true,
-        allowedReturnTypes: d.allowedReturnTypes || [],
-        allowedResolutionTypes: d.allowedResolutionTypes || [],
-        defaultResolutionType: d.defaultResolutionType || 'REDUCE_PAYABLE',
-        nearExpiryMinDaysLeft: d.nearExpiryMinDaysLeft ?? null,
-        requireEvidenceImage: d.requireEvidenceImage ?? true,
-        maxReturnDaysAfterReceipt: d.maxReturnDaysAfterReceipt ?? null,
-        costShareEnabled: d.costShareEnabled ?? false,
-        costShareByCategoryEnabled: d.costShareByCategoryEnabled ?? false,
-        storeCostSharePercent: d.storeCostSharePercent ?? null,
-        supplierCostSharePercent: d.supplierCostSharePercent ?? null,
-        costShareBase: d.costShareBase || 'REPLACEMENT_VALUE',
-        requireStorePaymentBeforeReplacement: d.requireStorePaymentBeforeReplacement ?? true,
-        notes: d.notes ?? '',
-        isActive: d.isActive ?? true,
-        categoryCostShares: Array.isArray(d.categoryCostShares)
-          ? d.categoryCostShares.map(
-              (c: {
-                id?: string;
-                categoryId: string;
-                categoryName?: string;
-                storeCostSharePercent?: number;
-                supplierCostSharePercent?: number;
-              }) => ({
-                id: c.id,
-                categoryId: c.categoryId,
-                categoryName: c.categoryName || '',
-                storeCostSharePercent: Number(c.storeCostSharePercent) || 0,
-                supplierCostSharePercent: Number(c.supplierCostSharePercent) || 0,
-              })
-            )
-          : [],
-      };
-    }
-    return null;
-  },
-
-  async upsertReturnPolicy(
-    id: string,
-    policy: import('../types/supplier.types').SupplierReturnPolicy
-  ): Promise<import('../types/supplier.types').SupplierReturnPolicy> {
-    const body = {
-      allowReturn: policy.allowReturn,
-      allowedReturnTypes: policy.allowedReturnTypes,
-      allowedResolutionTypes: policy.allowedResolutionTypes,
-      defaultResolutionType: policy.defaultResolutionType,
-      nearExpiryMinDaysLeft: policy.nearExpiryMinDaysLeft,
-      requireEvidenceImage: policy.requireEvidenceImage,
-      maxReturnDaysAfterReceipt: policy.maxReturnDaysAfterReceipt,
-      costShareEnabled: policy.costShareEnabled,
-      costShareByCategoryEnabled: policy.costShareByCategoryEnabled,
-      storeCostSharePercent: policy.storeCostSharePercent,
-      supplierCostSharePercent: policy.supplierCostSharePercent,
-      costShareBase: policy.costShareBase,
-      requireStorePaymentBeforeReplacement: policy.requireStorePaymentBeforeReplacement,
-      notes: policy.notes,
-      categoryCostShares: (policy.categoryCostShares || []).map((c) => ({
-        categoryId: c.categoryId,
-        categoryName: c.categoryName,
-        storeCostSharePercent: c.storeCostSharePercent,
-        supplierCostSharePercent: c.supplierCostSharePercent,
-      })),
-    };
-    const res = await httpClient.put<ApiResponse<any>>(`/suppliers/${id}/return-policy`, body);
-    if (res.data?.success && res.data.data) {
-      return (await this.getReturnPolicy(id))!;
-    }
-    throw new Error(res.data?.message || 'Không thể lưu chính sách trả hàng.');
-  },
-
-  /**
-   * Liên kết hồ sơ khách hàng đối tác kép
-   */
-  async linkCustomer(supplierId: string, customerId: string): Promise<any> {
-    const res = await httpClient.post<ApiResponse<any>>(`/suppliers/${supplierId}/link-customer`, {
-      customerId,
-    });
-    if (res.data?.success && res.data.data) {
-      return res.data.data;
-    }
-    throw new Error(res.data?.message || 'Không thể liên kết khách hàng.');
-  },
 };

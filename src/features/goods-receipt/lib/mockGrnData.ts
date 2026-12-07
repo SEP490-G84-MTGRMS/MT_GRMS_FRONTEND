@@ -328,7 +328,7 @@ export const MOCK_GOODS_RECEIPTS: GoodsReceiptListItem[] = [
     poReference: 'PO-20261007-005',
     lineCount: 3,
     totalAmount: 980000,
-    status: 'MISMATCH',
+    status: 'CONFIRMED',
     receiverName: 'Nam.NV',
     notes: 'Phát hiện thiếu 5 gói xúc xích tiệt trùng so với hóa đơn PO. Đã lập biên bản BB-20261007-01.',
     items: [
@@ -650,7 +650,7 @@ export const MOCK_GOODS_RECEIPTS: GoodsReceiptListItem[] = [
     poReference: 'PO-20261002-004',
     lineCount: 4,
     totalAmount: 3120000,
-    status: 'MISMATCH',
+    status: 'CONFIRMED',
     receiverName: 'NV. Thị B',
     notes: 'Phát hiện 8 nải chuối ngự bị dập nát do va đập trong quá trình vận chuyển. Đã lập biên bản trừ tiền.',
     items: [
@@ -745,7 +745,7 @@ export const MOCK_GOODS_RECEIPTS: GoodsReceiptListItem[] = [
     poReference: 'PO-20260930-003',
     lineCount: 2,
     totalAmount: 1600000,
-    status: 'CANCELED',
+    status: 'DRAFT',
     receiverName: 'Đức.DM',
     notes: 'Đơn hàng bị hủy do xe vận chuyển gặp sự cố không thể giao hàng đúng hẹn.',
     items: [

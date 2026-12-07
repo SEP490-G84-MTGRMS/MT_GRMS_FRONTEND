@@ -80,9 +80,9 @@ async function waitForPrintDocumentReady(doc: Document, win: Window): Promise<vo
           link.sheet
             ? Promise.resolve()
             : new Promise<void>((resolve) => {
-                link.addEventListener('load', () => resolve(), { once: true });
-                link.addEventListener('error', () => resolve(), { once: true });
-              })
+              link.addEventListener('load', () => resolve(), { once: true });
+              link.addEventListener('error', () => resolve(), { once: true });
+            })
         )
       ),
       new Promise<void>((resolve) => setTimeout(resolve, 2000)),
@@ -97,9 +97,9 @@ async function waitForPrintDocumentReady(doc: Document, win: Window): Promise<vo
           img.complete
             ? Promise.resolve()
             : new Promise<void>((resolve) => {
-                img.addEventListener('load', () => resolve(), { once: true });
-                img.addEventListener('error', () => resolve(), { once: true });
-              })
+              img.addEventListener('load', () => resolve(), { once: true });
+              img.addEventListener('error', () => resolve(), { once: true });
+            })
         )
       ),
       new Promise<void>((resolve) => setTimeout(resolve, 2000)),
@@ -200,17 +200,24 @@ export function printHtmlMarkup(html: string, options?: PrintDocumentOptions): v
 }
 
 /**
- * In khổ giấy nhiệt 58mm (POS-58) qua trình duyệt, giữ nguyên 100% mẫu form đang hiển thị trên modal
- * bằng cách sao chép stylesheet hiện tại của ứng dụng vào iframe in riêng biệt.
+ * In khổ giấy nhiệt trực tiếp qua hộp thoại in trình duyệt trong iframe riêng biệt
+ * (mặc định POS-58 với khổ đầu in thực 48mm, nội dung tối đa 46mm canh sát trái; K80 là 72mm / 70mm).
  */
-export function printThermalElementById(elementId: string, title = 'Hóa đơn bán lẻ'): void {
+export function printThermalElementById(
+  elementId: string,
+  title = 'Hóa đơn bán lẻ',
+  options?: { paperWidthMm?: 58 | 80 }
+): boolean {
   if (typeof window === 'undefined' || typeof document === 'undefined') {
-    return;
+    return false;
   }
   const source = document.getElementById(elementId);
-  if (!source || /jsdom/i.test(window.navigator?.userAgent || '')) {
+  if (!source) {
+    return false;
+  }
+  if (/jsdom/i.test(window.navigator?.userAgent || '')) {
     window.print();
-    return;
+    return true;
   }
 
   const existing = document.getElementById(PRINT_IFRAME_ID);
@@ -218,13 +225,19 @@ export function printThermalElementById(elementId: string, title = 'Hóa đơn b
     existing.parentNode.removeChild(existing);
   }
 
+  // Khổ đầu in nhiệt thực tế: POS-58 rộng 48mm, K80 rộng 72mm; chừa 2mm an toàn mép phải để không mất chữ
+  const is80mm = options?.paperWidthMm === 80;
+  const pageWidthMm = is80mm ? 72 : 48;
+  const contentWidthMm = is80mm ? 70 : 46;
+  const iframeWidthPx = is80mm ? 272 : 182;
+
   const iframe = document.createElement('iframe');
   iframe.id = PRINT_IFRAME_ID;
   iframe.setAttribute('aria-hidden', 'true');
   iframe.style.position = 'fixed';
   iframe.style.left = '-10000px';
   iframe.style.top = '0';
-  iframe.style.width = '320px';
+  iframe.style.width = `${iframeWidthPx}px`;
   iframe.style.height = '800px';
   iframe.style.border = '0';
   iframe.style.opacity = '0';
@@ -235,8 +248,7 @@ export function printThermalElementById(elementId: string, title = 'Hóa đơn b
   const win = iframe.contentWindow;
   if (!doc || !win) {
     iframe.remove();
-    window.print();
-    return;
+    return false;
   }
 
   const headStyles = Array.from(document.querySelectorAll('link[rel="stylesheet"], style'))
@@ -248,84 +260,59 @@ export function printThermalElementById(elementId: string, title = 'Hóa đơn b
 
   const baseHref = escapePrintHtml(`${window.location.origin}/`);
   const thermalCss = `
-    @page { size: 80mm auto; margin: 3mm; }
-    * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-    html, body {
+    @page {
+      size: ${pageWidthMm}mm auto;
+      margin: 0mm;
+    }
+    * {
+      box-sizing: border-box;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+    html,
+    body {
       margin: 0 !important;
       padding: 0 !important;
       background: #ffffff !important;
-      color: #0f172a !important;
-      width: 100% !important;
+      color: #000000 !important;
+      width: ${pageWidthMm}mm !important;
+      max-width: 100% !important;
       height: auto !important;
-      overflow: visible !important;
+      overflow-x: hidden !important;
+      overflow-y: visible !important;
     }
-    #${elementId}, .printable-receipt {
+    body * {
+      color: #000000 !important;
+    }
+    .no-print {
+      display: none !important;
+    }
+    #${elementId},
+    .printable-receipt {
       display: block !important;
       position: static !important;
-      left: auto !important;
-      top: auto !important;
       width: 100% !important;
-      max-width: 100% !important;
-      margin: 0 auto !important;
-      padding: 4px !important;
-      box-shadow: none !important;
+      max-width: ${contentWidthMm}mm !important;
+      margin: 0 !important;
+      padding: 1mm 1.5mm 1mm 0.5mm !important;
       border: none !important;
+      border-radius: 0 !important;
+      box-shadow: none !important;
+      background: #ffffff !important;
+      overflow: hidden !important;
+      font-size: 7.5pt !important;
+      line-height: 1.28 !important;
+    }
+    #${elementId}.promo-vprint-area {
+      padding: 0 !important;
+      gap: 0 !important;
     }
     .pos-58-voucher-paper {
       position: relative !important;
-      left: auto !important;
-      top: auto !important;
-      width: 100% !important;
-      max-width: 100% !important;
+      margin: 0 0 4mm 0 !important;
+      padding: 1.5mm 1.5mm 1.5mm 0.5mm !important;
       break-inside: avoid;
       page-break-inside: avoid;
-      margin: 0 auto 8px !important;
-      box-shadow: none !important;
-    }
-    @media print {
-      @page {
-        size: 80mm auto;
-        margin: 3mm;
-      }
-      html,
-      html body,
-      html body *,
-      #${elementId},
-      #${elementId} *,
-      .printable-receipt,
-      .printable-receipt *,
-      .pos-58-voucher-paper,
-      .pos-58-voucher-paper * {
-        visibility: visible !important;
-      }
-      .no-print {
-        display: none !important;
-      }
-      #${elementId}, .printable-receipt {
-        display: block !important;
-        position: static !important;
-        left: auto !important;
-        top: auto !important;
-        width: 100% !important;
-        max-width: 100% !important;
-        margin: 0 auto !important;
-        padding: 2mm !important;
-        border: none !important;
-        box-shadow: none !important;
-        font-size: 9pt !important;
-        line-height: 1.3 !important;
-      }
-      .pos-58-voucher-paper {
-        position: relative !important;
-        left: auto !important;
-        top: auto !important;
-        width: 100% !important;
-        max-width: 100% !important;
-        margin: 0 auto 5mm auto !important;
-        padding: 2mm 1mm !important;
-        border: none !important;
-        box-shadow: none !important;
-      }
     }
   `;
 
@@ -349,4 +336,6 @@ export function printThermalElementById(elementId: string, title = 'Hóa đơn b
     win.focus();
     win.print();
   });
+
+  return true;
 }

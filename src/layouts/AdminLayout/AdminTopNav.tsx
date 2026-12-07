@@ -4,7 +4,6 @@ import { NavLink, Link, useLocation, useNavigate } from "react-router-dom";
 import {
   DashboardIcon,
   StoreIcon,
-  PackageIcon,
   BellIcon,
   SubscriptionPlanIcon,
 } from "../../features/admin/components";
@@ -43,24 +42,6 @@ const ADMIN_NAV_GROUPS: NavGroup[] = [
     label: "Gói dịch vụ SaaS",
     icon: SubscriptionPlanIcon,
     to: "/admin/subscriptions",
-  },
-  {
-    id: "master-data",
-    label: "Dữ liệu Master",
-    icon: PackageIcon,
-    children: [
-      {
-        label: "Hàng hóa mẫu toàn hệ thống",
-        to: "/admin/products",
-        badge: "Master",
-      },
-      {
-        label: "Nhà cung cấp đối tác mẫu",
-        to: "/admin/suppliers",
-        badge: "18 NCC",
-      },
-      { label: "Điều chuyển kho mẫu", to: "/admin/transfers", badge: "FE-15" },
-    ],
   },
 ];
 

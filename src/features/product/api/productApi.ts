@@ -9,9 +9,12 @@ import type {
   ProductUnitUpdatePayload,
   ProductCreatePayload,
   ProductUpdatePayload,
-  ProductPriceHistoryQuery,
-  ProductPriceHistoryPagedResult,
 } from '../types';
+
+type ProductPageResponse = Partial<PagedResult<ProductResponse>> & {
+  page?: number;
+  totalItems?: number;
+};
 
 /** BE enum ProductStatus = Active | Inactive. FE UI dùng Discontinued = Inactive. */
 function toBackendProductStatus(status?: string | null): string | undefined {
@@ -22,34 +25,37 @@ function toBackendProductStatus(status?: string | null): string | undefined {
   return s;
 }
 
-export interface ProductExcelImportSummary {
-  totalRows: number;
-  createCount: number;
-  updateCount: number;
-  unchangedCount: number;
-  errorCount: number;
-  validCount: number;
-  applicableCount: number;
+export interface InitialImportOptions {
+  replaceDuplicateName: boolean;
+  replaceDuplicateBarcode: boolean;
+  updateDescription: boolean;
 }
 
-export interface ProductExcelImportRow {
+export interface InitialImportRow {
   rowNumber: number;
-  action: 'CREATE' | 'UPDATE' | 'UNCHANGED' | 'ERROR';
+  action: 'CREATE' | 'UPDATE' | 'ERROR';
   productCode: string;
   productName: string;
-  categoryDisplay: string;
   baseUnit: string;
-  unitsSummary: string;
+  costPrice: number | null;
   sellingPrice: number;
-  statusDisplay: string;
+  initialStock: number;
+  expiryDateDisplay: string | null;
+  initialStockValue: number;
   message: string;
+  warningMessage?: string | null;
 }
 
-export interface ProductExcelImportResult {
+export interface InitialImportResult {
   fileName: string;
   isPreview: boolean;
-  summary: ProductExcelImportSummary;
-  rows: ProductExcelImportRow[];
+  createCount: number;
+  updateCount: number;
+  errorCount: number;
+  applicableCount: number;
+  totalInitialStockQty: number;
+  totalInitialStockValue: number;
+  rows: InitialImportRow[];
 }
 
 function parseContentDispositionFileName(header: unknown, fallback: string): string {
@@ -77,89 +83,101 @@ function triggerBlobDownload(blob: Blob, fileName: string) {
   URL.revokeObjectURL(url);
 }
 
+function buildProductQueryParams(filter: ProductQueryFilter = {}): Record<string, string | number | string[]> {
+  const params: Record<string, string | number | string[]> = {
+    PageIndex: filter.pageIndex ?? 1,
+    PageSize: filter.pageSize ?? 20,
+  };
+
+  if (filter.branchId && filter.branchId.trim() !== '' && filter.branchId !== 'ALL') {
+    params.BranchId = filter.branchId.trim();
+  }
+
+  if (filter.searchTerm && filter.searchTerm.trim() !== '') {
+    params.SearchTerm = filter.searchTerm.trim();
+  }
+  const skus = filter.skus?.map((s) => s.trim()).filter(Boolean);
+  if (skus && skus.length > 0) {
+    params.Skus = skus;
+  }
+
+  const names = filter.names?.map((s) => s.trim()).filter(Boolean);
+  if (names && names.length > 0) {
+    params.Names = names;
+  }
+
+  const barcodes = filter.barcodes?.map((s) => s.trim()).filter(Boolean);
+  if (barcodes && barcodes.length > 0) {
+    params.Barcodes = barcodes;
+  }
+
+  if (filter.categoryIds && filter.categoryIds.length > 0) {
+    params.CategoryIds = filter.categoryIds;
+  } else if (filter.categoryId && filter.categoryId.trim() !== '' && filter.categoryId !== 'ALL') {
+    params.CategoryId = filter.categoryId;
+  }
+
+  if (filter.status && filter.status.trim() !== '' && filter.status.toUpperCase() !== 'ALL') {
+    params.Status = toBackendProductStatus(filter.status) ?? filter.status;
+  }
+
+  return params;
+}
+
+async function fetchProductsPage(
+  endpoint: '/products' | '/products/manage',
+  filter: ProductQueryFilter = {}
+): Promise<PagedResult<ProductResponse>> {
+  const params = buildProductQueryParams(filter);
+  const res = await httpClient.get<ApiResponse<ProductPageResponse>>(endpoint, { params });
+
+  if (res.data?.success && res.data.data) {
+    const data = res.data.data;
+    const totalCount = data.totalItems ?? data.totalCount ?? data.items?.length ?? 0;
+    const pageSize = data.pageSize ?? filter.pageSize ?? 20;
+    const pageIndex = data.page ?? data.pageIndex ?? filter.pageIndex ?? 1;
+    const totalPages = data.totalPages ?? Math.max(1, Math.ceil(totalCount / pageSize));
+
+    return {
+      items: data.items ?? [],
+      pageIndex,
+      pageSize,
+      totalCount,
+      totalPages,
+      hasPreviousPage: Boolean(data.hasPreviousPage ?? (pageIndex > 1)),
+      hasNextPage: Boolean(data.hasNextPage ?? (pageIndex < totalPages)),
+    };
+  }
+
+  return {
+    items: [],
+    pageIndex: 1,
+    pageSize: filter.pageSize ?? 20,
+    totalCount: 0,
+    totalPages: 0,
+    hasPreviousPage: false,
+    hasNextPage: false,
+  };
+}
+
 export const productApi = {
   /**
-   * Lấy danh sách sản phẩm có phân trang, tìm kiếm đa tiêu chí và lọc theo danh mục
+   * Lấy danh sách sản phẩm dành cho Nhân viên / tra cứu chung (KHÔNG có Giá vốn)
    * Endpoint Backend: GET /api/products
    */
   async getProductsPaged(filter: ProductQueryFilter = {}): Promise<PagedResult<ProductResponse>> {
-    const params: Record<string, any> = {
-      PageIndex: filter.pageIndex ?? 1,
-      PageSize: filter.pageSize ?? 20,
-    };
-
-    if (filter.searchTerm && filter.searchTerm.trim() !== '') {
-      params.SearchTerm = filter.searchTerm.trim();
-    }
-    if (filter.skus && filter.skus.length > 0) {
-      params.Skus = filter.skus;
-    }
-    if (filter.names && filter.names.length > 0) {
-      params.Names = filter.names;
-    }
-    if (filter.barcodes && filter.barcodes.length > 0) {
-      params.Barcodes = filter.barcodes;
-    }
-
-    const skus = filter.skus?.map((s) => s.trim()).filter(Boolean);
-    if (skus && skus.length > 0) {
-      params.Skus = skus;
-    }
-
-    const names = filter.names?.map((s) => s.trim()).filter(Boolean);
-    if (names && names.length > 0) {
-      params.Names = names;
-    }
-
-    const barcodes = filter.barcodes?.map((s) => s.trim()).filter(Boolean);
-    if (barcodes && barcodes.length > 0) {
-      params.Barcodes = barcodes;
-    }
-
-    if (filter.categoryIds && filter.categoryIds.length > 0) {
-      params.CategoryIds = filter.categoryIds;
-    } else if (filter.categoryId && filter.categoryId.trim() !== '' && filter.categoryId !== 'ALL') {
-      params.CategoryId = filter.categoryId;
-    }
-
-    if (filter.status && filter.status.trim() !== '' && filter.status.toUpperCase() !== 'ALL') {
-      params.Status = toBackendProductStatus(filter.status) ?? filter.status;
-    }
-
-    const res = await httpClient.get<ApiResponse<PagedResult<ProductResponse>>>('/products', {
-      params,
-    });
-
-    if (res.data?.success && res.data.data) {
-      const data = res.data.data;
-      const totalCount = data.totalCount ?? (data as any).totalItems ?? (data.items ? data.items.length : 0);
-      const pageSize = data.pageSize ?? filter.pageSize ?? 20;
-      const pageIndex = data.pageIndex ?? (data as any).page ?? filter.pageIndex ?? 1;
-      const totalPages = data.totalPages ?? Math.max(1, Math.ceil(totalCount / pageSize));
-
-      return {
-        items: data.items ?? [],
-        pageIndex,
-        pageSize,
-        totalCount,
-        totalPages,
-        hasPreviousPage: Boolean(data.hasPreviousPage ?? (pageIndex > 1)),
-        hasNextPage: Boolean(data.hasNextPage ?? (pageIndex < totalPages)),
-      };
-    }
-
-    return {
-      items: [],
-      pageIndex: 1,
-      pageSize: filter.pageSize ?? 20,
-      totalCount: 0,
-      totalPages: 0,
-      hasPreviousPage: false,
-      hasNextPage: false,
-    };
+    return fetchProductsPage('/products', filter);
   },
 
-  /** Lấy toàn bộ danh mục theo filter, dùng cho xuất/đối chiếu Excel. */
+  /**
+   * Lấy danh sách sản phẩm đầy đủ (kèm Giá vốn, Ghi chú nội bộ) dành riêng cho Chủ cửa hàng / Quản lý
+   * Endpoint Backend: GET /api/products/manage
+   */
+  async getManageProductsPaged(filter: ProductQueryFilter = {}): Promise<PagedResult<ProductResponse>> {
+    return fetchProductsPage('/products/manage', filter);
+  },
+
+  /** Lấy toàn bộ danh mục theo filter, dùng cho tra cứu chung (không kèm Giá vốn). */
   async getAllProducts(filter: ProductQueryFilter = {}): Promise<ProductResponse[]> {
     const pageSize = 200;
     const firstPage = await this.getProductsPaged({ ...filter, pageIndex: 1, pageSize });
@@ -167,6 +185,20 @@ export const productApi = {
 
     for (let pageIndex = 2; pageIndex <= firstPage.totalPages; pageIndex += 1) {
       const page = await this.getProductsPaged({ ...filter, pageIndex, pageSize });
+      items.push(...page.items);
+    }
+
+    return items;
+  },
+
+  /** Lấy toàn bộ danh mục đầy đủ (kèm Giá vốn) dành cho Chủ cửa hàng / Quản lý (dùng cho BOM nguyên liệu & Sản xuất). */
+  async getAllManageProducts(filter: ProductQueryFilter = {}): Promise<ProductResponse[]> {
+    const pageSize = 200;
+    const firstPage = await this.getManageProductsPaged({ ...filter, pageIndex: 1, pageSize });
+    const items = [...firstPage.items];
+
+    for (let pageIndex = 2; pageIndex <= firstPage.totalPages; pageIndex += 1) {
+      const page = await this.getManageProductsPaged({ ...filter, pageIndex, pageSize });
       items.push(...page.items);
     }
 
@@ -268,37 +300,6 @@ export const productApi = {
   },
 
   /**
-   * Lấy lịch sử biến động giá bán sản phẩm (FE-03.2 Price Change History Tracking)
-   * Endpoint Backend: GET /api/products/{id}/price-history
-   */
-  async getPriceHistory(
-    productId: string,
-    branchId?: string,
-    query: ProductPriceHistoryQuery = {}
-  ): Promise<ProductPriceHistoryPagedResult> {
-    const params: Record<string, any> = {
-      page: query.page ?? 1,
-      pageSize: query.pageSize ?? 15,
-    };
-    if (branchId) {
-      params.branchId = branchId;
-    }
-    if (query.productUnitId) params.productUnitId = query.productUnitId;
-    if (query.priceScope) params.priceScope = query.priceScope;
-    if (query.fromDate) params.fromDate = query.fromDate;
-    if (query.toDate) params.toDate = query.toDate;
-    if (query.searchTerm) params.searchTerm = query.searchTerm;
-
-    const res = await httpClient.get<ApiResponse<ProductPriceHistoryPagedResult>>(`/products/${productId}/price-history`, {
-      params,
-    });
-    if (res.data?.success && res.data.data) {
-      return res.data.data;
-    }
-    return { items: [], page: params.page, pageSize: params.pageSize, totalItems: 0 };
-  },
-
-  /**
    * Xuất danh mục hàng hóa ra file Excel (.xlsx) từ Backend (ClosedXML, đầy đủ ĐVT quy đổi & sheet NhomHang)
    * Endpoint Backend: GET /api/products/export-excel
    */
@@ -330,32 +331,35 @@ export const productApi = {
     return fileName;
   },
 
-  /**
-   * Tải file mẫu Excel (.xlsx) nhập hàng hóa kèm danh sách nhóm hàng hiện có của cửa hàng
-   * Endpoint Backend: GET /api/products/import-template
-   */
-  async downloadImportTemplate(): Promise<string> {
-    const res = await httpClient.get('/products/import-template', {
-      responseType: 'blob',
-    });
-    const fallbackName = `Mau_NhapHangHoa_${new Date().toISOString().slice(0, 10)}.xlsx`;
+  /** Tải file mẫu Excel 10 cột nhập danh mục & tồn kho ban đầu */
+  async downloadInitialImportTemplate(): Promise<string> {
+    const res = await httpClient.get('/products/initial-import-template', { responseType: 'blob' });
+    const fallbackName = `Mau_NhapTonKhoBanDau_${new Date().toISOString().slice(0, 10)}.xlsx`;
     const fileName = parseContentDispositionFileName(res.headers['content-disposition'], fallbackName);
     triggerBlobDownload(res.data as Blob, fileName);
     return fileName;
   },
 
-  /**
-   * Kiểm tra xem trước (previewOnly=true) hoặc thực thi Import Excel danh mục hàng hóa
-   * Endpoint Backend: POST /api/products/import-excel?previewOnly=true|false
-   */
-  async importProductsExcel(file: File, previewOnly = false): Promise<ProductExcelImportResult> {
+  /** Xem trước (previewOnly=true) hoặc ghi sổ (previewOnly=false) nhập danh mục & tồn kho ban đầu */
+  async importInitialInventory(
+    file: File,
+    branchId: string,
+    previewOnly = false,
+    options?: Partial<InitialImportOptions>
+  ): Promise<InitialImportResult> {
     const form = new FormData();
     form.append('file', file);
-    const res = await httpClient.post<ApiResponse<ProductExcelImportResult>>(
-      '/products/import-excel',
+    const res = await httpClient.post<ApiResponse<InitialImportResult>>(
+      '/products/initial-import',
       form,
       {
-        params: { previewOnly },
+        params: {
+          branchId,
+          previewOnly,
+          replaceDuplicateName: Boolean(options?.replaceDuplicateName),
+          replaceDuplicateBarcode: Boolean(options?.replaceDuplicateBarcode),
+          updateDescription: Boolean(options?.updateDescription),
+        },
         headers: { 'Content-Type': 'multipart/form-data' },
       }
     );

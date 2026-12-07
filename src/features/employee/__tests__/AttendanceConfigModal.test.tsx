@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { AttendanceConfigModal } from '../components/shift-config/AttendanceConfigModal';
+import { AttendanceConfigModal } from '../components/shift-config';
 import { attendancePolicyApi } from '../api/attendancePolicyApi';
 
 vi.mock('../api/attendancePolicyApi', () => ({
@@ -171,5 +171,43 @@ describe('AttendanceConfigModal — Tiered Workday Conversion Rules', () => {
     const m3FromMin = screen.getByLabelText('Mức 3 từ phút') as HTMLInputElement;
     expect(m3FromHour.disabled).toBe(true);
     expect(m3FromMin.disabled).toBe(true);
+  });
+
+  it('cho phép standardDayHours có 2 chữ số thập phân (8.25) và chuẩn hóa lateThresholdMinutes về 0 khi tắt checkbox để khớp BE validator', async () => {
+    const { container } = render(
+      <AttendanceConfigModal
+        isOpen
+        onClose={vi.fn()}
+        branches={[{ id: 'br-1', name: 'Chi nhánh 1' } as any]}
+        initialBranchId="br-1"
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Mức 1:')).toBeTruthy();
+    });
+
+    // Nhập standardDayHours = 8.25 (hợp lệ theo decimal(4,2) của BE dù step=0.5)
+    const numberInputs = Array.from(container.querySelectorAll<HTMLInputElement>('input[type="number"]'));
+    const standardDayHoursInput = numberInputs[0];
+    fireEvent.change(standardDayHoursInput, { target: { value: '8.25' } });
+
+    // Nhập lateThresholdMinutes vượt ngưỡng BE (300) rồi tắt checkbox "Tính đi muộn sau"
+    const lateCheckbox = screen.getByLabelText(/Tính đi muộn sau/i) as HTMLInputElement;
+    const lateInput = lateCheckbox.closest('div')!.querySelector<HTMLInputElement>('input[type="number"]')!;
+    fireEvent.change(lateInput, { target: { value: '300' } });
+    fireEvent.click(lateCheckbox);
+    expect(lateCheckbox.checked).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: /Lưu cài đặt/i }));
+
+    await waitFor(() => {
+      expect(attendancePolicyApi.upsertPolicy).toHaveBeenCalledTimes(1);
+    });
+
+    const savedPayload = vi.mocked(attendancePolicyApi.upsertPolicy).mock.calls[0][1];
+    expect(savedPayload.standardDayHours).toBe(8.25);
+    expect(savedPayload.enableLateThreshold).toBe(false);
+    expect(savedPayload.lateThresholdMinutes).toBe(0);
   });
 });

@@ -1,50 +1,44 @@
-import {
-  useRef,
-  type ChangeEvent,
-  type CSSProperties,
-  type FC,
-  type KeyboardEvent,
-  type ReactNode,
-} from 'react';
-import {
-  Boxes,
-  Search,
-  Trash2,
-  ImagePlus,
-  X,
-  Loader2,
-  Plus,
-} from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { CSSProperties, FC, KeyboardEvent, ReactNode } from 'react';
+import { AlertTriangle, Boxes, Search, Trash2, Loader2, Plus, RefreshCw } from 'lucide-react';
 import type { UpsertStocktakeLineInput } from '../../types/stocktake.types';
+import { formatCountQty, toBaseQty, toCountQty } from '../../utils/stocktakeCountUnit';
 import {
-  formatCountQty,
-  toBaseQty,
-  toCountQty,
-} from '../../utils/stocktakeCountUnit';
+  formatStocktakeBatchCode,
+  type StocktakeCatalogProduct,
+} from '../../utils/stocktakeLotExpand';
 
 export interface StocktakeCountPatch {
   actualQty?: number;
-  expiredQty?: number;
-  damagedQty?: number;
-  evidenceUrl?: string | null;
+  note?: string | null;
 }
 
 interface StocktakeProductEntryTableProps {
   lines: UpsertStocktakeLineInput[];
   branchId: string;
+  catalogProducts?: StocktakeCatalogProduct[];
+  isLoadingCatalog?: boolean;
   isSearching?: boolean;
-  uploadingIdx?: number | null;
+  staleStockMap?: Record<string, number>;
+  isRefreshingStock?: boolean;
+  onRefreshSystemQty?: () => void;
   searchKeyword: string;
   onSearchKeywordChange: (val: string) => void;
+  onSelectProduct?: (product: StocktakeCatalogProduct) => void;
   onQuickSearch: () => void;
   onOpenFindModal: () => void;
   onCountChange: (idx: number, patch: StocktakeCountPatch) => void;
-  onCountUnitChange: (idx: number, unitName: string, toStockRate: number) => void;
+  onCountUnitChange?: (idx: number, unitName: string, toStockRate: number) => void;
   onRemoveLine: (idx: number) => void;
-  onEvidenceUpload: (idx: number, file: File | null) => void;
   onAlert?: (message: string) => void;
-  lineActualQty: (line: UpsertStocktakeLineInput) => number;
 }
+
+const formatExpiry = (iso?: string | null) => {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleDateString('vi-VN');
+};
 
 const thSticky: CSSProperties = {
   padding: '9px 8px',
@@ -54,160 +48,396 @@ const thSticky: CSSProperties = {
   backgroundColor: '#f8fafc',
 };
 
-const qtyInputStyle = (active?: boolean, color?: string): CSSProperties => ({
+const qtyInputStyle = (changed?: boolean): CSSProperties => ({
   width: '100%',
-  maxWidth: 88,
+  maxWidth: 96,
   height: 30,
-  textAlign: 'right',
-  padding: '0 6px',
-  borderRadius: 5,
-  border: active && color ? `1.5px solid ${color}` : '1px solid #cbd5e1',
+  textAlign: 'center',
+  padding: '0 8px',
+  borderRadius: 8,
+  border: changed ? '1.5px solid #0066ff' : '1px solid #cbd5e1',
   backgroundColor: '#ffffff',
   fontWeight: 700,
-  color: active && color ? color : '#0f172a',
+  fontFamily: "'JetBrains Mono', Consolas, monospace",
+  fontVariantNumeric: 'tabular-nums',
+  color: '#0f172a',
   boxSizing: 'border-box',
 });
 
 export const StocktakeProductEntryTable: FC<StocktakeProductEntryTableProps> = ({
   lines,
   branchId,
+  catalogProducts = [],
+  isLoadingCatalog = false,
   isSearching = false,
-  uploadingIdx = null,
+  staleStockMap = {},
+  isRefreshingStock = false,
+  onRefreshSystemQty,
   searchKeyword,
   onSearchKeywordChange,
+  onSelectProduct,
   onQuickSearch,
   onOpenFindModal,
   onCountChange,
   onCountUnitChange,
   onRemoveLine,
-  onEvidenceUpload,
   onAlert,
-  lineActualQty,
 }) => {
-  const fileInputRefs = useRef<Record<number, HTMLInputElement | null>>({});
+  const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const searchWrapRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!isDropdownOpen) return;
+    const onOutside = (e: MouseEvent) => {
+      if (searchWrapRef.current && !searchWrapRef.current.contains(e.target as Node)) {
+        setIsDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onOutside);
+    return () => document.removeEventListener('mousedown', onOutside);
+  }, [isDropdownOpen]);
+
+  const existingProductIds = useMemo(
+    () => new Set(lines.map((l) => l.productId)),
+    [lines]
+  );
+
+  const matchedCatalogProducts = useMemo(() => {
+    const q = searchKeyword.trim().toLowerCase();
+    if (!q) return catalogProducts.slice(0, 20);
+    return catalogProducts
+      .filter((p) => {
+        const hay = `${p.productName} ${p.sku} ${p.barcode}`.toLowerCase();
+        return hay.includes(q);
+      })
+      .slice(0, 20);
+  }, [searchKeyword, catalogProducts]);
+
+  const handlePickFromDropdown = (prod: StocktakeCatalogProduct) => {
+    onSelectProduct?.(prod);
+    onSearchKeywordChange('');
+    setIsDropdownOpen(false);
+  };
 
   const handleSearchKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Escape') {
+      setIsDropdownOpen(false);
+      return;
+    }
     if (e.key === 'Enter') {
       e.preventDefault();
-      if (!searchKeyword.trim()) {
-        onAlert?.('Nhập SKU hoặc tên sản phẩm rồi Enter để thêm.');
+      const kw = searchKeyword.trim();
+      if (!kw) {
+        onAlert?.('Nhập tên, SKU hoặc mã vạch sản phẩm rồi Enter để tìm.');
         return;
       }
+      if (onSelectProduct && matchedCatalogProducts.length > 0) {
+        const lower = kw.toLowerCase();
+        const exact = matchedCatalogProducts.find(
+          (p) =>
+            p.sku.toLowerCase() === lower ||
+            (p.barcode && p.barcode.toLowerCase() === lower)
+        );
+        if (exact || matchedCatalogProducts.length === 1) {
+          handlePickFromDropdown(exact || matchedCatalogProducts[0]);
+          return;
+        }
+      }
+      setIsDropdownOpen(false);
       onQuickSearch();
     }
   };
 
-  const abnormalCount = lines.filter((l) => {
-    const actual = lineActualQty(l);
-    return l.expiredQty > 0 || l.damagedQty > 0 || actual !== l.systemQty;
-  }).length;
+  const discrepancyCount = lines.filter((l) => l.actualQty !== l.systemQty).length;
+  const staleCount = lines.filter(
+    (l) =>
+      l.branchStockId &&
+      Object.prototype.hasOwnProperty.call(staleStockMap, l.branchStockId) &&
+      staleStockMap[l.branchStockId] !== l.systemQty
+  ).length;
 
   return (
     <div
       style={{
-        padding: '12px 16px',
         display: 'flex',
         flexDirection: 'column',
         minHeight: 0,
         flex: 1,
+        border: '1px solid #e2e8f0',
+        borderRadius: 12,
+        backgroundColor: '#ffffff',
+        boxShadow: '0 1px 3px rgba(15, 23, 42, 0.04)',
+        overflow: 'visible',
       }}
     >
       <div
         style={{
+          padding: '10px 14px',
+          borderBottom: '1px solid #e2e8f0',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
           flexWrap: 'wrap',
-          gap: 12,
-          marginBottom: 10,
+          gap: 10,
           flexShrink: 0,
+          position: 'relative',
+          zIndex: 20,
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <Boxes size={16} color="#0d9488" />
           <h2
             style={{
-              fontSize: 14,
-              fontWeight: 700,
+              fontSize: 13,
+              fontWeight: 800,
               color: '#0f172a',
               textTransform: 'uppercase',
               letterSpacing: 0.3,
               margin: 0,
             }}
           >
-            Danh sách sản phẩm kiểm kê
+            Danh sách mặt hàng kiểm đếm thực tế
           </h2>
           <span
             style={{
-              padding: '1px 8px',
-              borderRadius: 12,
+              padding: '2px 9px',
+              borderRadius: 9999,
               backgroundColor: '#f1f5f9',
               color: '#475569',
-              fontSize: 11.5,
+              fontSize: 11,
               fontWeight: 700,
             }}
           >
-            {lines.length} dòng
+            {lines.length} mặt hàng
           </span>
-          {abnormalCount > 0 && (
+          {discrepancyCount > 0 && (
             <span
               style={{
-                padding: '1px 8px',
-                borderRadius: 12,
-                backgroundColor: '#fffbeb',
+                padding: '2px 9px',
+                borderRadius: 9999,
+                backgroundColor: '#fff8eb',
                 color: '#b45309',
-                border: '1px solid #fcd34d',
-                fontSize: 11.5,
+                border: '1px solid #ffe8cc',
+                fontSize: 11,
                 fontWeight: 700,
               }}
             >
-              {abnormalCount} dòng lệch / hết hạn / hư hỏng
+              {discrepancyCount} lệch
             </span>
           )}
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <div style={{ position: 'relative', width: 320 }}>
+          <div ref={searchWrapRef} style={{ position: 'relative', width: 300 }}>
             <Search
-              size={16}
+              size={14}
               color="#64748b"
               style={{
                 position: 'absolute',
                 left: 10,
                 top: '50%',
                 transform: 'translateY(-50%)',
+                pointerEvents: 'none',
               }}
             />
             <input
               type="text"
               value={searchKeyword}
-              onChange={(e) => onSearchKeywordChange(e.target.value)}
+              onChange={(e) => {
+                onSearchKeywordChange(e.target.value);
+                setIsDropdownOpen(true);
+              }}
+              onFocus={() => {
+                if (branchId) setIsDropdownOpen(true);
+              }}
               onKeyDown={handleSearchKeyDown}
               disabled={!branchId || isSearching}
-              placeholder="Tìm SKU / tên SP, Enter để thêm nhanh..."
+              placeholder="Tìm tên, SKU hoặc quét mã vạch sản phẩm..."
               style={{
                 width: '100%',
                 height: 32,
-                paddingLeft: 34,
+                paddingLeft: 32,
                 paddingRight: 10,
-                borderRadius: 6,
-                border: '1px solid #cbd5e1',
+                borderRadius: 8,
+                border:
+                  isDropdownOpen && branchId
+                    ? '1px solid #0066ff'
+                    : '1px solid #cbd5e1',
                 fontSize: 12,
                 color: '#0f172a',
                 outline: 'none',
                 boxSizing: 'border-box',
-                backgroundColor: branchId ? '#fff' : '#f8fafc',
+                backgroundColor: branchId ? '#ffffff' : '#f8fafc',
               }}
             />
+
+            {isDropdownOpen && branchId && (
+              <div
+                role="listbox"
+                aria-label="Kết quả tìm kiếm sản phẩm kiểm kê"
+                style={{
+                  position: 'absolute',
+                  top: 'calc(100% + 4px)',
+                  left: 0,
+                  right: 0,
+                  minWidth: 360,
+                  zIndex: 700,
+                  backgroundColor: '#ffffff',
+                  border: '1px solid #dbe9fe',
+                  borderRadius: 12,
+                  boxShadow: '0 14px 34px rgba(0, 30, 90, 0.14)',
+                  maxHeight: 280,
+                  overflowY: 'auto',
+                  padding: 4,
+                }}
+              >
+                {isLoadingCatalog ? (
+                  <div
+                    style={{
+                      padding: '12px 10px',
+                      fontSize: 12,
+                      color: '#64748b',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 8,
+                    }}
+                  >
+                    <Loader2 size={14} className="animate-spin" color="#0066ff" />
+                    Đang tải danh sách sản phẩm tồn kho...
+                  </div>
+                ) : matchedCatalogProducts.length === 0 ? (
+                  <div
+                    style={{
+                      padding: '12px 10px',
+                      fontSize: 12,
+                      color: '#64748b',
+                      textAlign: 'center',
+                    }}
+                  >
+                    {searchKeyword.trim()
+                      ? `Không tìm thấy sản phẩm tồn kho khớp "${searchKeyword.trim()}".`
+                      : 'Chi nhánh hiện chưa có sản phẩm nào còn tồn kho (> 0).'}
+                  </div>
+                ) : (
+                  matchedCatalogProducts.map((prod) => {
+                    const alreadyAdded = existingProductIds.has(prod.productId);
+                    return (
+                      <button
+                        key={prod.productId}
+                        type="button"
+                        role="option"
+                        onClick={() => handlePickFromDropdown(prod)}
+                        style={{
+                          width: '100%',
+                          padding: '8px 10px',
+                          borderRadius: 8,
+                          border: 'none',
+                          backgroundColor: 'transparent',
+                          cursor: 'pointer',
+                          textAlign: 'left',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 10,
+                          opacity: alreadyAdded ? 0.65 : 1,
+                        }}
+                        onMouseEnter={(e) => {
+                          e.currentTarget.style.backgroundColor = '#f0f6ff';
+                        }}
+                        onMouseLeave={(e) => {
+                          e.currentTarget.style.backgroundColor = 'transparent';
+                        }}
+                      >
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <div
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 6,
+                              minWidth: 0,
+                            }}
+                          >
+                            <span
+                              style={{
+                                fontSize: 12.5,
+                                fontWeight: 600,
+                                color: '#0f172a',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              {prod.productName}
+                            </span>
+                            {alreadyAdded && (
+                              <span
+                                style={{
+                                  padding: '1px 6px',
+                                  borderRadius: 6,
+                                  backgroundColor: '#f1f5f9',
+                                  color: '#64748b',
+                                  fontSize: 10,
+                                  fontWeight: 700,
+                                  flexShrink: 0,
+                                }}
+                              >
+                                Đã thêm
+                              </span>
+                            )}
+                          </div>
+                          <div
+                            style={{
+                              fontSize: 11,
+                              color: '#64748b',
+                              fontFamily: "'JetBrains Mono', Consolas, monospace",
+                              marginTop: 2,
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 8,
+                            }}
+                          >
+                            <span>{prod.sku}</span>
+                            {prod.barcode ? <span>• {prod.barcode}</span> : null}
+                            <span>• {prod.lotCount} lô</span>
+                          </div>
+                        </div>
+                        <div
+                          style={{
+                            textAlign: 'right',
+                            flexShrink: 0,
+                            fontFamily: "'JetBrains Mono', Consolas, monospace",
+                            fontVariantNumeric: 'tabular-nums',
+                          }}
+                        >
+                          <div style={{ fontSize: 12.5, fontWeight: 800, color: '#0f766e' }}>
+                            {formatCountQty(prod.totalStockQty)}
+                          </div>
+                          <div style={{ fontSize: 10.5, color: '#64748b', fontWeight: 600 }}>
+                            {prod.stockUnit}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            )}
           </div>
           <button
             type="button"
-            disabled={!branchId || isSearching || !searchKeyword.trim()}
-            onClick={onQuickSearch}
+            disabled={!branchId || isSearching}
+            onClick={() => {
+              if (searchKeyword.trim()) {
+                setIsDropdownOpen(false);
+                onQuickSearch();
+              } else {
+                setIsDropdownOpen(true);
+              }
+            }}
             style={{
               height: 32,
               padding: '0 12px',
-              borderRadius: 6,
+              borderRadius: 8,
               border: '1px solid #cbd5e1',
               backgroundColor: '#ffffff',
               color: '#334155',
@@ -216,11 +446,12 @@ export const StocktakeProductEntryTable: FC<StocktakeProductEntryTableProps> = (
               cursor: !branchId || isSearching ? 'not-allowed' : 'pointer',
               display: 'inline-flex',
               alignItems: 'center',
-              gap: 6,
+              gap: 5,
+              whiteSpace: 'nowrap',
             }}
           >
-            {isSearching ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
-            Thêm nhanh
+            {isSearching ? <Loader2 size={13} className="animate-spin" /> : <Search size={13} />}
+            Tìm kiếm
           </button>
           <button
             type="button"
@@ -228,40 +459,107 @@ export const StocktakeProductEntryTable: FC<StocktakeProductEntryTableProps> = (
             onClick={onOpenFindModal}
             style={{
               height: 32,
-              padding: '0 12px',
-              borderRadius: 6,
+              padding: '0 14px',
+              borderRadius: 8,
               border: 'none',
-              backgroundColor: '#0f766e',
+              backgroundColor: '#0066ff',
               color: '#ffffff',
               fontSize: 12,
               fontWeight: 700,
               cursor: !branchId ? 'not-allowed' : 'pointer',
               display: 'inline-flex',
               alignItems: 'center',
-              gap: 6,
+              gap: 5,
+              whiteSpace: 'nowrap',
             }}
           >
-            <Search size={14} />
-            Tìm sản phẩm &amp; thêm
+            <Plus size={14} />
+            Chọn sản phẩm
           </button>
         </div>
       </div>
+
+      {staleCount > 0 && (
+        <div
+          role="alert"
+          style={{
+            padding: '8px 14px',
+            backgroundColor: '#fff0f0',
+            borderBottom: '1px solid #ffd6d6',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 10,
+            flexShrink: 0,
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              fontSize: 12,
+              fontWeight: 600,
+              color: '#b91c1c',
+              minWidth: 0,
+              flex: 1,
+            }}
+          >
+            <AlertTriangle size={15} style={{ flexShrink: 0 }} />
+            <span>
+              Tồn hệ thống vừa thay đổi ở <strong>{staleCount}</strong> lô (có thể do POS vừa bán
+              hoặc nhập hàng). Hãy cập nhật tồn mới nhất và kiểm tra lại số thực tế trước khi hoàn
+              tất.
+            </span>
+          </div>
+          {onRefreshSystemQty && (
+            <button
+              type="button"
+              disabled={isRefreshingStock}
+              onClick={onRefreshSystemQty}
+              style={{
+                height: 30,
+                padding: '0 12px',
+                borderRadius: 8,
+                border: '1px solid #fca5a5',
+                backgroundColor: '#ffffff',
+                color: '#b91c1c',
+                fontSize: 12,
+                fontWeight: 700,
+                cursor: isRefreshingStock ? 'not-allowed' : 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                whiteSpace: 'nowrap',
+                flexShrink: 0,
+              }}
+            >
+              {isRefreshingStock ? (
+                <Loader2 size={13} className="animate-spin" />
+              ) : (
+                <RefreshCw size={13} />
+              )}
+              Cập nhật tồn mới nhất
+            </button>
+          )}
+        </div>
+      )}
 
       <div
         style={{
           width: '100%',
           flex: 1,
-          minHeight: 360,
-          maxHeight: 'min(68vh, 640px)',
+          minHeight: 0,
           overflow: 'auto',
-          border: '1px solid #e2e8f0',
-          borderRadius: 8,
+          borderBottomLeftRadius: 12,
+          borderBottomRightRadius: 12,
         }}
       >
         <table
           style={{
             width: '100%',
-            minWidth: 1180,
+            minWidth: 640,
             borderCollapse: 'collapse',
             fontSize: 12,
             textAlign: 'left',
@@ -280,30 +578,22 @@ export const StocktakeProductEntryTable: FC<StocktakeProductEntryTableProps> = (
                 whiteSpace: 'nowrap',
               }}
             >
-              <th style={{ ...thSticky, textAlign: 'center', width: 40 }}>STT</th>
-              <th style={{ ...thSticky, width: 100 }}>Mã SKU</th>
-              <th style={{ ...thSticky, width: 200 }}>Tên sản phẩm</th>
-              <th style={{ ...thSticky, width: 110 }}>Mã lô</th>
-              <th style={{ ...thSticky, textAlign: 'center', width: 120 }}>ĐVT kiểm kê</th>
-              <th style={{ ...thSticky, width: 90 }}>Vị trí kệ</th>
-              <th style={{ ...thSticky, textAlign: 'right', width: 96 }}>Tồn hệ thống</th>
-              <th style={{ ...thSticky, textAlign: 'right', width: 100 }}>Số lượng thực tế</th>
-              <th style={{ ...thSticky, textAlign: 'right', width: 100, color: '#be123c' }}>
-                Số lượng hết hạn
-              </th>
-              <th style={{ ...thSticky, textAlign: 'right', width: 100, color: '#b45309' }}>
-                Số lượng hư hỏng
-              </th>
-              <th style={{ ...thSticky, textAlign: 'right', width: 90 }}>Chênh lệch</th>
-              <th style={{ ...thSticky, textAlign: 'center', width: 130 }}>Ảnh minh chứng</th>
-              <th style={{ ...thSticky, textAlign: 'center', width: 64 }}>Thao tác</th>
+              <th style={{ ...thSticky, textAlign: 'center', width: 44 }}>STT</th>
+              <th style={{ ...thSticky, textAlign: 'center', width: 120 }}>Mã lô</th>
+              <th style={{ ...thSticky, textAlign: 'center', width: 100 }}>Hạn SD</th>
+              <th style={{ ...thSticky, textAlign: 'center', width: 104 }}>Đơn vị</th>
+              <th style={{ ...thSticky, textAlign: 'center', width: 105 }}>Tồn hệ thống</th>
+              <th style={{ ...thSticky, textAlign: 'center', width: 116 }}>Tồn thực tế</th>
+              <th style={{ ...thSticky, textAlign: 'center', width: 96 }}>Chênh lệch</th>
+              <th style={{ ...thSticky, textAlign: 'center', minWidth: 140 }}>Ghi chú</th>
+              <th style={{ ...thSticky, textAlign: 'center', width: 56 }}>Xóa</th>
             </tr>
           </thead>
           <tbody>
             {lines.length === 0 ? (
               <tr>
                 <td
-                  colSpan={13}
+                  colSpan={9}
                   style={{
                     padding: '40px 16px',
                     textAlign: 'center',
@@ -316,7 +606,6 @@ export const StocktakeProductEntryTable: FC<StocktakeProductEntryTableProps> = (
               </tr>
             ) : (
               (() => {
-                // Sort-stable group: consecutive same productId (lines already added per product together)
                 const rows: ReactNode[] = [];
                 let i = 0;
                 while (i < lines.length) {
@@ -325,17 +614,17 @@ export const StocktakeProductEntryTable: FC<StocktakeProductEntryTableProps> = (
                   while (i < lines.length && lines[i].productId === productId) i += 1;
                   const group = lines.slice(groupStart, i);
                   const groupSystem = group.reduce((s, l) => s + l.systemQty, 0);
-                  const groupActual = group.reduce((s, l) => s + lineActualQty(l), 0);
+                  const groupActual = group.reduce((s, l) => s + l.actualQty, 0);
                   const groupVar = groupActual - groupSystem;
 
                   rows.push(
-                    <tr key={`grp-${productId}-${groupStart}`} style={{ backgroundColor: '#f0fdfa' }}>
+                    <tr key={`grp-${productId}-${groupStart}`} style={{ backgroundColor: '#f0f6ff' }}>
                       <td
-                        colSpan={6}
+                        colSpan={4}
                         style={{
                           padding: '7px 10px',
                           fontWeight: 700,
-                          color: '#0f766e',
+                          color: '#0052cc',
                           fontSize: 12,
                         }}
                       >
@@ -347,37 +636,36 @@ export const StocktakeProductEntryTable: FC<StocktakeProductEntryTableProps> = (
                       <td
                         style={{
                           padding: '7px 10px',
-                          textAlign: 'right',
-                          fontFamily: 'monospace',
+                          textAlign: 'center',
+                          fontFamily: "'JetBrains Mono', Consolas, monospace",
+                          fontVariantNumeric: 'tabular-nums',
                           fontWeight: 800,
                         }}
                       >
-                        {groupSystem}
+                        {formatCountQty(groupSystem)}
                       </td>
                       <td
                         style={{
                           padding: '7px 10px',
-                          textAlign: 'right',
-                          fontFamily: 'monospace',
+                          textAlign: 'center',
+                          fontFamily: "'JetBrains Mono', Consolas, monospace",
+                          fontVariantNumeric: 'tabular-nums',
                           fontWeight: 800,
                         }}
                       >
-                        {groupActual}
+                        {formatCountQty(groupActual)}
                       </td>
-                      <td colSpan={2} />
                       <td
                         style={{
                           padding: '7px 10px',
-                          textAlign: 'right',
-                          fontFamily: 'monospace',
+                          textAlign: 'center',
+                          fontFamily: "'JetBrains Mono', Consolas, monospace",
+                          fontVariantNumeric: 'tabular-nums',
                           fontWeight: 800,
-                          color: groupVar < 0 ? '#dc2626' : groupVar > 0 ? '#2563eb' : '#15803d',
+                          color: groupVar < 0 ? '#ff3b30' : groupVar > 0 ? '#0066ff' : '#00c853',
                         }}
                       >
-                        {groupVar > 0 ? `+${groupVar}` : groupVar}
-                        <div style={{ fontSize: 10, fontWeight: 600, color: '#64748b' }}>
-                          Tổng SP
-                        </div>
+                        {groupVar > 0 ? `+${formatCountQty(groupVar)}` : formatCountQty(groupVar)}
                       </td>
                       <td colSpan={2} />
                     </tr>
@@ -385,10 +673,8 @@ export const StocktakeProductEntryTable: FC<StocktakeProductEntryTableProps> = (
 
                   group.forEach((line, gIdx) => {
                     const idx = groupStart + gIdx;
-                    const actualQty = lineActualQty(line);
-                    const varianceQty = actualQty - line.systemQty;
-                    const needsEvidence = line.expiredQty > 0 || line.damagedQty > 0;
-                    const hasIssue = needsEvidence || varianceQty !== 0;
+                    const varianceQty = line.actualQty - line.systemQty;
+                    const hasVariance = varianceQty !== 0;
                     const rate = Number(line.countToStockRate) > 0 ? Number(line.countToStockRate) : 1;
                     const unitOpts =
                       line.countUnitOptions && line.countUnitOptions.length > 0
@@ -396,17 +682,26 @@ export const StocktakeProductEntryTable: FC<StocktakeProductEntryTableProps> = (
                         : [{ name: line.countUnit || line.unit || 'Cái', toStockRate: rate }];
                     const countUnitLabel = line.countUnit || line.unit || 'Cái';
                     const systemCount = toCountQty(line.systemQty, rate);
-                    const actualCount = toCountQty(actualQty, rate);
-                    const expiredCount = toCountQty(line.expiredQty, rate);
-                    const damagedCount = toCountQty(line.damagedQty, rate);
+                    const actualCount = toCountQty(line.actualQty, rate);
                     const varianceCount = toCountQty(varianceQty, rate);
+                    const liveOnHand =
+                      line.branchStockId &&
+                      Object.prototype.hasOwnProperty.call(staleStockMap, line.branchStockId)
+                        ? staleStockMap[line.branchStockId]
+                        : undefined;
+                    const isStale = liveOnHand !== undefined && liveOnHand !== line.systemQty;
+                    const liveCount = isStale ? toCountQty(liveOnHand, rate) : systemCount;
 
                     rows.push(
                       <tr
                         key={`${line.branchStockId || line.productId}_${idx}`}
                         style={{
                           borderBottom: '1px solid #f1f5f9',
-                          backgroundColor: hasIssue ? '#fffbeb' : '#ffffff',
+                          backgroundColor: isStale
+                            ? '#fff0f0'
+                            : hasVariance
+                              ? '#fff8eb'
+                              : '#ffffff',
                           whiteSpace: 'nowrap',
                         }}
                       >
@@ -416,43 +711,23 @@ export const StocktakeProductEntryTable: FC<StocktakeProductEntryTableProps> = (
                         <td
                           style={{
                             padding: '8px 10px',
-                            fontFamily: 'monospace',
+                            textAlign: 'center',
+                            fontFamily: "'JetBrains Mono', Consolas, monospace",
                             fontWeight: 700,
-                            color: '#0d9488',
+                            color: '#334155',
                           }}
                         >
-                          {line.sku}
+                          {formatStocktakeBatchCode(line.batchCode, line.expiryDate)}
                         </td>
-                        <td
-                          style={{
-                            padding: '8px 10px',
-                            fontWeight: 600,
-                            color: '#0f172a',
-                            whiteSpace: 'normal',
-                            wordBreak: 'break-word',
-                            lineHeight: 1.35,
-                          }}
-                          title={line.productName}
-                        >
-                          {line.productName}
+                        <td style={{ padding: '8px 10px', textAlign: 'center', color: '#475569' }}>
+                          {formatExpiry(line.expiryDate)}
                         </td>
-                        <td
-                          style={{
-                            padding: '8px 10px',
-                            fontFamily: 'monospace',
-                            fontWeight: 700,
-                            color: '#0f766e',
-                          }}
-                        >
-                          {line.batchCode || '—'}
-                        </td>
-                        <td style={{ padding: '6px 8px', textAlign: 'center' }}>
+                        <td style={{ padding: '8px 6px', textAlign: 'center' }}>
                           <select
                             value={countUnitLabel}
-                            disabled={unitOpts.length <= 1}
                             onChange={(e) => {
                               const selected = unitOpts.find((o) => o.name === e.target.value);
-                              onCountUnitChange(
+                              onCountUnitChange?.(
                                 idx,
                                 selected?.name || e.target.value,
                                 selected?.toStockRate || 1
@@ -460,19 +735,23 @@ export const StocktakeProductEntryTable: FC<StocktakeProductEntryTableProps> = (
                             }}
                             title={
                               rate > 1
-                                ? `1 ${countUnitLabel} = ${formatCountQty(rate)} ${line.stockUnit || 'đvt tồn'}`
-                                : 'Đơn vị tồn kho'
+                                ? `1 ${countUnitLabel} = ${formatCountQty(rate)} ${line.stockUnit || 'đvt gốc'}`
+                                : 'Chọn đơn vị kiểm kê'
                             }
                             style={{
-                              maxWidth: 110,
+                              minWidth: 78,
+                              maxWidth: 104,
                               height: 30,
-                              borderRadius: 5,
+                              borderRadius: 8,
                               border: '1px solid #cbd5e1',
-                              backgroundColor: unitOpts.length > 1 ? '#f0fdfa' : '#ffffff',
-                              fontWeight: 700,
-                              color: '#0f766e',
+                              backgroundColor: '#ffffff',
+                              fontWeight: 600,
+                              color: '#0f172a',
                               fontSize: 12,
-                              padding: '0 4px',
+                              padding: '0 8px',
+                              cursor: 'pointer',
+                              outline: 'none',
+                              boxSizing: 'border-box',
                             }}
                           >
                             {unitOpts.map((o) => (
@@ -481,205 +760,110 @@ export const StocktakeProductEntryTable: FC<StocktakeProductEntryTableProps> = (
                               </option>
                             ))}
                           </select>
-                          {rate > 1 && (
-                            <div style={{ fontSize: 10, color: '#64748b', marginTop: 2 }}>
-                              1={formatCountQty(rate)} {line.stockUnit || 'base'}
-                            </div>
+                        </td>
+                        <td
+                          style={{
+                            padding: '8px 10px',
+                            textAlign: 'center',
+                            fontFamily: "'JetBrains Mono', Consolas, monospace",
+                            fontVariantNumeric: 'tabular-nums',
+                            fontWeight: 800,
+                          }}
+                          title={
+                            isStale
+                              ? `Tồn lúc lập phiếu: ${formatCountQty(systemCount)} → Tồn DB hiện tại: ${formatCountQty(liveCount)}`
+                              : undefined
+                          }
+                        >
+                          {isStale ? (
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                              <span
+                                style={{
+                                  textDecoration: 'line-through',
+                                  color: '#94a3b8',
+                                  fontWeight: 600,
+                                }}
+                              >
+                                {formatCountQty(systemCount)}
+                              </span>
+                              <span style={{ color: '#dc2626', fontWeight: 700 }}>→</span>
+                              <span style={{ color: '#dc2626', fontWeight: 800 }}>
+                                {formatCountQty(liveCount)}
+                              </span>
+                            </span>
+                          ) : (
+                            formatCountQty(systemCount)
                           )}
                         </td>
-                        <td style={{ padding: '8px 10px', color: '#475569' }}>
-                          {line.shelfLocation || '—'}
+                        <td style={{ padding: '8px 6px', textAlign: 'center' }}>
+                          <input
+                            type="number"
+                            min={0}
+                            step="any"
+                            value={formatCountQty(actualCount)}
+                            onChange={(e) =>
+                              onCountChange(idx, {
+                                actualQty: toBaseQty(Math.max(0, Number(e.target.value) || 0), rate),
+                              })
+                            }
+                            style={qtyInputStyle(hasVariance)}
+                          />
                         </td>
-                    <td
-                      style={{
-                        padding: '8px 10px',
-                        textAlign: 'right',
-                        fontFamily: 'monospace',
-                        fontWeight: 800,
-                      }}
-                    >
-                      {formatCountQty(systemCount)}
-                      <div style={{ fontSize: 10, fontWeight: 600, color: '#94a3b8' }}>
-                        {countUnitLabel}
-                      </div>
-                    </td>
-                    <td style={{ padding: '8px 6px', textAlign: 'right' }}>
-                      <input
-                        type="number"
-                        min={0}
-                        step="any"
-                        value={formatCountQty(actualCount)}
-                        onChange={(e) =>
-                          onCountChange(idx, {
-                            actualQty: toBaseQty(Math.max(0, Number(e.target.value) || 0), rate),
-                          })
-                        }
-                        style={qtyInputStyle()}
-                      />
-                    </td>
-                    <td style={{ padding: '8px 6px', textAlign: 'right' }}>
-                      <input
-                        type="number"
-                        min={0}
-                        step="any"
-                        value={formatCountQty(expiredCount)}
-                        onChange={(e) =>
-                          onCountChange(idx, {
-                            expiredQty: toBaseQty(Math.max(0, Number(e.target.value) || 0), rate),
-                          })
-                        }
-                        style={qtyInputStyle(line.expiredQty > 0, '#be123c')}
-                      />
-                    </td>
-                    <td style={{ padding: '8px 6px', textAlign: 'right' }}>
-                      <input
-                        type="number"
-                        min={0}
-                        step="any"
-                        value={formatCountQty(damagedCount)}
-                        onChange={(e) =>
-                          onCountChange(idx, {
-                            damagedQty: toBaseQty(Math.max(0, Number(e.target.value) || 0), rate),
-                          })
-                        }
-                        style={qtyInputStyle(line.damagedQty > 0, '#b45309')}
-                      />
-                    </td>
-                    <td
-                      style={{
-                        padding: '8px 10px',
-                        textAlign: 'right',
-                        fontFamily: 'monospace',
-                        fontWeight: 800,
-                        color:
-                          varianceQty < 0 ? '#dc2626' : varianceQty > 0 ? '#2563eb' : '#15803d',
-                      }}
-                    >
-                      {varianceCount > 0
-                        ? `+${formatCountQty(varianceCount)}`
-                        : formatCountQty(varianceCount)}
-                      <div style={{ fontSize: 10, fontWeight: 600, color: '#94a3b8' }}>
-                        {countUnitLabel}
-                      </div>
-                    </td>
-                    <td style={{ padding: '8px', textAlign: 'center' }}>
-                      <input
-                        ref={(el) => {
-                          fileInputRefs.current[idx] = el;
-                        }}
-                        type="file"
-                        accept="image/*"
-                        style={{ display: 'none' }}
-                        onChange={(e: ChangeEvent<HTMLInputElement>) => {
-                          const file = e.target.files?.[0] || null;
-                          onEvidenceUpload(idx, file);
-                          e.target.value = '';
-                        }}
-                      />
-                      {line.evidenceUrl ? (
-                        <div
+                        <td
                           style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            gap: 6,
+                            padding: '8px 10px',
+                            textAlign: 'center',
+                            fontFamily: "'JetBrains Mono', Consolas, monospace",
+                            fontVariantNumeric: 'tabular-nums',
+                            fontWeight: 800,
+                            color:
+                              varianceQty < 0 ? '#ff3b30' : varianceQty > 0 ? '#0066ff' : '#00c853',
                           }}
                         >
-                          <a
-                            href={line.evidenceUrl}
-                            target="_blank"
-                            rel="noreferrer"
+                          {varianceCount > 0
+                            ? `+${formatCountQty(varianceCount)}`
+                            : formatCountQty(varianceCount)}
+                        </td>
+                        <td style={{ padding: '8px 6px' }}>
+                          <input
+                            type="text"
+                            value={line.note || ''}
+                            onChange={(e) => onCountChange(idx, { note: e.target.value })}
+                            placeholder="Ghi chú dòng..."
                             style={{
-                              display: 'inline-block',
-                              width: 36,
-                              height: 36,
-                              borderRadius: 6,
-                              overflow: 'hidden',
+                              width: '100%',
+                              height: 30,
+                              padding: '0 8px',
+                              borderRadius: 8,
                               border: '1px solid #cbd5e1',
+                              fontSize: 12,
+                              color: '#334155',
+                              boxSizing: 'border-box',
                             }}
-                          >
-                            <img
-                              src={line.evidenceUrl}
-                              alt="Minh chứng"
-                              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                            />
-                          </a>
+                          />
+                        </td>
+                        <td style={{ padding: '8px', textAlign: 'center' }}>
                           <button
                             type="button"
-                            onClick={() => onCountChange(idx, { evidenceUrl: null })}
-                            title="Gỡ ảnh"
+                            onClick={() => onRemoveLine(idx)}
+                            title="Xóa dòng khỏi phiếu"
                             style={{
                               width: 28,
                               height: 28,
                               borderRadius: 6,
-                              border: '1px solid #e2e8f0',
-                              background: '#fff',
+                              border: '1px solid #ffd6d6',
+                              background: '#fff0f0',
+                              color: '#ff3b30',
                               cursor: 'pointer',
                               display: 'inline-flex',
                               alignItems: 'center',
                               justifyContent: 'center',
                             }}
                           >
-                            <X size={14} />
+                            <Trash2 size={14} />
                           </button>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={uploadingIdx === idx || !needsEvidence}
-                          title={
-                            needsEvidence
-                              ? 'Tải ảnh minh chứng'
-                              : 'Chỉ cần ảnh khi có hết hạn hoặc hư hỏng'
-                          }
-                          onClick={() => fileInputRefs.current[idx]?.click()}
-                          style={{
-                            height: 28,
-                            padding: '0 8px',
-                            borderRadius: 6,
-                            border: '1px solid #e2e8f0',
-                            background: needsEvidence ? '#fffbeb' : '#f8fafc',
-                            color: needsEvidence ? '#b45309' : '#94a3b8',
-                            cursor: needsEvidence ? 'pointer' : 'default',
-                            opacity: needsEvidence ? 1 : 0.5,
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 4,
-                            fontSize: 11,
-                            fontWeight: 700,
-                          }}
-                        >
-                          {uploadingIdx === idx ? (
-                            <Loader2 size={14} className="animate-spin" />
-                          ) : (
-                            <ImagePlus size={14} />
-                          )}
-                          {needsEvidence ? 'Thêm ảnh' : '—'}
-                        </button>
-                      )}
-                    </td>
-                    <td style={{ padding: '8px', textAlign: 'center' }}>
-                      <button
-                        type="button"
-                        onClick={() => onRemoveLine(idx)}
-                        title="Xóa dòng khỏi phiếu"
-                        style={{
-                          width: 28,
-                          height: 28,
-                          borderRadius: 6,
-                          border: '1px solid #fecaca',
-                          background: '#fef2f2',
-                          color: '#dc2626',
-                          cursor: 'pointer',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                        }}
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </td>
-                  </tr>
+                        </td>
+                      </tr>
                     );
                   });
                 }

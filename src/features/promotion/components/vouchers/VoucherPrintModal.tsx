@@ -1,16 +1,12 @@
 import { useState, useMemo, type FC } from 'react';
-import {
-  Printer,
-  X,
-  AlertTriangle,
-  AlertCircle,
-  CheckCircle2,
-  Loader2,
-} from 'lucide-react';
-import type { VoucherBatchItem, VoucherCodeItem } from '../../types/promotion.types';
-import { promotionApi } from '../../api/promotionApi';
+import { Printer, X, AlertTriangle } from 'lucide-react';
+import type { VoucherBatchItem, VoucherCodeItem, VoucherCodeStatus } from '../../types/promotion.types';
 import { printThermalElementById } from '../../../../utils/printHtmlDocument';
 import { useAuthStore } from '../../../../stores/useAuthStore';
+import {
+  readSessionActiveBranch,
+  useActiveBranchStore,
+} from '../../../../stores/useActiveBranchStore';
 
 interface VoucherPrintModalProps {
   isOpen: boolean;
@@ -20,6 +16,32 @@ interface VoucherPrintModalProps {
   availableCodes?: VoucherCodeItem[];
 }
 
+/** Lấy ngày hôm nay theo múi giờ local dạng YYYY-MM-DD để so sánh hạn dùng chính xác. */
+const getTodayLocalDateStr = (): string => {
+  const now = new Date();
+  const yyyy = now.getFullYear();
+  const mm = String(now.getMonth() + 1).padStart(2, '0');
+  const dd = String(now.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+};
+
+/** Lấy nhãn trạng thái tiếng Việt ngắn cho dropdown chọn mã voucher. */
+const getVoucherCodeStatusOptionLabel = (status: VoucherCodeStatus): string => {
+  if (status === 'UNUSED') return 'Chưa dùng';
+  if (status === 'USED') return 'ĐÃ DÙNG';
+  if (status === 'EXPIRED') return 'HẾT HẠN';
+  return 'ĐANG KHÓA';
+};
+
+/** Lấy nhãn trạng thái hiển thị trực tiếp trên phiếu in nhiệt voucher. */
+const getVoucherSlipStatusLabel = (status: VoucherCodeStatus): string => {
+  if (status === 'USED') return 'ĐÃ SỬ DỤNG';
+  if (status === 'EXPIRED') return 'HẾT HẠN';
+  if (status === 'LOCKED') return 'ĐANG KHÓA';
+  return 'CHƯA DÙNG - CÒN HIỆU LỰC';
+};
+
+/** Modal xem trước và in phiếu Voucher khổ nhiệt 58mm trực tiếp qua trình duyệt web. */
 export const VoucherPrintModal: FC<VoucherPrintModalProps> = ({
   isOpen,
   onClose,
@@ -28,8 +50,23 @@ export const VoucherPrintModal: FC<VoucherPrintModalProps> = ({
   availableCodes = [],
 }) => {
   const { user } = useAuthStore();
+  const storeActiveBranch = useActiveBranchStore((s) => s.activeBranch);
 
-  // Lấy tên Tenant từ tài khoản / Auth store (ưu tiên user.tenantName, auth_user)
+  const [printMode, setPrintMode] = useState<'SINGLE' | 'BATCH'>(initialCode ? 'SINGLE' : 'BATCH');
+  const [selectedCode, setSelectedCode] = useState<VoucherCodeItem | null>(
+    initialCode || availableCodes[0] || null
+  );
+
+  const unusedCodes = useMemo(
+    () => availableCodes.filter((c) => c.status === 'UNUSED'),
+    [availableCodes]
+  );
+
+  const [batchPrintQty, setBatchPrintQty] = useState<number>(() => {
+    const count = availableCodes.filter((c) => c.status === 'UNUSED').length;
+    return count > 0 ? count : 10;
+  });
+
   const tenantName = useMemo(() => {
     if (user?.tenantName && user.tenantName.trim()) {
       return user.tenantName.trim();
@@ -37,123 +74,53 @@ export const VoucherPrintModal: FC<VoucherPrintModalProps> = ({
     try {
       const raw = localStorage.getItem('auth_user');
       if (raw) {
-        const parsed = JSON.parse(raw);
+        const parsed = JSON.parse(raw) as { tenantName?: string };
         if (parsed?.tenantName && parsed.tenantName.trim()) {
           return parsed.tenantName.trim();
         }
       }
-    } catch {}
+    } catch {
+      // Bỏ qua nếu localStorage bị khóa
+    }
     return 'CỬA HÀNG BÁN LẺ';
   }, [user]);
 
-  const storeDisplayName = tenantName.toUpperCase();
-
-  // Lấy thông tin chi nhánh hiện tại đang chọn làm việc (nếu có)
   const activeBranch = useMemo(() => {
-    try {
-      const stored = localStorage.getItem('mtgrms_active_branch');
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (parsed && parsed.id && parsed.id !== 'ALL') {
-          return parsed;
-        }
-      }
-    } catch {}
-    return null;
-  }, []);
+    const resolved = storeActiveBranch ?? readSessionActiveBranch();
+    return resolved && resolved.id && resolved.id !== 'ALL' ? resolved : null;
+  }, [storeActiveBranch]);
 
-  // Xác định phạm vi chi nhánh áp dụng của đợt voucher:
-  // - Nếu batch.targetBranches hoặc batch.branches là ALL, rỗng hoặc chứa ALL -> Áp dụng Toàn hệ thống chi nhánh
-  // - Nếu gán chi nhánh cụ thể -> Áp dụng tại chi nhánh đó
-  const branchScope = useMemo(() => {
-    const rawTarget = (batch as any)?.targetBranches || (batch as any)?.branches;
-    if (
-      !rawTarget ||
-      rawTarget === 'ALL' ||
-      (Array.isArray(rawTarget) && (rawTarget.length === 0 || rawTarget.includes('ALL')))
-    ) {
-      return {
-        isAllBranches: true,
-        displayName: 'Toàn hệ thống chi nhánh',
-        rawText: 'Toan bo chi nhanh',
-      };
-    }
-
-    if (typeof rawTarget === 'string') {
-      return {
-        isAllBranches: false,
-        displayName: `Chi nhánh ${rawTarget}`,
-        rawText: `Chi nhanh ${rawTarget}`,
-      };
-    }
-
-    if (Array.isArray(rawTarget) && rawTarget.length > 0) {
-      return {
-        isAllBranches: false,
-        displayName: `Chi nhánh: ${rawTarget.join(', ')}`,
-        rawText: `Chi nhanh: ${rawTarget.join(', ')}`,
-      };
-    }
-
-    return {
-      isAllBranches: true,
-      displayName: 'Toàn hệ thống chi nhánh',
-      rawText: 'Toan bo chi nhanh',
-    };
-  }, [batch]);
-
-  // Thông tin địa chỉ & số điện thoại hiển thị trên phiếu in
-  const storeDisplayAddress =
-    activeBranch?.address ||
-    (user as any)?.storeAddress ||
-    (user as any)?.address ||
-    'Áp dụng trên toàn bộ chuỗi chi nhánh';
-  const storeDisplayPhone = user?.phone || (user as any)?.tenantHotline || '1900 xxxx';
-
-  // Chế độ in: 'SINGLE' (in 1 mã cụ thể) hoặc 'BATCH' (in hàng loạt mã chưa dùng)
-  const [printMode, setPrintMode] = useState<'SINGLE' | 'BATCH'>(initialCode ? 'SINGLE' : 'BATCH');
-  const [selectedCode, setSelectedCode] = useState<VoucherCodeItem | null>(initialCode || null);
-  const [isPrinting, setIsPrinting] = useState(false);
-  const [printStatus, setPrintStatus] = useState<{ type: 'success' | 'error' | 'warning'; message: string } | null>(null);
-
-  // Danh sách mã UNUSED khả dụng cho in hàng loạt
-  const unusedCodes = useMemo(() => {
-    return availableCodes.filter((c) => c.status === 'UNUSED');
-  }, [availableCodes]);
-
-  const [batchPrintQty, setBatchPrintQty] = useState<number>(() => {
-    const count = availableCodes.filter((c) => c.status === 'UNUSED').length;
-    return count > 0 ? count : 10;
-  });
-
-  if (!isOpen || !batch) return null;
-
-  // Lấy danh sách mã sẽ in dựa theo chế độ
   const codesToPrint: VoucherCodeItem[] = useMemo(() => {
     if (printMode === 'SINGLE') {
       return selectedCode ? [selectedCode] : [];
     }
-    // Chế độ in hàng loạt: lấy N mã UNUSED đầu tiên theo số lượng người dùng chỉ định (tối đa bằng tổng số mã chưa dùng)
     const maxQty = Math.max(1, unusedCodes.length);
     const targetQty = Math.max(1, Math.min(batchPrintQty, maxQty));
     return unusedCodes.slice(0, targetQty);
   }, [printMode, selectedCode, batchPrintQty, unusedCodes]);
 
-  // Cảnh báo Validation
   const validationWarnings = useMemo(() => {
     const warnings: string[] = [];
+    if (!batch) return warnings;
 
     if (batch.status === 'PAUSED') {
-      warnings.push('Đợt voucher này đang TẠM DỪNG lưu hành. Phiếu in ra sẽ không thể áp dụng tại quầy POS cho đến khi đợt được kích hoạt lại!');
+      warnings.push(
+        'Đợt voucher này đang TẠM DỪNG lưu hành. Phiếu in ra sẽ không thể áp dụng tại quầy POS cho đến khi đợt được kích hoạt lại!'
+      );
     }
 
-    if (batch.status === 'EXPIRED' || (batch.endDate && new Date(batch.endDate) < new Date())) {
-      warnings.push('Đợt voucher này ĐÃ HẾT HẠN sử dụng. Khách hàng sẽ không thể dùng mã này khi thanh toán!');
+    const todayStr = getTodayLocalDateStr();
+    if (batch.status === 'EXPIRED' || (batch.endDate && batch.endDate < todayStr)) {
+      warnings.push(
+        'Đợt voucher này ĐÃ HẾT HẠN sử dụng. Khách hàng sẽ không thể dùng mã này khi thanh toán!'
+      );
     }
 
     if (printMode === 'SINGLE' && selectedCode) {
       if (selectedCode.status === 'USED') {
-        warnings.push(`Mã [${selectedCode.code}] ĐÃ ĐƯỢC SỬ DỤNG${selectedCode.orderCode ? ` trên hóa đơn ${selectedCode.orderCode}` : ''}${selectedCode.usedAt ? ` lúc ${selectedCode.usedAt}` : ''}. Phiếu in ra sẽ được đóng dấu [ĐÃ SỬ DỤNG - VÔ HIỆU HÓA] để tránh lạm dụng!`);
+        warnings.push(
+          `Mã [${selectedCode.code}] ĐÃ ĐƯỢC SỬ DỤNG${selectedCode.orderCode ? ` trên hóa đơn ${selectedCode.orderCode}` : ''}${selectedCode.usedAt ? ` lúc ${selectedCode.usedAt}` : ''}. Phiếu in ra sẽ đóng dấu [ĐÃ SỬ DỤNG - VÔ HIỆU HÓA].`
+        );
       } else if (selectedCode.status === 'EXPIRED') {
         warnings.push(`Mã [${selectedCode.code}] ĐÃ HẾT HẠN sử dụng.`);
       } else if (selectedCode.status === 'LOCKED') {
@@ -165,279 +132,108 @@ export const VoucherPrintModal: FC<VoucherPrintModalProps> = ({
       if (unusedCodes.length === 0) {
         warnings.push('Đợt này hiện không còn mã nào ở trạng thái "Chưa dùng" để in hàng loạt!');
       } else if (batchPrintQty > unusedCodes.length) {
-        warnings.push(`Số lượng yêu cầu in (${batchPrintQty}) nhiều hơn số mã chưa dùng còn lại trong đợt (${unusedCodes.length}). Hệ thống sẽ in tối đa ${unusedCodes.length} mã.`);
+        warnings.push(
+          `Số lượng yêu cầu in (${batchPrintQty}) nhiều hơn số mã chưa dùng còn lại (${unusedCodes.length}). Hệ thống sẽ in tối đa ${unusedCodes.length} mã.`
+        );
       }
     }
 
     return warnings;
   }, [batch, printMode, selectedCode, unusedCodes, batchPrintQty]);
 
-  // Xử lý gửi lệnh in trực tiếp 1-Click ra máy in POS-58
-  const handleDirectPrintPos58 = async () => {
-    if (codesToPrint.length === 0) {
-      setPrintStatus({
-        type: 'warning',
-        message: 'Không có mã voucher nào hợp lệ để in!',
-      });
-      return;
-    }
+  if (!isOpen || !batch) return null;
 
-    try {
-      setIsPrinting(true);
-      setPrintStatus(null);
+  const storeDisplayName = tenantName.toUpperCase();
+  const storeDisplayAddress = activeBranch?.address || '';
+  const tenantHotline = (user as { tenantHotline?: string } | null)?.tenantHotline || '';
+  const storeDisplayPhone = tenantHotline || user?.phone || '';
 
-      let successCount = 0;
-      let lastMessage = '';
-
-      for (const c of codesToPrint) {
-        const res = await promotionApi.printVoucherDirect({
-          storeName: storeDisplayName,
-          branchName: activeBranch ? activeBranch.name : 'Toàn hệ thống',
-          appliedBranches: branchScope.isAllBranches ? 'Toàn hệ thống chi nhánh' : branchScope.displayName,
-          storeAddress: storeDisplayAddress,
-          storePhone: storeDisplayPhone,
-          voucherCode: c.code,
-          batchName: batch.name,
-          discountType: batch.discountType,
-          discountValue: batch.discountValue,
-          minOrderValue: batch.minOrderValue,
-          maxDiscountAmount: batch.maxDiscount,
-          startDate: batch.startDate,
-          endDate: batch.endDate,
-          status: c.status,
-          customerName: c.customerName,
-          customerPhone: c.customerPhone,
-          orderCode: c.orderCode,
-          usedAt: c.usedAt,
-          printerName: 'POS-58',
-        });
-
-        if (res.success) {
-          successCount++;
-        } else if (successCount === 0) {
-          lastMessage = res.message;
-          break;
-        }
-        lastMessage = res.message;
-      }
-
-      if (successCount === codesToPrint.length) {
-        setPrintStatus({
-          type: 'success',
-          message: `Đã gửi lệnh in thành công ${successCount} phiếu voucher ra máy in nhiệt POS-58!`,
-        });
-      } else if (successCount > 0) {
-        setPrintStatus({
-          type: 'warning',
-          message: `Đã in thành công ${successCount}/${codesToPrint.length} phiếu voucher. (Thông báo: ${lastMessage})`,
-        });
-      } else {
-        printThermalElementById('voucher-thermal-print-area', `Phiếu Voucher ${batch.batchCode}`);
-        setPrintStatus({
-          type: 'success',
-          message: 'Đã mở hộp thoại in của trình duyệt (giữ nguyên mẫu phiếu voucher khổ 58mm).',
-        });
-      }
-    } catch {
-      printThermalElementById('voucher-thermal-print-area', `Phiếu Voucher ${batch.batchCode}`);
-      setPrintStatus({
-        type: 'success',
-        message: 'Đã mở hộp thoại in của trình duyệt (giữ nguyên mẫu phiếu voucher khổ 58mm).',
-      });
-    } finally {
-      setIsPrinting(false);
-    }
+  /** Mở hộp thoại in trình duyệt khổ 58mm ngay lập tức với toàn bộ phiếu voucher đã chọn. */
+  const handleBrowserPrint = () => {
+    if (codesToPrint.length === 0) return;
+    printThermalElementById('voucher-thermal-print-area', `Phiếu Voucher ${batch.batchCode}`, {
+      paperWidthMm: 58,
+    });
   };
 
   return (
-    <div className="promo-modal-overlay" onClick={onClose} style={{ zIndex: 10000 }}>
-      <div
-        className="promo-modal-dialog"
-        style={{ maxWidth: 540, width: '100%', maxHeight: '92vh', display: 'flex', flexDirection: 'column' }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Modal Header */}
-        <div className="promo-modal-header" style={{ borderBottom: '1px solid #e2e8f0', padding: '14px 20px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div style={{ padding: 6, background: '#f0fdfa', borderRadius: 8, color: '#0f766e' }}>
+    <div className="promo-modal-overlay promo-vprint-overlay" onClick={onClose}>
+      <div className="promo-modal-dialog promo-vprint-dialog" onClick={(e) => e.stopPropagation()}>
+        {/* Header Modal */}
+        <div className="promo-modal-header promo-vprint-header">
+          <div className="promo-vprint-header-main">
+            <div className="promo-vprint-header-icon">
               <Printer size={18} />
             </div>
             <div>
-              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#0f172a' }}>
-                In phiếu Voucher (Khổ nhiệt POS-58)
-              </h3>
-              <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
-                Đợt: <strong style={{ color: '#0f766e' }}>{batch.name}</strong> ({batch.batchCode})
+              <h3 className="promo-vprint-title">In phiếu Voucher (Khổ nhiệt 58mm)</h3>
+              <div className="promo-vprint-subtitle">
+                Đợt: <strong>{batch.name}</strong> ({batch.batchCode})
               </div>
             </div>
           </div>
-          <button onClick={onClose} className="promo-modal-close" title="Đóng">
+          <button type="button" onClick={onClose} className="promo-modal-close" title="Đóng" aria-label="Đóng">
             <X size={18} />
           </button>
         </div>
 
-        {/* Chế độ in Tabs */}
-        <div style={{ display: 'flex', borderBottom: '1px solid #e2e8f0', background: '#f8fafc', padding: '0 20px' }}>
+        {/* Chế độ in: 1 mã hoặc hàng loạt */}
+        <div className="promo-vprint-tabs">
           <button
             type="button"
             onClick={() => setPrintMode('SINGLE')}
-            style={{
-              padding: '10px 16px',
-              border: 'none',
-              background: 'none',
-              cursor: 'pointer',
-              fontSize: 13,
-              fontWeight: 600,
-              color: printMode === 'SINGLE' ? '#0f766e' : '#64748b',
-              borderBottom: printMode === 'SINGLE' ? '2px solid #0f766e' : '2px solid transparent',
-            }}
+            className={`promo-vprint-tab ${printMode === 'SINGLE' ? 'is-active' : ''}`}
           >
             In từng mã {selectedCode ? `[${selectedCode.code}]` : ''}
           </button>
           <button
             type="button"
             onClick={() => setPrintMode('BATCH')}
-            style={{
-              padding: '10px 16px',
-              border: 'none',
-              background: 'none',
-              cursor: 'pointer',
-              fontSize: 13,
-              fontWeight: 600,
-              color: printMode === 'BATCH' ? '#0f766e' : '#64748b',
-              borderBottom: printMode === 'BATCH' ? '2px solid #0f766e' : '2px solid transparent',
-            }}
+            className={`promo-vprint-tab ${printMode === 'BATCH' ? 'is-active' : ''}`}
           >
             In hàng loạt mã chưa dùng ({unusedCodes.length} mã khả dụng)
           </button>
         </div>
 
-        {/* Status notification */}
-        {printStatus && (
-          <div
-            style={{
-              padding: '10px 16px',
-              fontSize: 12,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-              borderBottom: '1px solid',
-              backgroundColor:
-                printStatus.type === 'success'
-                  ? '#ecfdf5'
-                  : printStatus.type === 'warning'
-                    ? '#fffbeb'
-                    : '#fef2f2',
-              color:
-                printStatus.type === 'success'
-                  ? '#065f46'
-                  : printStatus.type === 'warning'
-                    ? '#92400e'
-                    : '#991b1b',
-              borderColor:
-                printStatus.type === 'success'
-                  ? '#a7f3d0'
-                  : printStatus.type === 'warning'
-                    ? '#fde68a'
-                    : '#fecaca',
-            }}
-          >
-            {printStatus.type === 'success' ? (
-              <CheckCircle2 size={16} className="shrink-0 text-emerald-600" />
-            ) : (
-              <AlertCircle size={16} className="shrink-0 text-amber-600" />
-            )}
-            <span>{printStatus.message}</span>
-          </div>
-        )}
-
-        {/* Modal Body */}
-        <div style={{ padding: '16px 20px', overflowY: 'auto', flex: 1, backgroundColor: '#f1f5f9' }}>
-          {/* Cảnh báo Validation */}
+        {/* Thân modal */}
+        <div className="promo-vprint-body">
           {validationWarnings.length > 0 && (
-            <div style={{ marginBottom: 16, display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <div className="promo-vprint-warnings">
               {validationWarnings.map((warn, idx) => (
-                <div
-                  key={idx}
-                  style={{
-                    backgroundColor: '#fffbeb',
-                    border: '1px solid #fde68a',
-                    borderRadius: 6,
-                    padding: '8px 12px',
-                    fontSize: 12,
-                    color: '#92400e',
-                    display: 'flex',
-                    alignItems: 'flex-start',
-                    gap: 8,
-                  }}
-                >
-                  <AlertTriangle size={15} style={{ color: '#d97706', flexShrink: 0, marginTop: 1 }} />
+                <div key={idx} className="promo-vprint-warning-item">
+                  <AlertTriangle size={15} className="promo-vprint-warning-icon" />
                   <span>{warn}</span>
                 </div>
               ))}
             </div>
           )}
 
-          {/* Thiết lập số lượng in hàng loạt */}
           {printMode === 'BATCH' && (
-            <div
-              style={{
-                backgroundColor: '#ffffff',
-                border: '1px solid #cbd5e1',
-                borderRadius: 8,
-                padding: '12px 16px',
-                marginBottom: 16,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                flexWrap: 'wrap',
-                gap: 12,
-              }}
-            >
+            <div className="promo-vprint-batch-box">
               <div>
-                <label style={{ fontSize: 13, fontWeight: 700, color: '#1e293b', display: 'block' }}>
-                  Số lượng phiếu muốn in ra máy POS-58:
-                </label>
-                <span style={{ fontSize: 11.5, color: '#0f766e', fontWeight: 600 }}>
+                <label className="promo-vprint-batch-label">Số lượng phiếu muốn in (khổ 58mm):</label>
+                <span className="promo-vprint-batch-sub">
                   Đang có {unusedCodes.length} mã voucher chưa sử dụng sẵn sàng để in
                 </span>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                {[10, 20, 50].filter((n) => n < unusedCodes.length).map((num) => (
-                  <button
-                    key={num}
-                    type="button"
-                    onClick={() => setBatchPrintQty(num)}
-                    style={{
-                      padding: '4px 10px',
-                      borderRadius: 6,
-                      fontSize: 12,
-                      fontWeight: 600,
-                      border: '1px solid',
-                      borderColor: batchPrintQty === num ? '#0f766e' : '#cbd5e1',
-                      backgroundColor: batchPrintQty === num ? '#f0fdfa' : '#f8fafc',
-                      color: batchPrintQty === num ? '#0f766e' : '#475569',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    {num}
-                  </button>
-                ))}
+              <div className="promo-vprint-qty-controls">
+                {[10, 20, 50]
+                  .filter((n) => n < unusedCodes.length)
+                  .map((num) => (
+                    <button
+                      key={num}
+                      type="button"
+                      onClick={() => setBatchPrintQty(num)}
+                      className={`promo-vprint-qty-btn ${batchPrintQty === num ? 'is-active' : ''}`}
+                    >
+                      {num}
+                    </button>
+                  ))}
                 {unusedCodes.length > 0 && (
                   <button
                     type="button"
                     onClick={() => setBatchPrintQty(unusedCodes.length)}
-                    style={{
-                      padding: '4px 12px',
-                      borderRadius: 6,
-                      fontSize: 12,
-                      fontWeight: 700,
-                      border: '1px solid',
-                      borderColor: batchPrintQty === unusedCodes.length ? '#0f766e' : '#cbd5e1',
-                      backgroundColor: batchPrintQty === unusedCodes.length ? '#0f766e' : '#f8fafc',
-                      color: batchPrintQty === unusedCodes.length ? '#ffffff' : '#0f766e',
-                      cursor: 'pointer',
-                    }}
+                    className={`promo-vprint-qty-btn ${batchPrintQty === unusedCodes.length ? 'is-all-active' : ''}`}
                     title="In toàn bộ các mã chưa sử dụng trong đợt này"
                   >
                     Tất cả ({unusedCodes.length})
@@ -448,47 +244,31 @@ export const VoucherPrintModal: FC<VoucherPrintModalProps> = ({
                   min={1}
                   max={Math.max(1, unusedCodes.length)}
                   value={batchPrintQty}
-                  onChange={(e) => setBatchPrintQty(Math.max(1, Math.min(Math.max(1, unusedCodes.length), Number(e.target.value))))}
-                  style={{
-                    width: 65,
-                    padding: '4px 6px',
-                    borderRadius: 6,
-                    border: '1px solid #cbd5e1',
-                    fontSize: 13,
-                    fontWeight: 700,
-                    textAlign: 'center',
-                  }}
+                  onChange={(e) =>
+                    setBatchPrintQty(
+                      Math.max(1, Math.min(Math.max(1, unusedCodes.length), Number(e.target.value) || 1))
+                    )
+                  }
+                  className="promo-vprint-qty-input"
                 />
               </div>
             </div>
           )}
 
-          {/* Chọn mã khi ở chế độ Single */}
           {printMode === 'SINGLE' && (
-            <div style={{ marginBottom: 16 }}>
-              <label style={{ fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 4, display: 'block' }}>
-                Chọn mã voucher cần in:
-              </label>
+            <div className="promo-vprint-single-box">
+              <label className="promo-vprint-single-label">Chọn mã voucher cần in:</label>
               <select
                 value={selectedCode?.id || ''}
                 onChange={(e) => {
                   const found = availableCodes.find((c) => c.id === e.target.value);
                   setSelectedCode(found || null);
                 }}
-                style={{
-                  width: '100%',
-                  padding: '8px 12px',
-                  borderRadius: 6,
-                  border: '1px solid #cbd5e1',
-                  backgroundColor: '#ffffff',
-                  fontSize: 13,
-                  fontWeight: 600,
-                  fontFamily: 'monospace',
-                }}
+                className="promo-vprint-single-select"
               >
                 {availableCodes.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.code} — [{c.status === 'UNUSED' ? 'Chưa dùng' : c.status === 'USED' ? 'ĐÃ DÙNG' : c.status}]
+                    {c.code} — [{getVoucherCodeStatusOptionLabel(c.status)}]
                     {c.customerName ? ` (${c.customerName})` : ''}
                   </option>
                 ))}
@@ -496,284 +276,146 @@ export const VoucherPrintModal: FC<VoucherPrintModalProps> = ({
             </div>
           )}
 
-          {/* Khung mô phỏng cuộn giấy in nhiệt POS-58 */}
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16 }}>
-            <div style={{ fontSize: 11, color: '#64748b', fontWeight: 600 }}>
-              XEM TRƯỚC PHIẾU IN NHIỆT (KHỔ GIẤY 58MM / POS-58):
+          <div className="promo-vprint-preview-wrap">
+            <div className="promo-vprint-preview-caption">
+              XEM TRƯỚC PHIẾU IN NHIỆT KHỔ 58MM:
             </div>
 
             {codesToPrint.length === 0 ? (
-              <div
-                style={{
-                  padding: '30px 20px',
-                  backgroundColor: '#ffffff',
-                  borderRadius: 8,
-                  border: '1px dashed #cbd5e1',
-                  textAlign: 'center',
-                  color: '#64748b',
-                  fontSize: 13,
-                  width: '100%',
-                }}
-              >
-                Không có mã nào phù hợp để in.
-              </div>
+              <div className="promo-vprint-empty">Không có mã nào phù hợp để in.</div>
             ) : (
-              <div id="voucher-thermal-print-area" style={{ display: 'contents' }}>
-              {codesToPrint.slice(0, 3).map((codeItem, index) => {
-                const isUsed = codeItem.status === 'USED';
-                const isExpired = codeItem.status === 'EXPIRED';
+              <div id="voucher-thermal-print-area" className="promo-vprint-area">
+                {codesToPrint.map((codeItem, index) => {
+                  const isUsed = codeItem.status === 'USED';
+                  const isExpired = codeItem.status === 'EXPIRED';
+                  const previewHiddenClass = index >= 3 ? 'promo-voucher-preview-hidden' : '';
 
-                return (
-                  <div
-                    key={codeItem.id || index}
-                    className="pos-58-voucher-paper printable-receipt"
-                    style={{
-                      width: 290,
-                      backgroundColor: '#ffffff',
-                      boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1), 0 2px 4px -2px rgba(0,0,0,0.1)',
-                      border: '1px solid #e2e8f0',
-                      padding: '14px 12px',
-                      fontFamily: '"Courier New", Courier, monospace',
-                      fontSize: '11px',
-                      lineHeight: 1.45,
-                      color: '#0f172a',
-                      position: 'relative',
-                    }}
-                  >
-                    {/* Watermark cảnh báo nếu mã đã dùng hoặc hết hạn */}
-                    {isUsed && (
-                      <div
-                        style={{
-                          position: 'absolute',
-                          top: '40%',
-                          left: '50%',
-                          transform: 'translate(-50%, -50%) rotate(-25deg)',
-                          border: '2px solid #ef4444',
-                          color: '#ef4444',
-                          padding: '4px 12px',
-                          fontWeight: 900,
-                          fontSize: 12,
-                          letterSpacing: '0.05em',
-                          opacity: 0.85,
-                          pointerEvents: 'none',
-                          textAlign: 'center',
-                          backgroundColor: 'rgba(254, 242, 242, 0.9)',
-                        }}
-                      >
-                        ĐÃ SỬ DỤNG<br />VÔ HIỆU HÓA
-                      </div>
-                    )}
-
-                    {isExpired && (
-                      <div
-                        style={{
-                          position: 'absolute',
-                          top: '40%',
-                          left: '50%',
-                          transform: 'translate(-50%, -50%) rotate(-25deg)',
-                          border: '2px solid #94a3b8',
-                          color: '#64748b',
-                          padding: '4px 12px',
-                          fontWeight: 900,
-                          fontSize: 12,
-                          letterSpacing: '0.05em',
-                          opacity: 0.85,
-                          pointerEvents: 'none',
-                          textAlign: 'center',
-                          backgroundColor: 'rgba(241, 245, 249, 0.9)',
-                        }}
-                      >
-                        HẾT HẠN
-                      </div>
-                    )}
-
-                    {/* Header cửa hàng */}
-                    <div style={{ textAlign: 'center', borderBottom: '1px dashed #94a3b8', paddingBottom: 6, marginBottom: 6 }}>
-                      <div style={{ fontWeight: 800, fontSize: '13px', textTransform: 'uppercase', color: '#0f172a' }}>
-                        {storeDisplayName}
-                      </div>
-                      {activeBranch?.name && (
-                        <div style={{ fontSize: '10.5px', fontWeight: 700, color: '#334155' }}>
-                          Cơ sở: {activeBranch.name}
-                        </div>
-                      )}
-                      <div style={{ fontSize: '10px', color: '#475569' }}>
-                        {storeDisplayAddress}
-                      </div>
-                      <div style={{ fontSize: '10px', color: '#475569' }}>
-                        Hotline: {storeDisplayPhone}
-                      </div>
-                    </div>
-
-                    {/* Tiêu đề Voucher */}
-                    <div style={{ textAlign: 'center', marginBottom: 8 }}>
-                      <div style={{ fontWeight: 800, fontSize: '12px', textTransform: 'uppercase' }}>
-                        *** PHIẾU VOUCHER ***
-                      </div>
-                      <div style={{ fontSize: '10.5px', color: '#334155', fontWeight: 600 }}>
-                        Đợt: {batch.name}
-                      </div>
-                    </div>
-
-                    {/* Khối Mã Voucher Nổi Bật */}
+                  return (
                     <div
-                      style={{
-                        border: '1.5px dashed #0f766e',
-                        borderRadius: 4,
-                        padding: '6px 4px',
-                        textAlign: 'center',
-                        backgroundColor: '#f0fdfa',
-                        marginBottom: 8,
-                      }}
+                      key={codeItem.id || index}
+                      className={`pos-58-voucher-paper printable-receipt ${previewHiddenClass}`}
                     >
-                      <div style={{ fontSize: '9px', textTransform: 'uppercase', color: '#0f766e', fontWeight: 700 }}>
-                        MÃ VOUCHER
-                      </div>
-                      <div style={{ fontSize: '15px', fontWeight: 900, color: '#0f766e', letterSpacing: '0.05em' }}>
-                        {codeItem.code}
-                      </div>
-                      <div style={{ fontSize: '9.5px', marginTop: 2, color: isUsed ? '#b91c1c' : '#047857', fontWeight: 700 }}>
-                        [{isUsed ? 'ĐÃ SỬ DỤNG' : isExpired ? 'HẾT HẠN' : 'CHƯA DÙNG - CÒN HIỆU LỰC'}]
-                      </div>
-                    </div>
-
-                    {/* Chi tiết ưu đãi */}
-                    <div style={{ fontSize: '10.5px', borderBottom: '1px dashed #94a3b8', paddingBottom: 6, marginBottom: 6 }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                        <span>Ưu đãi:</span>
-                        <strong style={{ color: '#b91c1c' }}>
-                          {batch.discountType === 'PERCENT'
-                            ? `Giảm ${batch.discountValue}%`
-                            : `Giảm ${batch.discountValue.toLocaleString('vi-VN')} đ`}
-                        </strong>
-                      </div>
-                      {batch.minOrderValue > 0 && (
-                        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                          <span>Đơn tối thiểu:</span>
-                          <span>{batch.minOrderValue.toLocaleString('vi-VN')} đ</span>
-                        </div>
-                      )}
-                      {batch.maxDiscount && (
-                        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                          <span>Giảm tối đa:</span>
-                          <span>{batch.maxDiscount.toLocaleString('vi-VN')} đ</span>
-                        </div>
-                      )}
-                      <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                        <span>Phạm vi:</span>
-                        <strong style={{ color: '#0f766e' }}>
-                          {branchScope.isAllBranches ? 'Toàn hệ thống chi nhánh' : branchScope.displayName}
-                        </strong>
-                      </div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                        <span>Hạn dùng đến:</span>
-                        <span>{batch.endDate}</span>
-                      </div>
-                      {codeItem.customerName && (
-                        <div style={{ display: 'flex', justifyContent: 'space-between', color: '#0f766e' }}>
-                          <span>Cấp riêng cho:</span>
-                          <span>{codeItem.customerName}</span>
-                        </div>
-                      )}
                       {isUsed && (
-                        <div style={{ marginTop: 4, padding: 4, backgroundColor: '#fef2f2', borderRadius: 4, color: '#991b1b', fontSize: '9.5px' }}>
-                          <div>Đã dùng trên HĐ: <strong>{codeItem.orderCode || 'HD-POS'}</strong></div>
-                          {codeItem.usedAt && <div>Thời điểm: {codeItem.usedAt}</div>}
+                        <div className="promo-vprint-watermark is-used">
+                          ĐÃ SỬ DỤNG
+                          <br />
+                          VÔ HIỆU HÓA
                         </div>
                       )}
-                    </div>
+                      {isExpired && (
+                        <div className="promo-vprint-watermark is-expired">HẾT HẠN</div>
+                      )}
 
-                    {/* Điều kiện sử dụng */}
-                    <div style={{ fontSize: '9.5px', color: '#475569', marginBottom: 6 }}>
-                      <div>* Điều kiện sử dụng:</div>
-                      <div>- Áp dụng: {branchScope.isAllBranches ? 'Tất cả các chi nhánh trong toàn hệ thống' : branchScope.displayName}.</div>
-                      <div>- Xuất trình mã cho thu ngân khi thanh toán tại quầy POS.</div>
-                      <div>- Mỗi mã chỉ có giá trị sử dụng 01 lần.</div>
-                      <div>- Không có giá trị quy đổi thành tiền mặt.</div>
-                    </div>
+                      <div className="promo-vprint-slip-head">
+                        <div className="promo-vprint-store-name">{storeDisplayName}</div>
+                        {activeBranch?.name && (
+                          <div className="promo-vprint-store-branch">Cơ sở: {activeBranch.name}</div>
+                        )}
+                        {storeDisplayAddress && (
+                          <div className="promo-vprint-store-line">Địa chỉ: {storeDisplayAddress}</div>
+                        )}
+                        {storeDisplayPhone && (
+                          <div className="promo-vprint-store-line">Hotline: {storeDisplayPhone}</div>
+                        )}
+                      </div>
 
-                    {/* Chân phiếu */}
-                    <div style={{ textAlign: 'center', fontSize: '10px', fontWeight: 700, color: '#1e293b' }}>
-                      CẢM ƠN QUÝ KHÁCH & HẸN GẶP LẠI!
+                      <div className="promo-vprint-slip-title">
+                        <div className="promo-vprint-slip-title-main">*** PHIẾU VOUCHER ***</div>
+                        <div className="promo-vprint-slip-batch">Đợt: {batch.name}</div>
+                      </div>
+
+                      <div className="promo-vprint-code-box">
+                        <div className="promo-vprint-code-label">MÃ VOUCHER</div>
+                        <div className="promo-vprint-code-value">{codeItem.code}</div>
+                        <div className={`promo-vprint-code-status ${isUsed ? 'is-used' : ''}`}>
+                          [{getVoucherSlipStatusLabel(codeItem.status)}]
+                        </div>
+                      </div>
+
+                      <div className="promo-vprint-details">
+                        <div className="promo-vprint-row">
+                          <span>Ưu đãi:</span>
+                          <strong className="promo-vprint-row-discount">
+                            {batch.discountType === 'PERCENT'
+                              ? `Giảm ${batch.discountValue}%`
+                              : `Giảm ${batch.discountValue.toLocaleString('vi-VN')} đ`}
+                          </strong>
+                        </div>
+                        {batch.minOrderValue > 0 && (
+                          <div className="promo-vprint-row">
+                            <span>Đơn tối thiểu:</span>
+                            <span>{batch.minOrderValue.toLocaleString('vi-VN')} đ</span>
+                          </div>
+                        )}
+                        {batch.maxDiscount && (
+                          <div className="promo-vprint-row">
+                            <span>Giảm tối đa:</span>
+                            <span>{batch.maxDiscount.toLocaleString('vi-VN')} đ</span>
+                          </div>
+                        )}
+                        <div className="promo-vprint-row">
+                          <span>Phạm vi:</span>
+                          <strong className="promo-vprint-row-scope">Toàn hệ thống chi nhánh</strong>
+                        </div>
+                        <div className="promo-vprint-row">
+                          <span>Hạn dùng đến:</span>
+                          <span>{batch.endDate}</span>
+                        </div>
+                        {codeItem.customerName && (
+                          <div className="promo-vprint-row promo-vprint-row-scope">
+                            <span>Cấp riêng cho:</span>
+                            <span>{codeItem.customerName}</span>
+                          </div>
+                        )}
+                        {isUsed && (
+                          <div className="promo-vprint-used-note">
+                            <div>
+                              Đã dùng trên HĐ: <strong>{codeItem.orderCode || 'HD-POS'}</strong>
+                            </div>
+                            {codeItem.usedAt && <div>Thời điểm: {codeItem.usedAt}</div>}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="promo-vprint-terms">
+                        <div>* Điều kiện sử dụng:</div>
+                        <div>- Áp dụng tại toàn bộ các chi nhánh trong hệ thống.</div>
+                        <div>- Xuất trình mã cho thu ngân khi thanh toán tại quầy POS.</div>
+                        <div>- Mỗi mã chỉ có giá trị sử dụng 01 lần.</div>
+                        <div>- Không có giá trị quy đổi thành tiền mặt.</div>
+                      </div>
+
+                      <div className="promo-vprint-thanks">CẢM ƠN QUÝ KHÁCH &amp; HẸN GẶP LẠI!</div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
               </div>
             )}
 
             {codesToPrint.length > 3 && (
-              <div style={{ fontSize: 11, color: '#64748b', fontStyle: 'italic' }}>
-                ... và {codesToPrint.length - 3} phiếu voucher khác sẽ được in liên tục ra cuộn giấy máy POS-58.
+              <div className="no-print promo-vprint-more-note">
+                ... và {codesToPrint.length - 3} phiếu voucher khác sẽ được in liên tục cùng lượt in.
               </div>
             )}
           </div>
         </div>
 
-        {/* Modal Footer */}
-        <div
-          style={{
-            padding: '12px 20px',
-            borderTop: '1px solid #e2e8f0',
-            backgroundColor: '#ffffff',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-          }}
-        >
-          <div style={{ fontSize: 12, color: '#64748b' }}>
-            Tổng số phiếu sẽ in: <strong style={{ color: '#0f766e' }}>{codesToPrint.length}</strong> phiếu
+        <div className="promo-vprint-footer">
+          <div className="promo-vprint-footer-count">
+            Tổng số phiếu sẽ in: <strong>{codesToPrint.length}</strong> phiếu
           </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <button
-              type="button"
-              onClick={onClose}
-              className="pos-btn-secondary-pill"
-              style={{
-                padding: '7px 18px',
-                borderRadius: 20,
-                border: '1px solid #cbd5e1',
-                background: '#ffffff',
-                color: '#475569',
-                fontSize: 13,
-                fontWeight: 600,
-                cursor: 'pointer',
-              }}
-            >
+          <div className="promo-vprint-footer-actions">
+            <button type="button" onClick={onClose} className="promo-vprint-btn-close">
               Đóng
             </button>
-
             <button
               type="button"
-              onClick={handleDirectPrintPos58}
-              disabled={isPrinting || codesToPrint.length === 0}
-              style={{
-                padding: '7px 20px',
-                borderRadius: 20,
-                border: 'none',
-                background: isPrinting || codesToPrint.length === 0 ? '#94a3b8' : '#0f766e',
-                color: '#ffffff',
-                fontSize: 13,
-                fontWeight: 700,
-                cursor: isPrinting || codesToPrint.length === 0 ? 'not-allowed' : 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 8,
-                boxShadow: '0 2px 4px rgba(15, 118, 110, 0.25)',
-              }}
+              onClick={handleBrowserPrint}
+              disabled={codesToPrint.length === 0}
+              className="promo-vprint-btn-print"
             >
-              {isPrinting ? (
-                <>
-                  <Loader2 size={16} className="animate-spin" />
-                  <span>Đang gửi lệnh in tới POS-58...</span>
-                </>
-              ) : (
-                <>
-                  <Printer size={16} />
-                  <span>In ra máy POS-58 (1-Click)</span>
-                </>
-              )}
+              <Printer size={16} />
+              <span>In phiếu voucher</span>
             </button>
           </div>
         </div>

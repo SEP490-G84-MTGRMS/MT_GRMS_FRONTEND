@@ -24,12 +24,12 @@ type SortField =
   | 'code'
   | 'name'
   | 'taxCode'
-  | 'contactPerson'
   | 'phone'
   | 'address'
   | 'status';
 type SortDirection = 'asc' | 'desc';
 
+/** Hiển thị các dòng NCC được truyền vào, xử lý sắp xếp trên FE và chuyển yêu cầu phân trang về trang cha. */
 export const SupplierTable: FC<Props> = ({
   suppliers,
   totalCount,
@@ -44,6 +44,7 @@ export const SupplierTable: FC<Props> = ({
   const [sortField, setSortField] = useState<SortField | null>(null);
   const [sortDir, setSortDir] = useState<SortDirection>('asc');
 
+  /** Đổi trạng thái sắp xếp của cột: tăng dần, giảm dần rồi bỏ sắp xếp; xử lý trên dữ liệu FE. */
   const handleSort = (field: SortField) => {
     if (sortField === field) {
       if (sortDir === 'asc') {
@@ -78,10 +79,6 @@ export const SupplierTable: FC<Props> = ({
           valA = (a.taxCode || '').toLowerCase();
           valB = (b.taxCode || '').toLowerCase();
           break;
-        case 'contactPerson':
-          valA = (a.contactPerson || '').toLowerCase();
-          valB = (b.contactPerson || '').toLowerCase();
-          break;
         case 'phone':
           valA = a.phone || '';
           valB = b.phone || '';
@@ -106,7 +103,9 @@ export const SupplierTable: FC<Props> = ({
   const bodyRef = useRef<HTMLDivElement>(null);
   const [hasScrollY, setHasScrollY] = useState(false);
 
+  /** Theo dõi chiều cao vùng dữ liệu bằng ResizeObserver để căn bảng khi xuất hiện hoặc mất thanh cuộn dọc. */
   useEffect(() => {
+    /** Kiểm tra bảng có thanh cuộn dọc hay không để căn chỉnh phần tiêu đề và nội dung. */
     const updateScrollState = () => {
       if (bodyRef.current) {
         setHasScrollY(bodyRef.current.scrollHeight > bodyRef.current.clientHeight);
@@ -130,6 +129,7 @@ export const SupplierTable: FC<Props> = ({
     };
   }, [sortedSuppliers, pageSize]);
 
+  /** Đồng bộ vị trí cuộn ngang của tiêu đề với phần thân bảng. */
   const handleBodyScroll = () => {
     if (headerRef.current && bodyRef.current) {
       headerRef.current.scrollLeft = bodyRef.current.scrollLeft;
@@ -138,13 +138,12 @@ export const SupplierTable: FC<Props> = ({
 
   const tableColGroup = (
     <colgroup>
-      <col style={{ width: '9%' }} />
-      <col style={{ width: '17%' }} />
-      <col style={{ width: '11%' }} />
-      <col style={{ width: '13%' }} />
-      <col style={{ width: '11%' }} />
-      <col style={{ width: '18%' }} />
-      <col style={{ width: '9%' }} />
+      <col style={{ width: '10%' }} />
+      <col style={{ width: '21%' }} />
+      <col style={{ width: '12%' }} />
+      <col style={{ width: '12%' }} />
+      <col style={{ width: '23%' }} />
+      <col style={{ width: '10%' }} />
       <col style={{ width: '12%' }} />
     </colgroup>
   );
@@ -164,6 +163,7 @@ export const SupplierTable: FC<Props> = ({
     userSelect: 'none',
   };
 
+  /** Chọn biểu tượng thể hiện cột đang sắp xếp và chiều sắp xếp; không gọi API. */
   const sortIcon = (field: SortField) => (
     <ArrowUpDown
       size={11}
@@ -212,17 +212,6 @@ export const SupplierTable: FC<Props> = ({
                 <div style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
                   <span>MST</span>
                   {sortIcon('taxCode')}
-                </div>
-              </th>
-
-              <th
-                onClick={() => handleSort('contactPerson')}
-                style={{ ...thBaseStyle, cursor: 'pointer' }}
-                title="Sắp xếp theo người liên hệ"
-              >
-                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                  <span>Người LH</span>
-                  {sortIcon('contactPerson')}
                 </div>
               </th>
 
@@ -297,7 +286,7 @@ export const SupplierTable: FC<Props> = ({
             ) : (
               <tr>
                 <td
-                  colSpan={8}
+                  colSpan={7}
                   style={{
                     textAlign: 'center',
                     padding: '48px 16px',
