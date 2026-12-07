@@ -544,12 +544,18 @@ export const ManufacturedProductFormModal: React.FC<ManufacturedProductFormModal
     }
 
     const rawMaterialById = new Map(
-      availableProducts.filter((p) => Boolean(p.isRawMaterial)).map((p) => [p.id, p])
+      availableProducts
+        .filter(
+          (p) =>
+            Boolean(p.isRawMaterial) &&
+            (!p.status || p.status.toLowerCase() === 'active')
+        )
+        .map((p) => [p.id, p])
     );
     const nonRawComp = components.find((c) => !rawMaterialById.has(c.productId));
     if (nonRawComp) {
       setValidationPopupMsg(
-        `Hàng thành phần "${nonRawComp.productName}" không phải là hàng nguyên liệu. Chỉ được chọn sản phẩm thuộc loại hàng nguyên liệu.`
+        `Hàng thành phần "${nonRawComp.productName}" không hợp lệ hoặc đã ngừng kinh doanh. Chỉ được chọn hàng nguyên liệu đang hoạt động.`
       );
       return;
     }

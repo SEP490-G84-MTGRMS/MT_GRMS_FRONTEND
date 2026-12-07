@@ -8,11 +8,12 @@ import {
   Check,
   Loader2,
 } from 'lucide-react';
-import type { ProductResponse } from '../types';
-import type { ProductionOrderItem } from '../types/production.types';
-import { productionApi } from '../api/productionApi';
-import { inventoryApi } from '../../inventory/api/inventoryApi';
-import { DEFAULT_INVENTORY_FILTERS } from '../../inventory/types/inventory.types';
+import type { ProductResponse } from '../../types';
+import type { ProductionOrderItem } from '../../types/production.types';
+import { productionApi } from '../../api/productionApi';
+import { inventoryApi } from '../../../inventory/api/inventoryApi';
+import { DEFAULT_INVENTORY_FILTERS } from '../../../inventory/types/inventory.types';
+import './CreateProductionOrderModal.css';
 
 export interface ProductionBranchOption {
   id: string;
@@ -41,6 +42,7 @@ interface CreateProductionOrderModalProps {
   onCreated: (order: ProductionOrderItem) => Promise<void> | void;
 }
 
+/** Chuẩn hóa chuỗi tiếng Việt về dạng không dấu, chữ thường để tìm kiếm sản phẩm không phân biệt dấu. */
 const removeVietnameseTones = (str?: string | null): string => {
   if (!str) return '';
   return str
@@ -52,6 +54,7 @@ const removeVietnameseTones = (str?: string | null): string => {
     .trim();
 };
 
+/** Định dạng số lượng tồn kho / định mức sử dụng (tối đa 3 chữ số thập phân, bỏ phần lẻ nếu là số nguyên). */
 const formatStockQty = (num: number): string => {
   if (!Number.isFinite(num)) return '0';
   const rounded = Math.round(num * 1000) / 1000;
@@ -59,19 +62,10 @@ const formatStockQty = (num: number): string => {
   return rounded.toFixed(3);
 };
 
-const sectionCardStyle: React.CSSProperties = {
-  border: '1px solid #E2E8F0',
-  borderRadius: 10,
-  padding: '16px 20px',
-  backgroundColor: '#FFFFFF',
-  boxShadow: '0 1px 3px rgba(0, 0, 0, 0.02)',
-};
-
-const errorBorderStyle: React.CSSProperties = {
-  borderColor: '#EF4444',
-  boxShadow: '0 0 0 2px rgba(239, 68, 68, 0.12)',
-};
-
+/**
+ * Modal tạo phiếu sản xuất (`CreateProductionOrderModal`).
+ * Cho phép chọn sản phẩm sản xuất, nhập số lượng, đối chiếu tồn kho nguyên liệu theo công thức và ghi nhận phiếu sản xuất.
+ */
 export const CreateProductionOrderModal: React.FC<CreateProductionOrderModalProps> = ({
   isOpen,
   branches,
@@ -201,6 +195,7 @@ export const CreateProductionOrderModal: React.FC<CreateProductionOrderModalProp
       .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'vi'));
   }, [products, productSearchKeyword]);
 
+  /** Chọn sản phẩm thành phẩm từ dropdown và tự động nạp danh sách nguyên liệu theo công thức đã lưu. */
   const handleSelectFinishedProduct = (prod: ProductResponse) => {
     setSelectedProductId(prod.id);
     setIsProductDropdownOpen(false);
@@ -258,6 +253,7 @@ export const CreateProductionOrderModal: React.FC<CreateProductionOrderModalProp
       ? Math.round((finishedProductStockBefore + parsedProductionQty) * 1000) / 1000
       : finishedProductStockBefore;
 
+  /** Kiểm tra dữ liệu đầu vào, đối chiếu tồn kho nguyên liệu và gửi yêu cầu tạo phiếu sản xuất lên API. */
   const handleSubmit = async () => {
     setValidationPopupMsg('');
 
@@ -325,39 +321,14 @@ export const CreateProductionOrderModal: React.FC<CreateProductionOrderModalProp
 
   return (
     <div className="custom-modal-backdrop">
-      <div
-        className="custom-modal-box"
-        style={{
-          maxWidth: 920,
-          width: '96vw',
-          maxHeight: '88vh',
-          display: 'flex',
-          flexDirection: 'column',
-          overflow: 'hidden',
-          borderRadius: 10,
-        }}
-      >
+      <div className="custom-modal-box cpom-modal-box">
         {/* HEADER */}
-        <div className="custom-modal-header" style={{ padding: '16px 24px', flexShrink: 0 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+        <div className="custom-modal-header cpom-header">
+          <div className="cpom-header-left">
             <Factory size={20} color="#0F766E" />
-            <h3 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: '#0F172A' }}>
-              Tạo phiếu sản xuất
-            </h3>
+            <h3 className="cpom-title">Tạo phiếu sản xuất</h3>
             {activeBranch?.name && (
-              <span
-                style={{
-                  fontSize: 12,
-                  fontWeight: 600,
-                  padding: '2px 10px',
-                  borderRadius: 9999,
-                  backgroundColor: '#F0FDFA',
-                  color: '#0F766E',
-                  border: '1px solid #CCFBF1',
-                }}
-              >
-                {activeBranch.name}
-              </span>
+              <span className="cpom-branch-badge">{activeBranch.name}</span>
             )}
           </div>
           <button
@@ -372,26 +343,14 @@ export const CreateProductionOrderModal: React.FC<CreateProductionOrderModalProp
         </div>
 
         {/* BODY */}
-        <div
-          className="custom-modal-body"
-          style={{
-            flex: 1,
-            minHeight: 0,
-            overflowY: 'auto',
-            padding: '20px 24px',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 16,
-            backgroundColor: '#F8FAFC',
-          }}
-        >
+        <div className="custom-modal-body cpom-body">
           {/* 1. Chọn sản phẩm & số lượng sản xuất */}
-          <div style={sectionCardStyle}>
-            <div style={{ marginBottom: 16 }}>
+          <div className="cpom-section-card">
+            <div className="cpom-field-block">
               {/* Sản phẩm cần sản xuất */}
-              <div ref={productDropdownRef} style={{ position: 'relative' }}>
-                <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#334155', marginBottom: 6 }}>
-                  Sản phẩm sản xuất <span style={{ color: '#EF4444' }}>*</span>
+              <div ref={productDropdownRef} className="cpom-dropdown-wrap">
+                <label className="cpom-label">
+                  Sản phẩm sản xuất <span className="cpom-required">*</span>
                 </label>
                 <div
                   role="button"
@@ -403,79 +362,34 @@ export const CreateProductionOrderModal: React.FC<CreateProductionOrderModalProp
                       if (!isSubmitting) setIsProductDropdownOpen((prev) => !prev);
                     }
                   }}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    height: 38,
-                    padding: '6px 12px',
-                    background: '#FFFFFF',
-                    border: isProductDropdownOpen ? '1.5px solid #0D9488' : '1px solid #CBD5E1',
-                    borderRadius: 8,
-                    cursor: isSubmitting ? 'not-allowed' : 'pointer',
-                    boxSizing: 'border-box',
-                  }}
+                  className={`cpom-select-trigger ${isProductDropdownOpen ? 'cpom-select-trigger--open' : ''} ${isSubmitting ? 'cpom-select-trigger--disabled' : ''}`}
                 >
                   {selectedProduct ? (
-                    <span
-                      style={{
-                        fontSize: 13.5,
-                        fontWeight: 600,
-                        color: '#0F172A',
-                        whiteSpace: 'nowrap',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                      }}
-                    >
+                    <span className="cpom-select-value">
                       {selectedProduct.productCode ? `${selectedProduct.productCode} - ` : ''}
                       {selectedProduct.name}
                     </span>
                   ) : (
-                    <span style={{ fontSize: 13, color: '#94A3B8' }}>Chọn sản phẩm sản xuất...</span>
+                    <span className="cpom-select-placeholder">Chọn sản phẩm sản xuất...</span>
                   )}
-                  <ChevronDown size={16} color="#64748B" style={{ flexShrink: 0 }} />
+                  <ChevronDown size={16} color="#64748B" className="cpom-chevron-icon" />
                 </div>
 
                 {isProductDropdownOpen && (
-                  <div
-                    style={{
-                      position: 'absolute',
-                      top: 'calc(100% + 4px)',
-                      left: 0,
-                      right: 0,
-                      zIndex: 60,
-                      background: '#FFFFFF',
-                      border: '1px solid #CBD5E1',
-                      borderRadius: 10,
-                      boxShadow: '0 12px 28px rgba(15, 23, 42, 0.14)',
-                      overflow: 'hidden',
-                    }}
-                  >
-                    <div style={{ padding: 8, borderBottom: '1px solid #F1F5F9', position: 'relative' }}>
-                      <Search
-                        size={14}
-                        color="#94A3B8"
-                        style={{ position: 'absolute', left: 16, top: '50%', transform: 'translateY(-50%)' }}
-                      />
+                  <div className="cpom-dropdown-menu">
+                    <div className="cpom-dropdown-search">
+                      <Search size={14} color="#94A3B8" className="cpom-dropdown-search-icon" />
                       <input
                         type="text"
                         placeholder="Tìm mã hoặc tên sản phẩm..."
                         value={productSearchKeyword}
                         onChange={(e) => setProductSearchKeyword(e.target.value)}
-                        style={{
-                          width: '100%',
-                          height: 32,
-                          padding: '4px 10px 4px 30px',
-                          border: '1px solid #E2E8F0',
-                          borderRadius: 6,
-                          fontSize: 12.5,
-                          boxSizing: 'border-box',
-                        }}
+                        className="cpom-dropdown-search-input"
                       />
                     </div>
-                    <div style={{ maxHeight: 220, overflowY: 'auto' }}>
+                    <div className="cpom-dropdown-list">
                       {selectableFinishedProducts.length === 0 ? (
-                        <div style={{ padding: 14, textAlign: 'center', fontSize: 12.5, color: '#64748B' }}>
+                        <div className="cpom-dropdown-empty">
                           Không tìm thấy sản phẩm phù hợp
                         </div>
                       ) : (
@@ -488,55 +402,23 @@ export const CreateProductionOrderModal: React.FC<CreateProductionOrderModalProp
                               key={p.id}
                               type="button"
                               onClick={() => handleSelectFinishedProduct(p)}
-                              style={{
-                                width: '100%',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'space-between',
-                                gap: 8,
-                                padding: '8px 12px',
-                                border: 'none',
-                                background: isSelected ? '#F0FDFA' : 'transparent',
-                                cursor: 'pointer',
-                                textAlign: 'left',
-                              }}
+                              className={`cpom-dropdown-item ${isSelected ? 'cpom-dropdown-item--selected' : ''}`}
                             >
-                              <div style={{ minWidth: 0, flex: 1 }}>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                              <div className="cpom-dropdown-item-body">
+                                <div className="cpom-dropdown-item-top">
                                   <span
-                                    style={{
-                                      fontSize: 13,
-                                      fontWeight: isSelected ? 700 : 600,
-                                      color: isSelected ? '#0F766E' : '#0F172A',
-                                      whiteSpace: 'nowrap',
-                                      overflow: 'hidden',
-                                      textOverflow: 'ellipsis',
-                                    }}
+                                    className={`cpom-dropdown-item-name ${isSelected ? 'cpom-dropdown-item-name--selected' : ''}`}
                                   >
                                     {p.name}
                                   </span>
-                                  {isMfg && (
-                                    <span
-                                      style={{
-                                        fontSize: 10.5,
-                                        fontWeight: 600,
-                                        padding: '1px 6px',
-                                        borderRadius: 4,
-                                        backgroundColor: '#CCFBF1',
-                                        color: '#0F766E',
-                                        flexShrink: 0,
-                                      }}
-                                    >
-                                      Hàng SX
-                                    </span>
-                                  )}
+                                  {isMfg && <span className="cpom-mfg-badge">Hàng SX</span>}
                                 </div>
-                                <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>
+                                <div className="cpom-dropdown-item-meta">
                                   {p.productCode} · {p.baseUnit} · Tồn:{' '}
                                   {formatStockQty(Number(stockByProductId[p.id] ?? 0))}
                                 </div>
                               </div>
-                              {isSelected && <Check size={15} color="#0D9488" style={{ flexShrink: 0 }} />}
+                              {isSelected && <Check size={15} color="#0D9488" className="cpom-check-icon" />}
                             </button>
                           );
                         })
@@ -548,64 +430,39 @@ export const CreateProductionOrderModal: React.FC<CreateProductionOrderModalProp
             </div>
 
             {/* Số lượng khi sản xuất */}
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 16,
-                flexWrap: 'wrap',
-                paddingTop: 14,
-                borderTop: '1px solid #F1F5F9',
-              }}
-            >
+            <div className="cpom-qty-row">
               <div>
-                <label
-                  htmlFor="create-production-qty"
-                  style={{ display: 'block', fontSize: 13.5, fontWeight: 700, color: '#0F172A' }}
-                >
-                  Số lượng khi sản xuất <span style={{ color: '#EF4444' }}>*</span>
+                <label htmlFor="create-production-qty" className="cpom-qty-label">
+                  Số lượng khi sản xuất <span className="cpom-required">*</span>
                 </label>
-                <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
-                  {selectedProduct ? (
-                    <>
-                      Tồn thành phẩm hiện tại:{' '}
-                      <strong style={{ color: '#0F172A' }}>
-                        {formatStockQty(finishedProductStockBefore)}
-                      </strong>{' '}
-                      → Sau sản xuất:{' '}
-                      <strong style={{ color: '#0F766E' }}>
-                        {formatStockQty(finishedProductStockAfter)} {selectedProduct.baseUnit}
-                      </strong>
-                    </>
-                  ) : (
-                    'Nhập số lượng thành phẩm cần sản xuất để đối chiếu tồn kho hàng thành phần hiện có.'
-                  )}
-                </div>
+                {selectedProduct && (
+                  <div className="cpom-stock-preview">
+                    Tồn thành phẩm hiện tại:{' '}
+                    <strong className="cpom-stock-before">
+                      {formatStockQty(finishedProductStockBefore)}
+                    </strong>{' '}
+                    → Sau sản xuất:{' '}
+                    <strong className="cpom-stock-after">
+                      {formatStockQty(finishedProductStockAfter)} {selectedProduct.baseUnit}
+                    </strong>
+                  </div>
+                )}
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <div className="cpom-qty-control">
                 <input
                   id="create-production-qty"
                   type="number"
                   min={0}
                   step="any"
                   disabled={isSubmitting}
-                  className="filter-input"
+                  className={`filter-input cpom-qty-input ${insufficientRows.length > 0 ? 'cpom-qty-input--error' : ''}`}
                   placeholder="0"
                   value={productionQtyInput}
                   onChange={(e) => setProductionQtyInput(e.target.value)}
                   onFocus={(e) => e.target.select()}
-                  style={{
-                    width: 140,
-                    height: 36,
-                    textAlign: 'right',
-                    fontWeight: 700,
-                    fontSize: 14,
-                    ...(insufficientRows.length > 0 ? errorBorderStyle : {}),
-                  }}
                 />
-                <span style={{ fontSize: 13, fontWeight: 600, color: '#475569', minWidth: 44 }}>
+                <span className="cpom-qty-unit">
                   {selectedProduct?.baseUnit || 'ĐVT'}
                 </span>
               </div>
@@ -613,57 +470,26 @@ export const CreateProductionOrderModal: React.FC<CreateProductionOrderModalProp
           </div>
 
           {/* 2. Bảng dự tính sử dụng nguyên liệu (chỉ đọc từ công thức đã lưu) */}
-          <div style={sectionCardStyle}>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 8,
-                marginBottom: 12,
-              }}
-            >
-              <h4 style={{ margin: 0, fontSize: 14, fontWeight: 700, color: '#0F172A' }}>
-                Bảng dự tính sử dụng nguyên liệu
-              </h4>
+          <div className="cpom-section-card">
+            <div className="cpom-table-header">
+              <h4 className="cpom-table-title">Bảng dự tính sử dụng nguyên liệu</h4>
               {isLoadingStock && <Loader2 size={14} className="animate-spin" color="#0F766E" />}
             </div>
 
-            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, overflowX: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+            <div className="cpom-table-wrap">
+              <table className="cpom-table">
                 <thead>
-                  <tr
-                    style={{
-                      backgroundColor: '#F1F5F9',
-                      color: '#0F172A',
-                      borderBottom: '1px solid #E2E8F0',
-                    }}
-                  >
-                    <th style={{ padding: '10px 12px', textAlign: 'left', fontWeight: 700, fontSize: 12.5, width: 145 }}>
-                      Mã thành phần
-                    </th>
-                    <th style={{ padding: '10px 12px', textAlign: 'left', fontWeight: 700, fontSize: 12.5 }}>
-                      Tên thành phần
-                    </th>
-                    <th style={{ padding: '10px 12px', textAlign: 'right', fontWeight: 700, fontSize: 12.5, width: 130 }}>
-                      Tồn kho
-                    </th>
-                    <th style={{ padding: '10px 12px', textAlign: 'right', fontWeight: 700, fontSize: 12.5, width: 130 }}>
-                      Sử dụng
-                    </th>
+                  <tr>
+                    <th className="cpom-col-code">Mã thành phần</th>
+                    <th>Tên thành phần</th>
+                    <th className="cpom-col-num">Tồn kho</th>
+                    <th className="cpom-col-num">Sử dụng</th>
                   </tr>
                 </thead>
                 <tbody>
                   {stockRows.length === 0 ? (
                     <tr>
-                      <td
-                        colSpan={4}
-                        style={{
-                          padding: '24px 12px',
-                          textAlign: 'center',
-                          color: '#64748B',
-                          fontSize: 13,
-                        }}
-                      >
+                      <td colSpan={4} className="cpom-table-empty">
                         {selectedProduct
                           ? 'Sản phẩm này chưa có hàng thành phần được lưu.'
                           : 'Vui lòng chọn sản phẩm sản xuất để xem bảng dự tính sử dụng nguyên liệu.'}
@@ -673,36 +499,16 @@ export const CreateProductionOrderModal: React.FC<CreateProductionOrderModalProp
                     stockRows.map((row) => (
                       <tr
                         key={row.id}
-                        style={{
-                          borderBottom: '1px solid #F1F5F9',
-                          backgroundColor: row.isInsufficient ? '#FEF2F2' : '#FFFFFF',
-                        }}
+                        className={row.isInsufficient ? 'cpom-row--insufficient' : ''}
                       >
-                        <td
-                          style={{
-                            padding: '10px 12px',
-                            fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
-                            fontSize: 13,
-                            color: '#0066FF',
-                            fontWeight: 500,
-                          }}
-                        >
-                          {row.productCode}
-                        </td>
-                        <td style={{ padding: '10px 12px', color: '#0F172A', fontWeight: 500 }}>
+                        <td className="cpom-cell-code">{row.productCode}</td>
+                        <td className="cpom-cell-name">
                           {row.productName}
                           {row.baseUnit ? ` (${row.baseUnit})` : ''}
                         </td>
-                        <td style={{ padding: '10px 12px', textAlign: 'right', color: '#0F172A' }}>
-                          {formatStockQty(row.stockOnHand)}
-                        </td>
+                        <td className="cpom-cell-num">{formatStockQty(row.stockOnHand)}</td>
                         <td
-                          style={{
-                            padding: '10px 12px',
-                            textAlign: 'right',
-                            fontWeight: row.isInsufficient ? 700 : 500,
-                            color: row.isInsufficient ? '#EF4444' : '#0F172A',
-                          }}
+                          className={`cpom-cell-required ${row.isInsufficient ? 'cpom-cell-required--insufficient' : ''}`}
                         >
                           {formatStockQty(row.requiredQty)}
                         </td>
@@ -714,23 +520,8 @@ export const CreateProductionOrderModal: React.FC<CreateProductionOrderModalProp
             </div>
 
             {insufficientRows.length > 0 && (
-              <div
-                role="alert"
-                style={{
-                  marginTop: 10,
-                  padding: '9px 12px',
-                  borderRadius: 8,
-                  backgroundColor: '#FEF2F2',
-                  border: '1px solid #FECACA',
-                  color: '#B91C1C',
-                  fontSize: 12.5,
-                  fontWeight: 500,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 8,
-                }}
-              >
-                <AlertCircle size={15} style={{ flexShrink: 0 }} />
+              <div role="alert" className="cpom-alert">
+                <AlertCircle size={15} className="cpom-alert-icon" />
                 <span>
                   Không đủ tồn kho cho {insufficientRows.length} thành phần để sản xuất{' '}
                   <strong>
@@ -743,11 +534,8 @@ export const CreateProductionOrderModal: React.FC<CreateProductionOrderModalProp
           </div>
 
           {/* 3. Ghi chú */}
-          <div style={sectionCardStyle}>
-            <label
-              htmlFor="production-order-note"
-              style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#334155', marginBottom: 6 }}
-            >
+          <div className="cpom-section-card">
+            <label htmlFor="production-order-note" className="cpom-label">
               Ghi chú đợt sản xuất
             </label>
             <textarea
@@ -763,49 +551,20 @@ export const CreateProductionOrderModal: React.FC<CreateProductionOrderModalProp
         </div>
 
         {/* FOOTER */}
-        <div
-          className="custom-modal-footer"
-          style={{
-            padding: '14px 24px',
-            display: 'flex',
-            justifyContent: 'flex-end',
-            alignItems: 'center',
-            gap: 12,
-            borderTop: '1px solid #E2E8F0',
-            backgroundColor: '#F8FAFC',
-            flexShrink: 0,
-          }}
-        >
+        <div className="custom-modal-footer cpom-footer">
           <button
             type="button"
-            className="btn-secondary-white"
+            className="btn-secondary-white cpom-btn-cancel"
             onClick={onClose}
             disabled={isSubmitting}
-            style={{
-              borderRadius: 8,
-              minWidth: 110,
-              height: 40,
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
           >
             Bỏ qua
           </button>
           <button
             type="button"
-            className="btn-primary-teal"
+            className="btn-primary-teal cpom-btn-submit"
             disabled={isSubmitting || isLoadingStock}
             onClick={handleSubmit}
-            style={{
-              borderRadius: 8,
-              minWidth: 165,
-              height: 40,
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 6,
-            }}
           >
             <Factory size={16} />
             <span>{isSubmitting ? 'Đang xử lý...' : 'Xác nhận sản xuất'}</span>
@@ -816,46 +575,18 @@ export const CreateProductionOrderModal: React.FC<CreateProductionOrderModalProp
       {/* Validation Alert Popup */}
       {validationPopupMsg && (
         <div
-          className="custom-modal-backdrop"
-          style={{ zIndex: 10001, backgroundColor: 'rgba(15, 23, 42, 0.65)' }}
+          className="custom-modal-backdrop cpom-popup-backdrop"
           onClick={() => setValidationPopupMsg('')}
         >
-          <div
-            style={{
-              background: '#FFFFFF',
-              borderRadius: 14,
-              padding: '24px 28px',
-              maxWidth: 440,
-              width: '90%',
-              boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.25)',
-              textAlign: 'center',
-            }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div
-              style={{
-                width: 52,
-                height: 52,
-                borderRadius: '50%',
-                background: '#FEF2F2',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                margin: '0 auto 14px',
-              }}
-            >
+          <div className="cpom-popup-card" onClick={(e) => e.stopPropagation()}>
+            <div className="cpom-popup-icon-wrap">
               <AlertCircle size={28} color="#EF4444" />
             </div>
-            <h4 style={{ margin: '0 0 8px', fontSize: 17, fontWeight: 700, color: '#0F172A' }}>
-              Không thể tạo phiếu sản xuất
-            </h4>
-            <p style={{ margin: '0 0 20px', fontSize: 14, color: '#475569', lineHeight: 1.5 }}>
-              {validationPopupMsg}
-            </p>
+            <h4 className="cpom-popup-title">Không thể tạo phiếu sản xuất</h4>
+            <p className="cpom-popup-message">{validationPopupMsg}</p>
             <button
               type="button"
-              className="btn-primary-teal"
-              style={{ width: '100%', padding: '10px 16px', fontWeight: 600, fontSize: 14, borderRadius: 8, justifyContent: 'center' }}
+              className="btn-primary-teal cpom-popup-confirm"
               onClick={() => setValidationPopupMsg('')}
               autoFocus
             >

@@ -177,7 +177,7 @@ export const productApi = {
     return fetchProductsPage('/products/manage', filter);
   },
 
-  /** Lấy toàn bộ danh mục theo filter, dùng cho xuất/đối chiếu Excel. */
+  /** Lấy toàn bộ danh mục theo filter, dùng cho tra cứu chung (không kèm Giá vốn). */
   async getAllProducts(filter: ProductQueryFilter = {}): Promise<ProductResponse[]> {
     const pageSize = 200;
     const firstPage = await this.getProductsPaged({ ...filter, pageIndex: 1, pageSize });
@@ -185,6 +185,20 @@ export const productApi = {
 
     for (let pageIndex = 2; pageIndex <= firstPage.totalPages; pageIndex += 1) {
       const page = await this.getProductsPaged({ ...filter, pageIndex, pageSize });
+      items.push(...page.items);
+    }
+
+    return items;
+  },
+
+  /** Lấy toàn bộ danh mục đầy đủ (kèm Giá vốn) dành cho Chủ cửa hàng / Quản lý (dùng cho BOM nguyên liệu & Sản xuất). */
+  async getAllManageProducts(filter: ProductQueryFilter = {}): Promise<ProductResponse[]> {
+    const pageSize = 200;
+    const firstPage = await this.getManageProductsPaged({ ...filter, pageIndex: 1, pageSize });
+    const items = [...firstPage.items];
+
+    for (let pageIndex = 2; pageIndex <= firstPage.totalPages; pageIndex += 1) {
+      const page = await this.getManageProductsPaged({ ...filter, pageIndex, pageSize });
       items.push(...page.items);
     }
 

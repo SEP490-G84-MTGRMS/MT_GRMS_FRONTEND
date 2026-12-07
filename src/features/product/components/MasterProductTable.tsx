@@ -590,28 +590,49 @@ export const MasterProductTable: FC<MasterProductTableProps> = ({
                         borderBottom: '1px solid #f1f5f9',
                       }}
                     >
-                      <select
-                        value={isActive ? 'Active' : 'Discontinued'}
-                        aria-label={`Trạng thái ${p.productName}`}
-                        onChange={(e) =>
-                          onChangeStatus?.(p, e.target.value as 'Active' | 'Discontinued')
-                        }
-                        style={{
-                          height: 26,
-                          padding: '0 8px',
-                          borderRadius: 6,
-                          fontSize: 11,
-                          fontWeight: 600,
-                          backgroundColor: isActive ? '#E8F9EE' : '#F1F5F9',
-                          color: isActive ? '#15803d' : '#475569',
-                          border: isActive ? '1px solid #BBF7D0' : '1px solid #CBD5E1',
-                          cursor: 'pointer',
-                          outline: 'none',
-                        }}
-                      >
-                        <option value="Active">Đang bán</option>
-                        <option value="Discontinued">Ngừng KD</option>
-                      </select>
+                      {p.isRawMaterial ? (
+                        <span
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            height: 26,
+                            padding: '0 8px',
+                            borderRadius: 6,
+                            fontSize: 11,
+                            fontWeight: 600,
+                            backgroundColor: '#F0FDFA',
+                            color: '#0F766E',
+                            border: '1px solid #CCFBF1',
+                            whiteSpace: 'nowrap',
+                          }}
+                          title="Hàng nguyên liệu sản xuất"
+                        >
+                          Hàng sản xuất
+                        </span>
+                      ) : (
+                        <select
+                          value={isActive ? 'Active' : 'Discontinued'}
+                          aria-label={`Trạng thái ${p.productName}`}
+                          onChange={(e) =>
+                            onChangeStatus?.(p, e.target.value as 'Active' | 'Discontinued')
+                          }
+                          style={{
+                            height: 26,
+                            padding: '0 8px',
+                            borderRadius: 6,
+                            fontSize: 11,
+                            fontWeight: 600,
+                            backgroundColor: isActive ? '#E8F9EE' : '#F1F5F9',
+                            color: isActive ? '#15803d' : '#475569',
+                            border: isActive ? '1px solid #BBF7D0' : '1px solid #CBD5E1',
+                            cursor: 'pointer',
+                            outline: 'none',
+                          }}
+                        >
+                          <option value="Active">Đang bán</option>
+                          <option value="Discontinued">Ngừng KD</option>
+                        </select>
+                      )}
                     </td>
                     <td
                       className="so-list-td--actions"

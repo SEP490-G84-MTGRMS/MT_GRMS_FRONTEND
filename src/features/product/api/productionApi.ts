@@ -4,6 +4,7 @@ import type { PagedResult } from '../types';
 import type {
   ProductionOrderItem,
   CreateProductionOrderPayload,
+  UpdateProductionOrderPayload,
   ProductionOrderFilter,
 } from '../types/production.types';
 
@@ -54,6 +55,7 @@ export const productionApi = {
     };
   },
 
+  /** Tạo mới phiếu sản xuất (tăng tồn thành phẩm cha, trừ tồn nguyên liệu con). */
   async createProductionOrder(
     payload: CreateProductionOrderPayload
   ): Promise<ProductionOrderItem> {
@@ -62,5 +64,25 @@ export const productionApi = {
       return res.data.data;
     }
     throw new Error(res.data?.message || 'Không thể tạo phiếu sản xuất.');
+  },
+
+  /** Cập nhật phiếu sản xuất (chỉ cập nhật ngày tạo và ghi chú). */
+  async updateProductionOrder(
+    id: string,
+    payload: UpdateProductionOrderPayload
+  ): Promise<ProductionOrderItem> {
+    const res = await httpClient.put<ApiResponse<ProductionOrderItem>>(`/productions/${id}`, payload);
+    if (res.data?.success && res.data.data) {
+      return res.data.data;
+    }
+    throw new Error(res.data?.message || 'Không thể cập nhật phiếu sản xuất.');
+  },
+
+  /** Xóa mềm phiếu sản xuất (chỉ đánh dấu IsDeleted = true, giữ nguyên tồn kho). */
+  async softDeleteProductionOrder(id: string): Promise<void> {
+    const res = await httpClient.delete<ApiResponse<unknown>>(`/productions/${id}`);
+    if (!res.data?.success) {
+      throw new Error(res.data?.message || 'Không thể xóa phiếu sản xuất.');
+    }
   },
 };

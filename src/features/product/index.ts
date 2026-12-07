@@ -7,7 +7,7 @@ export * from './components/CategoryModal';
 export * from './components/ProductFormModal';
 export * from './components/ManufacturedProductFormModal';
 export * from './components/ProductComponentsSection';
-export * from './components/CreateProductionOrderModal';
+export * from './components/production';
 export * from './components/ProductDetailModal';
 export * from './components/ProductDeleteConfirmModal';
 export * from './pages/ProductListPage';
