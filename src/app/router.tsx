@@ -8,6 +8,7 @@ import { EmployeeLayout } from '../layouts/EmployeeLayout';
 import { AdminLayout } from '../layouts/AdminLayout';
 import { AdminDashboardPage } from '../pages/admin/AdminDashboardPage';
 import { StoreOwnerDashboardPage } from '../features/store-owner-dashboard/pages/StoreOwnerDashboardPage';
+import { StoreActivityLogPage } from '../features/activity-logs/pages/StoreActivityLogPage';
 import { TenantManagementPage } from '../pages/admin/TenantManagementPage';
 // 1. Supplier Feature
 import {
@@ -346,6 +347,10 @@ export const router = createBrowserRouter([
       {
         path: 'pos-cash-control',
         element: <StorePosCashControlPage />,
+      },
+      {
+        path: 'activity-logs',
+        element: <StoreActivityLogPage />,
       },
       {
         path: 'cash-control',
