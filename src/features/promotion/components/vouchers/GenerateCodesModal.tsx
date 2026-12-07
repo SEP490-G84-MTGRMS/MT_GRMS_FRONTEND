@@ -1,23 +1,32 @@
-import { useState, type FC } from 'react';
+import { useState, useEffect, type FC } from 'react';
 import { X, PlusCircle } from 'lucide-react';
 import type { VoucherBatchItem } from '../../types/promotion.types';
+import { promotionApi, extractPromotionApiError } from '../../api/promotionApi';
 
 interface GenerateCodesModalProps {
   isOpen: boolean;
   onClose: () => void;
   batch: VoucherBatchItem | null;
-  onGenerate: (batchId: string, quantity: number) => Promise<void> | void;
+  onGenerated: (batchId: string, generatedCount: number) => Promise<void> | void;
 }
 
+/** Modal phát hành bổ sung mã voucher cho một đợt đang có (tự gọi API và hiển thị lỗi tại chỗ nếu thất bại). */
 export const GenerateCodesModal: FC<GenerateCodesModalProps> = ({
   isOpen,
   onClose,
   batch,
-  onGenerate,
+  onGenerated,
 }) => {
   const [qty, setQty] = useState(20);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (isOpen) {
+      setQty(20);
+      setErrorMsg(null);
+    }
+  }, [isOpen, batch?.id]);
 
   if (!isOpen || !batch) return null;
 
@@ -30,15 +39,11 @@ export const GenerateCodesModal: FC<GenerateCodesModalProps> = ({
     setErrorMsg(null);
     try {
       setIsSubmitting(true);
-      await onGenerate(batch.id, qty);
+      const generatedCount = await promotionApi.generateVoucherCodes(batch.id, qty, batch.prefix);
+      await onGenerated(batch.id, generatedCount ?? qty);
       onClose();
-    } catch (err: any) {
-      setErrorMsg(
-        err?.response?.data?.message ||
-        err?.response?.data?.detail ||
-        err?.message ||
-        'Không thể sinh thêm mã voucher.'
-      );
+    } catch (err: unknown) {
+      setErrorMsg(extractPromotionApiError(err, 'Không thể sinh thêm mã voucher.'));
     } finally {
       setIsSubmitting(false);
     }

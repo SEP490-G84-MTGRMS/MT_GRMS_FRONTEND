@@ -1,5 +1,5 @@
 /* ==========================================================================
-   MT-GRMS - POS Checkout & Thermal Receipt K80 Styles
+   MT-GRMS - POS Checkout & Thermal Receipt POS-58 Styles
    Phong cÃ¡ch chuáº©n Wireframe & KiotViet Retail | Deep Teal (#0F766E) | Be Vietnam Pro
    ========================================================================== */
 
@@ -1841,71 +1841,243 @@
 }
 
 /* ==========================================================================
-   Modal In Hóa Đơn Nhiệt (PosReceiptModal)
+   Modal In Hóa Đơn Nhiệt Khổ 58mm Trình Duyệt (PosReceiptModal)
    ========================================================================== */
 .pos-receipt-dialog {
-  max-width: 480px;
+  max-width: 420px;
+}
+
+.pos-receipt-header-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pos-receipt-header-icon {
+  color: #0f766e;
 }
 
 .pos-receipt-body {
-  background: #f8fafc;
+  background: #f1f5f9;
   padding: 16px;
-  max-height: 70vh;
+  max-height: 72vh;
   overflow-y: auto;
+  display: flex;
+  justify-content: center;
 }
 
-.pos-receipt-auto-print {
-  display: inline-flex;
-  align-items: center;
+.pos-receipt-paper {
+  width: 280px;
+  max-width: 100%;
+  background: #ffffff;
+  color: #0f172a;
+  border: 1px dashed #cbd5e1;
+  border-radius: 6px;
+  padding: 14px 12px;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08);
+  font-family: var(--font-mono, 'JetBrains Mono', Consolas, 'Courier New', monospace);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.pos-receipt-center {
+  text-align: center;
+}
+
+.pos-receipt-store-name {
+  font-weight: 700;
+  font-size: 12.5px;
+  text-transform: uppercase;
+  line-height: 1.3;
+  margin-bottom: 2px;
+}
+
+.pos-receipt-store-sub {
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.pos-receipt-title {
+  font-weight: 700;
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  margin: 10px 0 6px;
+}
+
+.pos-receipt-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 6px;
+}
+
+.pos-receipt-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.pos-receipt-row-indent {
+  padding-left: 10px;
+}
+
+.pos-receipt-row-bold {
+  font-weight: 700;
+}
+
+.pos-receipt-row-total {
+  font-weight: 700;
+  font-size: 12.5px;
+  margin-top: 2px;
+}
+
+.pos-receipt-nowrap {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.pos-receipt-right {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.pos-receipt-divider {
+  border-top: 1px dashed #334155;
+  margin: 6px 0;
+}
+
+.pos-receipt-col-sub {
+  padding-left: 20px;
+  font-size: 11px;
+}
+
+.pos-receipt-items {
+  display: flex;
+  flex-direction: column;
   gap: 6px;
-  font-size: 12px;
-  color: #475569;
-  cursor: pointer;
-  user-select: none;
+}
+
+.pos-receipt-item-name {
+  word-break: break-word;
+  line-height: 1.35;
+}
+
+.pos-receipt-item-price {
+  padding-left: 14px;
+}
+
+.pos-receipt-promo-note {
+  padding-left: 8px;
+  font-size: 10.5px;
+  line-height: 1.35;
+  word-break: break-word;
+}
+
+.pos-receipt-gift-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 6px 0;
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #92400e;
+  font-family: inherit;
+  font-size: 11px;
+}
+
+.pos-receipt-section-title {
+  font-weight: 700;
+  text-transform: uppercase;
+  margin-bottom: 3px;
+}
+
+.pos-receipt-customer {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  word-break: break-word;
+}
+
+.pos-receipt-footer-thanks {
+  text-align: center;
+  font-weight: 700;
+  text-transform: uppercase;
+  margin-top: 6px;
+  font-size: 11px;
+}
+
+.pos-receipt-modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.pos-receipt-modal-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
 }
 
 /* ==========================================================================
-   CSS Media Print for Thermal K80
+   CSS Media Print cho hóa đơn nhiệt POS-58 (khung giấy do printThermalElementById quản lý,
+   không đặt rule global trên body/@page để tránh ảnh hưởng màn hình in khác)
    ========================================================================== */
 @media print {
-
-  html,
-  body {
-    margin: 0 !important;
-    padding: 0 !important;
-    background: #fff !important;
+  .pos-receipt-paper {
+    font-family: 'Consolas', 'Courier New', monospace !important;
+    font-size: 7.5pt !important;
+    line-height: 1.28 !important;
   }
 
-  body * {
-    visibility: hidden;
+  .pos-receipt-store-name {
+    font-size: 8.5pt !important;
   }
 
-  .printable-receipt,
-  .printable-receipt * {
-    visibility: visible !important;
+  .pos-receipt-store-sub,
+  .pos-receipt-col-sub,
+  .pos-receipt-promo-note,
+  .pos-receipt-footer-thanks {
+    font-size: 7pt !important;
   }
 
-  .printable-receipt {
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 48mm !important;
-    max-width: 48mm !important;
-    border: none !important;
-    box-shadow: none !important;
-    padding: 1mm !important;
-    margin: 0 auto !important;
+  .pos-receipt-title {
+    font-size: 9pt !important;
+    margin: 5px 0 4px !important;
+  }
+
+  .pos-receipt-row {
+    gap: 4px !important;
+  }
+
+  .pos-receipt-row > :first-child {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .pos-receipt-row-total {
     font-size: 8pt !important;
-    line-height: 1.25 !important;
   }
 
-  .no-print {
-    display: none !important;
+  .pos-receipt-row-indent {
+    padding-left: 6px !important;
   }
 
-  @page {
-    size: 58mm auto;
-    margin: 0mm;
+  .pos-receipt-item-price {
+    padding-left: 8px !important;
+  }
+
+  .pos-receipt-col-sub {
+    padding-left: 10px !important;
+  }
+
+  .pos-receipt-divider {
+    border-top-color: #000000 !important;
   }
 }
 
@@ -2698,51 +2870,6 @@
   background-color: #ffffff;
 }
 
-.z-report-btn-tag {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  white-space: nowrap;
-  padding: 4px 12px;
-  border: 1px solid #cbd5e1;
-  background-color: #f8fafc;
-  color: #0F766E;
-  border-radius: var(--radius-pill);
-  font-size: 11.5px;
-  font-weight: 600;
-  line-height: 1;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.z-report-btn-tag:hover {
-  background-color: #0F766E;
-  color: #ffffff;
-  border-color: #0F766E;
-  box-shadow: 0 2px 6px rgba(15, 118, 110, 0.2);
-}
-
-/* Z-Report Paper */
-.z-report-paper {
-  width: 380px;
-  max-width: 100%;
-  margin: 0 auto;
-  background-color: #ffffff;
-  border: 1px dashed #cbd5e1;
-  border-radius: 8px;
-  padding: 18px 20px;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.05);
-  font-family: inherit;
-  font-size: 12.5px;
-  color: #1e293b;
-}
-
-.z-report-divider {
-  border-top: 1px dashed #cbd5e1;
-  margin: 10px 0;
-}
-
 /* ==============================================================
    INVENTORY LOOKUP & INVOICE MANAGEMENT UNIFIED EXTENSIONS
    Äá»“ng bá»™ hoÃ n toÃ n vá»›i Sá»• Quá»¹ / Ca Thu NgÃ¢n & MÃ n HÃ¬nh BÃ¡n HÃ ng POS
@@ -2938,34 +3065,12 @@
   color: #ea580c;
 }
 
-/* Thermal K80 Paper Preview */
-.pos-k80-paper {
-  width: 360px;
-  max-width: 100%;
-  margin: 0 auto;
-  background-color: #ffffff;
-  border: 1px dashed #cbd5e1;
-  border-radius: 8px;
-  padding: 18px 20px;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.05);
-  font-family: var(--font-mono, 'JetBrains Mono', Consolas, monospace);
-  font-size: 12px;
-  color: #0f172a;
-}
-
 /* ==========================================================================
    Responsive Adaptations: Laptops, Tablets & Mobile
    ========================================================================== */
 
 .pos-cashier-badge {
   display: flex;
-}
-
-.pos-cash-control-grid {
-  display: grid;
-  grid-template-columns: minmax(340px, 420px) minmax(0, 1fr);
-  gap: 18px;
-  align-items: start;
 }
 
 /* 2. MÃ n hÃ¬nh Laptop nhá» / Tá»· lá»‡ Windows Scale 125%-150% (<= 1366px) */
@@ -3043,12 +3148,6 @@
   .pos-shift-card-header {
     flex-wrap: wrap;
     gap: 8px;
-  }
-}
-
-@media (max-width: 960px) {
-  .pos-cash-control-grid {
-    grid-template-columns: 1fr;
   }
 }
 
@@ -5623,6 +5722,39 @@
   gap: 10px;
 }
 
+.pos-kv-catalog-top-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.pos-kv-catalog-cust-grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.pos-kv-catalog-close-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 6px;
+  border: 1px solid #e2e8f0;
+  background-color: #ffffff;
+  color: #64748b;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.pos-kv-catalog-close-btn:hover {
+  background-color: #f8fafc;
+  border-color: #cbd5e1;
+  color: #0f172a;
+}
+
 .pos-kv-catalog-top {
   display: flex;
   flex-direction: column;
@@ -7051,6 +7183,48 @@
   font-size: 12px;
   color: #64748b;
   margin-top: 6px;
+}
+
+.pos-vietqr-overpaid-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.pos-vietqr-overpaid-title {
+  color: #b45309;
+}
+
+.pos-vietqr-overpaid-error {
+  width: 100%;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+  font-size: 13px;
+  text-align: left;
+}
+
+.pos-vietqr-overpaid-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+  margin-top: 6px;
+}
+
+.pos-vietqr-image-fallback {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 20px 12px;
+  color: #64748b;
+  font-size: 12px;
+  text-align: center;
 }
 
 .pos-vietqr-card {

@@ -5,15 +5,12 @@ import type {
   OpenShiftRequest,
   CashMovementRequest,
   ShiftCashMovementDto,
-  CloseShiftRequest,
   ConfirmHandoverRequest,
-  ZReportResponse,
   CashMovementSettingsDto,
   UpdateCashMovementSettingsRequest,
   PendingMovementsSummaryResponse,
   StartClosingShiftRequest,
   CancelClosingShiftRequest,
-  UpdateCountedCashRequest,
   ConfirmCloseShiftRequest,
   ForceCloseShiftRequest,
   CashierShiftEligibilityDto,
@@ -42,8 +39,9 @@ export const posShiftApi = {
         return res.data.data ?? null;
       }
       return res.data || null;
-    } catch (err: any) {
-      if (err.response?.status === 404 || err.response?.data?.code === 'NO_ACTIVE_SHIFT') {
+    } catch (err: unknown) {
+      const axiosErr = err as { response?: { status?: number; data?: { code?: string } } };
+      if (axiosErr.response?.status === 404 || axiosErr.response?.data?.code === 'NO_ACTIVE_SHIFT') {
         return null;
       }
       throw err;
@@ -69,30 +67,12 @@ export const posShiftApi = {
   },
 
   /**
-   * Chốt ca bán hàng POS và kết toán kiểm đếm (Yêu cầu Idempotency-Key)
-   */
-  async closeShift(shiftId: string, request: CloseShiftRequest): Promise<ShiftDetailResponse> {
-    const res = await httpClient.post(`/pos/shifts/${shiftId}/close`, request, {
-      headers: { 'Idempotency-Key': generateUuidV7() },
-    });
-    return res.data?.data || res.data;
-  },
-
-  /**
    * Xác nhận bàn giao ca (CONFIRMED hoặc DISPUTED) (Yêu cầu Idempotency-Key)
    */
   async confirmHandover(shiftId: string, request: ConfirmHandoverRequest): Promise<ShiftDetailResponse> {
     const res = await httpClient.post(`/pos/shifts/${shiftId}/confirm-handover`, request, {
       headers: { 'Idempotency-Key': generateUuidV7() },
     });
-    return res.data?.data || res.data;
-  },
-
-  /**
-   * Lấy báo cáo Z-Report
-   */
-  async getZReport(shiftId: string): Promise<ZReportResponse> {
-    const res = await httpClient.get(`/pos/shifts/${shiftId}/z-report`);
     return res.data?.data || res.data;
   },
 
@@ -193,16 +173,6 @@ export const posShiftApi = {
    */
   async cancelClosingShift(shiftId: string, request?: CancelClosingShiftRequest): Promise<ShiftDetailResponse> {
     const res = await httpClient.post(`/pos/shifts/${shiftId}/cancel-closing`, request || {}, {
-      headers: { 'Idempotency-Key': generateUuidV7() },
-    });
-    return res.data?.data || res.data;
-  },
-
-  /**
-   * Cập nhật số tiền thực đếm trong két khi ca đang Closing
-   */
-  async updateCountedCash(shiftId: string, request: UpdateCountedCashRequest): Promise<ShiftDetailResponse> {
-    const res = await httpClient.put(`/pos/shifts/${shiftId}/counted-cash`, request, {
       headers: { 'Idempotency-Key': generateUuidV7() },
     });
     return res.data?.data || res.data;

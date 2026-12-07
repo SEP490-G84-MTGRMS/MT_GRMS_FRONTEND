@@ -1,13 +1,24 @@
 import { useState, useMemo, useRef, useEffect, useCallback, type FC } from 'react';
-import { Plus } from 'lucide-react';
+import { Loader2, Plus } from 'lucide-react';
 import { AdminToast, type ToastState } from '../../admin/components';
 import { ConfirmDialog } from '../../../components/common';
 import { PromotionFilterBar } from '../components/promotions/PromotionFilterBar';
 import { PromotionTable } from '../components/promotions/PromotionTable';
 import { PromotionModal } from '../components/promotions/PromotionModal';
-import { promotionApi, type PromotionDto } from '../api/promotionApi';
+import {
+  promotionApi,
+  extractPromotionApiError,
+  toLocalDateInput,
+  type PromotionDto,
+} from '../api/promotionApi';
 import { employeeApi } from '../../employee/api/employeeApi';
-import type { PromotionItem, PromotionFilterState, PromotionType, PromotionStatus } from '../types/promotion.types';
+import type {
+  PromotionItem,
+  PromotionFilterState,
+  PromotionType,
+  PromotionStatus,
+  PromotionTier,
+} from '../types/promotion.types';
 import {
   BRANCH_CHANGED_EVENT,
   readSessionActiveBranch,
@@ -15,9 +26,21 @@ import {
 } from '../../../stores/useActiveBranchStore';
 import '../promotion.css';
 
+/** Tính trạng thái hiển thị của CTKM từ trạng thái kích hoạt và khoảng ngày áp dụng theo giờ local. */
+const computePromotionStatus = (isActive: boolean, startDate?: string, endDate?: string): PromotionStatus => {
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  if (endDate && today > endDate) return 'EXPIRED';
+  if (!isActive) return 'PAUSED';
+  if (startDate && today < startDate) return 'UPCOMING';
+  return 'ACTIVE';
+};
+
 export const PromotionListPage: FC = () => {
   const [promotions, setPromotions] = useState<PromotionItem[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
   const [dbBranches, setDbBranches] = useState<Array<{ id: string; name: string }>>([]);
   const [filter, setFilter] = useState<PromotionFilterState>({
     searchTerm: '',
@@ -25,10 +48,10 @@ export const PromotionListPage: FC = () => {
     status: 'ALL',
     branch: 'ALL',
   });
-  const [codeFilter, setCodeFilter] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingPromo, setEditingPromo] = useState<PromotionItem | null>(null);
   const [deleteTargetPromo, setDeleteTargetPromo] = useState<PromotionItem | null>(null);
+  const loadRequestIdRef = useRef(0);
 
   const storeActiveBranch = useActiveBranchStore((s) => s.activeBranch);
 
@@ -75,13 +98,13 @@ export const PromotionListPage: FC = () => {
   }, [dbBranches]);
 
   const mapDtoToItem = useCallback((dto: PromotionDto): PromotionItem => {
-    let parsedTiers: any[] | null = null;
+    let parsedTiers: PromotionTier[] | null = null;
     let cleanDescription = dto.description || '';
     if (dto.description && dto.description.includes('[TIERS_JSON]')) {
       const match = dto.description.match(/\[TIERS_JSON\]([\s\S]*?)\[\/TIERS_JSON\]/);
       if (match && match[1]) {
         try {
-          parsedTiers = JSON.parse(match[1]);
+          parsedTiers = JSON.parse(match[1]) as PromotionTier[];
           cleanDescription = dto.description.replace(/\[TIERS_JSON\][\s\S]*?\[\/TIERS_JSON\]/g, '').trim();
         } catch (e) {
           console.warn('Failed to parse tiers from description:', e);
@@ -89,7 +112,7 @@ export const PromotionListPage: FC = () => {
       }
     }
 
-    let fallbackTiers: any[] = [];
+    let fallbackTiers: PromotionTier[] = [];
     if (!parsedTiers && dto.conditions?.length) {
       if (dto.type === 'BUY_X_GET_Y') {
         const buyCond = dto.conditions.find((c) => c.productRole === 'BUY');
@@ -158,32 +181,9 @@ export const PromotionListPage: FC = () => {
           },
         ];
 
-    const toLocalDateStr = (raw?: string) => {
-      if (!raw) return '';
-      if (/(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw)) {
-        const d = new Date(raw);
-        if (!Number.isNaN(d.getTime())) {
-          return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-        }
-      }
-      return raw.slice(0, 10);
-    };
-
-    const now = new Date();
-    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-    const start = toLocalDateStr(dto.startDate);
-    const end = toLocalDateStr(dto.endDate);
-
-    let computedStatus: PromotionStatus = 'ACTIVE';
-    if (end && today > end) {
-      computedStatus = 'EXPIRED';
-    } else if (!dto.isActive) {
-      computedStatus = 'PAUSED';
-    } else if (start && today < start) {
-      computedStatus = 'UPCOMING';
-    } else {
-      computedStatus = 'ACTIVE';
-    }
+    const start = toLocalDateInput(dto.startDate);
+    const end = toLocalDateInput(dto.endDate);
+    const computedStatus = computePromotionStatus(Boolean(dto.isActive), start, end);
 
     const branches = dto.targetBranches
       ? dto.targetBranches.split(',').map((b: string) => b.trim()).filter(Boolean)
@@ -209,29 +209,45 @@ export const PromotionListPage: FC = () => {
   }, []);
 
   const loadPromotions = useCallback(async () => {
+    const requestId = ++loadRequestIdRef.current;
     setIsLoading(true);
+    setLoadError(null);
     try {
       const res = await promotionApi.getPromotions({
+        pageIndex: 1,
+        pageSize: 100,
         searchTerm: filter.searchTerm || undefined,
         type: filter.type !== 'ALL' ? filter.type : undefined,
         status: filter.status !== 'ALL' ? filter.status : undefined,
       });
+      if (requestId !== loadRequestIdRef.current) return;
       if (res?.items) {
         setPromotions(res.items.map(mapDtoToItem));
       }
-    } catch (err) {
-      console.warn('Lỗi tải danh sách khuyến mãi:', err);
+    } catch (err: unknown) {
+      if (requestId !== loadRequestIdRef.current) return;
+      setLoadError(extractPromotionApiError(err, 'Không thể tải danh sách chương trình khuyến mãi.'));
     } finally {
-      setIsLoading(false);
+      if (requestId === loadRequestIdRef.current) {
+        setIsLoading(false);
+      }
     }
   }, [filter.searchTerm, filter.type, filter.status, mapDtoToItem]);
 
   useEffect(() => {
-    loadPromotions();
+    void loadPromotions();
   }, [loadPromotions]);
 
   const [toast, setToast] = useState<ToastState | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) {
+        clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
 
   const showToast = (message: string, type: ToastState['type'] = 'success') => {
     if (toastTimerRef.current) {
@@ -243,29 +259,20 @@ export const PromotionListPage: FC = () => {
     }, 3500);
   };
 
-  // Filtered promotions
   const filteredPromotions = useMemo(() => {
     return promotions.filter((item) => {
-      if (codeFilter.trim()) {
-        const qCode = codeFilter.trim().toLowerCase();
-        if (!item.code.toLowerCase().includes(qCode)) return false;
-      }
-      // Search
       if (filter.searchTerm.trim()) {
-        const query = filter.searchTerm.toLowerCase();
+        const query = filter.searchTerm.trim().toLowerCase();
         const matchCode = item.code.toLowerCase().includes(query);
         const matchName = item.name.toLowerCase().includes(query);
         if (!matchCode && !matchName) return false;
       }
-      // Type
       if (filter.type !== 'ALL' && item.type !== filter.type) {
         return false;
       }
-      // Status
       if (filter.status !== 'ALL' && item.status !== filter.status) {
         return false;
       }
-      // Branch
       if (filter.branch !== 'ALL' && !item.branches.includes('ALL')) {
         const filterStr = filter.branch.toLowerCase();
         const matchedBranchObj = dbBranches.find(
@@ -281,10 +288,8 @@ export const PromotionListPage: FC = () => {
         const matchesBranch = item.branches.some((b) => {
           const bLower = b.toLowerCase();
           if (bLower === 'all') return true;
-          // Direct ID or name match
           if (branchIdsToMatch.includes(bLower)) return true;
           if (branchNamesToMatch.some((name) => bLower.includes(name) || name.includes(bLower))) return true;
-          // Look up mapped name if b is an ID
           const mappedName = branchMap.get(b)?.toLowerCase();
           if (mappedName && branchNamesToMatch.some((name) => mappedName.includes(name) || name.includes(mappedName))) return true;
           return false;
@@ -293,7 +298,7 @@ export const PromotionListPage: FC = () => {
       }
       return true;
     });
-  }, [promotions, filter, codeFilter, dbBranches, branchMap]);
+  }, [promotions, filter, dbBranches, branchMap]);
 
   // Handlers
   const handleOpenCreate = () => {
@@ -315,40 +320,22 @@ export const PromotionListPage: FC = () => {
     }
     try {
       const serverActive = await promotionApi.togglePromotionStatus(id);
+      const nextActive = typeof serverActive === 'boolean' ? serverActive : !target.isActive;
+      const nextStatus = computePromotionStatus(nextActive, target.startDate, target.endDate);
       setPromotions((prev) =>
-        prev.map((item) => {
-          if (item.id === id) {
-            const nextActive = typeof serverActive === 'boolean' ? serverActive : !item.isActive;
-            const now = new Date();
-            const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-            let nextStatus: PromotionStatus = 'ACTIVE';
-            if (item.endDate && today > item.endDate) {
-              nextStatus = 'EXPIRED';
-            } else if (!nextActive) {
-              nextStatus = 'PAUSED';
-            } else if (item.startDate && today < item.startDate) {
-              nextStatus = 'UPCOMING';
-            } else {
-              nextStatus = 'ACTIVE';
-            }
-            showToast(
-              nextActive
-                ? `Đã kích hoạt chương trình "${item.name}"!`
-                : `Đã tạm dừng chương trình "${item.name}"!`,
-              'info'
-            );
-            return { ...item, isActive: nextActive, status: nextStatus };
-          }
-          return item;
-        })
+        prev.map((item) => (item.id === id ? { ...item, isActive: nextActive, status: nextStatus } : item))
       );
-    } catch (err: any) {
-      const errMsg =
-        err?.response?.data?.message ||
-        err?.response?.data?.detail ||
-        err?.message ||
-        'Không thể cập nhật trạng thái chương trình khuyến mãi.';
-      showToast(errMsg, 'error');
+      showToast(
+        nextActive
+          ? `Đã kích hoạt chương trình "${target.name}"!`
+          : `Đã tạm dừng chương trình "${target.name}"!`,
+        'info'
+      );
+    } catch (err: unknown) {
+      showToast(
+        extractPromotionApiError(err, 'Không thể cập nhật trạng thái chương trình khuyến mãi.'),
+        'error'
+      );
     }
   };
 
@@ -362,134 +349,39 @@ export const PromotionListPage: FC = () => {
     setDeleteTargetPromo(promo);
   };
 
+  /** Xóa chương trình khuyến mãi: chỉ đóng hộp thoại sau khi BE xác nhận xóa thành công. */
   const confirmDeletePromo = async () => {
-    if (!deleteTargetPromo) return;
+    if (!deleteTargetPromo || isDeleting) return;
     const target = deleteTargetPromo;
-    setDeleteTargetPromo(null);
     try {
+      setIsDeleting(true);
       await promotionApi.deletePromotion(target.id);
-    } catch {
-      showToast('Không thể xóa chương trình. Vui lòng kiểm tra trạng thái và thử lại.', 'error');
-      return;
+      setPromotions((prev) => prev.filter((item) => item.id !== target.id));
+      setDeleteTargetPromo(null);
+      showToast(`Đã xóa chương trình "${target.name}" thành công!`, 'warning');
+    } catch (err: unknown) {
+      showToast(
+        extractPromotionApiError(err, 'Không thể xóa chương trình. Vui lòng kiểm tra trạng thái và thử lại.'),
+        'error'
+      );
+    } finally {
+      setIsDeleting(false);
     }
-    setPromotions((prev) => prev.filter((item) => item.id !== target.id));
-    showToast(`Đã xóa chương trình "${target.name}" thành công!`, 'warning');
   };
 
-  const handleSavePromo = async (savedPromo: PromotionItem) => {
-    try {
-      const firstTier = savedPromo.tiers[0];
-      const discountVal = firstTier ? firstTier.discountValue : 0;
-      const minOrderVal = firstTier ? (firstTier.minOrderValue || 0) : 0;
-      const maxDiscount = firstTier ? firstTier.maxDiscount : undefined;
-
-      const conditions: Array<{
-        productId: string;
-        productName?: string;
-        productRole: 'BUY' | 'GIFT' | 'DISCOUNT';
-        minQty: number;
-        discountValue?: number;
-        note?: string;
-      }> = [];
-
-      if (savedPromo.type === 'BUY_X_GET_Y') {
-        for (const [idx, t] of (savedPromo.tiers || []).entries()) {
-          if (t.buyProductId && t.buyProductId !== '00000000-0000-0000-0000-000000000000') {
-            conditions.push({
-              productId: t.buyProductId,
-              productName: t.buyProductName,
-              productRole: 'BUY',
-              minQty: t.requiredQty || 1,
-              discountValue: 0,
-            });
-          }
-          if (t.giftProductId && t.giftProductId !== '00000000-0000-0000-0000-000000000000') {
-            conditions.push({
-              productId: t.giftProductId,
-              productName: t.giftProductName || `Quà tặng bậc ${idx + 1}`,
-              productRole: 'GIFT',
-              minQty: t.giftQty || 1,
-              discountValue: 0,
-              note: t.giftUnit ? `ĐVT: ${t.giftUnit}` : undefined,
-            });
-          }
-        }
-      }
-
-      if (savedPromo.type === 'PRODUCT_DISCOUNT') {
-        for (const t of savedPromo.tiers) {
-          if (!t.buyProductId) throw new Error('Phải chọn sản phẩm giảm giá');
-          conditions.push({ productId: t.buyProductId, productName: t.buyProductName, productRole: 'DISCOUNT', minQty: 1, discountValue: t.discountValue, note: t.discountType });
-        }
-      }
-      // Serialize tiers into description metadata so all tiers persist across DB reloads
-      const tiersJson = JSON.stringify(savedPromo.tiers || []);
-      const cleanDesc = (savedPromo.description || '').replace(/\[TIERS_JSON\][\s\S]*?\[\/TIERS_JSON\]/g, '').trim();
-      const descriptionWithTiers = cleanDesc ? `${cleanDesc}\n[TIERS_JSON]${tiersJson}[/TIERS_JSON]` : `[TIERS_JSON]${tiersJson}[/TIERS_JSON]`;
-
-      const isStillActive = editingPromo
-        ? (savedPromo.isActive ?? (savedPromo.status !== 'PAUSED'))
-        : (savedPromo.isActive ?? true);
-      const effectiveStartDate = savedPromo.startDate ? `${savedPromo.startDate}T00:00:00+07:00` : new Date().toISOString();
-      const effectiveEndDate = savedPromo.endDate ? `${savedPromo.endDate}T23:59:59+07:00` : new Date().toISOString();
-
-      if (editingPromo) {
-        await promotionApi.updatePromotion(savedPromo.id, {
-          promotionName: savedPromo.name,
-          type: savedPromo.type,
-          discountValue: discountVal,
-          minOrderValue: minOrderVal,
-          maxDiscountAmount: maxDiscount,
-          usageLimit: undefined,
-          startDate: effectiveStartDate,
-          endDate: effectiveEndDate,
-          isActive: isStillActive,
-          description: descriptionWithTiers,
-          targetBranches: savedPromo.branches.join(','),
-          budgetLimit: savedPromo.budgetLimit,
-          conditions: conditions.length > 0 ? conditions : undefined,
-        });
-      } else {
-        await promotionApi.createPromotion({
-          promotionCode: savedPromo.code,
-          promotionName: savedPromo.name,
-          type: savedPromo.type,
-          discountValue: discountVal,
-          minOrderValue: minOrderVal,
-          maxDiscountAmount: maxDiscount,
-          usageLimit: undefined,
-          startDate: effectiveStartDate,
-          endDate: effectiveEndDate,
-          isActive: isStillActive,
-          description: descriptionWithTiers,
-          targetBranches: savedPromo.branches.join(','),
-          budgetLimit: savedPromo.budgetLimit,
-          conditions: conditions.length > 0 ? conditions : undefined,
-        });
-      }
-      await loadPromotions();
-      setIsModalOpen(false);
-      setEditingPromo(null);
-      showToast(`Đã lưu chương trình "${savedPromo.name}" thành công!`);
-    } catch (err: any) {
-      console.error('Lỗi khi lưu chương trình khuyến mãi:', err);
-      showToast(err?.response?.data?.message || err?.message || 'Lỗi khi lưu chương trình khuyến mãi!', 'error');
-      throw err;
-    }
+  /** Callback sau khi PromotionModal tự lưu thành công lên BE. */
+  const handlePromoSaved = async (promoName: string, isEdit: boolean) => {
+    await loadPromotions();
+    setEditingPromo(null);
+    showToast(
+      isEdit
+        ? `Đã cập nhật chương trình "${promoName}" thành công!`
+        : `Đã tạo chương trình "${promoName}" thành công!`
+    );
   };
 
   return (
-    <div
-      className="promotion-page"
-      style={{
-        width: '100%',
-        display: 'flex',
-        flexDirection: 'column',
-        minHeight: 0,
-        flex: 1,
-      }}
-    >
-      {/* Shared AdminToast */}
+    <div className="promotion-page">
       {toast && (
         <AdminToast
           toast={toast}
@@ -499,29 +391,34 @@ export const PromotionListPage: FC = () => {
           }}
         />
       )}
-      {/* Compact Standard Header */}
-      <div className="so-list-header" style={{ flexShrink: 0, marginBottom: 12 }}>
-        <h1 className="so-list-title">Quản Lý Khuyến Mãi &amp; Ưu Đãi</h1>
+
+      <div className="so-list-header">
+        <h1 className="so-list-title">
+          <span>Khuyến mãi</span>
+          {isLoading && <Loader2 size={16} className="animate-spin promo-header-spinner" />}
+        </h1>
         <div className="so-list-header-actions">
-          <button onClick={handleOpenCreate} className="btn-primary-pill">
-            <Plus className="w-4 h-4" />
-            <span>Tạo mới chương trình</span>
+          <button type="button" onClick={handleOpenCreate} className="promo-btn-primary">
+            <Plus size={14} />
+            <span>Tạo chương trình</span>
           </button>
         </div>
       </div>
 
-      {/* Filter Bar */}
-      <div style={{ flexShrink: 0 }}>
+      <div className="promo-filter-wrap">
         <PromotionFilterBar
           filter={filter}
           onFilterChange={setFilter}
           onRefresh={loadPromotions}
-          codeTerm={codeFilter}
-          onCodeTermChange={setCodeFilter}
         />
       </div>
 
-      {/* Table */}
+      {loadError && (
+        <div role="alert" className="promo-validation-summary">
+          {loadError}
+        </div>
+      )}
+
       <PromotionTable
         promotions={filteredPromotions}
         isLoading={isLoading}
@@ -534,8 +431,11 @@ export const PromotionListPage: FC = () => {
       {/* Create / Edit Modal */}
       <PromotionModal
         isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        onSave={handleSavePromo}
+        onClose={() => {
+          setIsModalOpen(false);
+          setEditingPromo(null);
+        }}
+        onSaved={handlePromoSaved}
         editingPromo={editingPromo}
         branches={branchNames}
       />
@@ -545,10 +445,12 @@ export const PromotionListPage: FC = () => {
         isOpen={Boolean(deleteTargetPromo)}
         title="Xóa chương trình khuyến mãi"
         message={`Bạn có chắc chắn muốn xóa chương trình "${deleteTargetPromo?.name || ''}" (${deleteTargetPromo?.code || ''})? Hành động này không thể hoàn tác.`}
-        confirmLabel="Xóa chương trình"
+        confirmLabel={isDeleting ? 'Đang xóa...' : 'Xóa chương trình'}
         variant="danger"
         onConfirm={confirmDeletePromo}
-        onCancel={() => setDeleteTargetPromo(null)}
+        onCancel={() => {
+          if (!isDeleting) setDeleteTargetPromo(null);
+        }}
       />
     </div>
   );

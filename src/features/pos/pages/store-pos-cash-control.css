@@ -1,0 +1,610 @@
+.pcc-page {
+  width: 100%;
+  height: 100%;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  gap: 10px;
+  overflow: hidden;
+  box-sizing: border-box;
+  font-family: var(--font-sans, inherit);
+}
+
+.pcc-header-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: #475569;
+  padding: 0 10px;
+  height: 32px;
+  border-radius: 6px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.pcc-header-meta strong {
+  color: #0f172a;
+  font-weight: 600;
+}
+
+/* ── Bố cục 2 cột: Cấu hình hạn mức (Trái) & Bảng chờ xử lý gộp (Phải) ── */
+.pcc-main-grid {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 340px minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+/* ── Card chung ── */
+.pcc-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  overflow: hidden;
+  min-width: 0;
+}
+
+.pcc-queue-card {
+  display: flex;
+  flex-direction: column;
+  max-height: 100%;
+  min-height: 0;
+}
+
+.pcc-card-head {
+  padding: 12px 16px;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.pcc-card-title {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.pcc-card-sub {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: #64748b;
+}
+
+/* ── Cấu hình hạn mức (cột trái) ── */
+.pcc-settings-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px 16px 16px;
+}
+
+.pcc-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.pcc-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #334155;
+}
+
+.pcc-input-group {
+  display: flex;
+  align-items: stretch;
+  height: 36px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: #ffffff;
+  overflow: hidden;
+  transition: border-color 0.15s ease;
+}
+
+.pcc-input-group:focus-within {
+  border-color: #0f766e;
+}
+
+.pcc-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  padding: 0 11px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #0f172a;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+  background: transparent;
+  font-family: inherit;
+}
+
+.pcc-addon {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #64748b;
+  background: #f8fafc;
+  border-left: 1px solid #e2e8f0;
+  user-select: none;
+}
+
+.pcc-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.pcc-preset-btn {
+  padding: 3px 7px;
+  font-size: 11.5px;
+  font-weight: 500;
+  border-radius: 5px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #475569;
+  cursor: pointer;
+  font-family: inherit;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.pcc-preset-btn:hover {
+  border-color: #94a3b8;
+  color: #0f172a;
+}
+
+.pcc-preset-btn.is-active {
+  border-color: #0f766e;
+  background: #f0fdfa;
+  color: #0f766e;
+  font-weight: 600;
+}
+
+.pcc-hint {
+  margin: 0;
+  font-size: 12px;
+  color: #64748b;
+  line-height: 1.4;
+}
+
+.pcc-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  height: 36px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 6px;
+  background: #0f766e;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  font-family: inherit;
+  transition: background-color 0.15s ease;
+}
+
+.pcc-btn-primary:hover:not(:disabled) {
+  background: #115e59;
+}
+
+.pcc-btn-primary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* ── Thanh lọc tích hợp trong bảng chờ xử lý ── */
+.pcc-queue-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 0 14px;
+  min-height: 44px;
+  border-bottom: 1px solid #e2e8f0;
+  background: #ffffff;
+  flex-shrink: 0;
+}
+
+.pcc-tabs {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 18px;
+  flex-wrap: wrap;
+  align-self: stretch;
+}
+
+.pcc-tab {
+  display: inline-flex;
+  align-items: center;
+  padding: 11px 0 9px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: #64748b;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.pcc-tab:hover {
+  color: #0f172a;
+}
+
+.pcc-tab.is-active {
+  color: #0f766e;
+  border-bottom-color: #0f766e;
+}
+
+.pcc-search-box {
+  position: relative;
+  width: 240px;
+  max-width: 100%;
+  margin: 6px 0;
+}
+
+.pcc-search-icon {
+  position: absolute;
+  left: 9px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #94a3b8;
+  pointer-events: none;
+}
+
+.pcc-search-input {
+  width: 100%;
+  height: 32px;
+  padding: 0 28px 0 30px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  font-size: 12.5px;
+  color: #0f172a;
+  background: #ffffff;
+  outline: none;
+  box-sizing: border-box;
+  font-family: inherit;
+}
+
+.pcc-search-input:focus {
+  border-color: #0f766e;
+}
+
+.pcc-search-clear {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  border: none;
+  background: transparent;
+  color: #94a3b8;
+  cursor: pointer;
+  display: inline-flex;
+  padding: 2px;
+}
+
+.pcc-search-clear:hover {
+  color: #475569;
+}
+
+/* ── Bảng gộp phiếu chi & rút két (cuộn nội bộ + sticky header) ── */
+.pcc-table-wrap {
+  width: 100%;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: auto;
+  overflow-y: auto;
+}
+
+.pcc-table {
+  width: 100%;
+  min-width: 740px;
+  table-layout: fixed;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 12.5px;
+}
+
+.pcc-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #f8fafc;
+  color: #334155;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  padding: 9px 10px;
+  border-bottom: 1px solid #cbd5e1;
+  white-space: nowrap;
+  box-sizing: border-box;
+}
+
+.pcc-table tbody td {
+  padding: 8px 10px;
+  border-bottom: 1px solid #f1f5f9;
+  vertical-align: middle;
+  color: #1e293b;
+  box-sizing: border-box;
+}
+
+.pcc-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.pcc-table tbody tr:hover td {
+  background: #f8fafc;
+}
+
+.pcc-col-right {
+  text-align: right;
+}
+
+.pcc-code {
+  display: block;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+  font-size: 12px;
+  font-weight: 700;
+  color: #0f766e;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pcc-kind {
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pcc-kind.is-expense {
+  color: #b91c1c;
+}
+
+.pcc-kind.is-drop {
+  color: #1d4ed8;
+}
+
+.pcc-actor-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #0f172a;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pcc-actor-time {
+  font-size: 11.5px;
+  color: #64748b;
+  margin-top: 1px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pcc-reason {
+  font-size: 12.5px;
+  color: #334155;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pcc-amount {
+  font-size: 12.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pcc-amount--expense {
+  color: #b91c1c;
+}
+
+.pcc-amount--drop {
+  color: #0f766e;
+}
+
+.pcc-row-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.pcc-act-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 5px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  font-family: inherit;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.pcc-act-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.pcc-act-btn--approve {
+  border: 1px solid #0f766e;
+  background: #0f766e;
+  color: #ffffff;
+}
+
+.pcc-act-btn--approve:hover:not(:disabled) {
+  background: #115e59;
+  border-color: #115e59;
+}
+
+.pcc-act-btn--confirm {
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f766e;
+}
+
+.pcc-act-btn--confirm:hover:not(:disabled) {
+  background: #f0fdfa;
+  border-color: #0f766e;
+}
+
+.pcc-act-btn--reject {
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #475569;
+}
+
+.pcc-act-btn--reject:hover:not(:disabled) {
+  background: #fef2f2;
+  border-color: #fca5a5;
+  color: #dc2626;
+}
+
+.pcc-empty-row {
+  text-align: center;
+  padding: 36px 16px !important;
+  color: #64748b;
+  font-size: 13px;
+}
+
+/* ── Modal từ chối ── */
+.pcc-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.48);
+  z-index: 1050;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.pcc-modal {
+  width: min(440px, 100%);
+  background: #ffffff;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  padding: 20px;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16);
+}
+
+.pcc-modal h3 {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.pcc-modal p {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: #64748b;
+  line-height: 1.45;
+}
+
+.pcc-modal-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 12px;
+  padding: 9px 11px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  font-size: 13px;
+  color: #0f172a;
+  font-family: inherit;
+  resize: vertical;
+  outline: none;
+}
+
+.pcc-modal-textarea:focus {
+  border-color: #0f766e;
+}
+
+.pcc-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.pcc-btn-cancel {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 6px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #475569;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.pcc-btn-cancel:hover {
+  background: #f8fafc;
+}
+
+.pcc-btn-danger {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 6px;
+  border: none;
+  background: #dc2626;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.pcc-btn-danger:hover:not(:disabled) {
+  background: #b91c1c;
+}
+
+.pcc-btn-danger:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+@media (max-width: 1024px) {
+  .pcc-page {
+    height: auto;
+    max-height: none;
+    overflow: visible;
+  }
+
+  .pcc-main-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .pcc-queue-card {
+    max-height: none;
+  }
+
+  .pcc-search-box {
+    width: 100%;
+  }
+}

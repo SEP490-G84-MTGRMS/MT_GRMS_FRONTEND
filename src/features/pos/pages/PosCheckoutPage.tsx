@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import type { FC } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { HubConnectionBuilder, LogLevel } from '@microsoft/signalr';
+import { HubConnectionBuilder, LogLevel, type HubConnection } from '@microsoft/signalr';
 import { AlertOctagon, AlertTriangle, ShieldAlert, Zap, Clock } from 'lucide-react';
 import { AdminToast, type ToastState } from '../../admin/components';
 import { ConfirmDialog } from '../../../components/common';
@@ -24,11 +24,16 @@ import {
   type PosUnitSelectBatchContext,
 } from '../components/modals/PosUnitSelectModal';
 import { AddCustomerModal } from '../components/modals/AddCustomerModal';
-import { VietQrModal } from '../components/modals/VietQrModal';
+import { VietQrModal, type VietQrRealtimePaymentEvent } from '../components/modals/VietQrModal';
 import { PosReceiptModal } from '../components/PosReceiptModal';
 import { PosInventoryLookupModal } from '../components/modals/PosInventoryLookupModal';
 import { useBarcodeScanner } from '../../../hooks/useBarcodeScanner';
-import { posOrderApi, extractPosApiError } from '../api/posOrderApi';
+import {
+  posOrderApi,
+  extractPosApiError,
+  type OrderItemResponse,
+  type PosHoldOrderResponse,
+} from '../api/posOrderApi';
 import { posShiftApi } from '../api/posShiftApi';
 import type { ShiftDetailResponse, CashierShiftEligibilityDto } from '../types/posShift.types';
 import { OpenShiftModal } from '../components/modals/OpenShiftModal';
@@ -43,7 +48,6 @@ import {
   normalizeOrderCodeForVoice,
   unlockPaymentAudio,
 } from '../lib/paymentVoiceAlert';
-import { printThermalElementById } from '../../../utils/printHtmlDocument';
 import '../pos.css';
 
 type OwnerShiftMode = 'attach' | 'shiftless';
@@ -115,6 +119,157 @@ const getInitialActiveTabId = (tenantId: string, userId: string, initialTabs: Or
 /** Kiểm tra chuỗi có đúng định dạng GUID không. */
 const isValidGuid = (value?: string | null): boolean =>
   Boolean(value && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value));
+
+const PAYMENT_METHOD_TO_BE: Record<PaymentMethod, string> = {
+  cash: 'CASH',
+  vietqr: 'VIETQR',
+  debt: 'CREDIT',
+  mixed: 'MIXED',
+};
+
+/** Ánh xạ dòng giỏ hàng sang OrderItemCreateDto (dùng chung cho Tạo đơn và Hold Tab). */
+const mapCartItemsToOrderDtos = (cart: CartItem[], includeManual = true) =>
+  cart
+    .filter((c) => includeManual || (!c.id.startsWith('manual-') && isValidGuid(c.matchedProductId || c.product.id) && c.quantity > 0))
+    .map((c) => {
+      const unitObj = c.product.unitPrices?.find((u) => u.unitName === c.unit || (c.unitId && u.unitId === c.unitId));
+      let resolvedUnitId: string | undefined;
+      if (c.unitId && isValidGuid(c.unitId)) {
+        resolvedUnitId = c.unitId;
+      } else if (unitObj?.unitId && isValidGuid(unitObj.unitId)) {
+        resolvedUnitId = unitObj.unitId;
+      }
+      return {
+        productId: c.matchedProductId || c.product.id,
+        quantity: c.quantity,
+        unitPrice: c.unitPrice,
+        discountAmount: Math.max(0, (c.unitPrice - c.actualPrice) * c.quantity),
+        productName: c.product.name,
+        unitId: resolvedUnitId,
+        unitName: c.unit,
+        isGift: false,
+        batchId: c.batchId && isValidGuid(c.batchId) ? c.batchId : null,
+        expiryDate: c.expiryDate || undefined,
+      };
+    });
+
+/**
+ * Tính tổng tồn cơ bản mà chính tab hiện tại đang giữ trên BE (key: productId và `${productId}::${batchId}`).
+ * Vì Hold Tab trừ thẳng BranchStocks.QuantityOnHand trên DB, FE cần cộng bù phần này khi validate chính tab đó
+ * để không tự báo "hết tồn" với giỏ của mình, trong khi tab khác / máy khác (heldBonus = 0) vẫn bị chặn bán âm.
+ */
+const buildHeldQtyByKey = (items?: OrderItemResponse[] | null): Record<string, number> => {
+  const map: Record<string, number> = {};
+  for (const it of items ?? []) {
+    if (!it.productId) continue;
+
+    // Ưu tiên cộng theo vết phân bổ từng lô thực tế (stockAllocations); nếu chưa có thì tính theo SL * hệ số quy đổi
+    const allocs = it.stockAllocations ?? [];
+    let baseQty = 0;
+    if (allocs.length > 0) {
+      for (const alloc of allocs) {
+        baseQty += Math.max(0, Number(alloc.quantityBase) || 0);
+      }
+    } else {
+      baseQty = Math.max(0, Number(it.quantity) || 0) * Math.max(1, Number(it.conversionRate) || 1);
+    }
+
+    if (baseQty > 0) {
+      map[it.productId] = (map[it.productId] ?? 0) + baseQty;
+    }
+
+    if (allocs.length > 0) {
+      for (const alloc of allocs) {
+        const allocQty = Math.max(0, Number(alloc.quantityBase) || 0);
+        if (alloc.branchStockId && allocQty > 0) {
+          const batchKey = `${it.productId}::${alloc.branchStockId}`;
+          map[batchKey] = (map[batchKey] ?? 0) + allocQty;
+        }
+      }
+    } else if (it.batchId && baseQty > 0) {
+      const batchKey = `${it.productId}::${it.batchId}`;
+      map[batchKey] = (map[batchKey] ?? 0) + baseQty;
+    }
+  }
+  return map;
+};
+
+/** Tạo chữ ký định danh trạng thái tab cần đồng bộ Hold lên BE (không phụ thuộc quantityOnHand để tránh vòng lặp). */
+const buildHoldSyncSignature = (tab: OrderTab, branchId: string): string =>
+  JSON.stringify([
+    branchId,
+    tab.name,
+    tab.customer?.id && isValidGuid(tab.customer.id) ? tab.customer.id : '',
+    tab.paymentMethod,
+    tab.couponCode.trim(),
+    tab.note.trim(),
+    mapCartItemsToOrderDtos(tab.cart, false).map((i) => [i.productId, i.quantity, i.unitId || '', i.unitName, i.batchId || '', i.unitPrice, Math.round(i.discountAmount)]),
+  ]);
+
+/** Chuyển PosHoldOrderResponse từ BE thành OrderTab hiển thị trên POS (đồng bộ đa máy). */
+const mapHoldOrderToTab = (
+  hold: PosHoldOrderResponse,
+  tabId: number,
+  productsById: Map<string, Product>,
+  customersList: Customer[]
+): OrderTab => {
+  const mappedCart: CartItem[] = [];
+  for (const hItem of hold.items || []) {
+    const prod = productsById.get(hItem.productId);
+    if (!prod) continue;
+    const matchedUnit =
+      prod.unitPrices?.find(
+        (u) =>
+          (hItem.unitName && u.unitName.trim().toLowerCase() === hItem.unitName.trim().toLowerCase()) ||
+          (hItem.conversionRate && Math.abs((u.conversionRate || 1) - hItem.conversionRate) < 1e-6)
+      ) || prod.unitPrices?.find((u) => u.isBaseUnit);
+    const unitName = matchedUnit?.unitName || hItem.unitName || prod.baseUnit;
+    const conversionRate = matchedUnit?.conversionRate || hItem.conversionRate || 1;
+    const batchId = hItem.batchId || undefined;
+    const batchCode = batchId ? hItem.batchCode || undefined : undefined;
+    const lineId = buildCartLineId(prod.id, batchId, matchedUnit?.unitId, unitName, Boolean(matchedUnit?.isBaseUnit) || conversionRate === 1);
+    const qty = Math.max(0.01, Number(hItem.quantity) || 1);
+    const unitPrice = Number(hItem.unitPrice) > 0 ? Number(hItem.unitPrice) : (matchedUnit?.price ?? prod.basePrice);
+    const actualPrice = Number(hItem.actualPrice) >= 0 ? Number(hItem.actualPrice) : unitPrice;
+    mappedCart.push({
+      id: mappedCart.some((x) => x.id === lineId) ? `${lineId}_${hItem.id.slice(0, 6)}` : lineId,
+      product: { ...prod, spec: '', batchId, batchCode },
+      unit: unitName,
+      unitId: matchedUnit?.unitId,
+      conversionRate,
+      quantity: qty,
+      unitPrice,
+      discountPerItem: Math.max(0, Math.round(unitPrice - actualPrice)),
+      discountType: 'vnd',
+      actualPrice,
+      totalAmount: Math.round(actualPrice * qty),
+      batchId,
+      batchCode,
+      isBelowCostApproved: false,
+    });
+  }
+  const pmUpper = (hold.paymentMethod || 'CASH').toUpperCase();
+  let paymentMethod: PaymentMethod = 'cash';
+  if (pmUpper === 'BANK' || pmUpper === 'VIETQR') {
+    paymentMethod = 'vietqr';
+  } else if (pmUpper === 'CREDIT' || pmUpper === 'DEBT') {
+    paymentMethod = 'debt';
+  } else if (pmUpper === 'MIXED') {
+    paymentMethod = 'mixed';
+  }
+
+  return {
+    ...createEmptyOrderTab(tabId, hold.tabName || `Hóa đơn ${tabId}`),
+    cart: mappedCart,
+    customer: hold.customerId ? customersList.find((c) => c.id === hold.customerId) ?? null : null,
+    couponCode: hold.appliedVoucherCode || '',
+    note: hold.note || '',
+    paymentMethod,
+    holdOrderId: hold.id,
+    heldQtyByKey: buildHeldQtyByKey(hold.items),
+    createdAt: hold.updatedAt || new Date().toISOString(),
+  };
+};
 
 /** Tạo một dòng giỏ hàng khởi tạo từ sản phẩm. */
 const createInitialCartItem = (product: Product, quantity = 1, discountPerItem = 0): CartItem => {
@@ -271,8 +426,16 @@ export const PosCheckoutPage: FC = () => {
 
   // Danh mục sản phẩm khởi tạo rỗng [], chỉ nạp từ /api/branches/{branchId}/products của chi nhánh đang chọn
   const [products, setProducts] = useState<Product[]>([]);
+  const productsRef = useRef<Product[]>(products);
+  productsRef.current = products;
   const [customers, setCustomers] = useState<Customer[]>([]);
+  const customersRef = useRef<Customer[]>(customers);
+  customersRef.current = customers;
   const prevLoadedBranchIdRef = useRef<string | null>(null);
+  const syncedHoldSigByTabRef = useRef<Map<number, string>>(new Map());
+  const holdSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const holdSyncInFlightRef = useRef<boolean>(false);
+  const isCheckoutSubmittingRef = useRef<boolean>(false);
   /** Chặn gọi API sản phẩm với branchId mock/cũ trước khi load xong danh sách CN từ BE. */
   const [branchesReady, setBranchesReady] = useState(false);
 
@@ -621,7 +784,7 @@ export const PosCheckoutPage: FC = () => {
   });
   const [receiptData, setReceiptData] = useState<ReceiptData | null>(null);
   const [isReceiptModalOpen, setIsReceiptModalOpen] = useState(false);
-  const autoPrint = typeof window !== 'undefined' && localStorage.getItem('mtgrms_pos_auto_print') === 'true';
+  const [realtimePaymentEvent, setRealtimePaymentEvent] = useState<VietQrRealtimePaymentEvent | null>(null);
 
   useEffect(() => {
     try {
@@ -647,6 +810,14 @@ export const PosCheckoutPage: FC = () => {
   // Tab hiện tại & đơn chờ thanh toán VietQR riêng theo từng tab (cho phép ẩn tạm QR để bán đơn khác)
   const currentTab = tabs.find((t) => t.id === activeTabId) || tabs[0];
   const pendingPaymentOrder = pendingPaymentOrdersByTab[currentTab.id] ?? null;
+  const effectiveHeldBonusByKey = useMemo<Record<string, number> | undefined>(() => {
+    if (pendingPaymentOrder?.items?.length) {
+      return buildHeldQtyByKey(pendingPaymentOrder.items);
+    }
+    return currentTab.heldQtyByKey;
+  }, [pendingPaymentOrder, currentTab.heldQtyByKey]);
+  const pendingPaymentOrdersByTabRef = useRef(pendingPaymentOrdersByTab);
+  pendingPaymentOrdersByTabRef.current = pendingPaymentOrdersByTab;
   const setPendingPaymentOrder = (order: PendingOrderRecord | null, clearAll = false) => {
     if (clearAll) {
       setPendingPaymentOrdersByTab({});
@@ -664,37 +835,57 @@ export const PosCheckoutPage: FC = () => {
   bgShowToastRef.current = showToast;
 
   const openQrOrderCode = isVietQrOpen ? pendingPaymentOrder?.orderCode : undefined;
-  const backgroundVietQrOrders = useMemo(() => {
-    const openCanonical = openQrOrderCode ? normalizeOrderCodeForVoice(openQrOrderCode) : '';
-    const result: Array<{ tabId: number; orderCode: string; canonicalCode: string; finalAmount: number }> = [];
+  const openQrOrderCodeRef = useRef<string | undefined>(openQrOrderCode);
+  openQrOrderCodeRef.current = openQrOrderCode;
+
+  /** Tất cả các đơn VietQR tự động đang chờ thanh toán trên mọi tab (kể cả tab đang mở modal QR). */
+  const allPendingVietQrOrders = useMemo(() => {
+    const result: Array<{ tabId: number; orderCode: string; canonicalCode: string; qrAmount: number; finalAmount: number }> = [];
     for (const [rawTabId, entry] of Object.entries(pendingPaymentOrdersByTab)) {
       if (!entry?.orderCode || entry.verificationMode === 'MANUAL') continue;
       const canonicalCode = normalizeOrderCodeForVoice(entry.orderCode);
-      if (!canonicalCode || canonicalCode === openCanonical) continue;
+      if (!canonicalCode) continue;
       result.push({
         tabId: Number(rawTabId),
         orderCode: entry.orderCode,
         canonicalCode,
+        qrAmount: entry.qrAmount ?? entry.finalAmount,
         finalAmount: entry.finalAmount,
       });
     }
     return result;
-  }, [pendingPaymentOrdersByTab, openQrOrderCode]);
+  }, [pendingPaymentOrdersByTab]);
 
+  /** Các đơn VietQR đang chờ thanh toán ở nền (không phải modal đang mở) để phát loa & hiện toast. */
+  const backgroundVietQrOrders = useMemo(() => {
+    const openCanonical = openQrOrderCode ? normalizeOrderCodeForVoice(openQrOrderCode) : '';
+    return allPendingVietQrOrders.filter((ord) => ord.canonicalCode !== openCanonical);
+  }, [allPendingVietQrOrders, openQrOrderCode]);
+
+  const allPendingOrderCodesRef = useRef<string[]>([]);
+  allPendingOrderCodesRef.current = allPendingVietQrOrders.map((o) => o.orderCode);
+  const backgroundVietQrOrdersRef = useRef(backgroundVietQrOrders);
+  backgroundVietQrOrdersRef.current = backgroundVietQrOrders;
+
+  const allPendingVietQrCodesKey = useMemo(
+    () => allPendingVietQrOrders.map((o) => o.orderCode).sort().join('|'),
+    [allPendingVietQrOrders]
+  );
   const backgroundVietQrKey = useMemo(
-    () => backgroundVietQrOrders.map((o) => `${o.tabId}:${o.orderCode}:${o.finalAmount}`).join('|'),
+    () => backgroundVietQrOrders.map((o) => `${o.tabId}:${o.orderCode}:${o.qrAmount}`).join('|'),
     [backgroundVietQrOrders]
   );
 
-  useEffect(() => {
-    if (backgroundVietQrOrders.length === 0) return;
-
-    const notifyBackgroundUpdate = (
-      matched: { tabId: number; orderCode: string; canonicalCode: string; finalAmount: number },
+  /** Thông báo loa + toast cho đơn VietQR nhận tiền ở nền (có khử lặp theo tổng tiền thực nhận). */
+  const notifyBackgroundPaymentUpdate = useCallback(
+    (
+      matched: { tabId: number; orderCode: string; canonicalCode: string; qrAmount: number; finalAmount: number },
       params: { amountReceived?: number; totalPaid: number; remainingAmount: number; isFullPayment: boolean }
     ) => {
       announcePaymentReceived({ orderCode: matched.orderCode, ...params });
-      if (params.isFullPayment) bgPaidOrderCodesRef.current.add(matched.canonicalCode);
+      if (params.isFullPayment) {
+        bgPaidOrderCodesRef.current.add(matched.canonicalCode);
+      }
 
       const prevToastPaid = bgNotifiedMilestoneRef.current.get(matched.canonicalCode) ?? 0;
       if (params.totalPaid <= prevToastPaid) return;
@@ -713,7 +904,58 @@ export const PosCheckoutPage: FC = () => {
           'warning'
         );
       }
-    };
+    },
+    []
+  );
+
+  /** Làm mới danh mục & tồn kho chi nhánh vào state products và toàn bộ tab đang mở (giữ nguyên heldQtyByKey). */
+  const refreshBranchProducts = useCallback((branchId: string) => {
+    if (!isValidGuid(branchId)) return;
+    posOrderApi
+      .getAllProducts(branchId)
+      .then((fresh) => {
+        if (!fresh) return;
+        setProducts(fresh);
+        const byId = new Map(fresh.map((p) => [p.id, p]));
+        setTabs((prevTabs) =>
+          prevTabs.map((tab) =>
+            tab.cart.length === 0
+              ? tab
+              : {
+                  ...tab,
+                  cart: tab.cart.map((c) => {
+                    if (c.id.startsWith('manual-')) return c;
+                    const p = byId.get(c.matchedProductId || c.product.id);
+                    return p
+                      ? { ...c, product: { ...p, spec: '', batchId: c.batchId, batchCode: c.batchCode, expiryDate: c.expiryDate ?? p.expiryDate } }
+                      : c;
+                  }),
+                }
+          )
+        );
+      })
+      .catch(() => { });
+  }, []);
+
+  /** Nhả tab giữ hàng trên BE và làm mới tồn kho chi nhánh ngay lập tức. */
+  const releaseHoldAndRefreshStock = useCallback(
+    async (holdOrderId?: string) => {
+      if (!holdOrderId) return;
+      await posOrderApi.releaseHoldOrder(holdOrderId).catch(() => { });
+      refreshBranchProducts(activeBranch.id);
+    },
+    [activeBranch.id, refreshBranchProducts]
+  );
+
+  // Một kết nối SignalR duy nhất cho màn POS: nghe đồng thời BranchStockUpdated & PaymentReceived (cả modal mở và tab nền)
+  const posHubConnectionRef = useRef<HubConnection | null>(null);
+  const joinedOrderGroupsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (!branchesReady || !isValidGuid(activeBranch.id)) return;
+    const branchId = activeBranch.id;
+    let disposed = false;
+    let refreshTimer: ReturnType<typeof setTimeout> | null = null;
 
     const connection = new HubConnectionBuilder()
       .withUrl(resolveNotificationHubUrl(), { withCredentials: true })
@@ -721,7 +963,87 @@ export const PosCheckoutPage: FC = () => {
       .configureLogging(LogLevel.Warning)
       .build();
 
-    let disposed = false;
+    const joinedGroups = joinedOrderGroupsRef.current;
+    posHubConnectionRef.current = connection;
+    joinedGroups.clear();
+
+    const syncJoinedOrderGroups = () => {
+      if (disposed) return;
+      for (const code of allPendingOrderCodesRef.current) {
+        connection
+          .invoke('JoinOrderGroup', code)
+          .then(() => {
+            if (!disposed) joinedGroups.add(code);
+          })
+          .catch(() => { });
+      }
+    };
+
+    connection.on('BranchStockUpdated', (payload?: { branchId?: string }) => {
+      if (disposed || (payload?.branchId && payload.branchId.toLowerCase() !== branchId.toLowerCase())) return;
+      if (refreshTimer) window.clearTimeout(refreshTimer);
+      refreshTimer = window.setTimeout(async () => {
+        if (disposed) return;
+        refreshBranchProducts(branchId);
+
+        // Nếu máy này đang mở tab giữ hàng (Hold Draft), đối chiếu nhanh với BE:
+        // tab nào đã bị worker tự hủy sau 15 phút (hoặc chốt trên máy khác) sẽ tự đóng luôn không cần F5.
+        const heldTabsOnScreen = tabsRef.current.filter(
+          (t) => Boolean(t.holdOrderId) && !pendingPaymentOrdersByTabRef.current[t.id]
+        );
+        if (heldTabsOnScreen.length === 0 || isCheckoutSubmittingRef.current || holdSyncInFlightRef.current) {
+          return;
+        }
+
+        const serverHolds = await posOrderApi.getHoldOrders(branchId).catch(() => null);
+        if (
+          disposed ||
+          !serverHolds ||
+          bgActiveBranchIdRef.current !== branchId ||
+          isCheckoutSubmittingRef.current ||
+          holdSyncInFlightRef.current
+        ) {
+          return;
+        }
+
+        const activeHoldIds = new Set(serverHolds.map((h) => h.id));
+        const expiredTabs = tabsRef.current.filter(
+          (t) =>
+            Boolean(t.holdOrderId) &&
+            !pendingPaymentOrdersByTabRef.current[t.id] &&
+            !activeHoldIds.has(t.holdOrderId!)
+        );
+        if (expiredTabs.length === 0) return;
+
+        const expiredTabIds = new Set(expiredTabs.map((t) => t.id));
+        for (const t of expiredTabs) {
+          syncedHoldSigByTabRef.current.delete(t.id);
+        }
+
+        let nextTabsAfterPrune: OrderTab[] = [];
+        setTabs((prev) => {
+          const remaining = prev.filter((t) => !expiredTabIds.has(t.id));
+          if (remaining.length > 0) {
+            nextTabsAfterPrune = remaining;
+          } else {
+            nextTabsAfterPrune = [createEmptyOrderTab(1, 'Hóa đơn 1')];
+          }
+          return nextTabsAfterPrune;
+        });
+        setActiveTabId((prevActive) => {
+          if (nextTabsAfterPrune.some((t) => t.id === prevActive)) {
+            return prevActive;
+          }
+          return nextTabsAfterPrune[0]?.id ?? 1;
+        });
+
+        const expiredNames = expiredTabs.map((t) => t.name).join(', ');
+        bgShowToastRef.current(
+          `Tab giữ hàng (${expiredNames}) đã quá 15 phút hoặc đã được xử lý, hệ thống đã tự đóng và hoàn tồn kho.`,
+          'info'
+        );
+      }, 250);
+    });
 
     connection.on(
       'PaymentReceived',
@@ -731,7 +1053,9 @@ export const PosCheckoutPage: FC = () => {
         isFullPayment?: boolean;
         amountIn?: number;
         totalPaid?: number;
+        expectedBankAmount?: number;
         remaining?: number;
+        overpaidAmount?: number;
         finalAmount?: number;
       }) => {
         if (disposed || !data?.orderCode) return;
@@ -742,14 +1066,32 @@ export const PosCheckoutPage: FC = () => {
         ) {
           return;
         }
+
         const incomingCanonical = normalizeOrderCodeForVoice(data.orderCode);
-        const matched = backgroundVietQrOrders.find((o) => o.canonicalCode === incomingCanonical);
+        const openCode = openQrOrderCodeRef.current;
+        if (openCode && normalizeOrderCodeForVoice(openCode) === incomingCanonical) {
+          setRealtimePaymentEvent({
+            orderCode: data.orderCode,
+            isFullPayment: Boolean(data.isFullPayment),
+            amountIn: data.amountIn,
+            totalPaid: data.totalPaid,
+            expectedBankAmount: data.expectedBankAmount,
+            remaining: data.remaining,
+            overpaidAmount: data.overpaidAmount,
+            receivedAtMs: Date.now(),
+          });
+          return;
+        }
+
+        const matched = backgroundVietQrOrdersRef.current.find((o) => o.canonicalCode === incomingCanonical);
         if (!matched) return;
 
         const isFull = Boolean(data.isFullPayment);
-        const totalPaid =
-          data.totalPaid ?? (isFull ? data.finalAmount ?? matched.finalAmount : data.amountIn ?? 0);
-        notifyBackgroundUpdate(matched, {
+        const expectedBank = data.expectedBankAmount || matched.qrAmount || matched.finalAmount;
+        const overpaid = Math.max(0, Number(data.overpaidAmount ?? 0));
+        const totalPaid = data.totalPaid ?? (isFull ? expectedBank + overpaid : data.amountIn ?? 0);
+
+        notifyBackgroundPaymentUpdate(matched, {
           amountReceived: data.amountIn,
           totalPaid,
           remainingAmount: data.remaining ?? 0,
@@ -758,31 +1100,73 @@ export const PosCheckoutPage: FC = () => {
       }
     );
 
+    connection.onreconnected(() => {
+      joinedGroups.clear();
+      syncJoinedOrderGroups();
+    });
+
     connection
       .start()
       .then(() => {
-        if (disposed) return;
-        for (const ord of backgroundVietQrOrders) {
-          connection.invoke('JoinOrderGroup', ord.orderCode).catch(() => { });
-        }
+        syncJoinedOrderGroups();
       })
       .catch(() => { });
 
+    return () => {
+      disposed = true;
+      if (refreshTimer) window.clearTimeout(refreshTimer);
+      if (posHubConnectionRef.current === connection) {
+        posHubConnectionRef.current = null;
+      }
+      joinedGroups.clear();
+      void connection.stop().catch(() => { });
+    };
+  }, [activeBranch.id, branchesReady, refreshBranchProducts, notifyBackgroundPaymentUpdate]);
+
+  // Đồng bộ tham gia / rời OrderGroup trên kết nối SignalR chung khi tạo hoặc đóng đơn VietQR
+  useEffect(() => {
+    const connection = posHubConnectionRef.current;
+    if (!connection || connection.state !== 'Connected') return;
+
+    const desired = new Set(allPendingOrderCodesRef.current);
+    for (const code of desired) {
+      if (!joinedOrderGroupsRef.current.has(code)) {
+        connection
+          .invoke('JoinOrderGroup', code)
+          .then(() => joinedOrderGroupsRef.current.add(code))
+          .catch(() => { });
+      }
+    }
+    for (const existingCode of Array.from(joinedOrderGroupsRef.current)) {
+      if (!desired.has(existingCode)) {
+        joinedOrderGroupsRef.current.delete(existingCode);
+        connection.invoke('LeaveOrderGroup', existingCode).catch(() => { });
+      }
+    }
+  }, [allPendingVietQrCodesKey]);
+
+  // Polling dự phòng mỗi 3 giây cho các đơn VietQR đang chờ ở nền (phòng trường hợp mạng rớt SignalR tạm thời)
+  useEffect(() => {
+    if (backgroundVietQrOrders.length === 0) return;
+    let disposed = false;
+
     const pollTimer = window.setInterval(async () => {
       if (disposed) return;
-      for (const ord of backgroundVietQrOrders) {
+      for (const ord of backgroundVietQrOrdersRef.current) {
         if (bgPaidOrderCodesRef.current.has(ord.canonicalCode)) continue;
         try {
           const statusData = await posOrderApi.checkOrderPaymentStatus(ord.orderCode);
-          if (disposed) return;
-          if (statusData?.isPaid) {
-            notifyBackgroundUpdate(ord, {
-              totalPaid: statusData.finalAmount || statusData.depositAmount || ord.finalAmount,
+          if (disposed || !statusData) continue;
+          if (statusData.isPaid) {
+            const expected = statusData.expectedBankAmount || ord.qrAmount || ord.finalAmount;
+            const overpaid = Math.max(0, Number(statusData.overpaidAmount ?? 0));
+            notifyBackgroundPaymentUpdate(ord, {
+              totalPaid: expected + overpaid,
               remainingAmount: 0,
               isFullPayment: true,
             });
-          } else if (statusData?.paymentStatus === 'PARTIALLY_PAID' && (statusData.depositAmount || 0) > 0) {
-            notifyBackgroundUpdate(ord, {
+          } else if (statusData.paymentStatus === 'PARTIALLY_PAID' && (statusData.depositAmount || 0) > 0) {
+            notifyBackgroundPaymentUpdate(ord, {
               totalPaid: statusData.depositAmount || 0,
               remainingAmount: statusData.remainingAmount || 0,
               isFullPayment: false,
@@ -797,13 +1181,117 @@ export const PosCheckoutPage: FC = () => {
     return () => {
       disposed = true;
       window.clearInterval(pollTimer);
-      for (const ord of backgroundVietQrOrders) {
-        connection.invoke('LeaveOrderGroup', ord.orderCode).catch(() => { });
-      }
-      void connection.stop().catch(() => { });
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [backgroundVietQrKey]);
+  }, [backgroundVietQrKey, backgroundVietQrOrders.length, notifyBackgroundPaymentUpdate]);
+
+  // Tìm tab đầu tiên có thay đổi giỏ hàng cần đồng bộ Hold lên BE (hỗ trợ chuyển tab nhanh không rớt hold)
+  const unsyncedHoldTab = useMemo(() => {
+    if (!branchesReady || !isValidGuid(activeBranch.id) || isReceiptModalOpen) return null;
+    if (!isStoreOwner && !currentShift) return null;
+    for (const tab of tabs) {
+      if (pendingPaymentOrdersByTab[tab.id]) continue;
+      const holdItems = mapCartItemsToOrderDtos(tab.cart, false);
+      if (holdItems.length === 0 && !tab.holdOrderId) continue;
+
+      // Bỏ qua nếu tab đang có dòng vượt tồn khả dụng (FE đã báo đỏ tại chỗ, tránh bắn request lỗi thừa lên BE)
+      const tabViolations = getCartStockViolations(tab.cart, tab.heldQtyByKey);
+      if (Object.keys(tabViolations).length > 0) continue;
+
+      const sig = buildHoldSyncSignature(tab, activeBranch.id);
+      if (syncedHoldSigByTabRef.current.get(tab.id) !== sig) {
+        return { tab, sig, holdItems };
+      }
+    }
+    return null;
+  }, [tabs, activeBranch.id, branchesReady, isReceiptModalOpen, isStoreOwner, currentShift, pendingPaymentOrdersByTab]);
+
+  // Tự động đồng bộ Hold Tab lên BE (debounce 400ms để gom thao tác bấm + / - liên tục):
+  // - Nếu xóa hết mặt hàng trên tab đang giữ -> gọi DELETE nhả tồn kho ngay
+  // - Nếu còn hàng -> gọi PUT giữ tồn (BE tự hoàn tồn cũ + trừ tồn mới theo FEFO/lô trong 1 transaction)
+  // - Nếu máy khác nhanh tay lấy hết trước (race condition) -> BE rollback giữ nguyên bản Hold cũ,
+  //   FE hiện cảnh báo và gọi lại danh sách Hold từ DB để tự trả giỏ về đúng số lượng đang được giữ.
+  useEffect(() => {
+    if (!unsyncedHoldTab || isCheckoutSubmittingRef.current) return;
+    const { tab, sig, holdItems } = unsyncedHoldTab;
+    const branchId = activeBranch.id;
+
+    if (holdSyncTimerRef.current) window.clearTimeout(holdSyncTimerRef.current);
+    holdSyncTimerRef.current = window.setTimeout(async () => {
+      if (holdSyncInFlightRef.current || isCheckoutSubmittingRef.current || pendingPaymentOrdersByTabRef.current[tab.id]) return;
+
+      holdSyncInFlightRef.current = true;
+      try {
+        if (holdItems.length === 0) {
+          if (tab.holdOrderId) await posOrderApi.releaseHoldOrder(tab.holdOrderId).catch(() => { });
+          syncedHoldSigByTabRef.current.delete(tab.id);
+          setTabs((prev) => prev.map((t) => (t.id === tab.id ? { ...t, holdOrderId: undefined, heldQtyByKey: undefined } : t)));
+          return;
+        }
+
+        const saved = await posOrderApi.saveHoldOrder({
+          holdOrderId: tab.holdOrderId || null,
+          branchId,
+          tabName: tab.name,
+          customerId: tab.customer?.id && isValidGuid(tab.customer.id) ? tab.customer.id : null,
+          paymentMethod: PAYMENT_METHOD_TO_BE[tab.paymentMethod],
+          couponCode: tab.couponCode.trim() || null,
+          note: tab.note.trim() || null,
+          items: holdItems,
+        });
+        syncedHoldSigByTabRef.current.set(tab.id, sig);
+        setTabs((prev) =>
+          prev.map((t) => {
+            if (t.id !== tab.id) return t;
+            return {
+              ...t,
+              holdOrderId: saved ? saved.id : undefined,
+              heldQtyByKey: saved ? buildHeldQtyByKey(saved.items) : undefined,
+            };
+          })
+        );
+      } catch (err: unknown) {
+        syncedHoldSigByTabRef.current.set(tab.id, sig);
+        bgShowToastRef.current(extractPosApiError(err, 'Không đủ tồn kho khả dụng để giữ hàng cho đơn này.'), 'warning');
+
+        // Nếu tab đã có Hold trên DB (BE vừa rollback bảo toàn số cũ) -> khôi phục lại giỏ khớp đúng bản Hold trên DB
+        if (tab.holdOrderId) {
+          const [freshProducts, serverHolds] = await Promise.all([
+            posOrderApi.getAllProducts(branchId).catch(() => null),
+            posOrderApi.getHoldOrders(branchId).catch(() => []),
+          ]);
+          if (bgActiveBranchIdRef.current !== branchId) return;
+
+          const restoredHold = serverHolds.find((h) => h.id === tab.holdOrderId);
+          if (restoredHold) {
+            const productPool = freshProducts ?? productsRef.current;
+            const byId = new Map(productPool.map((p) => [p.id, p]));
+            const restoredTab = mapHoldOrderToTab(restoredHold, tab.id, byId, customersRef.current);
+            const manualLines = tab.cart.filter((c) => c.id.startsWith('manual-'));
+            if (manualLines.length > 0) {
+              restoredTab.cart = [...restoredTab.cart, ...manualLines];
+            }
+            syncedHoldSigByTabRef.current.set(tab.id, buildHoldSyncSignature(restoredTab, branchId));
+            setTabs((prev) => prev.map((t) => (t.id === tab.id ? restoredTab : t)));
+          } else {
+            // Bản Hold đã hết hạn 15 phút trên DB -> gỡ holdOrderId để FE hiển thị đúng trạng thái vượt tồn
+            setTabs((prev) =>
+              prev.map((t) => (t.id === tab.id ? { ...t, holdOrderId: undefined, heldQtyByKey: undefined } : t))
+            );
+          }
+        }
+      } finally {
+        holdSyncInFlightRef.current = false;
+        refreshBranchProducts(branchId);
+      }
+    }, 400);
+
+    return () => {
+      if (holdSyncTimerRef.current) {
+        window.clearTimeout(holdSyncTimerRef.current);
+        holdSyncTimerRef.current = null;
+      }
+    };
+  }, [unsyncedHoldTab, activeBranch.id, refreshBranchProducts]);
 
   // Danh mục lọc được lấy từ sản phẩm kinh doanh tại chi nhánh đang chọn.
   const branchCategories = useMemo(() => {
@@ -847,7 +1335,10 @@ export const PosCheckoutPage: FC = () => {
 
     const loadBranchCatalog = async () => {
       try {
-        const apiProducts = await posOrderApi.getAllProducts(activeBranch.id, abortController.signal);
+        const [apiProducts, serverHolds] = await Promise.all([
+          posOrderApi.getAllProducts(activeBranch.id, abortController.signal),
+          posOrderApi.getHoldOrders(activeBranch.id, abortController.signal).catch(() => []),
+        ]);
         if (isCancelled || abortController.signal.aborted) return;
 
         setProducts(apiProducts);
@@ -857,57 +1348,97 @@ export const PosCheckoutPage: FC = () => {
           prevLoadedBranchIdRef.current && prevLoadedBranchIdRef.current !== activeBranch.id
         );
         const removedCount = tabsRef.current.reduce((acc, tab) => acc + tab.cart.length, 0);
+        const serverHoldById = new Map(serverHolds.map((h) => [h.id, h]));
 
-        setTabs((prevTabs) =>
-          prevTabs.map((tab) => {
-            if (isBranchSwitch) {
-              return {
-                ...tab,
-                cart: [],
-                customer: null,
-                orderDiscountPercent: 0,
-                couponCode: '',
-                couponDiscount: 0,
-                usePoints: false,
-                note: '',
-                paymentMethod: 'cash',
-                cashTendered: 0,
-              };
+        if (isBranchSwitch) {
+          syncedHoldSigByTabRef.current.clear();
+          const nextTabs = serverHolds.length > 0
+            ? serverHolds.map((h, idx) => mapHoldOrderToTab(h, idx + 1, byId, customersRef.current))
+            : [createEmptyOrderTab(1, 'Hóa đơn 1')];
+          for (const t of nextTabs) {
+            if (t.holdOrderId) {
+              syncedHoldSigByTabRef.current.set(t.id, buildHoldSyncSignature(t, activeBranch.id));
             }
-            const nextCart: CartItem[] = [];
-            for (const cartItem of tab.cart) {
-              const fresh = byId.get(cartItem.product.id);
-              if (!fresh) {
+          }
+          setTabs(nextTabs);
+          setActiveTabId(nextTabs[0].id);
+        } else {
+          setTabs((prevTabs) => {
+            const matchedHoldIds = new Set<string>();
+            const hydratedLocal: OrderTab[] = [];
+
+            for (const tab of prevTabs) {
+              // Tab đang gắn với HoldOrder trên BE
+              if (tab.holdOrderId) {
+                const serverHold = serverHoldById.get(tab.holdOrderId);
+                if (serverHold) {
+                  matchedHoldIds.add(serverHold.id);
+                  const hydrated = mapHoldOrderToTab(serverHold, tab.id, byId, customersRef.current);
+                  syncedHoldSigByTabRef.current.set(hydrated.id, buildHoldSyncSignature(hydrated, activeBranch.id));
+                  hydratedLocal.push(hydrated);
+                }
+                // Nếu holdOrderId không còn trên BE (đã hết hạn 15 phút hoặc đã chốt trên máy khác) -> bỏ tab cũ
                 continue;
               }
-              const matchedUnit =
-                fresh.unitPrices?.find(
-                  (u) => (cartItem.unitId && u.unitId === cartItem.unitId) || u.unitName === cartItem.unit
-                ) || fresh.unitPrices?.find((u) => u.isBaseUnit);
-              const nextUnitPrice = matchedUnit ? matchedUnit.price : fresh.basePrice;
-              const discountVnd =
-                cartItem.discountType === 'vnd'
-                  ? cartItem.discountPerItem
-                  : Math.round((nextUnitPrice * cartItem.discountPerItem) / 100);
-              const nextActualPrice = Math.max(0, nextUnitPrice - discountVnd);
 
-              nextCart.push({
-                ...cartItem,
-                product: { ...fresh, spec: '' },
-                unit: matchedUnit ? matchedUnit.unitName : fresh.baseUnit,
-                unitId: matchedUnit?.unitId ?? cartItem.unitId,
-                conversionRate: matchedUnit?.conversionRate ?? cartItem.conversionRate ?? 1,
-                unitPrice: nextUnitPrice,
-                actualPrice: nextActualPrice,
-                totalAmount: nextActualPrice * cartItem.quantity,
+              const nextCart: CartItem[] = [];
+              for (const cartItem of tab.cart) {
+                if (cartItem.id.startsWith('manual-')) {
+                  nextCart.push(cartItem);
+                  continue;
+                }
+                const fresh = byId.get(cartItem.product.id);
+                if (!fresh) continue;
+                const matchedUnit =
+                  fresh.unitPrices?.find(
+                    (u) => (cartItem.unitId && u.unitId === cartItem.unitId) || u.unitName === cartItem.unit
+                  ) || fresh.unitPrices?.find((u) => u.isBaseUnit);
+                const nextUnitPrice = matchedUnit ? matchedUnit.price : fresh.basePrice;
+                const discountVnd =
+                  cartItem.discountType === 'vnd'
+                    ? cartItem.discountPerItem
+                    : Math.round((nextUnitPrice * cartItem.discountPerItem) / 100);
+                const nextActualPrice = Math.max(0, nextUnitPrice - discountVnd);
+
+                nextCart.push({
+                  ...cartItem,
+                  product: { ...fresh, spec: '' },
+                  unit: matchedUnit ? matchedUnit.unitName : fresh.baseUnit,
+                  unitId: matchedUnit?.unitId ?? cartItem.unitId,
+                  conversionRate: matchedUnit?.conversionRate ?? cartItem.conversionRate ?? 1,
+                  unitPrice: nextUnitPrice,
+                  actualPrice: nextActualPrice,
+                  totalAmount: nextActualPrice * cartItem.quantity,
+                });
+              }
+
+              hydratedLocal.push({
+                ...tab,
+                cart: nextCart,
+                heldQtyByKey: undefined,
               });
             }
-            return {
-              ...tab,
-              cart: nextCart,
-            };
-          })
-        );
+
+            // Bổ sung các Hold Tab từ máy khác (chưa có trong localStorage máy này)
+            const unmatchedServerHolds = serverHolds.filter((h) => !matchedHoldIds.has(h.id));
+            const hasOnlyEmptyLocal =
+              hydratedLocal.length > 0 &&
+              hydratedLocal.every(
+                (t) => t.cart.length === 0 && !pendingPaymentOrdersByTabRef.current[t.id]
+              );
+
+            const baseList = hasOnlyEmptyLocal && unmatchedServerHolds.length > 0 ? [] : hydratedLocal;
+            let nextTabId = baseList.reduce((maxId, t) => Math.max(maxId, t.id), 0);
+            for (const serverHold of unmatchedServerHolds) {
+              nextTabId += 1;
+              const hydrated = mapHoldOrderToTab(serverHold, nextTabId, byId, customersRef.current);
+              syncedHoldSigByTabRef.current.set(hydrated.id, buildHoldSyncSignature(hydrated, activeBranch.id));
+              baseList.push(hydrated);
+            }
+
+            return baseList.length > 0 ? baseList : [createEmptyOrderTab(1, 'Hóa đơn 1')];
+          });
+        }
 
         setGiftItems((prev) => isBranchSwitch ? [] : prev.filter((g) => byId.has(g.productId)));
         if (isBranchSwitch) {
@@ -1027,7 +1558,7 @@ export const PosCheckoutPage: FC = () => {
     setActiveTabId(newId);
   };
 
-  /** Đóng tab đơn hàng hiện tại (nếu chỉ còn 1 tab thì hỏi xác nhận làm mới giỏ hàng). */
+  /** Đóng tab đơn hàng hiện tại (nếu chỉ còn 1 tab thì hỏi xác nhận làm mới giỏ hàng); tự động nhả tồn Hold trên BE. */
   const handleCloseTab = (id: number) => {
     if (tabs.length <= 1) {
       if (currentTab.cart.length > 0) {
@@ -1038,6 +1569,8 @@ export const PosCheckoutPage: FC = () => {
           variant: 'danger',
           onConfirm: () => {
             setConfirmDialog(null);
+            const holdIdToRelease = currentTab.holdOrderId;
+            syncedHoldSigByTabRef.current.delete(currentTab.id);
             updateCurrentTab({
               cart: [],
               customer: null,
@@ -1045,11 +1578,21 @@ export const PosCheckoutPage: FC = () => {
               couponCode: '',
               note: '',
               cashTendered: 0,
+              holdOrderId: undefined,
+              heldQtyByKey: undefined,
             });
+            if (holdIdToRelease) {
+              void releaseHoldAndRefreshStock(holdIdToRelease);
+            }
           },
         });
       }
       return;
+    }
+    const closingTab = tabs.find((t) => t.id === id);
+    if (closingTab?.holdOrderId) {
+      syncedHoldSigByTabRef.current.delete(id);
+      void releaseHoldAndRefreshStock(closingTab.holdOrderId);
     }
     const remaining = tabs.filter((t) => t.id !== id);
     setTabs(remaining);
@@ -1070,7 +1613,13 @@ export const PosCheckoutPage: FC = () => {
     selectedUnit?: PosUnitOption,
     quantity = 1
   ): boolean => {
-    if ((batchId && availableQty !== undefined && availableQty <= 0) || (!batchId && product.quantityOnHand <= 0)) {
+    const heldProdBonus = Math.max(0, Number(effectiveHeldBonusByKey?.[product.id]) || 0);
+    const heldBatchBonus = batchId
+      ? Math.max(0, Number(effectiveHeldBonusByKey?.[`${product.id}::${batchId}`]) || 0)
+      : 0;
+    const effectiveBatchAvail = availableQty !== undefined ? availableQty + heldBatchBonus : undefined;
+    const effectiveProdAvail = product.quantityOnHand + heldProdBonus;
+    if ((batchId && effectiveBatchAvail !== undefined && effectiveBatchAvail <= 0) || (!batchId && effectiveProdAvail <= 0)) {
       if (!batchId && isValidGuid(product.id)) {
         setQuickStockInTarget(product);
         setQuickStockInQty(product.sellRawByWeight ? '1' : '10');
@@ -1105,7 +1654,7 @@ export const PosCheckoutPage: FC = () => {
       availableQty,
       resolvedUnit
     );
-    const violations = getCartStockViolations(nextCart);
+    const violations = getCartStockViolations(nextCart, effectiveHeldBonusByKey);
     if (violations[targetId]) {
       showToast(violations[targetId].message, 'error');
       return false;
@@ -1146,7 +1695,7 @@ export const PosCheckoutPage: FC = () => {
       touchedIds.push(targetId);
     }
 
-    const violations = getCartStockViolations(proposedCart);
+    const violations = getCartStockViolations(proposedCart, effectiveHeldBonusByKey);
     const firstViolation = touchedIds.map((id) => violations[id]).find(Boolean);
     if (firstViolation) {
       showToast(firstViolation.message, 'error');
@@ -1166,7 +1715,7 @@ export const PosCheckoutPage: FC = () => {
     return true;
   };
 
-  /** Cập nhật số lượng dòng hàng trong giỏ (cho phép nhập số lẻ nếu sản phẩm bật sellRawByWeight). */
+  /** Cập nhật số lượng dòng hàng trong giỏ; nếu vượt tồn khả dụng thì báo lỗi và chốt về mức tối đa hợp lệ. */
   const handleUpdateQuantity = (id: string, quantity: number) => {
     const updatedCart = currentTab.cart.map((item) => {
       if (item.id !== id) return item;
@@ -1185,10 +1734,29 @@ export const PosCheckoutPage: FC = () => {
         totalAmount: Math.round(item.actualPrice * safeQuantity),
       };
     });
-    const violations = getCartStockViolations(updatedCart);
-    if (violations[id]) {
-      showToast(violations[id].message, 'error');
+
+    const violations = getCartStockViolations(updatedCart, effectiveHeldBonusByKey);
+    const lineViolation = violations[id];
+    if (lineViolation) {
+      showToast(lineViolation.message, 'error');
+
+      // Nếu còn tồn khả dụng (> 0), tự chốt về đúng mức tối đa để không nhảy số vượt tồn
+      // và không bắn thêm request PUT hold-orders lỗi thừa lên BE.
+      if (lineViolation.maxUnitsForLine > 0) {
+        const clampedCart = updatedCart.map((item) => {
+          if (item.id !== id) return item;
+          const maxQty = lineViolation.maxUnitsForLine;
+          return {
+            ...item,
+            quantity: maxQty,
+            totalAmount: Math.round(item.actualPrice * maxQty),
+          };
+        });
+        updateCurrentTab({ cart: clampedCart });
+        return;
+      }
     }
+
     updateCurrentTab({ cart: updatedCart });
   };
 
@@ -1250,7 +1818,7 @@ export const PosCheckoutPage: FC = () => {
         ]
         : [...currentTab.cart, newItem];
 
-    const violations = getCartStockViolations(nextCart);
+    const violations = getCartStockViolations(nextCart, effectiveHeldBonusByKey);
     if (violations[newId]) {
       showToast(violations[newId].message, 'error');
     }
@@ -1328,7 +1896,7 @@ export const PosCheckoutPage: FC = () => {
       return item;
     });
 
-    const violations = getCartStockViolations(updatedCart);
+    const violations = getCartStockViolations(updatedCart, effectiveHeldBonusByKey);
     if (violations[nextId]) {
       showToast(violations[nextId].message, 'error');
     }
@@ -1563,7 +2131,6 @@ export const PosCheckoutPage: FC = () => {
 
   /** Dựng đối tượng dữ liệu hóa đơn nhiệt POS-58 từ kết quả BE hoặc giỏ hàng hiện tại. */
   const buildReceiptData = (
-    debtNote?: string,
     backendOrder?: Awaited<ReturnType<typeof posOrderApi.createOrder>>
   ): ReceiptData => {
     const resolvedFinalAmount = backendOrder?.finalAmount ?? finalAmount;
@@ -1572,9 +2139,6 @@ export const PosCheckoutPage: FC = () => {
     const receiptSplits: PaymentSplitItem[] | undefined = isMixedPayment
       ? (backendOrder?.paymentSplits?.length ? backendOrder.paymentSplits : computedSplit.splits)
       : undefined;
-    const receiptBankAmount = isMixedPayment
-      ? (receiptSplits?.filter((s) => s.method === 'BANK').reduce((sum, s) => sum + s.amount, 0) ?? 0)
-      : 0;
     const receiptDebtAmount = isMixedPayment
       ? (receiptSplits?.filter((s) => s.method === 'CREDIT').reduce((sum, s) => sum + s.amount, 0) ?? 0)
       : 0;
@@ -1592,49 +2156,43 @@ export const PosCheckoutPage: FC = () => {
     }
 
     const receiptItems = backendOrder?.items?.length
-      ? backendOrder.items.map((bi, idx) => ({
-        stt: idx + 1,
-        name: bi.productName,
-        unit: bi.unitName || 'Cái',
-        quantity: bi.quantity,
-        unitPrice: bi.isGift ? 0 : bi.unitPrice,
-        totalAmount: bi.isGift ? 0 : bi.totalLineAmount,
-        isGift: Boolean(bi.isGift),
-      }))
+      ? backendOrder.items.map((bi) => ({
+          name: bi.productName,
+          quantity: bi.quantity,
+          unitPrice: bi.isGift ? 0 : bi.unitPrice,
+          totalAmount: bi.isGift ? 0 : bi.totalLineAmount,
+          isGift: Boolean(bi.isGift),
+        }))
       : [
-        ...currentTab.cart.map((c, idx) => ({
-          stt: idx + 1,
-          name: c.product.name,
-          unit: c.unit,
-          quantity: c.quantity,
-          unitPrice: c.unitPrice,
-          totalAmount: c.totalAmount,
-          isGift: false,
-        })),
-        ...effectiveGiftItems.map((g, idx) => ({
-          stt: currentTab.cart.length + idx + 1,
-          name: g.productName,
-          unit: 'Cái',
-          quantity: g.quantity,
-          unitPrice: 0,
-          totalAmount: 0,
-          isGift: true,
-        })),
-      ];
+          ...currentTab.cart.map((c) => ({
+            name: c.product.name,
+            quantity: c.quantity,
+            unitPrice: c.unitPrice,
+            totalAmount: c.totalAmount,
+            isGift: false,
+          })),
+          ...effectiveGiftItems.map((g) => ({
+            name: g.productName,
+            quantity: g.quantity,
+            unitPrice: 0,
+            totalAmount: 0,
+            isGift: true,
+          })),
+        ];
 
     const earnedPoints =
       isLoyaltyEnabled && !isWalkInCustomer && currentTab.customer && currentTab.paymentMethod !== 'debt'
         ? Math.floor(resolvedFinalAmount / (loyaltyConfig?.earningRateAmount || 10000)) *
-        (loyaltyConfig?.earningPoints || 1)
+          (loyaltyConfig?.earningPoints || 1)
         : 0;
 
     const receiptCustomer = currentTab.customer
       ? {
-        name: currentTab.customer.name,
-        phone: currentTab.customer.phone,
-        address: currentTab.customer.address,
-        loyaltyPoints: Math.max(0, currentTab.customer.loyaltyPoints - effectivePointsToRedeem) + earnedPoints,
-      }
+          name: currentTab.customer.name,
+          phone: currentTab.customer.phone,
+          address: currentTab.customer.address,
+          loyaltyPoints: Math.max(0, currentTab.customer.loyaltyPoints - effectivePointsToRedeem) + earnedPoints,
+        }
       : null;
 
     let debtAmount = 0;
@@ -1646,7 +2204,6 @@ export const PosCheckoutPage: FC = () => {
     } else if (isMixedPayment) {
       debtAmount = receiptDebtAmount;
     }
-    const remainingDebt = currentTab.customer ? currentTab.customer.currentDebt + debtAmount : debtAmount;
 
     let paymentMethodText = 'Tiền mặt';
     if (isMixedPayment) {
@@ -1660,21 +2217,21 @@ export const PosCheckoutPage: FC = () => {
     const receiptSubTotal =
       backendOrder?.totalAmount ??
       currentTab.cart.reduce((sum, item) => sum + item.totalAmount, 0);
+    const receiptItemDiscount = backendOrder?.items?.length
+      ? Math.round(backendOrder.items.reduce((sum, bi) => sum + (bi.isGift ? 0 : Number(bi.discountAmount || 0)), 0))
+      : Math.round(
+          currentTab.cart.reduce(
+            (sum, item) => sum + Math.max(0, item.unitPrice * item.quantity - item.totalAmount),
+            0
+          )
+        );
     const manualDisc = isManualDiscountWinning ? manualOrderDiscount : 0;
     const promoDisc = backendOrder?.promotionDiscountAmount ?? (isManualDiscountWinning ? 0 : autoPromoDiscount);
     const voucherDisc = backendOrder?.voucherDiscountAmount ?? couponDiscountAmount;
     const pointsDisc = backendOrder?.pointsDiscountAmount ?? pointsDeduction;
 
-    let resolvedDebtNote = debtNote || backendOrder?.note || undefined;
-    if (!resolvedDebtNote && isMixedPayment && receiptBankAmount > 0 && receiptDebtAmount > 0) {
-      resolvedDebtNote = `Thanh toán kết hợp: TM ${receiptCashAllocated.toLocaleString('vi-VN')}đ + CK ${receiptBankAmount.toLocaleString('vi-VN')}đ + Nợ ${receiptDebtAmount.toLocaleString('vi-VN')}đ`;
-    } else if (!resolvedDebtNote) {
-      resolvedDebtNote = currentTab.note || undefined;
-    }
-
     const tenantHotline = (user as { tenantHotline?: string } | null)?.tenantHotline || '';
     return {
-      orderId: backendOrder?.id,
       orderCode: backendOrder?.orderCode || `HD${Math.floor(100000 + Math.random() * 900000)}`,
       createdAt: new Date().toLocaleString('vi-VN'),
       storeName: user?.tenantName || activeBranch.name || 'SIÊU THỊ THỰC PHẨM',
@@ -1682,7 +2239,6 @@ export const PosCheckoutPage: FC = () => {
       storePhone: activeBranch.phone || tenantHotline,
       hotline: tenantHotline || activeBranch.phone || '',
       branchName: activeBranch.name,
-      posMachine: 'Quầy #01',
       cashierName:
         user?.role === 'STORE_OWNER'
           ? `Chủ cửa hàng: ${user?.fullName || 'Chủ cửa hàng'}`
@@ -1690,22 +2246,18 @@ export const PosCheckoutPage: FC = () => {
       customer: receiptCustomer,
       items: receiptItems,
       totalItemAmount: receiptSubTotal,
+      itemDiscountAmount: receiptItemDiscount,
       orderDiscountAmount: manualDisc + promoDisc,
       voucherDiscountAmount: voucherDisc,
       appliedVoucherCode: backendOrder?.appliedVoucherCode || currentTab.couponCode?.trim() || undefined,
       pointsRedeemed: backendOrder?.pointsRedeemed ?? effectivePointsToRedeem,
       pointsDiscountAmount: pointsDisc,
-      earnedPoints,
       appliedPromotionSummary: backendOrder?.appliedPromotionSummary || effectivePromoLabels.join('; ') || undefined,
-      vatAmount: 0,
       finalAmount: resolvedFinalAmount,
-      finalAmountInWords: '',
       paymentMethodText,
       paymentSplits: receiptSplits,
       cashTendered: cashTenderedVal,
       debtAmount: debtAmount > 0 ? debtAmount : undefined,
-      remainingDebt: debtAmount > 0 ? remainingDebt : undefined,
-      debtNote: resolvedDebtNote,
       giftStockWarning: backendOrder?.giftStockWarning || undefined,
     };
   };
@@ -1719,15 +2271,7 @@ export const PosCheckoutPage: FC = () => {
   ) => {
     const resolvedMethod: PaymentMethod = paymentMethodOverride ?? currentTab.paymentMethod;
     const isMixed = resolvedMethod === 'mixed';
-
-    let paymentMethodBackend = 'CASH';
-    if (resolvedMethod === 'vietqr') {
-      paymentMethodBackend = 'VIETQR';
-    } else if (resolvedMethod === 'debt') {
-      paymentMethodBackend = 'CREDIT';
-    } else if (isMixed) {
-      paymentMethodBackend = 'MIXED';
-    }
+    const paymentMethodBackend = PAYMENT_METHOD_TO_BE[resolvedMethod];
 
     const normalizedSplit = isMixed ? getSplitSummary(finalAmount) : null;
     let cashTenderedVal = finalAmount;
@@ -1743,28 +2287,7 @@ export const PosCheckoutPage: FC = () => {
       currentTab.customer?.id && isValidGuid(currentTab.customer.id) ? currentTab.customer.id : null;
     const totalOrderDiscount = orderDiscountAmount + couponDiscountAmount + pointsDeduction;
 
-    const purchasedItems = currentTab.cart.map((c) => {
-      const unitObj = c.product.unitPrices?.find((u) => u.unitName === c.unit || (c.unitId && u.unitId === c.unitId));
-      let resolvedUnitId: string | undefined;
-      if (c.unitId && isValidGuid(c.unitId)) {
-        resolvedUnitId = c.unitId;
-      } else if (unitObj?.unitId && isValidGuid(unitObj.unitId)) {
-        resolvedUnitId = unitObj.unitId;
-      }
-
-      return {
-        productId: c.matchedProductId || c.product.id,
-        quantity: c.quantity,
-        unitPrice: c.unitPrice,
-        discountAmount: (c.unitPrice - c.actualPrice) * c.quantity,
-        productName: c.product.name,
-        unitId: resolvedUnitId,
-        unitName: c.unit,
-        isGift: false,
-        batchId: c.batchId && isValidGuid(c.batchId) ? c.batchId : null,
-        expiryDate: c.expiryDate || undefined,
-      };
-    });
+    const purchasedItems = mapCartItemsToOrderDtos(currentTab.cart, true);
 
     const giftOrderItems = effectiveGiftItems.map((g) => ({
       productId: g.productId,
@@ -1804,6 +2327,7 @@ export const PosCheckoutPage: FC = () => {
       voucherDiscountAmount: couponDiscountAmount,
       pointsDiscountAmount: pointsDeduction,
       isPendingPayment,
+      holdOrderId: currentTab.holdOrderId || null,
     };
   };
 
@@ -1829,7 +2353,7 @@ export const PosCheckoutPage: FC = () => {
       showToast('Giỏ hàng đang trống! Vui lòng thêm sản phẩm trước khi tạo mã VietQR.', 'warning');
       return;
     }
-    const cartViolations = getCartStockViolations(currentTab.cart);
+    const cartViolations = getCartStockViolations(currentTab.cart, effectiveHeldBonusByKey);
     const firstViolation = Object.values(cartViolations)[0];
     if (firstViolation) {
       showToast(firstViolation.message, 'error');
@@ -1862,18 +2386,28 @@ export const PosCheckoutPage: FC = () => {
       return;
     }
 
-    // Kiểm tra đơn chờ thanh toán lưu trên tab còn hiệu lực (chưa hết hạn, đúng chi nhánh/ca & vẫn PendingPayment trên server - fix R13-BUG-01)
+    // Kiểm tra đơn chờ thanh toán lưu trên tab (tránh tạo đơn trùng nếu khách đã chuyển tiền ở nền!)
     if (pendingPaymentOrder) {
       const isPendingNotExpired = Boolean(pendingPaymentOrder.qrExpiresAtMs && pendingPaymentOrder.qrExpiresAtMs > Date.now());
       const isSameBranch = !pendingPaymentOrder.branchId || pendingPaymentOrder.branchId === activeBranch.id;
       const isSameShift = !pendingPaymentOrder.shiftId || pendingPaymentOrder.shiftId === (currentShift?.id ?? null);
       let isServerStillPending = false;
 
-      if (isPendingNotExpired && isSameBranch && isSameShift) {
+      if (isSameBranch && isSameShift) {
         try {
           const statusData = await posOrderApi.checkOrderPaymentStatus(pendingPaymentOrder.orderCode);
+          if (statusData?.isPaid) {
+            const hasUnrefundedOverpayment =
+              Math.max(0, Number(statusData.overpaidAmount ?? 0)) > 0 && !statusData.overpaidRefunded;
+            if (hasUnrefundedOverpayment) {
+              setIsVietQrOpen(true);
+            } else {
+              await executeCompleteCheckout(undefined, false);
+            }
+            return;
+          }
           const serverStatus = String(statusData?.status || '').toLowerCase();
-          isServerStillPending = serverStatus === 'pendingpayment' && !statusData?.isPaid;
+          isServerStillPending = isPendingNotExpired && serverStatus === 'pendingpayment';
         } catch {
           isServerStillPending = false;
         }
@@ -1906,8 +2440,16 @@ export const PosCheckoutPage: FC = () => {
     }
 
     try {
+      if (holdSyncTimerRef.current) {
+        window.clearTimeout(holdSyncTimerRef.current);
+        holdSyncTimerRef.current = null;
+      }
+      isCheckoutSubmittingRef.current = true;
       const payload = buildCreateOrderPayload(undefined, false, true, effectiveQrMethod);
       const heldOrder = await posOrderApi.createOrder(payload);
+      // BE đã chuyển holdOrderId sang đơn PendingPayment trong cùng transaction
+      syncedHoldSigByTabRef.current.delete(currentTab.id);
+      updateCurrentTab({ holdOrderId: undefined, heldQtyByKey: undefined });
       setPendingPaymentOrder({
         ...heldOrder,
         qrAmount: targetQrAmount,
@@ -1925,6 +2467,8 @@ export const PosCheckoutPage: FC = () => {
       );
     } catch (apiErr: unknown) {
       showToast('Không thể giữ kho chờ thanh toán: ' + extractPosApiError(apiErr, 'Lỗi hệ thống'), 'error');
+    } finally {
+      isCheckoutSubmittingRef.current = false;
     }
   };
 
@@ -1939,10 +2483,12 @@ export const PosCheckoutPage: FC = () => {
     }
   };
 
-  /** Hủy đơn chờ chuyển khoản VietQR (gọi PUT /api/v1/pos/orders/{id}/cancel) và hoàn 100% tồn kho về BranchStocks. */
+  /** Hủy đơn chờ chuyển khoản VietQR (chỉ đóng modal sau khi BE xác nhận hủy xong để giữ hiển thị lỗi nếu thất bại). */
   const handleCancelPendingVietQrPayment = async () => {
-    setIsVietQrOpen(false);
-    if (!pendingPaymentOrder) return;
+    if (!pendingPaymentOrder) {
+      setIsVietQrOpen(false);
+      return;
+    }
     const orderToCancel = pendingPaymentOrder;
     try {
       await posOrderApi.cancelOrder(orderToCancel.id, {
@@ -1951,12 +2497,9 @@ export const PosCheckoutPage: FC = () => {
         userRole: user?.role,
       });
       setPendingPaymentOrder(null);
+      setIsVietQrOpen(false);
       showToast(`Đã hủy đơn chờ ${orderToCancel.orderCode} và hoàn trả tồn kho về quầy!`, 'info');
-      if (isValidGuid(activeBranch.id)) {
-        posOrderApi.getAllProducts(activeBranch.id).then((fresh) => {
-          if (fresh && fresh.length > 0) setProducts(fresh);
-        }).catch(() => { });
-      }
+      refreshBranchProducts(activeBranch.id);
     } catch (err: unknown) {
       const statusCode = (err as { response?: { status?: number } })?.response?.status;
       const msg = extractPosApiError(
@@ -1971,16 +2514,13 @@ export const PosCheckoutPage: FC = () => {
         (statusCode === 403 && Boolean(orderToCancel.qrExpiresAtMs && orderToCancel.qrExpiresAtMs <= Date.now()));
       if (isStaleOrder) {
         setPendingPaymentOrder(null);
+        setIsVietQrOpen(false);
         showToast(`Đơn chờ ${orderToCancel.orderCode} đã hết hiệu lực hoặc đã bị hủy trước đó.`, 'info');
-        if (isValidGuid(activeBranch.id)) {
-          posOrderApi.getAllProducts(activeBranch.id).then((fresh) => {
-            if (fresh && fresh.length > 0) setProducts(fresh);
-          }).catch(() => { });
-        }
+        refreshBranchProducts(activeBranch.id);
         return;
       }
       showToast(msg, 'error');
-      console.warn('Cancel pending order error:', err);
+      throw err;
     }
   };
 
@@ -1995,7 +2535,6 @@ export const PosCheckoutPage: FC = () => {
       rethrowError?: boolean;
     }
   ): Promise<boolean> => {
-    let createdOrderId: string | undefined;
     let createdOrderCode: string | undefined;
 
     try {
@@ -2035,11 +2574,21 @@ export const PosCheckoutPage: FC = () => {
           throw confirmErr;
         }
       } else {
-        const payload = buildCreateOrderPayload(debtNote, managerBypass, false);
-        backendOrder = await posOrderApi.createOrder(payload);
+        if (holdSyncTimerRef.current) {
+          window.clearTimeout(holdSyncTimerRef.current);
+          holdSyncTimerRef.current = null;
+        }
+        isCheckoutSubmittingRef.current = true;
+        try {
+          const payload = buildCreateOrderPayload(debtNote, managerBypass, false);
+          backendOrder = await posOrderApi.createOrder(payload);
+        } finally {
+          isCheckoutSubmittingRef.current = false;
+        }
+        syncedHoldSigByTabRef.current.delete(currentTab.id);
+        updateCurrentTab({ holdOrderId: undefined, heldQtyByKey: undefined });
       }
 
-      createdOrderId = backendOrder.id;
       createdOrderCode = backendOrder.orderCode;
 
       let addedDebt = 0;
@@ -2066,32 +2615,14 @@ export const PosCheckoutPage: FC = () => {
         updateCurrentTab({ customer: updatedCustomer });
       }
 
-      const receipt = buildReceiptData(debtNote, backendOrder);
-      if (createdOrderId) {
-        receipt.orderId = createdOrderId;
-      }
+      const receipt = buildReceiptData(backendOrder);
       if (createdOrderCode) {
         receipt.orderCode = createdOrderCode;
       }
       setReceiptData(receipt);
+      setIsReceiptModalOpen(true);
 
-      // Chỉ tự động gửi lệnh in trực tiếp nếu người dùng bật tùy chọn autoPrint
-      if (autoPrint) {
-        posOrderApi.printDirect(receipt).then((res) => {
-          if (res.success) {
-            showToast(
-              backendOrder.giftStockWarning
-                ? `Đã thanh toán & in đơn ${receipt.orderCode} (${backendOrder.giftStockWarning})`
-                : `Đã thanh toán đơn ${receipt.orderCode} & in trực tiếp ra máy in POS-58!`
-            );
-          } else {
-            window.setTimeout(() => {
-              printThermalElementById('pos-receipt-print-area', `Hóa đơn ${receipt.orderCode}`);
-            }, 150);
-            showToast(`Đã thanh toán đơn ${receipt.orderCode} & mở hộp thoại in!`);
-          }
-        });
-      } else if (backendOrder.giftStockWarning) {
+      if (backendOrder.giftStockWarning) {
         showToast(`Đã thanh toán đơn ${receipt.orderCode}. Lưu ý: ${backendOrder.giftStockWarning}`, 'info');
       } else {
         showToast(`Đã thanh toán thành công đơn hàng ${receipt.orderCode}!`);
@@ -2116,13 +2647,7 @@ export const PosCheckoutPage: FC = () => {
       checkShiftStatus();
 
       // Cập nhật lại danh mục sản phẩm và tồn kho tức thì sau khi trừ kho FEFO
-      if (isValidGuid(activeBranch.id)) {
-        posOrderApi.getAllProducts(activeBranch.id).then((fresh) => {
-          if (fresh && fresh.length > 0) {
-            setProducts(fresh);
-          }
-        }).catch(() => { });
-      }
+      refreshBranchProducts(activeBranch.id);
 
       // Làm mới danh sách khách hàng (số dư điểm tích lũy & công nợ mới nhất) sau khi chốt đơn
       posOrderApi.getAllCustomers().then((freshCustomers) => {
@@ -2131,7 +2656,6 @@ export const PosCheckoutPage: FC = () => {
         }
       }).catch(() => { });
 
-      setIsReceiptModalOpen(true);
       return true;
     } catch (apiErr: unknown) {
       if (options?.rethrowError) {
@@ -2186,7 +2710,7 @@ export const PosCheckoutPage: FC = () => {
       showToast('Giỏ hàng đang trống! Vui lòng thêm sản phẩm trước khi thanh toán.', 'warning');
       return;
     }
-    const cartViolations = getCartStockViolations(currentTab.cart);
+    const cartViolations = getCartStockViolations(currentTab.cart, effectiveHeldBonusByKey);
     const firstViolation = Object.values(cartViolations)[0];
     if (firstViolation) {
       showToast(firstViolation.message, 'error');
@@ -2626,7 +3150,7 @@ export const PosCheckoutPage: FC = () => {
           },
         };
       });
-      const violations = getCartStockViolations(proposedCart);
+      const violations = getCartStockViolations(proposedCart, effectiveHeldBonusByKey);
       if (violations[inventoryLookupCartItemId]) {
         showToast(violations[inventoryLookupCartItemId].message, 'error');
         return;
@@ -2660,6 +3184,7 @@ export const PosCheckoutPage: FC = () => {
   /** Đóng modal hóa đơn sau khi thanh toán xong và làm mới giỏ hàng cho đơn tiếp theo. */
   const handleCloseReceiptModal = () => {
     setIsReceiptModalOpen(false);
+    syncedHoldSigByTabRef.current.delete(currentTab.id);
     updateCurrentTab({
       cart: [],
       customer: null,
@@ -2670,11 +3195,13 @@ export const PosCheckoutPage: FC = () => {
       cashTendered: 0,
       paymentMethod: 'cash',
       splitPayment: undefined,
+      holdOrderId: undefined,
+      heldQtyByKey: undefined,
     });
   };
 
   // ── 6. Dữ liệu hiển thị & JSX ───────────────────────────────────────────────
-  const cartStockViolations = getCartStockViolations(currentTab.cart);
+  const cartStockViolations = getCartStockViolations(currentTab.cart, effectiveHeldBonusByKey);
   const totalItemQuantity = currentTab.cart.reduce((sum, item) => sum + item.quantity, 0);
   // Xác định lý do chặn bán hàng và tiêu đề banner trạng thái ca bằng if/else rõ ràng
   let shiftBlockedReason: string | undefined;
@@ -2710,6 +3237,7 @@ export const PosCheckoutPage: FC = () => {
       return sum + Math.max(0, Number(item.quantity) || 0) * resolveCartItemConversionRate(item);
     }, 0);
 
+    const heldProdBonus = Math.max(0, Number(effectiveHeldBonusByKey?.[ctx.product.id]) || 0);
     if (ctx.batchContext?.batchId) {
       const sameBatchInCart = currentTab.cart.reduce((sum, item) => {
         if (item.id.startsWith('manual-')) return sum;
@@ -2717,16 +3245,24 @@ export const PosCheckoutPage: FC = () => {
         return sum + Math.max(0, Number(item.quantity) || 0) * resolveCartItemConversionRate(item);
       }, 0);
       const otherBatchesInCart = Math.max(0, allProdInCart - sameBatchInCart);
-      const rawBatchAvail = ctx.batchContext.availableQty ?? ctx.product.quantityOnHand;
-      const cappedAvail = Math.min(rawBatchAvail, Math.max(0, ctx.product.quantityOnHand - otherBatchesInCart));
+      const heldBatchBonus = Math.max(0, Number(effectiveHeldBonusByKey?.[`${ctx.product.id}::${ctx.batchContext.batchId}`]) || 0);
+      const effectiveProdStock = ctx.product.quantityOnHand + heldProdBonus;
+      const rawBatchAvail = (ctx.batchContext.availableQty ?? ctx.product.quantityOnHand) + heldBatchBonus;
+      const cappedAvail = Math.min(rawBatchAvail, Math.max(0, effectiveProdStock - otherBatchesInCart));
       return {
         effectiveBatchContext: { ...ctx.batchContext, availableQty: cappedAvail },
         alreadyInCartBaseQty: sameBatchInCart,
       };
     }
 
-    return { effectiveBatchContext: ctx.batchContext, alreadyInCartBaseQty: allProdInCart };
-  }, [unitSelectContext, currentTab.cart]);
+    return {
+      effectiveBatchContext:
+        heldProdBonus > 0
+          ? { ...ctx.batchContext, availableQty: ctx.product.quantityOnHand + heldProdBonus }
+          : ctx.batchContext,
+      alreadyInCartBaseQty: allProdInCart,
+    };
+  }, [unitSelectContext, currentTab.cart, effectiveHeldBonusByKey]);
 
   return (
     <div className="pos-page-wrapper">
@@ -2882,6 +3418,7 @@ export const PosCheckoutPage: FC = () => {
             orderNote={currentTab.note}
             onOrderNoteChange={(note) => updateCurrentTab({ note })}
             stockViolations={cartStockViolations}
+            heldBonusByKey={effectiveHeldBonusByKey}
           />
         </div>
 
@@ -2899,6 +3436,7 @@ export const PosCheckoutPage: FC = () => {
               onSelectCustomer={(cust) => updateCurrentTab({ customer: cust })}
               onOpenAddCustomerModal={() => setIsAddCustomerOpen(true)}
               customerSearchList={customers}
+              onClose={() => setIsCatalogModalOpen(false)}
             />
           ) : (
             <PosPaymentPanel
@@ -3233,9 +3771,10 @@ export const PosCheckoutPage: FC = () => {
       <VietQrModal
         isOpen={isVietQrOpen}
         branchId={activeBranch.id}
-        orderCode={pendingPaymentOrder?.orderCode || `HD${Math.floor(100000 + Math.random() * 900000)}`}
+        orderCode={pendingPaymentOrder?.orderCode || ''}
         amount={pendingPaymentOrder?.qrAmount ?? pendingPaymentOrder?.finalAmount ?? finalAmount}
         expiresAtMs={pendingPaymentOrder?.qrExpiresAtMs}
+        realtimePaymentEvent={realtimePaymentEvent}
         onClose={handleDismissVietQrModal}
         onCancelOrder={pendingPaymentOrder ? handleCancelPendingVietQrPayment : undefined}
         onConfirmAndPrint={async () => {

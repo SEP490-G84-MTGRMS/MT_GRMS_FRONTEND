@@ -6,6 +6,8 @@ vi.mock('../../../api/httpClient', () => ({
   httpClient: {
     get: vi.fn(),
     post: vi.fn(),
+    put: vi.fn(),
+    delete: vi.fn(),
   },
 }));
 
@@ -174,6 +176,41 @@ describe('posOrderApi Integration Tests', () => {
           }),
         })
       );
+    });
+  });
+
+  describe('POS Hold Tabs API (Status=Draft)', () => {
+    it('getHoldOrders fetches active hold tabs for branch', async () => {
+      vi.mocked(httpClient.get).mockResolvedValueOnce({
+        data: { data: [{ id: 'hold-1', tabName: 'Hóa đơn 1', items: [] }] },
+      } as never);
+
+      const res = await posOrderApi.getHoldOrders('branch-1');
+
+      expect(httpClient.get).toHaveBeenCalledWith('/v1/pos/hold-orders', {
+        params: { branchId: 'branch-1' },
+        signal: undefined,
+      });
+      expect(res).toHaveLength(1);
+      expect(res[0].id).toBe('hold-1');
+    });
+
+    it('saveHoldOrder puts payload and releaseHoldOrder deletes hold', async () => {
+      vi.mocked(httpClient.put).mockResolvedValueOnce({
+        data: { data: { id: 'hold-2', tabName: 'Hóa đơn 2', items: [] } },
+      } as never);
+      vi.mocked(httpClient.delete).mockResolvedValueOnce({ data: {} } as never);
+
+      const saved = await posOrderApi.saveHoldOrder({
+        branchId: 'branch-1',
+        tabName: 'Hóa đơn 2',
+        items: [{ productId: 'prod-1', quantity: 2, unitPrice: 10000 }],
+      });
+      expect(saved?.id).toBe('hold-2');
+      expect(httpClient.put).toHaveBeenCalledWith('/v1/pos/hold-orders', expect.objectContaining({ branchId: 'branch-1' }));
+
+      await posOrderApi.releaseHoldOrder('hold-2');
+      expect(httpClient.delete).toHaveBeenCalledWith('/v1/pos/hold-orders/hold-2');
     });
   });
 });

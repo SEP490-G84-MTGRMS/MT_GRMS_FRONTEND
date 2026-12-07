@@ -494,15 +494,15 @@ export function FinanceAccountsSettingsPage() {
 
   return (
     <div className="fa-settings">
-      <div className="so-list-header" style={{ marginBottom: 12 }}>
-        <h1 className="so-list-title">Tài khoản &amp; Két quỹ</h1>
+      <div className="so-list-header" style={{ marginBottom: 10 }}>
+        <h1 className="so-list-title">Tài khoản &amp; két quỹ</h1>
         <div className="so-list-header-actions">
           <button
             type="button"
             className="fa-primary"
             onClick={() => openCreate(tab === 'drawers' ? 'Till' : 'Bank')}
           >
-            <Plus size={17} /> Thêm tài khoản / két
+            <Plus size={15} /> {tab === 'drawers' ? 'Thêm két quỹ' : 'Thêm tài khoản'}
           </button>
         </div>
       </div>

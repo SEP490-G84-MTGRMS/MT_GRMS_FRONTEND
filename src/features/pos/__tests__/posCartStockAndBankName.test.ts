@@ -68,6 +68,56 @@ describe('POS Cart Real-Time Stock Validation & Bank Display Name', () => {
     expect(Object.keys(getCartStockViolations([item]))).toHaveLength(0);
   });
 
+  it('counts current tab held stock bonus so own held items are not self-blocked', () => {
+    const product = makeProduct({ quantityOnHand: 0 });
+    const itemWithinHold = makeCartItem({ product, quantity: 3 });
+    expect(Object.keys(getCartStockViolations([itemWithinHold], { 'prod-1': 3 }))).toHaveLength(0);
+
+    const itemExceedsHold = makeCartItem({ product, quantity: 4 });
+    const violations = getCartStockViolations([itemExceedsHold], { 'prod-1': 3 });
+    expect(violations[itemExceedsHold.id]).toBeDefined();
+    expect(violations[itemExceedsHold.id].maxUnitsForLine).toBe(3);
+
+    // Máy khác (không giữ hàng -> heldBonus = 0) phải bị chặn ngay
+    const otherMachineViolations = getCartStockViolations([itemWithinHold]);
+    expect(otherMachineViolations[itemWithinHold.id]).toBeDefined();
+  });
+
+  it('blocks cashier A from increasing 5 -> 6 after cashier B holds the last 5 of 10 stock (caps max at 5)', () => {
+    // Kho ban đầu 10: A giữ 5 + B giữ 5 -> DB còn 0, Máy A có heldQtyByKey = { prod-1: 5 }
+    const productAfterBHeld = makeProduct({ quantityOnHand: 0 });
+    const cashierACartAt5 = makeCartItem({ product: productAfterBHeld, quantity: 5 });
+    expect(Object.keys(getCartStockViolations([cashierACartAt5], { 'prod-1': 5 }))).toHaveLength(0);
+
+    // Khi A bấm tăng 5 -> 6, vi phạm phải báo tối đa 5 để FE chốt về 5 và không gửi Hold lỗi lên BE
+    const cashierACartAt6 = makeCartItem({ product: productAfterBHeld, quantity: 6 });
+    const violations = getCartStockViolations([cashierACartAt6], { 'prod-1': 5 });
+    expect(violations[cashierACartAt6.id]).toBeDefined();
+    expect(violations[cashierACartAt6.id].maxUnitsForLine).toBe(5);
+    expect(violations[cashierACartAt6.id].message).toContain('tối đa 5');
+  });
+
+  it('preserves decimal maxUnitsForLine for sellRawByWeight products', () => {
+    const weightedProduct = makeProduct({
+      id: 'prod-meat',
+      name: 'Thịt bò',
+      baseUnit: 'Kg',
+      quantityOnHand: 2.5,
+      sellRawByWeight: true,
+      unitPrices: [{ unitId: 'u-kg', unitName: 'Kg', price: 250000, conversionRate: 1 }],
+    });
+    const overLine = makeCartItem({
+      id: 'prod-meat',
+      product: weightedProduct,
+      unit: 'Kg',
+      unitId: 'u-kg',
+      quantity: 3,
+    });
+    const violations = getCartStockViolations([overLine]);
+    expect(violations[overLine.id]).toBeDefined();
+    expect(violations[overLine.id].maxUnitsForLine).toBe(2.5);
+  });
+
   it('resolves readable bank display names instead of raw bank codes', () => {
     expect(resolveBankDisplayName('TPB', 'TPB')).toBe('TPBank');
     expect(resolveBankDisplayName('TPB', null)).toBe('TPBank');

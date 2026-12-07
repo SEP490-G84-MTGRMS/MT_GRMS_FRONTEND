@@ -1,11 +1,22 @@
 import { useState, useRef, useEffect, type FC } from 'react';
-import { Award, Save } from 'lucide-react';
+import { Save } from 'lucide-react';
 import { AdminToast, type ToastState } from '../../admin/components';
 import { LoyaltyConfigForm } from '../components/loyalty/LoyaltyConfigForm';
-import { promotionApi } from '../api/promotionApi';
-import { INITIAL_LOYALTY_CONFIG } from '../mock/promotionMockData';
+import { promotionApi, extractPromotionApiError } from '../api/promotionApi';
 import type { LoyaltySystemConfig } from '../types/promotion.types';
 import '../promotion.css';
+
+const DEFAULT_LOYALTY_CONFIG: LoyaltySystemConfig = {
+  isEnabled: true,
+  earningRateAmount: 10000,
+  earningPoints: 1,
+  redemptionRatePoints: 1,
+  redemptionRateAmount: 1000,
+  minRedemptionPoints: 20,
+  pointsExpiryMonths: 12,
+  maxRedemptionPercent: 50,
+  allowPointsWithPromotions: false,
+};
 
 function validateLoyaltyConfig(config: LoyaltySystemConfig): string[] {
   const errors: string[] = [];
@@ -35,7 +46,7 @@ function validateLoyaltyConfig(config: LoyaltySystemConfig): string[] {
 }
 
 export const LoyaltyConfigPage: FC = () => {
-  const [config, setConfig] = useState<LoyaltySystemConfig>(INITIAL_LOYALTY_CONFIG);
+  const [config, setConfig] = useState<LoyaltySystemConfig>(DEFAULT_LOYALTY_CONFIG);
   const [isSaving, setIsSaving] = useState(false);
   const [validationErrors, setValidationErrors] = useState<string[]>([]);
   const [toast, setToast] = useState<ToastState | null>(null);
@@ -109,28 +120,15 @@ export const LoyaltyConfigPage: FC = () => {
         allowPointsWithPromotions: config.allowPointsWithPromotions,
       });
       showToast('Đã lưu thành công chính sách tích điểm & đổi thưởng!');
-    } catch (err: any) {
-      const msg =
-        err?.response?.data?.message ||
-        err?.response?.data?.detail ||
-        'Lỗi khi lưu cấu hình tích điểm';
-      showToast(msg, 'error');
+    } catch (err: unknown) {
+      showToast(extractPromotionApiError(err, 'Lỗi khi lưu cấu hình tích điểm'), 'error');
     } finally {
       setIsSaving(false);
     }
   };
 
   return (
-    <div
-      className="promotion-page"
-      style={{
-        width: '100%',
-        display: 'flex',
-        flexDirection: 'column',
-        minHeight: 0,
-        flex: 1,
-      }}
-    >
+    <div className="promotion-page loyalty-page">
       {toast && (
         <AdminToast
           toast={toast}
@@ -141,34 +139,30 @@ export const LoyaltyConfigPage: FC = () => {
         />
       )}
 
-      <div className="so-list-header" style={{ marginBottom: 12 }}>
-        <h1 className="so-list-title" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <Award className="w-5 h-5" style={{ color: '#0f766e' }} />
-          <span>Thiết Lập Tích Điểm &amp; Đổi Thưởng</span>
-        </h1>
+      <div className="so-list-header loyalty-header">
+        <h1 className="so-list-title">Thiết lập tích điểm</h1>
 
-        <div className="loyalty-header-right-actions">
+        <div className="loyalty-header-actions">
           <button
             type="button"
             role="switch"
             aria-checked={config.isEnabled}
-            aria-label={config.isEnabled ? 'Tích điểm: Đang bật' : 'Tích điểm: Tắt'}
-            className={`loyalty-switch-pill ${config.isEnabled ? 'active' : 'inactive'}`}
+            aria-label={config.isEnabled ? 'Tích điểm: Đang bật' : 'Tích điểm: Đang tắt'}
+            className={`loyalty-toggle ${config.isEnabled ? 'is-on' : ''}`}
             onClick={handleToggleEnable}
-            title={config.isEnabled ? 'Nhấp để tạm ngưng tích điểm' : 'Nhấp để kích hoạt tích điểm'}
           >
-            <span className="loyalty-switch-status-text">
-              {config.isEnabled ? 'Tích điểm: Đang bật' : 'Tích điểm: Tắt'}
+            <span className={`loyalty-toggle-track ${config.isEnabled ? 'is-on' : ''}`}>
+              <span className="loyalty-toggle-thumb" />
             </span>
-            <span className={`switch-track switch-track-sm ${config.isEnabled ? 'switch-active' : ''}`}>
-              <span className="switch-thumb switch-thumb-sm" />
+            <span className="loyalty-toggle-label">
+              {config.isEnabled ? 'Đang bật' : 'Đang tắt'}
             </span>
           </button>
 
           <button
             type="button"
             onClick={handleSaveConfig}
-            className="btn-primary-pill loyalty-save-btn-top"
+            className="loyalty-save-btn"
             disabled={isSaving}
           >
             <Save size={15} />
@@ -178,27 +172,24 @@ export const LoyaltyConfigPage: FC = () => {
       </div>
 
       <div className="loyalty-page-wrapper">
-        <div style={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto' }}>
-          {validationErrors.length > 0 && (
-            <div role="alert" className="promo-validation-summary">
-              <strong>Vui lòng kiểm tra lại thiết lập tích điểm:</strong>
-              <ul>
-                {validationErrors.map((error) => (
-                  <li key={error}>{error}</li>
-                ))}
-              </ul>
-            </div>
-          )}
+        {validationErrors.length > 0 && (
+          <div role="alert" className="promo-validation-summary">
+            <strong>Vui lòng kiểm tra lại thiết lập:</strong>
+            <ul>
+              {validationErrors.map((error) => (
+                <li key={error}>{error}</li>
+              ))}
+            </ul>
+          </div>
+        )}
 
-          <LoyaltyConfigForm
-            config={config}
-            onChange={(nextConfig) => {
-              setConfig(nextConfig);
-              if (validationErrors.length > 0) setValidationErrors([]);
-            }}
-            onSave={handleSaveConfig}
-          />
-        </div>
+        <LoyaltyConfigForm
+          config={config}
+          onChange={(nextConfig) => {
+            setConfig(nextConfig);
+            if (validationErrors.length > 0) setValidationErrors([]);
+          }}
+        />
       </div>
     </div>
   );
