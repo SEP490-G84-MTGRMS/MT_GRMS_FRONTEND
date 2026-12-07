@@ -21,7 +21,6 @@ import { CashbookDetailModal } from '../components/CashbookDetailModal';
 import { AdminToast, type ToastState } from '../../admin/components/common/AdminToast';
 import {
   formatVnd,
-  getStoredBranch,
   getThisMonthRange,
   type CashbookDraftFilter,
 } from '../utils/cashbookFormatters';
@@ -46,7 +45,7 @@ interface VoucherDialogState {
  * - Giao diện chia 3 tầng gọn gàng (số dư các quỹ xem tập trung tại trang Tổng quan Tài chính):
  *   1. Tiêu đề + cụm nút thao tác nghiệp vụ (CashbookHeaderActions)
  *   2. Thanh lọc 1 dòng (CashbookFilterBar)
- *   3. Bảng sổ cái 7 cột + phân trang (CashbookLedgerTable)
+ *   3. Bảng sổ cái 6 cột + phân trang (CashbookLedgerTable)
  */
 export const CashbookPage: FC = () => {
   const storeActiveBranch = useActiveBranchStore((s) => s.activeBranch);
@@ -73,7 +72,7 @@ export const CashbookPage: FC = () => {
   const [appliedFilter, setAppliedFilter] = useState<CashbookAppliedFilter>(() => {
     const sessionBranch = useActiveBranchStore.getState().activeBranch ?? readSessionActiveBranch();
     return {
-      branchId: urlBranchId || sessionBranch?.id || getStoredBranch().id || 'ALL',
+      branchId: urlBranchId || sessionBranch?.id || 'ALL',
       ...draftFilter,
     };
   });
@@ -157,7 +156,7 @@ export const CashbookPage: FC = () => {
     setActiveFund('ALL');
     setDraftFilter(resetDraft);
     const activeBranchId =
-      urlBranchId || storeActiveBranch?.id || readSessionActiveBranch()?.id || getStoredBranch().id || 'ALL';
+      urlBranchId || storeActiveBranch?.id || readSessionActiveBranch()?.id || 'ALL';
     setAppliedFilter({ branchId: activeBranchId, ...resetDraft });
     setPageIndex(1);
   };
@@ -243,7 +242,7 @@ export const CashbookPage: FC = () => {
         </div>
       )}
 
-      {/* 4. Bảng chứng từ Sổ quỹ 7 cột + phân trang */}
+      {/* 3. Bảng chứng từ Sổ quỹ 6 cột + phân trang */}
       <CashbookLedgerTable
         transactions={transactions}
         totalItems={totalItems}
@@ -258,7 +257,7 @@ export const CashbookPage: FC = () => {
         onViewDetail={setDetailTx}
       />
 
-      {/* 5. Các hộp thoại nghiệp vụ (chỉ mount nội dung khi mở) */}
+      {/* 4. Các hộp thoại nghiệp vụ (chỉ mount nội dung khi mở) */}
       <CashVoucherDialog
         isOpen={Boolean(voucherDialog)}
         mode={voucherDialog?.mode ?? 'PAYMENT'}

@@ -11,7 +11,7 @@ import type {
   UpdateTaxProfileRequest,
 } from '../types/householdTax';
 
-export const taxQueryKeys = {
+const taxQueryKeys = {
   profile: ['tax', 'profile'] as const,
   summary: (year: number) => ['tax', 'summary', year] as const,
   revenueBook: (query: TaxRevenueBookQuery) => ['tax', 'revenue-book', query] as const,

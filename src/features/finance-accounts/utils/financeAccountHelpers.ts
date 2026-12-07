@@ -41,20 +41,6 @@ export function createInitialAccountForm(
   };
 }
 
-/** Đọc chi nhánh đang chọn từ localStorage (đồng bộ với thanh điều hướng trên cùng) */
-export function readStoredActiveBranch(): { id: string; name: string } {
-  try {
-    const stored = localStorage.getItem('mtgrms_active_branch');
-    if (stored) {
-      const parsed = JSON.parse(stored);
-      return { id: parsed.id || 'ALL', name: parsed.name || 'Toàn hệ thống' };
-    }
-  } catch {
-    // Bỏ qua nếu dữ liệu lưu cục bộ bị hỏng
-  }
-  return { id: 'ALL', name: 'Toàn hệ thống' };
-}
-
 /** Định dạng thời điểm UTC từ Backend sang giờ Việt Nam (Asia/Ho_Chi_Minh) */
 export function formatVnDateTime(dateStr: string | null | undefined): string {
   if (!dateStr) return '—';

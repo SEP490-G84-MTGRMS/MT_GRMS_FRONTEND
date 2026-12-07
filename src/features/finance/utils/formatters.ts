@@ -29,31 +29,6 @@ export function formatMoney(amount: number | null | undefined): string {
 }
 
 /**
- * Formats a numeric amount to compact Vietnamese representation.
- * Example: 14250000 -> "14,25 triệu", 1417500000 -> "1,42 tỷ"
- */
-export function formatCompactMoney(amount: number): string {
-  const isNegative = amount < 0;
-  const abs = Math.abs(amount);
-
-  let formatted = '';
-  if (abs >= 1_000_000_000) {
-    const val = (abs / 1_000_000_000).toFixed(2).replace('.', ',');
-    formatted = `${val.replace(/,00$/, '')} tỷ`;
-  } else if (abs >= 1_000_000) {
-    const val = (abs / 1_000_000).toFixed(2).replace('.', ',');
-    formatted = `${val.replace(/,00$/, '')} triệu`;
-  } else if (abs >= 1_000) {
-    const val = (abs / 1_000).toFixed(1).replace('.', ',');
-    formatted = `${val.replace(/,0$/, '')} nghìn`;
-  } else {
-    formatted = `${abs}đ`;
-  }
-
-  return isNegative ? `−${formatted}` : formatted;
-}
-
-/**
  * Formats a Date object or ISO string to `dd/mm/yyyy`.
  */
 export function formatDate(date: string | Date | null | undefined): string {
@@ -65,74 +40,4 @@ export function formatDate(date: string | Date | null | undefined): string {
   const month = (d.getMonth() + 1).toString().padStart(2, '0');
   const year = d.getFullYear();
   return `${day}/${month}/${year}`;
-}
-
-/**
- * Converts a number to Vietnamese words.
- * Used under MoneyInput as a Poka-yoke error prevention mechanism.
- */
-export function numberToWordsVietnamese(num: number): string {
-  if (num === 0) return 'Không đồng';
-  if (!num || isNaN(num)) return '';
-
-  const isNegative = num < 0;
-  let abs = Math.abs(Math.round(num));
-
-  const units = ['', 'nghìn', 'triệu', 'tỷ', 'nghìn tỷ', 'triệu tỷ'];
-  const digits = [
-    'không',
-    'một',
-    'hai',
-    'ba',
-    'bốn',
-    'năm',
-    'sáu',
-    'bảy',
-    'tám',
-    'chín',
-  ];
-
-  function readGroupOfThree(n: number, isHighest: boolean): string {
-    const hundreds = Math.floor(n / 100);
-    const tens = Math.floor((n % 100) / 10);
-    const ones = n % 10;
-    let res = '';
-
-    if (hundreds > 0 || !isHighest) {
-      res += `${digits[hundreds]} trăm `;
-    }
-
-    if (tens > 1) {
-      res += `${digits[tens]} mươi `;
-      if (ones === 1) res += 'mốt ';
-      else if (ones === 5) res += 'lăm ';
-      else if (ones > 0) res += `${digits[ones]} `;
-    } else if (tens === 1) {
-      res += 'mười ';
-      if (ones === 5) res += 'lăm ';
-      else if (ones > 0) res += `${digits[ones]} `;
-    } else if (tens === 0 && ones > 0) {
-      if (hundreds > 0 || !isHighest) res += 'lẻ ';
-      res += `${digits[ones]} `;
-    }
-
-    return res.trim();
-  }
-
-  let words = '';
-  let groupIdx = 0;
-
-  while (abs > 0) {
-    const threeDigits = abs % 1000;
-    if (threeDigits > 0) {
-      const isHighest = Math.floor(abs / 1000) === 0;
-      const groupText = readGroupOfThree(threeDigits, isHighest);
-      words = `${groupText} ${units[groupIdx]} ${words}`.trim();
-    }
-    abs = Math.floor(abs / 1000);
-    groupIdx++;
-  }
-
-  words = words.charAt(0).toUpperCase() + words.slice(1);
-  return `${isNegative ? 'Âm ' : ''}${words.trim()} đồng`;
 }

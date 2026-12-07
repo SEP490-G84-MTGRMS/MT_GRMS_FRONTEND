@@ -373,136 +373,6 @@
   color: #64748B;
 }
 
-/* ── Threshold Ruler ── */
-.tax-threshold-card {
-  background: #FFFFFF;
-  border: 1px solid #E2E8F0;
-  border-radius: 14px;
-  padding: 16px 20px;
-}
-
-.tax-threshold-header {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 10px;
-}
-
-.tax-threshold-title {
-  font-size: 0.94rem;
-  font-weight: 750;
-  color: #0F172A;
-}
-
-.tax-threshold-badge {
-  padding: 4px 10px;
-  border-radius: 999px;
-  font-size: 0.75rem;
-  font-weight: 700;
-}
-
-.tax-threshold-badge.badge-teal {
-  background: #ECFDF5;
-  color: #047857;
-}
-
-.tax-threshold-badge.badge-orange {
-  background: #FFF7ED;
-  color: #C2410C;
-}
-
-.tax-threshold-badge.badge-red {
-  background: #FEF2F2;
-  color: #B91C1C;
-}
-
-.tax-threshold-metrics {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 0.82rem;
-  color: #475569;
-  margin-bottom: 14px;
-}
-
-.threshold-ruler {
-  margin-bottom: 14px;
-}
-
-.threshold-track {
-  position: relative;
-  height: 10px;
-  border-radius: 999px;
-  background: #E2E8F0;
-  overflow: visible;
-}
-
-.threshold-fill {
-  height: 100%;
-  border-radius: 999px;
-  background: linear-gradient(90deg, #0F766E, #14B8A6);
-  transition: width 0.25s ease;
-}
-
-.threshold-fill.warn {
-  background: linear-gradient(90deg, #EA580C, #F59E0B);
-}
-
-.threshold-fill.danger {
-  background: linear-gradient(90deg, #DC2626, #EF4444);
-}
-
-.threshold-marker {
-  position: absolute;
-  top: -4px;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: #FFFFFF;
-  border: 3px solid #0F766E;
-  transform: translateX(-50%);
-}
-
-.threshold-marker-label {
-  position: absolute;
-  top: -22px;
-  left: 50%;
-  transform: translateX(-50%);
-  font-size: 0.7rem;
-  font-weight: 700;
-  color: #0F172A;
-  white-space: nowrap;
-}
-
-.threshold-labels {
-  display: flex;
-  justify-content: space-between;
-  margin-top: 6px;
-  font-size: 0.72rem;
-  color: #64748B;
-}
-
-.tax-threshold-alert {
-  display: flex;
-  gap: 10px;
-  align-items: flex-start;
-  padding: 10px 14px;
-  border-radius: 10px;
-}
-
-.tax-threshold-alert.alert-teal {
-  background: #F0FDFA;
-  border: 1px solid #CCFBF1;
-}
-
-.tax-threshold-alert.alert-danger {
-  background: #FEF2F2;
-  border: 1px solid #FECACA;
-}
-
 /* ── Banners & Alerts ── */
 .tax-warning-banner,
 .tax-info-banner,
@@ -653,11 +523,6 @@
   text-align: right;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-}
-
-.tax-data-table tr.is-excluded {
-  background: #F8FAFC;
-  color: #94A3B8;
 }
 
 .tax-empty-cell,
@@ -964,14 +829,6 @@
 
 .text-amber {
   color: #D97706;
-}
-
-.text-red {
-  color: #DC2626;
-}
-
-.text-orange {
-  color: #EA580C;
 }
 
 .req {

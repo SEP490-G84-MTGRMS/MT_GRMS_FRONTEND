@@ -14,7 +14,7 @@ export interface CashbookDraftFilter {
 }
 
 /** Nhãn và cờ màu sắc hiển thị phân loại thuế HKD ở cột bảng và hộp thoại chi tiết. */
-export interface TaxBadgeMeta {
+interface TaxBadgeMeta {
   badgeLabel: string;
   detailLabel: string;
   isCountedInTax: boolean;
@@ -61,20 +61,6 @@ export function getThisMonthRange(): { startDate: string; endDate: string } {
     startDate: `${year}-${mm}-01`,
     endDate: `${year}-${mm}-${String(lastDay).padStart(2, '0')}`,
   };
-}
-
-/** Đọc chi nhánh đang chọn từ thanh điều hướng topbar (lưu trong localStorage). */
-export function getStoredBranch(): { id: string; name: string } {
-  try {
-    const raw = localStorage.getItem('mtgrms_active_branch');
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (parsed?.id) return { id: parsed.id, name: parsed.name || parsed.id };
-    }
-  } catch {
-    // Bỏ qua nếu dữ liệu lưu cục bộ không hợp lệ
-  }
-  return { id: 'ALL', name: 'Toàn hệ thống' };
 }
 
 /** Quy đổi cờ tính thuế HKD sang đúng 2 nhãn gọn trên bảng và chi tiết phiếu. */
