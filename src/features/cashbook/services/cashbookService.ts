@@ -16,7 +16,7 @@ import { generateUuidV7 } from '../../../utils/uuid';
 // 1. KIỂU DỮ LIỆU RESPONSE TỪ BACKEND (khớp 1-1 với CashbookDtos.cs)
 // =============================================================================
 
-export interface BackendCashbookEntryResponse {
+interface BackendCashbookEntryResponse {
   id: string;
   entryCode: string;
   accountId: string;
@@ -43,7 +43,7 @@ export interface BackendCashbookEntryResponse {
   reversedEntryId?: string | null;
 }
 
-export interface BackendCashAccountResponse {
+interface BackendCashAccountResponse {
   id: string;
   branchId?: string | null;
   branchName: string;
@@ -144,7 +144,6 @@ function mapBackendEntryToLedgerTransaction(
 
 /**
  * Đóng gói bộ lọc của giao diện thành query string đúng định dạng Backend GET /cashbook/entries.
- * Dùng chung cho cả tải bảng phân trang lẫn Xuất Excel toàn kỳ để kết quả khớp nhau 100%.
  */
 function buildEntriesQueryParams(
   params: CashbookFilterParams,
@@ -196,7 +195,7 @@ function buildVoucherPayload(dto: CreateVoucherDTO): Record<string, unknown> {
 }
 
 // =============================================================================
-// 4. LỚP SERVICE GIAO TIẾP API BACKEND (/api/cashbook/*)
+// 3. LỚP SERVICE GIAO TIẾP API BACKEND (/api/cashbook/*)
 // =============================================================================
 
 export const cashbookService = {

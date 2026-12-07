@@ -1,15 +1,16 @@
 /* ==========================================================================
-   Thuế Hộ Kinh Doanh & Hóa Đơn Điện Tử - Dedicated Stylesheet
+   Thuế Hộ Kinh Doanh & Hóa Đơn Điện Tử - Dedicated Self-Contained Stylesheet
+   Mọi class dùng tiền tố `.tax-*` (không phụ thuộc hoặc đè CSS phân hệ khác).
    ========================================================================== */
 
 .tax-page {
   width: 100%;
   min-height: 100vh;
-  background-color: var(--bg-soft-blue, #F8FAFC);
+  background-color: #f8fafc;
   font-family: var(--font-sans, 'Be Vietnam Pro', sans-serif);
   box-sizing: border-box;
   padding: 16px 20px 48px 20px;
-  color: #0F172A;
+  color: #0f172a;
 }
 
 .tax-content-container {
@@ -18,133 +19,176 @@
   width: 100%;
 }
 
-/* ── Page Header ── */
+/* ── Compact Page Header ── */
 .tax-page-header {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 16px;
+  gap: 12px;
+  margin-bottom: 12px;
 }
 
-.tax-page-header h1 {
+.tax-header-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.tax-header-title-row h1 {
   margin: 0;
-  font-size: 1.45rem;
+  font-size: 1.25rem;
   font-weight: 800;
-  color: #0F172A;
+  color: #0f172a;
   letter-spacing: -0.02em;
 }
 
-.tax-page-header p {
-  margin: 4px 0 0;
-  font-size: 0.85rem;
-  color: #64748B;
+.tax-group-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 6px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.tax-group-badge.safe {
+  background: #ecfdf5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+}
+
+.tax-group-badge.warning {
+  background: #fffbeb;
+  color: #b45309;
+  border: 1px solid #fde68a;
 }
 
 .tax-header-controls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
-/* ── Tabs ── */
+/* ── Underline Tab Bar ── */
 .tax-tab-bar {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 16px;
-  border-bottom: 1px solid #E2E8F0;
-  padding-bottom: 12px;
+  gap: 24px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid #e2e8f0;
 }
 
-.tax-tab-pill {
+.tax-tab-item {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 9px 16px;
-  border-radius: 10px;
-  border: 1px solid #E2E8F0;
-  background: #FFFFFF;
-  color: #475569;
-  font-size: 0.86rem;
-  font-weight: 650;
+  gap: 6px;
+  padding: 8px 2px 10px;
+  margin-bottom: -1px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: #64748b;
+  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 500;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: color 0.15s ease, border-color 0.15s ease;
 }
 
-.tax-tab-pill:hover {
-  border-color: #99F6E4;
-  color: #0F766E;
-  background: #F0FDFA;
+.tax-tab-item:hover {
+  color: #0f766e;
 }
 
-.tax-tab-pill.active {
-  background: #0F766E;
-  border-color: #0F766E;
-  color: #FFFFFF;
-  box-shadow: 0 2px 6px rgba(15, 118, 110, 0.22);
+.tax-tab-item.active {
+  color: #0f766e;
+  border-bottom-color: #0f766e;
+  font-weight: 700;
 }
 
-/* ── Buttons (.kv-btn scoped guarantees consistency) ── */
-.kv-btn {
+/* ── Unified Scoped Buttons (.tax-btn — khớp chuẩn Cashbook .cb-btn) ── */
+.tax-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 36px;
-  padding: 0 14px;
-  border-radius: 8px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 7px;
   border: 1px solid transparent;
-  font-size: 0.84rem;
+  font-size: 13px;
   font-weight: 600;
   font-family: inherit;
   cursor: pointer;
-  transition: all 0.15s ease;
   white-space: nowrap;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
-.kv-btn:disabled {
-  opacity: 0.55;
+.tax-btn:disabled {
+  opacity: 0.5;
   cursor: not-allowed;
 }
 
-.kv-btn--secondary {
-  background: #FFFFFF;
-  border-color: #CBD5E1;
-  color: #334155;
+.tax-btn--sm {
+  height: 30px;
+  padding: 0 10px;
+  font-size: 12.5px;
+  gap: 5px;
 }
 
-.kv-btn--secondary:hover:not(:disabled) {
-  background: #F8FAFC;
-  border-color: #94A3B8;
+.tax-btn--icon {
+  width: 34px;
+  padding: 0;
 }
 
-.kv-btn--primary {
-  background: #0F766E;
-  border-color: #0F766E;
-  color: #FFFFFF;
+.tax-btn--secondary {
+  background-color: #ffffff;
+  border-color: #cbd5e1;
+  color: #1e293b;
 }
 
-.kv-btn--primary:hover:not(:disabled) {
-  background: #0D5D57;
+.tax-btn--secondary:hover:not(:disabled) {
+  background-color: #f0fdfa;
+  border-color: #0f766e;
+  color: #0f766e;
 }
 
-.kv-btn--danger {
-  background: #DC2626;
-  border-color: #DC2626;
-  color: #FFFFFF;
+.tax-btn--primary {
+  background-color: #0f766e;
+  border-color: #0f766e;
+  color: #ffffff;
 }
 
-.kv-btn--danger:hover:not(:disabled) {
-  background: #B91C1C;
+.tax-btn--primary:hover:not(:disabled) {
+  background-color: #115e59;
+  border-color: #115e59;
+  color: #ffffff;
 }
 
-.tax-refresh-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+.tax-btn--danger {
+  background-color: #dc2626;
+  border-color: #dc2626;
+  color: #ffffff;
+}
+
+.tax-btn--danger:hover:not(:disabled) {
+  background-color: #b91c1c;
+  border-color: #b91c1c;
+}
+
+.tax-btn--danger-outline {
+  background-color: #ffffff;
+  border-color: #fecaca;
+  color: #dc2626;
+}
+
+.tax-btn--danger-outline:hover:not(:disabled) {
+  background-color: #fef2f2;
+  border-color: #f87171;
+  color: #b91c1c;
 }
 
 .tax-refresh-icon.spinning {
@@ -161,7 +205,7 @@
 .tax-stack-lg {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
 }
 
 .tax-stack-md {
@@ -171,41 +215,41 @@
 }
 
 .tax-card-panel {
-  background: #FFFFFF;
-  border: 1px solid #E2E8F0;
-  border-radius: 14px;
-  padding: 18px 20px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 16px 20px;
   box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
-}
-
-.tax-annual-filing-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
 }
 
 .tax-section-header {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 14px;
+  margin-bottom: 12px;
 }
 
 .tax-section-header h3 {
   margin: 0;
-  font-size: 1rem;
-  font-weight: 750;
-  color: #0F172A;
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: #0f172a;
 }
 
-.tax-section-header p {
-  margin: 3px 0 0;
-  font-size: 0.82rem;
-  color: #64748B;
+.tax-branch-scope-note {
+  display: inline-block;
+  margin-top: 2px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: #0f766e;
+}
+
+.tax-section-title-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
 }
 
 .tax-inline-actions {
@@ -215,331 +259,95 @@
   gap: 8px;
 }
 
-/* ── Hero & Overview Card ── */
-.tax-hero-grid {
-  display: grid;
-  grid-template-columns: minmax(340px, 1.05fr) minmax(420px, 1.95fr);
-  gap: 14px;
-  align-items: stretch;
-}
-
-.tax-overview-card {
-  background: #FFFFFF;
-  border: 1px solid #E2E8F0;
-  border-radius: 14px;
-  padding: 18px 20px;
-  box-shadow: 0 2px 8px rgba(15, 118, 110, 0.04);
+/* ── Single-Row KPI Strip ── */
+.tax-kpi-strip {
   display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-}
-
-.tax-overview-heading {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 14px;
-}
-
-.tax-overview-label {
-  color: #526577;
-  font-size: 0.8rem;
-  font-weight: 700;
-  margin-bottom: 4px;
-}
-
-.tax-overview-revenue {
-  color: #17354A;
-  font-size: 1.55rem;
-  font-weight: 850;
-  letter-spacing: -0.03em;
-}
-
-.tax-overview-status {
-  display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  border-radius: 999px;
-  padding: 6px 10px;
-  font-size: 0.74rem;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.tax-overview-status span {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: currentColor;
-}
-
-.tax-overview-status.safe {
-  color: #187557;
-  background: #EFF9F5;
-  border: 1px solid #D9F0E6;
-}
-
-.tax-overview-status.warning {
-  color: #B45309;
-  background: #FFFBEB;
-  border: 1px solid #FDE68A;
-}
-
-.tax-overview-progress-meta {
-  display: flex;
   justify-content: space-between;
-  gap: 12px;
-  margin: 14px 0 6px;
-  color: #64748B;
-  font-size: 0.76rem;
+  gap: 16px;
 }
 
-.tax-overview-progress {
-  height: 8px;
-  border-radius: 999px;
-  background: #EDF2F5;
-  overflow: hidden;
+.tax-kpi-items {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  flex: 1 1 auto;
 }
 
-.tax-overview-progress > span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: linear-gradient(90deg, #0F766E, #14B8A6);
-}
-
-.tax-overview-footer {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  border-top: 1px solid #EDF1F4;
-  margin-top: 14px;
-  padding-top: 12px;
-  gap: 12px;
-}
-
-.tax-overview-footer > div {
+.tax-kpi-item {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-width: 112px;
 }
 
-.tax-overview-footer span {
-  color: #64748B;
-  font-size: 0.75rem;
+.tax-kpi-label {
+  font-size: 0.76rem;
   font-weight: 600;
+  color: #64748b;
 }
 
-.tax-overview-footer strong {
-  color: #0F172A;
-  font-size: 0.96rem;
-}
-
-.tax-summary-metrics-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.tax-metric-box {
-  background: #FFFFFF;
-  border: 1px solid #E2E8F0;
-  border-radius: 12px;
-  padding: 14px 16px;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 6px;
-}
-
-.tax-metric-box.highlight {
-  background: #F0FDFA;
-  border-color: #99F6E4;
-}
-
-.tax-metric-label {
-  font-size: 0.78rem;
-  font-weight: 650;
-  color: #475569;
-}
-
-.tax-metric-value {
-  font-size: 1.2rem;
+.tax-kpi-value {
+  font-size: 1.08rem;
   font-weight: 800;
-  color: #0F172A;
+  font-variant-numeric: tabular-nums;
+  color: #0f172a;
 }
 
-.tax-metric-sub {
-  font-size: 0.72rem;
-  color: #64748B;
+.tax-kpi-sub {
+  font-size: 0.73rem;
+  color: #64748b;
+  font-variant-numeric: tabular-nums;
 }
 
-/* ── Threshold Ruler ── */
-.tax-threshold-card {
-  background: #FFFFFF;
-  border: 1px solid #E2E8F0;
-  border-radius: 14px;
-  padding: 16px 20px;
-}
-
-.tax-threshold-header {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 10px;
-}
-
-.tax-threshold-title {
-  font-size: 0.94rem;
-  font-weight: 750;
-  color: #0F172A;
-}
-
-.tax-threshold-badge {
-  padding: 4px 10px;
-  border-radius: 999px;
-  font-size: 0.75rem;
-  font-weight: 700;
-}
-
-.tax-threshold-badge.badge-teal {
-  background: #ECFDF5;
-  color: #047857;
-}
-
-.tax-threshold-badge.badge-orange {
-  background: #FFF7ED;
-  color: #C2410C;
-}
-
-.tax-threshold-badge.badge-red {
-  background: #FEF2F2;
-  color: #B91C1C;
-}
-
-.tax-threshold-metrics {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 0.82rem;
-  color: #475569;
-  margin-bottom: 14px;
-}
-
-.threshold-ruler {
-  margin-bottom: 14px;
-}
-
-.threshold-track {
-  position: relative;
-  height: 10px;
-  border-radius: 999px;
-  background: #E2E8F0;
-  overflow: visible;
-}
-
-.threshold-fill {
-  height: 100%;
-  border-radius: 999px;
-  background: linear-gradient(90deg, #0F766E, #14B8A6);
-  transition: width 0.25s ease;
-}
-
-.threshold-fill.warn {
-  background: linear-gradient(90deg, #EA580C, #F59E0B);
-}
-
-.threshold-fill.danger {
-  background: linear-gradient(90deg, #DC2626, #EF4444);
-}
-
-.threshold-marker {
-  position: absolute;
-  top: -4px;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: #FFFFFF;
-  border: 3px solid #0F766E;
-  transform: translateX(-50%);
-}
-
-.threshold-marker-label {
-  position: absolute;
-  top: -22px;
-  left: 50%;
-  transform: translateX(-50%);
-  font-size: 0.7rem;
-  font-weight: 700;
-  color: #0F172A;
-  white-space: nowrap;
-}
-
-.threshold-labels {
-  display: flex;
-  justify-content: space-between;
-  margin-top: 6px;
-  font-size: 0.72rem;
-  color: #64748B;
-}
-
-.tax-threshold-alert {
-  display: flex;
-  gap: 10px;
-  align-items: flex-start;
-  padding: 10px 14px;
-  border-radius: 10px;
-}
-
-.tax-threshold-alert.alert-teal {
-  background: #F0FDFA;
-  border: 1px solid #CCFBF1;
-}
-
-.tax-threshold-alert.alert-danger {
-  background: #FEF2F2;
-  border: 1px solid #FECACA;
+.tax-kpi-divider {
+  width: 1px;
+  height: 36px;
+  background: #e2e8f0;
 }
 
 /* ── Banners & Alerts ── */
 .tax-warning-banner,
 .tax-info-banner,
+.tax-error-banner,
 .tax-alert-error {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 10px;
-  padding: 11px 14px;
-  border-radius: 10px;
-  font-size: 0.83rem;
-  line-height: 1.5;
-  margin-bottom: 14px;
+  padding: 9px 14px;
+  border-radius: 8px;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  margin-bottom: 12px;
 }
 
 .tax-warning-banner {
-  background: #FFFBEB;
-  border: 1px solid #FDE68A;
-  color: #92400E;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #92400e;
 }
 
-.tax-warning-content {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
+.tax-warning-banner--inline {
+  justify-content: space-between;
 }
 
 .tax-info-banner {
-  background: #F0FDFA;
-  border: 1px solid #99F6E4;
-  color: #0F766E;
+  background: #f0fdfa;
+  border: 1px solid #99f6e4;
+  color: #0f766e;
 }
 
+.tax-error-banner,
 .tax-alert-error {
-  background: #FEF2F2;
-  border: 1px solid #FECACA;
-  color: #B91C1C;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+}
+
+.tax-error-banner-text {
+  flex: 1;
 }
 
 /* ── Filters & Inputs ── */
@@ -562,7 +370,7 @@
 .tax-search-input-wrap svg {
   position: absolute;
   left: 11px;
-  color: #94A3B8;
+  color: #94a3b8;
   pointer-events: none;
 }
 
@@ -571,51 +379,46 @@
 }
 
 .tax-input,
-.tax-select,
 .tax-textarea {
   width: 100%;
-  border: 1px solid #CBD5E1;
-  border-radius: 8px;
-  background: #FFFFFF;
-  color: #0F172A;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  background: #ffffff;
+  color: #0f172a;
   font-family: inherit;
-  font-size: 0.84rem;
-  padding: 8px 11px;
+  font-size: 13px;
+  padding: 7px 10px;
   box-sizing: border-box;
-  transition: border-color 0.15s ease;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
-.tax-select {
-  width: auto;
-  min-width: 120px;
-  height: 36px;
+.tax-input {
+  height: 34px;
 }
 
 .tax-date-input {
   width: auto;
-  min-width: 150px;
-  height: 36px;
+  min-width: 145px;
+  height: 34px;
 }
 
 .tax-input:focus,
-.tax-select:focus,
 .tax-textarea:focus {
   outline: none;
-  border-color: #0F766E;
+  border-color: #0f766e;
   box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.12);
 }
 
-.tax-input:disabled,
-.tax-select:disabled {
-  background: #F1F5F9;
-  color: #64748B;
+.tax-input:disabled {
+  background: #f1f5f9;
+  color: #64748b;
 }
 
 .tax-checkbox-label {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  font-size: 0.83rem;
+  font-size: 0.82rem;
   color: #334155;
   cursor: pointer;
 }
@@ -634,18 +437,23 @@
 
 .tax-data-table th {
   text-align: left;
-  padding: 10px 12px;
-  background: #F8FAFC;
-  border-bottom: 1px solid #E2E8F0;
+  padding: 10px 10px;
+  background: #f8fafc;
+  border-bottom: 1px solid #e2e8f0;
   color: #475569;
   font-weight: 700;
   white-space: nowrap;
 }
 
 .tax-data-table td {
-  padding: 11px 12px;
-  border-bottom: 1px solid #F1F5F9;
-  vertical-align: top;
+  padding: 10px 10px;
+  border-bottom: 1px solid #f1f5f9;
+  vertical-align: middle;
+}
+
+.tax-data-table tr.row-excluded td {
+  background: #f8fafc;
+  color: #64748b;
 }
 
 .tax-data-table th.num,
@@ -655,35 +463,35 @@
   white-space: nowrap;
 }
 
-.tax-data-table tr.is-excluded {
-  background: #F8FAFC;
-  color: #94A3B8;
+.tax-data-table .tax-inline-actions {
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .tax-empty-cell,
 .tax-empty-state {
   text-align: center;
   padding: 32px 16px;
-  color: #64748B;
-  font-size: 0.86rem;
+  color: #64748b;
+  font-size: 0.85rem;
 }
 
 .tax-cell-strong {
-  font-weight: 650;
-  color: #0F172A;
+  font-weight: 600;
+  color: #0f172a;
 }
 
 .tax-sub-reason {
-  margin-top: 3px;
+  margin-top: 2px;
   font-size: 0.74rem;
-  color: #64748B;
+  color: #64748b;
 }
 
 .tax-error-list {
   margin: 4px 0 0;
   padding-left: 16px;
   font-size: 0.74rem;
-  color: #B91C1C;
+  color: #b91c1c;
 }
 
 .tax-bullet-list {
@@ -691,31 +499,31 @@
   padding-left: 18px;
 }
 
-/* ── Status Pills, Badges, Links ── */
+/* ── Status Pills & Badges ── */
 .tax-status-pill {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   padding: 3px 9px;
-  border-radius: 999px;
+  border-radius: 6px;
   font-size: 0.74rem;
   font-weight: 700;
   white-space: nowrap;
 }
 
 .tax-status-pill.submitted {
-  background: #ECFDF5;
+  background: #ecfdf5;
   color: #047857;
 }
 
 .tax-status-pill.pending {
-  background: #F1F5F9;
+  background: #f1f5f9;
   color: #475569;
 }
 
 .tax-status-pill.overdue {
-  background: #FEF2F2;
-  color: #B91C1C;
+  background: #fef2f2;
+  color: #b91c1c;
 }
 
 .tax-badge {
@@ -728,158 +536,25 @@
 }
 
 .tax-badge--info {
-  background: #ECFEFF;
-  color: #0E7490;
+  background: #ecfeff;
+  color: #0e7490;
 }
 
 .tax-badge--neutral {
-  background: #F1F5F9;
+  background: #f1f5f9;
   color: #475569;
 }
 
-.tax-link-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  border: 0;
-  background: transparent;
-  padding: 3px 6px;
-  border-radius: 6px;
-  font-size: 0.8rem;
-  font-weight: 650;
-  color: #0F766E;
-  cursor: pointer;
-}
-
-.tax-link-btn:hover:not(:disabled) {
-  background: #F0FDFA;
-}
-
-.tax-link-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.tax-link-btn.danger {
-  color: #DC2626;
-}
-
-.tax-link-btn.danger:hover:not(:disabled) {
-  background: #FEF2F2;
-}
-
 .tax-muted-text {
-  color: #94A3B8;
+  color: #94a3b8;
   font-size: 0.8rem;
-}
-
-/* ── Pagination ── */
-.tax-pagination-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-top: 14px;
-  padding-top: 12px;
-  border-top: 1px solid #F1F5F9;
-  font-size: 0.82rem;
-  color: #64748B;
-}
-
-/* ── Modals (Flexbox Column Scroll Discipline) ── */
-.tax-modal-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 1050;
-  background: rgba(15, 23, 42, 0.55);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
-}
-
-.tax-modal-card {
-  width: min(680px, 100%);
-  max-height: 90vh;
-  background: #FFFFFF;
-  border-radius: 14px;
-  box-shadow: 0 24px 54px rgba(15, 23, 42, 0.25);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.tax-modal-card--sm {
-  width: min(480px, 100%);
-}
-
-.tax-modal-card--lg {
-  width: min(880px, 100%);
-}
-
-.tax-modal-header {
-  flex-shrink: 0;
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 16px 20px;
-  border-bottom: 1px solid #E2E8F0;
-}
-
-.tax-modal-header h3 {
-  margin: 0;
-  font-size: 1.05rem;
-  font-weight: 750;
-  color: #0F172A;
-}
-
-.tax-modal-subtitle {
-  margin: 4px 0 0;
-  font-size: 0.8rem;
-  color: #64748B;
-}
-
-.tax-modal-close {
-  border: 0;
-  background: transparent;
-  color: #64748B;
-  cursor: pointer;
-  padding: 4px;
-  border-radius: 6px;
-}
-
-.tax-modal-close:hover {
-  background: #F1F5F9;
-  color: #0F172A;
-}
-
-.tax-modal-body {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 18px 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.tax-modal-footer {
-  flex-shrink: 0;
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-  padding: 14px 20px;
-  border-top: 1px solid #E2E8F0;
-  background: #F8FAFC;
 }
 
 /* ── Forms inside Modals ── */
 .tax-form-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  gap: 12px 14px;
 }
 
 .tax-form-grid--3 {
@@ -898,19 +573,19 @@
 
 .tax-label {
   font-size: 0.8rem;
-  font-weight: 650;
+  font-weight: 600;
   color: #334155;
 }
 
 .tax-field-hint {
   font-size: 0.74rem;
-  color: #64748B;
+  color: #64748b;
 }
 
 .tax-readonly-box {
-  background: #F8FAFC;
-  border: 1px solid #E2E8F0;
-  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
   padding: 12px 14px;
   font-size: 0.82rem;
   display: flex;
@@ -935,61 +610,61 @@
   align-items: center;
   gap: 6px;
   padding: 7px 12px;
-  border-radius: 8px;
-  border: 1px solid #CBD5E1;
-  background: #FFFFFF;
+  border-radius: 6px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
   font-size: 0.82rem;
   font-weight: 600;
   cursor: pointer;
 }
 
 .tax-radio-chip:has(input:checked) {
-  border-color: #0F766E;
-  background: #F0FDFA;
-  color: #0F766E;
+  border-color: #0f766e;
+  background: #f0fdfa;
+  color: #0f766e;
 }
 
-/* ── Utilities ── */
-.fw-600 {
+/* ── Scoped Utilities ── */
+.tax-fw-600 {
   font-weight: 600;
 }
 
-.fw-700 {
+.tax-fw-700 {
   font-weight: 700;
 }
 
-.text-teal {
-  color: #0F766E;
+.tax-text-teal {
+  color: #0f766e;
 }
 
-.text-amber {
-  color: #D97706;
+.tax-req {
+  color: #dc2626;
 }
 
-.text-red {
-  color: #DC2626;
-}
+@media (max-width: 1200px) {
+  .tax-data-table th,
+  .tax-data-table td {
+    padding: 9px 8px;
+  }
 
-.text-orange {
-  color: #EA580C;
-}
+  .tax-data-table th {
+    white-space: normal;
+  }
 
-.req {
-  color: #DC2626;
+  .tax-btn--sm {
+    padding: 0 8px;
+    height: 28px;
+    font-size: 12px;
+  }
 }
 
 @media (max-width: 960px) {
-  .tax-hero-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .tax-summary-metrics-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .tax-kpi-divider {
+    display: none;
   }
 }
 
 @media (max-width: 640px) {
-  .tax-summary-metrics-grid,
   .tax-form-grid,
   .tax-form-grid--3,
   .tax-detail-grid {

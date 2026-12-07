@@ -179,6 +179,7 @@ export const CashbookDetailModal: FC<CashbookDetailModalProps> = ({
               <input
                 id="kv-void-reason"
                 type="text"
+                maxLength={500}
                 className="kv-input"
                 placeholder="VD: Nhập nhầm số tiền hoặc sai tài khoản..."
                 value={voidReason}

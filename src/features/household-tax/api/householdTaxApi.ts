@@ -4,6 +4,7 @@ import type {
   CreateEInvoiceFromOrderRequest,
   EInvoiceDetailDto,
   EInvoiceDto,
+  EInvoicePagedResult,
   EInvoiceQuery,
   ExportEInvoicesRequest,
   HouseholdTaxSummaryResponse,
@@ -128,9 +129,9 @@ export const householdTaxApi = {
     }
   },
 
-  async getEInvoicePage(query: EInvoiceQuery, signal?: AbortSignal): Promise<PagedResult<EInvoiceDto>> {
+  async getEInvoicePage(query: EInvoiceQuery, signal?: AbortSignal): Promise<EInvoicePagedResult> {
     try {
-      const res = await financeHttpClient.get<ApiEnvelope<PagedResult<EInvoiceDto>>>('/tax/einvoices', {
+      const res = await financeHttpClient.get<ApiEnvelope<EInvoicePagedResult>>('/tax/einvoices', {
         params: {
           year: query.year,
           quarter: query.quarter,

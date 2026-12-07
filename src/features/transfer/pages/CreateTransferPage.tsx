@@ -7,7 +7,6 @@ import {
   Trash2,
   User,
   Check,
-  Save,
 } from 'lucide-react';
 import type { TransferItem, BatchItem, Branch, TransferOrder } from '../types';
 import { getTransferErrorMessage, transferService } from '../services/transferService';
@@ -126,9 +125,12 @@ export const CreateTransferPage: React.FC = () => {
             .filter((batch) => batch.productId === product.productId)
             .map((batch): BatchItem => ({
               id: batch.id,
+              branchStockId: batch.branchStockId ?? batch.id,
+              productId: batch.productId,
               batchNumber: batch.batchNumber,
               expiryDate: batch.expiryDate,
               onHand: batch.onHand,
+              sellRawByWeight: batch.sellRawByWeight ?? product.sellRawByWeight,
               isExpired: Boolean(batch.isExpired || isBatchExpired(batch.expiryDate)),
             }));
           const mergedBatches = ownBatches.length > 0 ? ownBatches : (product.batches ?? []);
@@ -182,8 +184,9 @@ export const CreateTransferPage: React.FC = () => {
 
             copiedItems.push({
               ...product,
-              batchNumber: chosenBatch?.batchNumber,
-              expiryDate: chosenBatch?.expiryDate,
+              sourceBranchStockId: chosenBatch?.branchStockId ?? product.batches?.[0]?.branchStockId ?? '',
+              batchNumber: chosenBatch?.batchNumber ?? product.batches?.[0]?.batchNumber,
+              expiryDate: chosenBatch?.expiryDate ?? product.batches?.[0]?.expiryDate,
               sentQty: qty,
               amount: qty * product.unitPrice,
             });
@@ -199,18 +202,20 @@ export const CreateTransferPage: React.FC = () => {
             showToast(`Đã sao chép ${copiedItems.length} mặt hàng từ phiếu ${dup.transferCode}.`);
           }
         } else {
-          // Ensure existing items get enriched with batches & default FEFO batch if missing
+          // Ensure existing items get enriched with batches & default FEFO sourceBranchStockId if missing
           setItems((current) =>
             current.map((item) => {
               const matched = enrichedProducts.find((p) => p.productId === item.productId);
               if (!matched) return item;
               const batches = matched.batches ?? [];
               const hasBatch = Boolean(matched.hasBatchManagement || batches.some((b) => Boolean(b.batchNumber)));
-              const defaultBatch = !item.batchNumber && hasBatch ? pickDefaultFefoBatch(batches) : undefined;
+              const defaultBatch = !item.sourceBranchStockId ? pickDefaultFefoBatch(batches) ?? batches[0] : undefined;
               return {
                 ...item,
                 hasBatchManagement: hasBatch,
+                sellRawByWeight: matched.sellRawByWeight,
                 batches,
+                sourceBranchStockId: item.sourceBranchStockId || defaultBatch?.branchStockId || '',
                 batchNumber: item.batchNumber || defaultBatch?.batchNumber,
                 expiryDate: item.expiryDate || defaultBatch?.expiryDate,
               };
@@ -241,7 +246,7 @@ export const CreateTransferPage: React.FC = () => {
         if (cancelled) return;
         const map: Record<string, number> = {};
         for (const prod of receiverProducts) {
-          map[prod.productId] = prod.onHandSender;
+          map[prod.productCode.toLowerCase()] = prod.onHandSender;
         }
         setReceiverStockMap(map);
       })
@@ -263,7 +268,7 @@ export const CreateTransferPage: React.FC = () => {
     )
     .map((p) => ({
       ...p,
-      onHandReceiver: receiverStockMap[p.productId] ?? 0,
+      onHandReceiver: receiverStockMap[p.productCode.toLowerCase()] ?? 0,
     }));
 
   const handleAddItem = (prod: TransferItem) => {
@@ -276,23 +281,20 @@ export const CreateTransferPage: React.FC = () => {
       return;
     }
 
-    const needsBatch = Boolean(prod.hasBatchManagement || prod.batches?.length);
-    let selectedBatch: BatchItem | undefined;
-    if (needsBatch) {
-      selectedBatch = pickDefaultFefoBatch(prod.batches);
-      if (!selectedBatch) {
-        showToast(`Sản phẩm "${prod.productName}" không còn lô hàng hợp lệ (chưa hết hạn) để chuyển.`, 'warning');
-        return;
-      }
+    const selectedBatch = pickDefaultFefoBatch(prod.batches) ?? prod.batches?.find((b) => !b.isExpired && b.onHand > 0);
+    if (!selectedBatch?.branchStockId) {
+      showToast(`Sản phẩm "${prod.productName}" không còn lô hàng hợp lệ (chưa hết hạn) để chuyển.`, 'warning');
+      return;
     }
 
-    const maxAvail = selectedBatch ? selectedBatch.onHand : prod.onHandSender;
+    const maxAvail = selectedBatch.onHand;
     const initialQty = Math.min(1, maxAvail);
     const newItem: TransferItem = {
       ...prod,
-      onHandReceiver: receiverStockMap[prod.productId] ?? 0,
-      batchNumber: selectedBatch?.batchNumber,
-      expiryDate: selectedBatch?.expiryDate,
+      sourceBranchStockId: selectedBatch.branchStockId,
+      onHandReceiver: receiverStockMap[prod.productCode.toLowerCase()] ?? 0,
+      batchNumber: selectedBatch.batchNumber,
+      expiryDate: selectedBatch.expiryDate,
       sentQty: initialQty,
       amount: initialQty * prod.unitPrice,
     };
@@ -343,6 +345,7 @@ export const CreateTransferPage: React.FC = () => {
         it.id === batchModalItem.id
           ? {
               ...it,
+              sourceBranchStockId: batch.branchStockId || it.sourceBranchStockId,
               batchNumber: batch.batchNumber,
               expiryDate: batch.expiryDate,
               sentQty: qty,
@@ -368,7 +371,7 @@ export const CreateTransferPage: React.FC = () => {
   const totalQty = items.reduce((sum, it) => sum + it.sentQty, 0);
   const totalAmount = items.reduce((sum, it) => sum + it.amount, 0);
 
-  const handleSubmit = async (status: 'Draft' | 'Pending') => {
+  const handleSubmit = async () => {
     if (items.length === 0) {
       showToast('Vui lòng thêm ít nhất một mặt hàng để tạo phiếu chuyển!', 'warning');
       return;
@@ -379,17 +382,21 @@ export const CreateTransferPage: React.FC = () => {
     }
 
     for (const item of items) {
+      if (!item.sourceBranchStockId) {
+        showToast(`Vui lòng chọn lô hàng hợp lệ cho "${item.productName}".`, 'warning');
+        return;
+      }
       if (!Number.isFinite(item.sentQty) || item.sentQty <= 0) {
         showToast(`Số lượng chuyển của "${item.productName}" phải lớn hơn 0.`, 'warning');
+        return;
+      }
+      if (item.sellRawByWeight === false && !Number.isInteger(item.sentQty)) {
+        showToast(`Sản phẩm "${item.productName}" chỉ cho phép nhập số nguyên.`, 'warning');
         return;
       }
       const maxAvailable = getItemMaxAvailable(item);
       if (item.sentQty > maxAvailable) {
         showToast(`Số lượng chuyển của "${item.productName}" vượt tồn khả dụng (${maxAvailable}).`, 'warning');
-        return;
-      }
-      if ((item.hasBatchManagement || Boolean(item.batches?.length)) && !item.batchNumber) {
-        showToast(`Vui lòng chọn lô hàng cho "${item.productName}".`, 'warning');
         return;
       }
       if (item.expiryDate && isBatchExpired(item.expiryDate)) {
@@ -405,9 +412,8 @@ export const CreateTransferPage: React.FC = () => {
         toBranchId,
         note,
         items,
-        submitImmediately: status === 'Pending',
       });
-      showToast(status === 'Draft' ? 'Đã lưu phiếu nháp.' : 'Đã gửi phiếu đến chi nhánh nguồn.');
+      showToast('Đã tạo và gửi phiếu điều chuyển đến chi nhánh nguồn.');
       setTimeout(() => navigate(transferBasePath), 500);
     } catch (error) {
       showToast(getTransferErrorMessage(error), 'warning');
@@ -805,7 +811,7 @@ export const CreateTransferPage: React.FC = () => {
           {/* Trạng thái */}
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span style={{ fontSize: 13, color: '#64748b' }}>Trạng thái:</span>
-            <span style={{ fontWeight: 700, color: '#0F766E', fontSize: 13 }}>Phiếu tạm</span>
+            <span style={{ fontWeight: 700, color: '#0F766E', fontSize: 13 }}>Chờ xuất kho</span>
           </div>
 
           {/* Tổng số lượng */}
@@ -846,26 +852,16 @@ export const CreateTransferPage: React.FC = () => {
             />
           </div>
 
-          {/* Hàng nút bấm Lưu tạm & Gửi phiếu */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 6 }}>
-            <button
-              type="button"
-              className="btn-secondary-white"
-              disabled={isSaving}
-              onClick={() => void handleSubmit('Draft')}
-              style={{ justifyContent: 'center' }}
-            >
-              <Save size={15} /> Lưu tạm
-            </button>
-
+          {/* Nút Tạo & gửi phiếu điều chuyển (trạng thái Pending) */}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 10, marginTop: 6 }}>
             <button
               type="button"
               className="btn-primary-teal"
               disabled={isSaving}
-              onClick={() => void handleSubmit('Pending')}
+              onClick={() => void handleSubmit()}
               style={{ justifyContent: 'center' }}
             >
-              <Check size={15} /> Gửi phiếu
+              <Check size={15} /> Gửi phiếu điều chuyển
             </button>
           </div>
         </div>
@@ -927,22 +923,22 @@ export const CreateTransferPage: React.FC = () => {
               });
               addedCount++;
             } else {
-              const needsBatch = Boolean(product.hasBatchManagement || product.batches?.length);
-              const defaultBatch = needsBatch ? pickDefaultFefoBatch(product.batches) : undefined;
-              if (needsBatch && !defaultBatch) {
+              const defaultBatch = pickDefaultFefoBatch(product.batches) ?? product.batches?.find((b) => !b.isExpired && b.onHand > 0);
+              if (!defaultBatch?.branchStockId) {
                 missing.push(`${row.productCode} (không có lô hợp lệ)`);
                 continue;
               }
-              const maxAvail = defaultBatch ? defaultBatch.onHand : product.onHandSender;
+              const maxAvail = defaultBatch.onHand;
               if (row.quantity > maxAvail) {
                 missing.push(`${row.productCode} (vượt tồn)`);
                 continue;
               }
               byProductId.set(product.productId, {
                 ...product,
-                onHandReceiver: receiverStockMap[product.productId] ?? 0,
-                batchNumber: defaultBatch?.batchNumber,
-                expiryDate: defaultBatch?.expiryDate,
+                sourceBranchStockId: defaultBatch.branchStockId,
+                onHandReceiver: receiverStockMap[product.productCode.toLowerCase()] ?? 0,
+                batchNumber: defaultBatch.batchNumber,
+                expiryDate: defaultBatch.expiryDate,
                 sentQty: row.quantity,
                 amount: row.quantity * product.unitPrice,
               });

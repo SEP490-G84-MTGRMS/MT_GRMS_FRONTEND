@@ -1,6 +1,6 @@
 import type { FC } from 'react';
 import type { CustomerDto, CustomerKpiSummary } from '../types/customer.types';
-import { formatMoney } from '../../finance/utils/formatters';
+import { formatMoney } from '../../../utils/formatters';
 
 interface CustomerKpiCardsProps {
   summary?: CustomerKpiSummary;

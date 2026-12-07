@@ -1,4 +1,5 @@
 import { httpClient } from '../../../api/httpClient';
+import { queryClient } from '../../../api/queryClient';
 import { mapProblemDetailsToVietnamese } from '../../../api/problemDetailsMapper';
 import { generateUuidV7 } from '../../../utils/uuid';
 import type { Product, Customer } from '../types/pos.types';
@@ -596,6 +597,7 @@ export const posOrderApi = {
       },
     });
     const body = response.data as { data?: OrderResponse } & Partial<OrderResponse>;
+    void queryClient.invalidateQueries({ queryKey: ['tax'] });
     return (body?.data ?? body) as OrderResponse;
   },
 
@@ -686,6 +688,7 @@ export const posOrderApi = {
   /** Hủy hóa đơn chờ thanh toán và hoàn trả tồn kho về BranchStocks qua API v1. */
   cancelOrder: async (orderId: string, data: CancelOrderRequest): Promise<{ data?: RawOrderDto } & Partial<RawOrderDto>> => {
     const res = await httpClient.put(`/v1/pos/orders/${orderId}/cancel`, data);
+    void queryClient.invalidateQueries({ queryKey: ['tax'] });
     return res.data;
   },
 
@@ -700,6 +703,7 @@ export const posOrderApi = {
         'Idempotency-Key': idempotencyKey || generateUuidV7(),
       },
     });
+    void queryClient.invalidateQueries({ queryKey: ['tax'] });
     return (res.data?.data ?? res.data) as OrderResponse;
   },
 
@@ -793,6 +797,7 @@ export const posOrderApi = {
     const res = await httpClient.post(`/orders/${orderId}/return-exchange`, data, {
       headers: { 'Idempotency-Key': idempotencyKey || generateUuidV7() },
     });
+    void queryClient.invalidateQueries({ queryKey: ['tax'] });
     return res.data;
   },
 };

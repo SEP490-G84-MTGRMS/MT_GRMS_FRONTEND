@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 
 export interface MoneyInputProps {
+  id?: string;
   value: number;
   onChange: (val: number) => void;
   max?: number;
@@ -74,6 +75,7 @@ export function numberToVietnameseWords(num: number): string {
 }
 
 export const MoneyInput: React.FC<MoneyInputProps> = ({
+  id,
   value,
   onChange,
   max,
@@ -115,6 +117,7 @@ export const MoneyInput: React.FC<MoneyInputProps> = ({
     <div className={`money-input-wrapper ${className}`} style={{ width: '100%' }}>
       {label && (
         <label
+          htmlFor={id}
           style={{
             display: 'block',
             fontSize: '14px',
@@ -129,6 +132,7 @@ export const MoneyInput: React.FC<MoneyInputProps> = ({
 
       <div style={{ position: 'relative' }}>
         <input
+          id={id}
           type="text"
           inputMode="numeric"
           value={displayValue}

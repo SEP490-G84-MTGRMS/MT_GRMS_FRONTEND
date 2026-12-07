@@ -11,7 +11,7 @@ import type {
   UpdateTaxProfileRequest,
 } from '../types/householdTax';
 
-export const taxQueryKeys = {
+const taxQueryKeys = {
   profile: ['tax', 'profile'] as const,
   summary: (year: number) => ['tax', 'summary', year] as const,
   revenueBook: (query: TaxRevenueBookQuery) => ['tax', 'revenue-book', query] as const,
@@ -26,7 +26,8 @@ export function useTaxProfile() {
   return useQuery({
     queryKey: taxQueryKeys.profile,
     queryFn: ({ signal }) => householdTaxApi.getProfile(signal),
-    staleTime: 5 * 60 * 1000,
+    staleTime: 0,
+    refetchOnMount: 'always',
   });
 }
 
@@ -34,7 +35,8 @@ export function useTaxSummary(year: number) {
   return useQuery({
     queryKey: taxQueryKeys.summary(year),
     queryFn: ({ signal }) => householdTaxApi.getSummary(year, signal),
-    staleTime: 30 * 1000,
+    staleTime: 0,
+    refetchOnMount: 'always',
   });
 }
 
@@ -56,12 +58,12 @@ export function useEInvoices(query: EInvoiceQuery, enabled = true) {
   });
 }
 
-export function useHouseholdTaxMutations(year: number) {
+export function useHouseholdTaxMutations(_year: number) {
   const qc = useQueryClient();
 
   const invalidateTaxData = async () => {
     await Promise.all([
-      qc.invalidateQueries({ queryKey: taxQueryKeys.summary(year) }),
+      qc.invalidateQueries({ queryKey: ['tax', 'summary'] }),
       qc.invalidateQueries({ queryKey: ['tax', 'revenue-book'] }),
       qc.invalidateQueries({ queryKey: ['tax', 'einvoices'] }),
     ]);
@@ -70,7 +72,8 @@ export function useHouseholdTaxMutations(year: number) {
   return {
     updateProfile: useMutation({
       mutationFn: (req: UpdateTaxProfileRequest) => householdTaxApi.updateProfile(req),
-      onSuccess: async () => {
+      onSuccess: async (updatedProfile) => {
+        qc.setQueryData(taxQueryKeys.profile, updatedProfile);
         await Promise.all([
           qc.invalidateQueries({ queryKey: taxQueryKeys.profile }),
           qc.invalidateQueries({ queryKey: ['tax', 'einvoices'] }),
@@ -80,7 +83,7 @@ export function useHouseholdTaxMutations(year: number) {
 
     updatePeriodFiling: useMutation({
       mutationFn: (req: UpdatePeriodFilingStatusRequest) => householdTaxApi.updatePeriodFilingStatus(req),
-      onSuccess: () => qc.invalidateQueries({ queryKey: taxQueryKeys.summary(year) }),
+      onSuccess: () => qc.invalidateQueries({ queryKey: ['tax', 'summary'] }),
     }),
 
     excludeOrder: useMutation({
@@ -102,7 +105,11 @@ export function useHouseholdTaxMutations(year: number) {
     updateBuyer: useMutation({
       mutationFn: ({ id, req }: { id: string; req: UpdateEInvoiceBuyerRequest }) =>
         householdTaxApi.updateEInvoiceBuyer(id, req),
-      onSuccess: () => qc.invalidateQueries({ queryKey: ['tax', 'einvoices'] }),
+      onSuccess: () =>
+        Promise.all([
+          qc.invalidateQueries({ queryKey: ['tax', 'einvoices'] }),
+          qc.invalidateQueries({ queryKey: ['tax', 'revenue-book'] }),
+        ]),
     }),
 
     createAdjustment: useMutation({

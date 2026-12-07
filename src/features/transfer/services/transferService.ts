@@ -1,23 +1,27 @@
 import { httpClient } from '../../../api/httpClient';
-import type { TransferOrder, TransferItem } from '../types';
+import type { BatchItem, TransferItem, TransferOrder } from '../types';
 import { formatDateTimeVN, isBatchExpired } from '../utils/transferDate';
 
 type ApiEnvelope<T> = { data?: T; Data?: T };
 type ApiPage<T> = { items?: T[]; Items?: T[] };
-export type TransferDemandItem = { productId: string; quantity: number; unit: string };
-export type TransferAvailableProduct = {
+
+export type ApiTransferLine = {
+  id: string;
+  sourceBranchStockId: string;
+  destinationBranchStockId?: string | null;
   productId: string;
   productCode: string;
   productName: string;
-  baseUnit: string;
-  totalAvailableQuantity: number;
+  unit: string;
+  batchCode: string;
+  expiryDate?: string | null;
+  sentQuantity: number;
+  receivedQuantity: number;
+  unitCost: number;
+  lineAmount: number;
+  note?: string | null;
 };
-export type TransferAllocationPreview = {
-  toBranchId: string;
-  isFullyAllocated: boolean;
-  totals: Array<{ productId: string; productCode: string; productName: string; requestedQuantity: number; allocatedQuantity: number; shortageQuantity: number; unit: string }>;
-  sources: Array<{ fromBranchId: string; fromBranchName: string; items: Array<{ productId: string; productCode: string; productName: string; requestedQuantity: number; allocatedQuantity: number; shortageQuantity: number; unit: string }> }>;
-};
+
 export type ApiTransfer = {
   id: string;
   transferCode: string;
@@ -25,37 +29,21 @@ export type ApiTransfer = {
   fromBranchName: string;
   toBranchId: string;
   toBranchName: string;
-  createdBy: string;
-  createdAt: string;
-  dispatchedAt?: string;
-  receivedAt?: string;
-  expectedDeliveryDate?: string;
   status: string;
-  completionResult?: string;
-  origin?: string;
-  priority?: string;
-  submittedAt?: string;
-  hasDiscrepancy?: boolean;
+  hasDiscrepancy: boolean;
+  rowVersion: number;
+  createdBy?: string | null;
+  createdByName: string;
+  createdAt: string;
+  dispatchedBy?: string | null;
+  dispatchedByName?: string | null;
+  dispatchedAt?: string | null;
+  receivedBy?: string | null;
+  receivedByName?: string | null;
+  completedAt?: string | null;
   totalAmount: number;
-  note?: string;
-  discrepancyNote?: string;
-  cancelReason?: string;
-  items: Array<{
-    id: string;
-    productId: string;
-    productCode: string;
-    productName: string;
-    unit: string;
-    sentQuantity: number;
-    receivedQuantity: number;
-    damagedQuantity: number;
-    batchCode?: string;
-    expiryDate?: string;
-    unitPrice: number;
-    amount: number;
-    discrepancyReason?: string;
-  }>;
-  history?: Array<{ id: string; fromStatus?: string; toStatus: string; action: string; actorUserId: string; actorName?: string | null; actorBranchId?: string; actorRole: string; reason?: string; createdAt: string }>;
+  note?: string | null;
+  items: ApiTransferLine[];
 };
 
 const unwrap = <T,>(response: ApiEnvelope<T>): T => (response?.data ?? response?.Data ?? response) as T;
@@ -72,6 +60,7 @@ const idempotencyConfig = (idempotencyKey?: string) => ({
   headers: { 'Idempotency-Key': generateIdempotencyKey(idempotencyKey) },
 });
 
+/** Converts Vietnamese dd/MM/yyyy or ISO date text into UTC ISO string. */
 export const toIsoDate = (value?: string): string | undefined => {
   if (!value || !value.trim()) return undefined;
   const trimmed = value.trim();
@@ -86,6 +75,7 @@ export const toIsoDate = (value?: string): string | undefined => {
   return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
 };
 
+/** Extracts a user-friendly Vietnamese message from API/network errors. */
 export const getTransferErrorMessage = (error: unknown): string => {
   if (typeof error !== 'object' || error === null) {
     return error instanceof Error ? error.message : 'Không thể xử lý yêu cầu điều chuyển.';
@@ -103,7 +93,7 @@ export const getTransferErrorMessage = (error: unknown): string => {
     const errors = body.errors ?? body.Errors;
     if (typeof errors === 'object' && errors !== null) {
       const firstError = Object.values(errors as Record<string, unknown>)
-        .flatMap((value) => Array.isArray(value) ? value : [value])
+        .flatMap((value) => (Array.isArray(value) ? value : [value]))
         .find((value): value is string => typeof value === 'string' && Boolean(value.trim()));
       if (firstError) return firstError;
     }
@@ -112,6 +102,7 @@ export const getTransferErrorMessage = (error: unknown): string => {
   return error instanceof Error ? error.message : 'Không thể xử lý yêu cầu điều chuyển.';
 };
 
+/** Maps backend TransferDto into frontend TransferOrder view model. */
 export const mapTransfer = (dto: ApiTransfer): TransferOrder => ({
   id: dto.id,
   transferCode: dto.transferCode,
@@ -119,27 +110,28 @@ export const mapTransfer = (dto: ApiTransfer): TransferOrder => ({
   fromBranchName: dto.fromBranchName,
   toBranchId: dto.toBranchId,
   toBranchName: dto.toBranchName,
-  createdBy: dto.createdBy,
+  createdBy: dto.createdByName || '',
+  createdById: dto.createdBy ?? undefined,
+  dispatchedById: dto.dispatchedBy ?? undefined,
+  dispatchedByName: dto.dispatchedByName ?? undefined,
+  receivedById: dto.receivedBy ?? undefined,
+  receivedByName: dto.receivedByName ?? undefined,
   transferDate: formatDateTimeVN(dto.createdAt, dto.createdAt),
-  dispatchedAt: dto.dispatchedAt,
-  receiveDate: dto.completionResult === 'Returned'
-    ? undefined
-    : dto.receivedAt
-      ? formatDateTimeVN(dto.receivedAt)
-      : undefined,
-  expectedDeliveryDate: dto.expectedDeliveryDate,
+  createdAt: dto.createdAt,
+  dispatchedAt: dto.dispatchedAt ?? undefined,
+  completedAt: dto.completedAt ?? undefined,
+  receiveDate: dto.status === 'Completed' && dto.completedAt
+    ? formatDateTimeVN(dto.completedAt)
+    : undefined,
   status: dto.status as TransferOrder['status'],
-  completionResult: dto.completionResult as TransferOrder['completionResult'],
-  origin: (dto.origin ?? 'OwnerAllocation') as TransferOrder['origin'],
-  priority: (dto.priority ?? 'Normal') as TransferOrder['priority'],
-  submittedAt: dto.submittedAt,
-  hasDiscrepancy: dto.hasDiscrepancy ?? false,
-  totalAmount: dto.totalAmount,
-  note: dto.note,
-  discrepancyNote: dto.discrepancyNote,
-  cancelReason: dto.cancelReason,
+  hasDiscrepancy: Boolean(dto.hasDiscrepancy),
+  rowVersion: dto.rowVersion ?? 1,
+  totalAmount: dto.totalAmount ?? 0,
+  note: dto.note ?? undefined,
   items: (dto.items ?? []).map((line): TransferItem => ({
     id: line.id,
+    sourceBranchStockId: line.sourceBranchStockId,
+    destinationBranchStockId: line.destinationBranchStockId ?? undefined,
     productId: line.productId,
     productCode: line.productCode,
     productName: line.productName,
@@ -148,19 +140,18 @@ export const mapTransfer = (dto: ApiTransfer): TransferOrder => ({
     onHandReceiver: 0,
     sentQty: line.sentQuantity,
     receivedQty: line.receivedQuantity,
-    damagedQty: line.damagedQuantity,
-    unitPrice: line.unitPrice,
-    amount: line.amount,
+    unitPrice: line.unitCost,
+    amount: line.lineAmount,
     batchNumber: line.batchCode,
-    expiryDate: line.expiryDate,
-    note: line.discrepancyReason,
+    expiryDate: line.expiryDate ?? undefined,
+    note: line.note ?? undefined,
   })),
-  history: dto.history ?? [],
 });
 
 export const transferService = {
+  /** Loads active branches for sender/receiver dropdowns. */
   async branches() {
-    const response = await httpClient.get<ApiEnvelope<ApiPage<{ id: string; branchCode?: string; code?: string; name: string; address?: string; phone?: string; status?: string }>>>('/branches', {
+    const response = await httpClient.get<ApiEnvelope<ApiPage<{ id: string; branchCode?: string; code?: string; name: string; address?: string; phone?: string }>>>('/branches', {
       params: { pageIndex: 1, pageSize: 100, status: 'Active' },
     });
     const page = unwrap(response.data);
@@ -174,6 +165,7 @@ export const transferService = {
     }));
   },
 
+  /** Loads active products belonging to a source branch. */
   async products(branchId: string) {
     const response = await httpClient.get<ApiEnvelope<ApiPage<Record<string, unknown>>>>(`/branches/${branchId}/products`, {
       params: { PageIndex: 1, PageSize: 500, Status: 'Active' },
@@ -187,10 +179,12 @@ export const transferService = {
         const code = String(product.sku ?? product.productCode ?? product.code ?? '');
         const name = String(product.name ?? product.productName ?? '');
         const unit = String(product.stockUnit ?? product.baseUnit ?? product.unit ?? product.unitName ?? 'Cái');
-        const price = Number(product.landedCostPerUnit ?? product.averageCost ?? product.costPrice ?? product.retailPrice ?? product.unitPrice ?? product.price ?? 0);
+        const price = Number(product.costPrice ?? product.averageCost ?? product.landedCostPerUnit ?? product.unitPrice ?? 0);
         const batches = Array.isArray(product.batches) ? (product.batches as Array<Record<string, unknown>>) : [];
+        const sellRawByWeight = product.sellRawByWeight !== undefined ? Boolean(product.sellRawByWeight) : true;
         return {
           id,
+          sourceBranchStockId: '',
           productId: id,
           productCode: code,
           productName: name,
@@ -201,13 +195,18 @@ export const transferService = {
           unitPrice: price,
           amount: price,
           hasBatchManagement: Boolean(product.hasBatches ?? (batches.length > 0)),
-          batches: batches.map((batch, index) => {
+          sellRawByWeight,
+          batches: batches.map((batch, index): BatchItem => {
             const expiryDate = String(batch.expiryDate ?? '');
+            const branchStockId = String(batch.branchStockId ?? batch.id ?? '');
             return {
-              id: String(batch.id ?? index),
+              id: branchStockId || `${id}-${index}`,
+              branchStockId,
+              productId: id,
               batchNumber: String(batch.batchCode ?? batch.batchNumber ?? ''),
               expiryDate,
               onHand: Number(batch.availableQuantity ?? batch.quantityOnHand ?? 0),
+              sellRawByWeight,
               isExpired: isBatchExpired(expiryDate),
             };
           }),
@@ -216,46 +215,38 @@ export const transferService = {
       .filter((product) => product.productId);
   },
 
-  async batches(branchId: string) {
-    const response = await httpClient.get<ApiEnvelope<Array<{ productId: string; batchCode?: string; expiryDate?: string; availableQuantity: number }>>>('/transfers/stock-batches', {
+  /** Loads non-expired sellable BranchStocks at a source branch. */
+  async batches(branchId: string): Promise<BatchItem[]> {
+    const response = await httpClient.get<ApiEnvelope<Array<{ branchStockId: string; productId: string; batchCode?: string; expiryDate?: string; availableQuantity: number; sellRawByWeight?: boolean }>>>('/transfers/stock-batches', {
       params: { branchId },
     });
     const data = unwrap(response.data);
     const list = Array.isArray(data)
       ? data
-      : (data as ApiPage<{ productId: string; batchCode?: string; expiryDate?: string; availableQuantity: number }>)?.items ??
-        (data as ApiPage<{ productId: string; batchCode?: string; expiryDate?: string; availableQuantity: number }>)?.Items ??
+      : (data as ApiPage<{ branchStockId: string; productId: string; batchCode?: string; expiryDate?: string; availableQuantity: number; sellRawByWeight?: boolean }>)?.items ??
+        (data as ApiPage<{ branchStockId: string; productId: string; batchCode?: string; expiryDate?: string; availableQuantity: number; sellRawByWeight?: boolean }>)?.Items ??
         [];
-    return list.map((batch, index) => {
+    return list.map((batch, index): BatchItem => {
       const expiryDate = batch.expiryDate ?? '';
       return {
-        id: `${batch.productId}-${index}`,
+        id: batch.branchStockId || `${batch.productId}-${index}`,
+        branchStockId: batch.branchStockId,
         productId: batch.productId,
         batchNumber: batch.batchCode ?? '',
         expiryDate,
         onHand: batch.availableQuantity,
+        sellRawByWeight: batch.sellRawByWeight ?? true,
         isExpired: isBatchExpired(expiryDate),
       };
     });
   },
 
+  /** Alias for batches(branchId). */
   async stockBatches(branchId: string) {
     return this.batches(branchId);
   },
 
-  async availableUrgentProducts(toBranchId?: string): Promise<TransferAvailableProduct[]> {
-    const response = await httpClient.get<ApiEnvelope<TransferAvailableProduct[]>>('/transfer-requests/available-products', {
-      params: toBranchId ? { toBranchId } : undefined,
-    });
-    const data = unwrap(response.data);
-    const list = Array.isArray(data)
-      ? data
-      : (data as ApiPage<TransferAvailableProduct>)?.items ??
-        (data as ApiPage<TransferAvailableProduct>)?.Items ??
-        [];
-    return list;
-  },
-
+  /** Queries paginated transfers with filters. */
   async list(params: Record<string, unknown> = {}) {
     const queryParams = { ...params };
     if (typeof queryParams.fromDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(queryParams.fromDate)) {
@@ -276,24 +267,23 @@ export const transferService = {
     };
   },
 
+  /** Loads a single transfer by ID. */
   async get(id: string) {
     const response = await httpClient.get<ApiEnvelope<ApiTransfer>>(`/transfers/${id}`);
     return mapTransfer(unwrap(response.data));
   },
 
+  /** Alias for get(id). */
   async getById(id: string) {
     return this.get(id);
   },
 
+  /** Creates a Store-Owner transfer directly in Pending status. */
   async create(
     input: {
       fromBranchId: string;
       toBranchId: string;
       note?: string;
-      origin?: 'OwnerAllocation' | 'StaffUrgentRequest';
-      priority?: 'Normal' | 'Urgent';
-      relatedOrderId?: string;
-      submitImmediately?: boolean;
       items: TransferItem[];
     },
     idempotencyKey?: string
@@ -301,18 +291,14 @@ export const transferService = {
     const response = await httpClient.post<ApiEnvelope<ApiTransfer>>(
       '/transfers',
       {
-        ...input,
-        dispatchNow: false,
-        submitImmediately: Boolean(input.submitImmediately),
-        origin: input.origin ?? 'OwnerAllocation',
-        priority: input.priority ?? 'Normal',
+        fromBranchId: input.fromBranchId,
+        toBranchId: input.toBranchId,
+        note: input.note?.trim() || undefined,
         items: input.items.map((item) => ({
-          productId: item.productId,
+          sourceBranchStockId: item.sourceBranchStockId,
           quantity: item.sentQty,
-          unit: item.unitName?.trim() || 'Cái',
-          batchCode: item.batchNumber?.trim() || undefined,
-          expiryDate: toIsoDate(item.expiryDate),
-          unitPrice: item.unitPrice,
+          unit: item.unitName?.trim() || undefined,
+          note: item.note?.trim() || undefined,
         })),
       },
       idempotencyConfig(idempotencyKey)
@@ -320,34 +306,33 @@ export const transferService = {
     return mapTransfer(unwrap(response.data));
   },
 
-  async submit(id: string, idempotencyKey?: string) {
-    const response = await httpClient.post<ApiEnvelope<ApiTransfer>>(
-      `/transfers/${id}/submit`,
-      undefined,
-      idempotencyConfig(idempotencyKey)
-    );
-    return mapTransfer(unwrap(response.data));
-  },
-
-  async dispatch(id: string, idempotencyKey?: string) {
+  /** Dispatches a Pending transfer from the source branch. */
+  async dispatch(id: string, expectedRowVersion?: number, idempotencyKey?: string) {
     const response = await httpClient.post<ApiEnvelope<ApiTransfer>>(
       `/transfers/${id}/dispatch`,
-      undefined,
+      expectedRowVersion ? { expectedRowVersion } : {},
       idempotencyConfig(idempotencyKey)
     );
     return mapTransfer(unwrap(response.data));
   },
 
-  async receive(id: string, items: TransferItem[], note?: string, idempotencyKey?: string) {
+  /** Confirms receipt at destination branch and records any discrepancy notes. */
+  async receive(
+    id: string,
+    items: TransferItem[],
+    note?: string,
+    expectedRowVersion?: number,
+    idempotencyKey?: string
+  ) {
     const response = await httpClient.put<ApiEnvelope<ApiTransfer>>(
       `/transfers/${id}/receive`,
       {
-        note,
+        expectedRowVersion,
+        note: note?.trim() || undefined,
         items: items.map((item) => ({
           detailId: item.id,
           receivedQuantity: item.receivedQty ?? item.sentQty,
-          damagedQuantity: item.damagedQty ?? 0,
-          discrepancyReason: item.note?.trim() || ((item.damagedQty ?? 0) > 0 || (item.receivedQty ?? item.sentQty) < item.sentQty ? note?.trim() : undefined),
+          note: item.note?.trim() || ((item.receivedQty ?? item.sentQty) < item.sentQty ? note?.trim() : undefined),
         })),
       },
       idempotencyConfig(idempotencyKey)
@@ -355,38 +340,23 @@ export const transferService = {
     return mapTransfer(unwrap(response.data));
   },
 
-  async cancel(id: string, reason: string, idempotencyKey?: string) {
+  /** Cancels a Pending transfer before dispatch. */
+  async cancel(id: string, reason: string, expectedRowVersion?: number, idempotencyKey?: string) {
     const response = await httpClient.post<ApiEnvelope<ApiTransfer>>(
       `/transfers/${id}/cancel`,
-      { reason },
+      { reason, expectedRowVersion },
       idempotencyConfig(idempotencyKey)
     );
     return mapTransfer(unwrap(response.data));
   },
 
-  async returnToSource(id: string, reason: string, idempotencyKey?: string) {
+  /** Confirms an InTransit shipment returned to the source branch. */
+  async returnToSource(id: string, reason: string, expectedRowVersion?: number, idempotencyKey?: string) {
     const response = await httpClient.post<ApiEnvelope<ApiTransfer>>(
       `/transfers/${id}/return`,
-      { reason },
+      { reason, expectedRowVersion },
       idempotencyConfig(idempotencyKey)
     );
     return mapTransfer(unwrap(response.data));
-  },
-
-  async previewUrgentAllocation(input: { toBranchId: string; requiredAt?: string; relatedOrderId?: string; relatedOrderCode?: string; note?: string; items: TransferDemandItem[] }) {
-    const response = await httpClient.post<ApiEnvelope<TransferAllocationPreview>>('/transfer-requests/allocation-preview', input);
-    return unwrap(response.data);
-  },
-
-  async createUrgentRequest(
-    input: { toBranchId: string; requiredAt?: string; relatedOrderId?: string; relatedOrderCode?: string; note?: string; items: TransferDemandItem[] },
-    idempotencyKey?: string
-  ) {
-    const response = await httpClient.post<ApiEnvelope<{ id: string; requestCode: string; transfers: ApiTransfer[] }>>(
-      '/transfer-requests',
-      input,
-      idempotencyConfig(idempotencyKey)
-    );
-    return unwrap(response.data);
   },
 };

@@ -1,4 +1,4 @@
-import type { FC } from 'react';
+import { useEffect, useMemo, useState, type FC } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -11,28 +11,36 @@ import {
   Search,
   Trash2,
 } from 'lucide-react';
-import { formatMoney, formatDate } from '../../finance/utils/formatters';
+import { SelectDropdown, TablePagination, type SelectDropdownOption } from '../../../components/common';
+import { useActiveBranchStore, type ActiveBranchOption } from '../../../stores/useActiveBranchStore';
+import { formatDate, formatMoney } from '../../../utils/formatters';
 import type {
   EInvoiceAdjustmentType,
   EInvoiceDto,
+  EInvoicePagedResult,
   EInvoiceQuery,
   EInvoiceSubmissionStatus,
-  PagedResult,
 } from '../types/householdTax';
 
 interface TaxEInvoiceTabProps {
   query: EInvoiceQuery;
-  data: PagedResult<EInvoiceDto> | undefined;
+  data: EInvoicePagedResult | undefined;
+  branches?: ActiveBranchOption[];
   isLoading: boolean;
+  isError: boolean;
+  errorMessage: string;
+  isExporting: boolean;
+  isBusy: boolean;
   canManageTax: boolean;
+  onRetry: () => void;
   onQueryChange: (patch: Partial<EInvoiceQuery>) => void;
   onViewDetail: (id: string) => void;
   onEditBuyer: (invoice: EInvoiceDto) => void;
   onCreateAdjustment: (originInvoice: EInvoiceDto) => void;
   onMarkSubmitted: (invoice: EInvoiceDto) => void;
-  onDeleteDraft: (id: string) => Promise<void>;
-  onExportJson: () => Promise<void>;
-  onExportExcel: () => Promise<void>;
+  onRequestDelete: (invoice: EInvoiceDto) => void;
+  onExportJson: (keywordOverride?: string) => Promise<void>;
+  onExportExcel: (keywordOverride?: string) => Promise<void>;
 }
 
 const ADJUSTMENT_LABELS: Record<EInvoiceAdjustmentType, string> = {
@@ -41,74 +49,141 @@ const ADJUSTMENT_LABELS: Record<EInvoiceAdjustmentType, string> = {
   Info: 'Điều chỉnh thông tin',
 };
 
+const SUBMISSION_STATUS_OPTIONS: readonly SelectDropdownOption[] = [
+  { value: '', label: 'Tất cả trạng thái nộp' },
+  { value: 'Unsubmitted', label: 'Chưa nộp' },
+  { value: 'Submitted', label: 'Đã nộp' },
+];
+
+const QUARTER_OPTIONS: readonly SelectDropdownOption[] = [
+  { value: '', label: 'Tất cả 4 quý' },
+  { value: '1', label: 'Quý 1' },
+  { value: '2', label: 'Quý 2' },
+  { value: '3', label: 'Quý 3' },
+  { value: '4', label: 'Quý 4' },
+];
+
 export const TaxEInvoiceTab: FC<TaxEInvoiceTabProps> = ({
   query,
   data,
+  branches,
   isLoading,
+  isError,
+  errorMessage,
+  isExporting,
+  isBusy,
   canManageTax,
+  onRetry,
   onQueryChange,
   onViewDetail,
   onEditBuyer,
   onCreateAdjustment,
   onMarkSubmitted,
-  onDeleteDraft,
+  onRequestDelete,
   onExportJson,
   onExportExcel,
 }) => {
+  const storeBranches = useActiveBranchStore((s) => s.branches);
+  const effectiveBranches = branches ?? storeBranches;
+  const branchOptions = useMemo<SelectDropdownOption[]>(
+    () => [
+      { value: '', label: 'Tất cả chi nhánh' },
+      ...effectiveBranches.map((b) => ({
+        value: b.id,
+        label: b.code ? `${b.code} — ${b.name}` : b.name,
+      })),
+    ],
+    [effectiveBranches],
+  );
+
+  const [keywordDraft, setKeywordDraft] = useState(query.keyword ?? '');
+
+  useEffect(() => {
+    setKeywordDraft(query.keyword ?? '');
+  }, [query.keyword]);
+
+  useEffect(() => {
+    const trimmed = keywordDraft.trim();
+    const current = (query.keyword ?? '').trim();
+    if (trimmed === current) return;
+
+    const timer = window.setTimeout(() => {
+      onQueryChange({ keyword: keywordDraft, page: 1 });
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [keywordDraft, query.keyword, onQueryChange]);
+
   const rows = data?.items ?? [];
   const totalItems = data?.totalItems ?? 0;
   const currentPage = data?.page ?? query.page ?? 1;
   const pageSize = data?.pageSize ?? query.pageSize ?? 50;
-  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
   const invalidCountInView = rows.filter((r) => !r.isValidForSePay).length;
+  const totalInvalidCount = data?.totalInvalidCount ?? invalidCountInView;
+  const hasGlobalInvalidCount = data?.totalInvalidCount !== undefined;
+  const hasMultiplePages = totalItems > pageSize;
+
+  const effectiveYear = query.year ?? new Date().getFullYear();
+  const yearMinDate = `${effectiveYear}-01-01`;
+  const yearMaxDate = `${effectiveYear}-12-31`;
+  const fromMaxDate = query.toDate && query.toDate <= yearMaxDate ? query.toDate : yearMaxDate;
+  const toMinDate = query.fromDate && query.fromDate >= yearMinDate ? query.fromDate : yearMinDate;
 
   return (
     <div className="tax-card-panel">
       <div className="tax-section-header">
         <div>
           <h3>Hóa đơn điện tử bán hàng (Mẫu 2 — Chuẩn SePay &amp; Nghị định 70/2025)</h3>
-          <p>
-            Quản lý vòng đời 2 trạng thái (Chưa nộp → Đã nộp), kiểm duyệt chặt thông tin trước khi xuất gói tệp nộp cổng hóa đơn.
-          </p>
+          <span className="tax-branch-scope-note">Tờ khai thuế luôn hợp nhất toàn chuỗi</span>
         </div>
         <div className="tax-inline-actions">
           <button
             type="button"
-            className="kv-btn kv-btn--secondary"
-            disabled={rows.length === 0 || invalidCountInView > 0}
+            className="tax-btn tax-btn--secondary"
+            disabled={isExporting || rows.length === 0 || totalInvalidCount > 0}
             title={
-              invalidCountInView > 0
+              totalInvalidCount > 0
                 ? 'Còn hóa đơn chưa đạt chuẩn kiểm duyệt, vui lòng sửa trước khi xuất.'
                 : 'Xuất bảng kê hóa đơn điện tử ra Excel'
             }
-            onClick={() => void onExportExcel()}
+            onClick={() => {
+              if (keywordDraft.trim() !== (query.keyword ?? '').trim()) {
+                onQueryChange({ keyword: keywordDraft, page: 1 });
+              }
+              void onExportExcel(keywordDraft);
+            }}
           >
             <Download size={15} />
-            <span>Xuất Excel bảng kê</span>
+            <span>{isExporting ? 'Đang xuất...' : 'Xuất Excel bảng kê'}</span>
           </button>
           <button
             type="button"
-            className="kv-btn kv-btn--primary"
-            disabled={rows.length === 0 || invalidCountInView > 0}
+            className="tax-btn tax-btn--primary"
+            disabled={isExporting || rows.length === 0 || totalInvalidCount > 0}
             title={
-              invalidCountInView > 0
+              totalInvalidCount > 0
                 ? 'Còn hóa đơn chưa đạt chuẩn kiểm duyệt, vui lòng sửa trước khi xuất.'
                 : 'Xuất gói dữ liệu JSON chuẩn SePay'
             }
-            onClick={() => void onExportJson()}
+            onClick={() => {
+              if (keywordDraft.trim() !== (query.keyword ?? '').trim()) {
+                onQueryChange({ keyword: keywordDraft, page: 1 });
+              }
+              void onExportJson(keywordDraft);
+            }}
           >
             <FileJson size={15} />
-            <span>Xuất gói JSON chuẩn SePay</span>
+            <span>{isExporting ? 'Đang xuất...' : 'Xuất gói JSON chuẩn SePay'}</span>
           </button>
         </div>
       </div>
 
       {/* Cảnh báo chặn xuất khi có hóa đơn lỗi */}
-      {invalidCountInView > 0 && (
+      {totalInvalidCount > 0 && (
         <div className="tax-warning-banner" role="alert">
           <AlertTriangle size={18} />
           <span>
-            Có <strong>{invalidCountInView}</strong> hóa đơn trong danh sách hiện tại chưa đạt chuẩn kiểm duyệt. Hệ thống tạm khóa xuất tệp JSON/Excel cho đến khi bạn bổ sung hoặc sửa đủ thông tin bắt buộc.
+            Có <strong>{totalInvalidCount}</strong> hóa đơn{' '}
+            {hasGlobalInvalidCount || !hasMultiplePages ? 'trong bộ lọc hiện tại' : 'trên trang hiện tại'} chưa đạt chuẩn kiểm duyệt. Hệ thống tạm khóa xuất tệp JSON/Excel cho đến khi bạn bổ sung hoặc sửa đủ thông tin bắt buộc.
           </span>
         </div>
       )}
@@ -121,34 +196,76 @@ export const TaxEInvoiceTab: FC<TaxEInvoiceTabProps> = ({
             type="text"
             className="tax-input"
             placeholder="Tìm theo mã tham chiếu, số hóa đơn, tên hoặc MST người mua..."
-            value={query.keyword ?? ''}
-            onChange={(e) => onQueryChange({ keyword: e.target.value, page: 1 })}
+            value={keywordDraft}
+            onChange={(e) => setKeywordDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                onQueryChange({ keyword: keywordDraft, page: 1 });
+              }
+            }}
           />
         </div>
+
+        <SelectDropdown
+          ariaLabel="Lọc theo chi nhánh"
+          value={query.branchId ?? ''}
+          options={branchOptions}
+          minWidth={172}
+          onChange={(val) =>
+            onQueryChange({
+              branchId: val || undefined,
+              page: 1,
+            })
+          }
+        />
+
+        <SelectDropdown
+          ariaLabel="Chọn quý lập hóa đơn"
+          value={query.quarter ? String(query.quarter) : ''}
+          options={QUARTER_OPTIONS}
+          minWidth={136}
+          onChange={(val) =>
+            onQueryChange({
+              quarter: val ? Number(val) : undefined,
+              page: 1,
+            })
+          }
+        />
 
         <input
           type="date"
           className="tax-input tax-date-input"
+          min={yearMinDate}
+          max={fromMaxDate}
           value={query.fromDate ?? ''}
           aria-label="Từ ngày hóa đơn"
+          title="Từ ngày lập hóa đơn"
           onChange={(e) => onQueryChange({ fromDate: e.target.value || undefined, page: 1 })}
         />
 
-        <select
-          className="tax-select"
+        <input
+          type="date"
+          className="tax-input tax-date-input"
+          min={toMinDate}
+          max={yearMaxDate}
+          value={query.toDate ?? ''}
+          aria-label="Đến ngày hóa đơn"
+          title="Đến ngày lập hóa đơn"
+          onChange={(e) => onQueryChange({ toDate: e.target.value || undefined, page: 1 })}
+        />
+
+        <SelectDropdown
+          ariaLabel="Lọc trạng thái nộp"
           value={query.submissionStatus ?? ''}
-          onChange={(e) =>
+          options={SUBMISSION_STATUS_OPTIONS}
+          minWidth={172}
+          onChange={(val) =>
             onQueryChange({
-              submissionStatus: (e.target.value as EInvoiceSubmissionStatus) || undefined,
+              submissionStatus: (val as EInvoiceSubmissionStatus) || undefined,
               page: 1,
             })
           }
-          aria-label="Lọc trạng thái nộp"
-        >
-          <option value="">Tất cả trạng thái nộp</option>
-          <option value="Unsubmitted">Chưa nộp</option>
-          <option value="Submitted">Đã nộp</option>
-        </select>
+        />
 
         <label className="tax-checkbox-label">
           <input
@@ -159,6 +276,16 @@ export const TaxEInvoiceTab: FC<TaxEInvoiceTabProps> = ({
           <span>Chỉ xem hóa đơn chưa đạt chuẩn</span>
         </label>
       </div>
+
+      {isError && (
+        <div className="tax-error-banner" role="alert">
+          <AlertTriangle size={16} />
+          <span className="tax-error-banner-text">{errorMessage}</span>
+          <button type="button" className="tax-btn tax-btn--sm tax-btn--secondary" onClick={onRetry}>
+            Thử lại
+          </button>
+        </div>
+      )}
 
       {/* Bảng hóa đơn */}
       <div className="tax-table-scroll">
@@ -183,6 +310,12 @@ export const TaxEInvoiceTab: FC<TaxEInvoiceTabProps> = ({
                   Đang tải danh sách hóa đơn điện tử...
                 </td>
               </tr>
+            ) : isError && rows.length === 0 ? (
+              <tr>
+                <td colSpan={9} className="tax-empty-cell">
+                  Không thể tải danh sách hóa đơn điện tử do lỗi kết nối.
+                </td>
+              </tr>
             ) : rows.length === 0 ? (
               <tr>
                 <td colSpan={9} className="tax-empty-cell">
@@ -194,7 +327,7 @@ export const TaxEInvoiceTab: FC<TaxEInvoiceTabProps> = ({
                 const buyerDisplay =
                   inv.buyerType === 'Company'
                     ? inv.buyerLegalName || inv.buyerName || '—'
-                    : inv.buyerName || 'Khách lẻ';
+                    : inv.buyerName || '—';
                 const natureLabel =
                   inv.nature === 'Original'
                     ? 'Hóa đơn gốc'
@@ -204,7 +337,7 @@ export const TaxEInvoiceTab: FC<TaxEInvoiceTabProps> = ({
 
                 return (
                   <tr key={inv.id}>
-                    <td className="fw-600">
+                    <td className="tax-fw-600">
                       {inv.referenceCode}
                       {inv.originalReferenceCode && (
                         <div className="tax-sub-reason">HĐ gốc: {inv.originalReferenceCode}</div>
@@ -217,7 +350,7 @@ export const TaxEInvoiceTab: FC<TaxEInvoiceTabProps> = ({
                     <td>{formatDate(inv.invoiceDate)}</td>
                     <td>{natureLabel}</td>
                     <td>
-                      <div className="fw-600">{buyerDisplay}</div>
+                      <div className="tax-fw-600">{buyerDisplay}</div>
                       <div className="tax-sub-reason">
                         {inv.buyerType === 'Company'
                           ? `Doanh nghiệp · MST: ${inv.buyerTaxCode ?? '—'}`
@@ -226,7 +359,7 @@ export const TaxEInvoiceTab: FC<TaxEInvoiceTabProps> = ({
                             : 'Cá nhân'}
                       </div>
                     </td>
-                    <td className="num fw-600">{formatMoney(inv.amount)}</td>
+                    <td className="num tax-fw-600">{formatMoney(inv.amount)}</td>
                     <td>
                       {inv.isValidForSePay ? (
                         <span className="tax-status-pill submitted">
@@ -260,7 +393,7 @@ export const TaxEInvoiceTab: FC<TaxEInvoiceTabProps> = ({
                       <div className="tax-inline-actions">
                         <button
                           type="button"
-                          className="tax-link-btn"
+                          className="tax-btn tax-btn--sm tax-btn--secondary"
                           onClick={() => onViewDetail(inv.id)}
                         >
                           <Eye size={13} />
@@ -271,7 +404,8 @@ export const TaxEInvoiceTab: FC<TaxEInvoiceTabProps> = ({
                           <>
                             <button
                               type="button"
-                              className="tax-link-btn"
+                              disabled={isBusy}
+                              className="tax-btn tax-btn--sm tax-btn--secondary"
                               onClick={() => onEditBuyer(inv)}
                             >
                               <Edit3 size={13} />
@@ -279,8 +413,8 @@ export const TaxEInvoiceTab: FC<TaxEInvoiceTabProps> = ({
                             </button>
                             <button
                               type="button"
-                              className="tax-link-btn"
-                              disabled={!inv.isValidForSePay}
+                              className="tax-btn tax-btn--sm tax-btn--primary"
+                              disabled={isBusy || !inv.isValidForSePay}
                               onClick={() => onMarkSubmitted(inv)}
                             >
                               <FileCheck2 size={13} />
@@ -288,8 +422,9 @@ export const TaxEInvoiceTab: FC<TaxEInvoiceTabProps> = ({
                             </button>
                             <button
                               type="button"
-                              className="tax-link-btn danger"
-                              onClick={() => void onDeleteDraft(inv.id)}
+                              disabled={isBusy}
+                              className="tax-btn tax-btn--sm tax-btn--danger-outline"
+                              onClick={() => onRequestDelete(inv)}
                             >
                               <Trash2 size={13} />
                               <span>Xóa</span>
@@ -302,7 +437,8 @@ export const TaxEInvoiceTab: FC<TaxEInvoiceTabProps> = ({
                           inv.nature === 'Original' && (
                             <button
                               type="button"
-                              className="tax-link-btn"
+                              disabled={isBusy}
+                              className="tax-btn tax-btn--sm tax-btn--secondary"
                               onClick={() => onCreateAdjustment(inv)}
                             >
                               <FilePlus size={13} />
@@ -319,31 +455,17 @@ export const TaxEInvoiceTab: FC<TaxEInvoiceTabProps> = ({
         </table>
       </div>
 
-      {/* Phân trang */}
-      <div className="tax-pagination-bar">
-        <span>
-          Tổng {totalItems} hóa đơn · Trang {currentPage} / {totalPages}
-        </span>
-        <div className="tax-inline-actions">
-          <button
-            type="button"
-            className="kv-btn kv-btn--secondary"
-            disabled={currentPage <= 1}
-            onClick={() => onQueryChange({ page: currentPage - 1 })}
-          >
-            Trang trước
-          </button>
-          <button
-            type="button"
-            className="kv-btn kv-btn--secondary"
-            disabled={currentPage >= totalPages}
-            onClick={() => onQueryChange({ page: currentPage + 1 })}
-          >
-            Trang sau
-          </button>
-        </div>
-      </div>
+      {/* Phân trang dùng chung */}
+      <TablePagination
+        currentPage={currentPage}
+        pageSize={pageSize}
+        totalItems={totalItems}
+        pageSizeOptions={[20, 50, 100]}
+        itemLabel="hóa đơn"
+        isLoading={isLoading}
+        onPageChange={(nextPage) => onQueryChange({ page: nextPage })}
+        onPageSizeChange={(nextSize) => onQueryChange({ pageSize: nextSize, page: 1 })}
+      />
     </div>
   );
 };
-

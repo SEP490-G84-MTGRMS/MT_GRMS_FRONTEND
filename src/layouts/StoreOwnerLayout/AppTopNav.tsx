@@ -180,10 +180,6 @@ const NAV_GROUPS: NavGroup[] = [
         items: [
           { label: "Sổ quỹ", to: "/store-owner/cashbook" },
           {
-            label: "Chi phí vận hành",
-            to: "/store-owner/expenses",
-          },
-          {
             label: "Khách hàng & Nợ khách",
             to: "/store-owner/customers",
           },
@@ -192,10 +188,6 @@ const NAV_GROUPS: NavGroup[] = [
       {
         title: "Báo cáo",
         items: [
-          {
-            label: "Tổng quan tài chính & lãi lỗ",
-            to: "/store-owner/finance",
-          },
           { label: "Thuế & sổ sách", to: "/store-owner/tax" },
         ],
       },
@@ -301,7 +293,6 @@ const NAV_PATH_EXCLUSIONS: Record<
     excludedParams: ["view"],
   },
   "/store-owner/suppliers/products": { excludedParams: ["view"] },
-  "/store-owner/expenses": { excludedParams: ["view", "tab"] },
   "/store-owner/employees": {
     excludedSegments: ["/schedule", "/shifts", "/attendance", "/payroll", "/approval-requests"],
     excludedParams: ["view"],
@@ -1071,18 +1062,12 @@ export const AppTopNav: FC = () => {
     }
     if (group.id === "finance") {
       return (
-        location.pathname === "/store-owner/finance" ||
-        location.pathname.startsWith("/store-owner/finance/") ||
         location.pathname === "/store-owner/cashbook" ||
         location.pathname.startsWith("/store-owner/cashbook/") ||
         location.pathname === "/store-owner/tax" ||
         location.pathname.startsWith("/store-owner/tax/") ||
         location.pathname === "/store-owner/tax-snapshots" ||
         location.pathname.startsWith("/store-owner/tax-snapshots/") ||
-        location.pathname === "/store-owner/expenses" ||
-        location.pathname.startsWith("/store-owner/expenses/") ||
-        location.pathname === "/admin/expenses" ||
-        location.pathname.startsWith("/admin/expenses/") ||
         location.pathname === "/store-owner/customers" ||
         location.pathname.startsWith("/store-owner/customers/") ||
         location.pathname === "/customers" ||

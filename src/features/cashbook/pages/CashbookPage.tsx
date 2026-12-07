@@ -1,7 +1,9 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useContext, useRef } from 'react';
 import type { FC } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { QueryClientContext } from '@tanstack/react-query';
 import { Wallet, Loader2 } from 'lucide-react';
+import { queryClient as sharedQueryClient } from '../../../api/queryClient';
 import type {
   AccountingModeFilter,
   CashbookFundTab,
@@ -21,12 +23,10 @@ import { CashbookDetailModal } from '../components/CashbookDetailModal';
 import { AdminToast, type ToastState } from '../../admin/components/common/AdminToast';
 import {
   formatVnd,
-  getStoredBranch,
   getThisMonthRange,
   type CashbookDraftFilter,
 } from '../utils/cashbookFormatters';
 import {
-  BRANCH_CHANGED_EVENT,
   readSessionActiveBranch,
   useActiveBranchStore,
 } from '../../../stores/useActiveBranchStore';
@@ -46,13 +46,15 @@ interface VoucherDialogState {
  * - Giao diện chia 3 tầng gọn gàng (số dư các quỹ xem tập trung tại trang Tổng quan Tài chính):
  *   1. Tiêu đề + cụm nút thao tác nghiệp vụ (CashbookHeaderActions)
  *   2. Thanh lọc 1 dòng (CashbookFilterBar)
- *   3. Bảng sổ cái 7 cột + phân trang (CashbookLedgerTable)
+ *   3. Bảng sổ cái 6 cột + phân trang (CashbookLedgerTable)
  */
 export const CashbookPage: FC = () => {
+  const queryClient = useContext(QueryClientContext) ?? sharedQueryClient;
   const storeActiveBranch = useActiveBranchStore((s) => s.activeBranch);
   const [searchParams, setSearchParams] = useSearchParams();
   const urlSearch = searchParams.get('search') || searchParams.get('keyword') || '';
   const urlBranchId = searchParams.get('branchId') || undefined;
+  const prevStoreBranchIdRef = useRef<string | undefined>(storeActiveBranch?.id);
 
   // --- State bộ lọc và phân trang ---
   const [activeFund, setActiveFund] = useState<CashbookFundTab>('ALL');
@@ -73,7 +75,7 @@ export const CashbookPage: FC = () => {
   const [appliedFilter, setAppliedFilter] = useState<CashbookAppliedFilter>(() => {
     const sessionBranch = useActiveBranchStore.getState().activeBranch ?? readSessionActiveBranch();
     return {
-      branchId: urlBranchId || sessionBranch?.id || getStoredBranch().id || 'ALL',
+      branchId: urlBranchId || sessionBranch?.id || 'ALL',
       ...draftFilter,
     };
   });
@@ -102,28 +104,41 @@ export const CashbookPage: FC = () => {
     []
   );
 
-  // Đồng bộ chi nhánh đang xem khi người dùng chuyển chi nhánh trên thanh topbar / session store
+  // Đồng bộ chi nhánh đang xem từ Topbar Zustand store (không khóa cứng bởi ?branchId= trên URL)
   useEffect(() => {
-    if (urlBranchId) return;
-    const initial = storeActiveBranch ?? readSessionActiveBranch();
-    if (!initial?.id) return;
-    setAppliedFilter((prev) =>
-      prev.branchId === initial.id ? prev : { ...prev, branchId: initial.id }
-    );
-    setPageIndex(1);
-  }, [urlBranchId, storeActiveBranch]);
+    const nextBranchId = storeActiveBranch?.id;
+    if (!nextBranchId) {
+      prevStoreBranchIdRef.current = undefined;
+      return;
+    }
 
-  useEffect(() => {
-    if (urlBranchId) return;
-    const onBranchChanged = (event: Event) => {
-      const branch = (event as CustomEvent<{ id?: string; name?: string }>).detail;
-      if (!branch?.id) return;
-      setAppliedFilter((prev) => ({ ...prev, branchId: branch.id! }));
+    const storeBranchChanged = prevStoreBranchIdRef.current !== nextBranchId;
+    prevStoreBranchIdRef.current = nextBranchId;
+
+    // Trên lần mount đầu nếu URL có ?branchId= khác với store, chỉ cập nhật khi Topbar thay đổi
+    if (!storeBranchChanged && urlBranchId) return;
+
+    setAppliedFilter((prev) =>
+      prev.branchId === nextBranchId ? prev : { ...prev, branchId: nextBranchId }
+    );
+
+    if (storeBranchChanged) {
       setPageIndex(1);
-    };
-    window.addEventListener(BRANCH_CHANGED_EVENT, onBranchChanged);
-    return () => window.removeEventListener(BRANCH_CHANGED_EVENT, onBranchChanged);
-  }, [urlBranchId]);
+      setVoucherDialog(null);
+      setTransferOpen(false);
+      setDetailTx(null);
+      if (urlBranchId) {
+        setSearchParams(
+          (prev) => {
+            const next = new URLSearchParams(prev);
+            next.delete('branchId');
+            return next;
+          },
+          { replace: true }
+        );
+      }
+    }
+  }, [storeActiveBranch?.id, urlBranchId, setSearchParams]);
 
   /** Áp dụng từ khóa tìm kiếm & khoảng ngày, đồng bộ query `?search=` lên URL. */
   const handleApplySearch = () => {
@@ -157,7 +172,7 @@ export const CashbookPage: FC = () => {
     setActiveFund('ALL');
     setDraftFilter(resetDraft);
     const activeBranchId =
-      urlBranchId || storeActiveBranch?.id || readSessionActiveBranch()?.id || getStoredBranch().id || 'ALL';
+      storeActiveBranch?.id || readSessionActiveBranch()?.id || 'ALL';
     setAppliedFilter({ branchId: activeBranchId, ...resetDraft });
     setPageIndex(1);
   };
@@ -166,6 +181,7 @@ export const CashbookPage: FC = () => {
     const tx = await cashbookService.createReceipt(dto, key);
     showToast(`Đã lưu Phiếu thu ${tx.transactionCode}`, 'success');
     refreshAll();
+    void queryClient.invalidateQueries({ queryKey: ['tax'] });
     return tx;
   };
 
@@ -173,6 +189,7 @@ export const CashbookPage: FC = () => {
     const tx = await cashbookService.createPayment(dto, key);
     showToast(`Đã lưu Phiếu chi ${tx.transactionCode}`, 'success');
     refreshAll();
+    void queryClient.invalidateQueries({ queryKey: ['tax'] });
     return tx;
   };
 
@@ -181,12 +198,14 @@ export const CashbookPage: FC = () => {
       `Đã chuyển quỹ nội bộ ${formatVnd(result.payment.amount)} (${result.payment.transactionCode})`
     );
     refreshAll();
+    void queryClient.invalidateQueries({ queryKey: ['tax'] });
   };
 
   const handleVoidTransaction = async (tx: LedgerTransaction, reason: string) => {
     const comp = await cashbookService.voidTransaction(tx.id, reason);
     showToast(`Đã hủy phiếu ${tx.transactionCode} qua bút toán ${comp.transactionCode}`);
     refreshAll();
+    void queryClient.invalidateQueries({ queryKey: ['tax'] });
   };
   return (
     <div className="cb-page">
@@ -243,7 +262,7 @@ export const CashbookPage: FC = () => {
         </div>
       )}
 
-      {/* 4. Bảng chứng từ Sổ quỹ 7 cột + phân trang */}
+      {/* 3. Bảng chứng từ Sổ quỹ 6 cột + phân trang */}
       <CashbookLedgerTable
         transactions={transactions}
         totalItems={totalItems}
@@ -258,7 +277,7 @@ export const CashbookPage: FC = () => {
         onViewDetail={setDetailTx}
       />
 
-      {/* 5. Các hộp thoại nghiệp vụ (chỉ mount nội dung khi mở) */}
+      {/* 4. Các hộp thoại nghiệp vụ (chỉ mount nội dung khi mở) */}
       <CashVoucherDialog
         isOpen={Boolean(voucherDialog)}
         mode={voucherDialog?.mode ?? 'PAYMENT'}

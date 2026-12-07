@@ -19,19 +19,21 @@ const ERROR_MESSAGE_MAP: Record<string, string> = {
   IDEMPOTENCY_PAYLOAD_MISMATCH: 'Xung đột giao dịch: Nội dung đã thay đổi so với lần gửi trước. Vui lòng bấm tạo giao dịch mới.',
   
   // Tài chính & Sổ quỹ
-  INSUFFICIENT_FUNDS: 'Số dư trong két tiền mặt hiện tại không đủ để thực hiện phiếu chi này.',
+  INSUFFICIENT_FUNDS: 'Số dư trong quỹ hiện tại không đủ để thực hiện giao dịch này.',
   TILL_NOT_OPEN: 'Ca bán hàng hiện chưa được mở. Vui lòng mở ca tại quầy trước khi giao dịch tiền mặt.',
   TILL_ALREADY_OPEN: 'Ca bán hàng tại quầy này hiện đang mở. Không thể mở ca trùng lặp.',
   INVALID_ACCOUNT_TYPE: 'Loại tài khoản tài chính không hợp lệ.',
+  INVALID_TRANSFER_PAIR: 'Cặp quỹ nguồn và quỹ đích không hợp lệ để chuyển quỹ nội bộ.',
   
   // Xác thực & Quyền hạn
   UNAUTHORIZED: 'Phiên đăng nhập đã hết hạn hoặc không hợp lệ. Vui lòng đăng nhập lại.',
   FORBIDDEN: 'Bạn không có quyền thực hiện thao tác tài chính này.',
   
-  // Nghiệp vụ Thuế & Chi phí
-  CANNOT_APPROVE_OWN_EXPENSE: 'Quy tắc phân tách trách nhiệm: Người lập phiếu không được phép tự duyệt phiếu chi của chính mình.',
-  TAX_SNAPSHOT_ALREADY_FINALIZED: 'Kỳ thuế này đã được chốt ký số bất biến. Không thể chỉnh sửa hoặc tạo lại.',
-  PERIOD_NOT_CLOSED: 'Kỳ kế toán chưa kết thúc, không thể thực hiện chốt sổ thuế.',
+  // Nghiệp vụ Thuế & Hóa đơn điện tử
+  TAX_PERIOD_LOCKED: 'Kỳ tính thuế này đã đánh dấu Đã nộp nên không thể thay đổi số liệu phát sinh.',
+  ORDER_HAS_EINVOICE: 'Đơn hàng đã lập hóa đơn điện tử nên không thể loại trừ khỏi sổ doanh thu.',
+  ORDER_HAS_SUBMITTED_EINVOICE: 'Đơn hàng đã xuất hóa đơn điện tử gửi CQT nên không thể hủy hoặc đổi/trả trực tiếp. Vui lòng lập hóa đơn điều chỉnh giảm.',
+  INVALID_FILTER: 'Tham số lọc dữ liệu không hợp lệ. Vui lòng kiểm tra lại.',
 };
 
 /**
@@ -66,12 +68,7 @@ export function mapProblemDetailsToVietnamese(error: unknown): string {
     return 'Đã có lỗi xảy ra trong quá trình xử lý yêu cầu.';
   }
 
-  // 2. Tra cứu mã lỗi đặc thù (errorCode)
-  if (responseData.errorCode && ERROR_MESSAGE_MAP[responseData.errorCode]) {
-    return ERROR_MESSAGE_MAP[responseData.errorCode];
-  }
-
-  // 3. Xử lý validation errors (400 Bad Request dạng Dictionary lỗi)
+  // 2. Xử lý validation errors (400 Bad Request dạng Dictionary lỗi)
   if (responseData.errors && typeof responseData.errors === 'object') {
     const errorList: string[] = [];
     for (const [field, messages] of Object.entries(responseData.errors)) {
@@ -84,9 +81,18 @@ export function mapProblemDetailsToVietnamese(error: unknown): string {
     }
   }
 
-  // 4. Nếu có message từ Backend tiếng Việt
-  if (responseData.message && typeof responseData.message === 'string' && responseData.message.trim().length > 0) {
-    return responseData.message;
+  // 3. Ưu tiên thông báo chi tiết từ Backend (message / detail RFC 7807) trước fallback theo errorCode
+  const serverMessage =
+    (typeof responseData.message === 'string' && responseData.message.trim()) ||
+    (typeof responseData.detail === 'string' && responseData.detail.trim()) ||
+    '';
+  if (serverMessage) {
+    return serverMessage;
+  }
+
+  // 4. Fallback theo mã lỗi đặc thù (errorCode) khi server không trả message/detail cụ thể
+  if (responseData.errorCode && ERROR_MESSAGE_MAP[responseData.errorCode]) {
+    return ERROR_MESSAGE_MAP[responseData.errorCode];
   }
 
   // 5. Fallback theo HTTP Status Code

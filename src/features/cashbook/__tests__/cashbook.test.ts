@@ -55,12 +55,12 @@ describe('Sổ quỹ dùng dữ liệu từ API', () => {
           {
             id: 'adj-pay', entryCode: 'CB-ADJ-1', accountId: 'acc-1', accountType: 'Till',
             entryType: 'Payment', amount: 150000, balanceAfter: 850000, sourceType: 'ADJUSTMENT',
-            referenceCode: 'ADJ-1', auditHash: 'H1', description: 'Thiếu quỹ kiểm kê', occurredAtUtc: '2026-11-24T10:00:00Z',
+            referenceCode: 'ADJ-1', description: 'Thiếu quỹ kiểm kê', occurredAtUtc: '2026-11-24T10:00:00Z',
           },
           {
             id: 'adj-rec', entryCode: 'CB-ADJ-2', accountId: 'acc-1', accountType: 'Till',
             entryType: 'Receipt', amount: 50000, balanceAfter: 900000, sourceType: 'ADJUSTMENT',
-            referenceCode: 'ADJ-2', auditHash: 'H2', description: 'Thừa quỹ kiểm kê', occurredAtUtc: '2026-11-24T11:00:00Z',
+            referenceCode: 'ADJ-2', description: 'Thừa quỹ kiểm kê', occurredAtUtc: '2026-11-24T11:00:00Z',
           },
         ],
         totalItems: 2,

@@ -21,7 +21,7 @@ const NAV_SECTIONS = [
   {
     label: 'Tài chính',
     items: [
-      { to: '/store-owner/expenses', icon: '💸', label: 'Chi phí vận hành (FE-07)', badge: 'FE-07' },
+      { to: '/store-owner/cashbook', icon: '💸', label: 'Sổ quỹ' },
       { to: '/dashboard/ap-ledger', icon: '💳', label: 'Công nợ NCC (AP)' },
       { to: '/dashboard/ar-ledger', icon: '💰', label: 'Công nợ KH (AR)' },
       { to: '/dashboard/cashflow', icon: '📊', label: 'Dòng tiền' },

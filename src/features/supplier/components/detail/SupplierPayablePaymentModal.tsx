@@ -18,7 +18,7 @@ import type {
 } from '../../types/supplier.types';
 import { supplierApi } from '../../api/supplierApi';
 import { MoneyInput } from '../../../../components/common/MoneyInput';
-import { formatMoney } from '../../../finance/utils/formatters';
+import { formatMoney } from '../../../../utils/formatters';
 import { cashbookService } from '../../../cashbook/services/cashbookService';
 import type { CashAccount } from '../../../cashbook/types/cashbook.types';
 

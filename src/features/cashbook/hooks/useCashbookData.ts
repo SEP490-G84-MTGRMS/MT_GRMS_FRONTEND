@@ -25,7 +25,7 @@ interface UseCashbookDataParams {
   pageSize: number;
 }
 
-export interface UseCashbookDataResult {
+interface UseCashbookDataResult {
   accounts: CashAccount[];
   transactions: LedgerTransaction[];
   totalItems: number;
@@ -70,7 +70,7 @@ export function useCashbookData({
   const startParam = appliedFilter.startDate || undefined;
   const endParam = appliedFilter.endDate || undefined;
 
-  /** Bộ lọc chuẩn hóa gửi cho cả API bảng phân trang và nút Xuất Excel toàn kỳ. */
+  /** Bộ lọc chuẩn hóa gửi lên API bảng phân trang GET /cashbook/entries. */
   const filterParams = useMemo<CashbookFilterParams>(
     () => ({
       branchId: branchParam,

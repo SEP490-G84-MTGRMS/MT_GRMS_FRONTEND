@@ -9,7 +9,6 @@
 @import "./styles/dashboard.css";
 @import "./styles/store-hub.css";
 @import "./styles/finance-tokens.css";
-@import "./styles/finance.css";
 @import "./styles/tailwind-compat.css";
 
 :root {
