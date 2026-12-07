@@ -138,6 +138,7 @@ export const stocktakeApi = {
         branchStockId: l.branchStockId || null,
         actualQty: l.actualQty,
         note: l.note || null,
+        expectedSystemQty: l.systemQty,
       })),
       completeImmediately: payload.completeImmediately,
       createdByName: payload.createdByName || null,
@@ -160,6 +161,7 @@ export const stocktakeApi = {
         branchStockId: l.branchStockId || null,
         actualQty: l.actualQty,
         note: l.note || null,
+        expectedSystemQty: l.systemQty,
       })),
       completeImmediately: payload.completeImmediately,
     };

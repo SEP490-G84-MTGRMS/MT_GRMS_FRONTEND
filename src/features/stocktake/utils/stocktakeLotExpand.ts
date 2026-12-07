@@ -1,4 +1,5 @@
 import { httpClient } from '../../../api/httpClient';
+import { inventoryApi } from '../../inventory/api/inventoryApi';
 import type { BatchItem, BatchStatus } from '../../batch/types/batch.types';
 
 export interface StocktakeCatalogProduct {
@@ -157,6 +158,42 @@ export async function fetchLotsForProduct(
   }
 
   return [];
+}
+
+/**
+ * Lấy tồn kho hiện tại (QuantityOnHand theo ĐVT gốc) cho các dòng đang có trên phiếu kiểm kê.
+ * Gọi theo từng productId để không bị giới hạn phân trang; lô đã bán hết sẽ trả về 0.
+ */
+export async function fetchLatestOnHandForLines(
+  branchId: string,
+  lines: Array<{ productId: string; branchStockId?: string | null }>
+): Promise<Map<string, number>> {
+  const result = new Map<string, number>();
+  if (!branchId || lines.length === 0) return result;
+
+  const productIds = [...new Set(lines.map((l) => l.productId).filter(Boolean))];
+  const batchesByProduct = await Promise.all(
+    productIds.map(async (productId) => {
+      const rows = await inventoryApi.getProductBatches(productId, branchId);
+      return rows;
+    })
+  );
+
+  const liveQtyByStockId = new Map<string, number>();
+  for (const rows of batchesByProduct) {
+    for (const row of rows) {
+      if (row.id) {
+        liveQtyByStockId.set(row.id, Number(row.quantityOnHand ?? 0));
+      }
+    }
+  }
+
+  for (const line of lines) {
+    if (!line.branchStockId) continue;
+    result.set(line.branchStockId, liveQtyByStockId.get(line.branchStockId) ?? 0);
+  }
+
+  return result;
 }
 
 /** Gom batch list theo productId (giữ thứ tự xuất hiện). */

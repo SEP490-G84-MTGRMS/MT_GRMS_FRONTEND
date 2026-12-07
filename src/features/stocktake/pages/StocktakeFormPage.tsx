@@ -20,6 +20,7 @@ import {
 import { StocktakeFormFooter } from '../components/form/StocktakeFormFooter';
 import {
   fetchBranchInventoryProducts,
+  fetchLatestOnHandForLines,
   type StocktakeCatalogProduct,
 } from '../utils/stocktakeLotExpand';
 import {
@@ -114,6 +115,8 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
   const [status, setStatus] = useState<string>('DRAFT');
   const [note, setNote] = useState<string>('');
   const [lines, setLines] = useState<UpsertStocktakeLineInput[]>([]);
+  const [staleStockMap, setStaleStockMap] = useState<Record<string, number>>({});
+  const [isRefreshingStock, setIsRefreshingStock] = useState(false);
   const [catalogProducts, setCatalogProducts] = useState<StocktakeCatalogProduct[]>([]);
   const [isLoadingCatalog, setIsLoadingCatalog] = useState(false);
   const [searchKeyword, setSearchKeyword] = useState('');
@@ -143,6 +146,101 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
     }
     return fallback;
   };
+
+  const isStaleSnapshotError = (err: unknown): boolean => {
+    const e = err as {
+      response?: {
+        status?: number;
+        data?: {
+          errorCode?: string;
+          code?: string;
+          message?: string;
+          error?: string | { code?: string };
+        };
+      };
+    };
+    const data = e.response?.data;
+    const code =
+      data?.errorCode ||
+      data?.code ||
+      (typeof data?.error === 'object' ? data.error?.code : undefined) ||
+      '';
+    if (code === 'STOCKTAKE_STALE_SNAPSHOT' || code === 'CONCURRENCY_CONFLICT') {
+      return true;
+    }
+    if (e.response?.status === 409) return true;
+    const msg = data?.message || '';
+    return msg.includes('đã thay đổi sau khi lập phiếu');
+  };
+
+  const syncStaleMapFromServer = useCallback(
+    async (targetBranchId: string, targetLines: UpsertStocktakeLineInput[]) => {
+      if (!targetBranchId || targetLines.length === 0) return;
+      try {
+        const latestMap = await fetchLatestOnHandForLines(targetBranchId, targetLines);
+        const nextStale: Record<string, number> = {};
+        for (const l of targetLines) {
+          if (!l.branchStockId) continue;
+          const liveQty = latestMap.get(l.branchStockId);
+          if (liveQty !== undefined && liveQty !== l.systemQty) {
+            nextStale[l.branchStockId] = liveQty;
+          }
+        }
+        setStaleStockMap(nextStale);
+      } catch {
+        // Giữ nguyên toast lỗi chính nếu không tải được chi tiết từng lô
+      }
+    },
+    []
+  );
+
+  const handleRefreshSystemQty = useCallback(async () => {
+    if (!branchId || lines.length === 0) return;
+    setIsRefreshingStock(true);
+    try {
+      const latestMap = await fetchLatestOnHandForLines(branchId, lines);
+      const updatedCount = lines.reduce((acc, line) => {
+        if (!line.branchStockId) return acc;
+        const liveQty = latestMap.get(line.branchStockId);
+        return liveQty !== undefined && liveQty !== line.systemQty ? acc + 1 : acc;
+      }, 0);
+
+      setLines((prev) =>
+        prev.map((line) => {
+          if (!line.branchStockId) return line;
+          const liveQty = latestMap.get(line.branchStockId);
+          if (liveQty === undefined || liveQty === line.systemQty) return line;
+          // Nếu người kiểm chưa sửa actualQty (đang bằng tồn cũ) thì đồng bộ theo tồn mới;
+          // nếu đã tự nhập số đếm thì giữ nguyên để họ kiểm tra và xác nhận lại.
+          const userUntouched = line.actualQty === line.systemQty;
+          return {
+            ...line,
+            systemQty: liveQty,
+            actualQty: userUntouched ? liveQty : line.actualQty,
+          };
+        })
+      );
+      setStaleStockMap({});
+
+      // Làm mới dropdown tìm sản phẩm trong nền
+      fetchBranchInventoryProducts(branchId, '', 200)
+        .then((items) => setCatalogProducts(items))
+        .catch(() => undefined);
+
+      if (updatedCount > 0) {
+        showToast(
+          `Đã cập nhật tồn hệ thống mới nhất cho ${updatedCount} lô. Vui lòng kiểm tra lại số Tồn thực tế trước khi hoàn tất.`,
+          'warning'
+        );
+      } else {
+        showToast('Tồn hệ thống trên phiếu đã khớp với dữ liệu mới nhất.', 'success');
+      }
+    } catch (err: unknown) {
+      showToast(extractErrorMessage(err, 'Không thể tải tồn kho mới nhất.'), 'error');
+    } finally {
+      setIsRefreshingStock(false);
+    }
+  }, [branchId, lines, showToast]);
 
   const sortLinesByProduct = (list: UpsertStocktakeLineInput[]) =>
     [...list].sort((a, b) => {
@@ -260,6 +358,17 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
             }))
           )
         );
+        const initialStale: Record<string, number> = {};
+        for (const l of detail.lines) {
+          if (
+            l.branchStockId &&
+            l.currentOnHandQty !== undefined &&
+            l.currentOnHandQty !== l.systemQty
+          ) {
+            initialStale[l.branchStockId] = l.currentOnHandQty;
+          }
+        }
+        setStaleStockMap(initialStale);
         void enrichCountUnitsFromProduct(detail.lines.map((l) => l.productId));
       })
       .catch((err) => {
@@ -410,13 +519,24 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
   };
 
   const handleRemoveLine = (idx: number) => {
+    const removed = lines[idx];
     setLines((prev) => prev.filter((_, i) => i !== idx));
+    if (removed?.branchStockId) {
+      const stockKey = removed.branchStockId;
+      setStaleStockMap((curr) => {
+        if (!Object.prototype.hasOwnProperty.call(curr, stockKey)) return curr;
+        const next = { ...curr };
+        delete next[stockKey];
+        return next;
+      });
+    }
   };
 
   const handleBranchChange = (nextBranchId: string) => {
     if (nextBranchId === branchId) return;
     setBranchId(nextBranchId);
     setLines([]);
+    setStaleStockMap({});
     setSearchKeyword('');
   };
 
@@ -468,6 +588,9 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
         },
       });
     } catch (err: unknown) {
+      if (isStaleSnapshotError(err)) {
+        void syncStaleMapFromServer(branchId, lines);
+      }
       showToast(extractErrorMessage(err, 'Lỗi khi lưu phiếu kiểm kê hàng hóa.'), 'error');
     } finally {
       setIsSaving(false);
@@ -599,6 +722,9 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
             catalogProducts={catalogProducts}
             isLoadingCatalog={isLoadingCatalog}
             isSearching={isSearching}
+            staleStockMap={staleStockMap}
+            isRefreshingStock={isRefreshingStock}
+            onRefreshSystemQty={() => void handleRefreshSystemQty()}
             searchKeyword={searchKeyword}
             onSearchKeywordChange={setSearchKeyword}
             onSelectProduct={handleSelectCatalogProduct}

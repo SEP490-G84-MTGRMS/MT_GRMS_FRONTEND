@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, FC, KeyboardEvent, ReactNode } from 'react';
-import { Boxes, Search, Trash2, Loader2, Plus } from 'lucide-react';
+import { AlertTriangle, Boxes, Search, Trash2, Loader2, Plus, RefreshCw } from 'lucide-react';
 import type { UpsertStocktakeLineInput } from '../../types/stocktake.types';
 import { formatCountQty, toBaseQty, toCountQty } from '../../utils/stocktakeCountUnit';
 import type { StocktakeCatalogProduct } from '../../utils/stocktakeLotExpand';
@@ -16,6 +16,9 @@ interface StocktakeProductEntryTableProps {
   catalogProducts?: StocktakeCatalogProduct[];
   isLoadingCatalog?: boolean;
   isSearching?: boolean;
+  staleStockMap?: Record<string, number>;
+  isRefreshingStock?: boolean;
+  onRefreshSystemQty?: () => void;
   searchKeyword: string;
   onSearchKeywordChange: (val: string) => void;
   onSelectProduct?: (product: StocktakeCatalogProduct) => void;
@@ -64,6 +67,9 @@ export const StocktakeProductEntryTable: FC<StocktakeProductEntryTableProps> = (
   catalogProducts = [],
   isLoadingCatalog = false,
   isSearching = false,
+  staleStockMap = {},
+  isRefreshingStock = false,
+  onRefreshSystemQty,
   searchKeyword,
   onSearchKeywordChange,
   onSelectProduct,
@@ -140,6 +146,12 @@ export const StocktakeProductEntryTable: FC<StocktakeProductEntryTableProps> = (
   };
 
   const discrepancyCount = lines.filter((l) => l.actualQty !== l.systemQty).length;
+  const staleCount = lines.filter(
+    (l) =>
+      l.branchStockId &&
+      Object.prototype.hasOwnProperty.call(staleStockMap, l.branchStockId) &&
+      staleStockMap[l.branchStockId] !== l.systemQty
+  ).length;
 
   return (
     <div
@@ -464,6 +476,73 @@ export const StocktakeProductEntryTable: FC<StocktakeProductEntryTableProps> = (
         </div>
       </div>
 
+      {staleCount > 0 && (
+        <div
+          role="alert"
+          style={{
+            padding: '8px 14px',
+            backgroundColor: '#fff0f0',
+            borderBottom: '1px solid #ffd6d6',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 10,
+            flexShrink: 0,
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              fontSize: 12,
+              fontWeight: 600,
+              color: '#b91c1c',
+              minWidth: 0,
+              flex: 1,
+            }}
+          >
+            <AlertTriangle size={15} style={{ flexShrink: 0 }} />
+            <span>
+              Tồn hệ thống vừa thay đổi ở <strong>{staleCount}</strong> lô (có thể do POS vừa bán
+              hoặc nhập hàng). Hãy cập nhật tồn mới nhất và kiểm tra lại số thực tế trước khi hoàn
+              tất.
+            </span>
+          </div>
+          {onRefreshSystemQty && (
+            <button
+              type="button"
+              disabled={isRefreshingStock}
+              onClick={onRefreshSystemQty}
+              style={{
+                height: 30,
+                padding: '0 12px',
+                borderRadius: 8,
+                border: '1px solid #fca5a5',
+                backgroundColor: '#ffffff',
+                color: '#b91c1c',
+                fontSize: 12,
+                fontWeight: 700,
+                cursor: isRefreshingStock ? 'not-allowed' : 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                whiteSpace: 'nowrap',
+                flexShrink: 0,
+              }}
+            >
+              {isRefreshingStock ? (
+                <Loader2 size={13} className="animate-spin" />
+              ) : (
+                <RefreshCw size={13} />
+              )}
+              Cập nhật tồn mới nhất
+            </button>
+          )}
+        </div>
+      )}
+
       <div
         style={{
           width: '100%',
@@ -602,13 +681,24 @@ export const StocktakeProductEntryTable: FC<StocktakeProductEntryTableProps> = (
                     const systemCount = toCountQty(line.systemQty, rate);
                     const actualCount = toCountQty(line.actualQty, rate);
                     const varianceCount = toCountQty(varianceQty, rate);
+                    const liveOnHand =
+                      line.branchStockId &&
+                      Object.prototype.hasOwnProperty.call(staleStockMap, line.branchStockId)
+                        ? staleStockMap[line.branchStockId]
+                        : undefined;
+                    const isStale = liveOnHand !== undefined && liveOnHand !== line.systemQty;
+                    const liveCount = isStale ? toCountQty(liveOnHand, rate) : systemCount;
 
                     rows.push(
                       <tr
                         key={`${line.branchStockId || line.productId}_${idx}`}
                         style={{
                           borderBottom: '1px solid #f1f5f9',
-                          backgroundColor: hasVariance ? '#fff8eb' : '#ffffff',
+                          backgroundColor: isStale
+                            ? '#fff0f0'
+                            : hasVariance
+                              ? '#fff8eb'
+                              : '#ffffff',
                           whiteSpace: 'nowrap',
                         }}
                       >
@@ -676,8 +766,31 @@ export const StocktakeProductEntryTable: FC<StocktakeProductEntryTableProps> = (
                             fontVariantNumeric: 'tabular-nums',
                             fontWeight: 800,
                           }}
+                          title={
+                            isStale
+                              ? `Tồn lúc lập phiếu: ${formatCountQty(systemCount)} → Tồn DB hiện tại: ${formatCountQty(liveCount)}`
+                              : undefined
+                          }
                         >
-                          {formatCountQty(systemCount)}
+                          {isStale ? (
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                              <span
+                                style={{
+                                  textDecoration: 'line-through',
+                                  color: '#94a3b8',
+                                  fontWeight: 600,
+                                }}
+                              >
+                                {formatCountQty(systemCount)}
+                              </span>
+                              <span style={{ color: '#dc2626', fontWeight: 700 }}>→</span>
+                              <span style={{ color: '#dc2626', fontWeight: 800 }}>
+                                {formatCountQty(liveCount)}
+                              </span>
+                            </span>
+                          ) : (
+                            formatCountQty(systemCount)
+                          )}
                         </td>
                         <td style={{ padding: '8px 6px', textAlign: 'center' }}>
                           <input
