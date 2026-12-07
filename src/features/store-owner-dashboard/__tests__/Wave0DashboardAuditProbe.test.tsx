@@ -122,7 +122,7 @@ describe('Wave0DashboardAuditProbe (Red tests for Dashboard 3A + 3B)', () => {
     useActiveBranchStore.getState().reset();
   });
 
-  it('renders local scope toggle [Chi nhánh này | Toàn chuỗi], scope badge, and switches API branchId without mutating useActiveBranchStore', async () => {
+  it('renders local scope toggle [Chi nhánh này | Toàn chuỗi] without redundant scope badge and switches API branchId without mutating useActiveBranchStore', async () => {
     render(
       <MemoryRouter>
         <StoreOwnerDashboardPage />
@@ -137,8 +137,8 @@ describe('Wave0DashboardAuditProbe (Red tests for Dashboard 3A + 3B)', () => {
     expect(branchToggleBtn).toBeInTheDocument();
     expect(allChainToggleBtn).toBeInTheDocument();
 
-    // Scope badge indicates current local scope
-    expect(screen.getByText(/Đang xem:/i)).toBeInTheDocument();
+    // Redundant "Đang xem:" badge removed per UI simplification
+    expect(screen.queryByText(/Đang xem:/i)).toBeNull();
 
     expect(getStoreOwnerDashboard).toHaveBeenCalledWith('today', 'branch-1', expect.any(AbortSignal));
 
@@ -153,13 +153,13 @@ describe('Wave0DashboardAuditProbe (Red tests for Dashboard 3A + 3B)', () => {
       expect(lastBranchArg == null).toBe(true);
     });
 
-    expect(screen.getByText(/Đang xem:\s*Toàn chuỗi/i)).toBeInTheDocument();
+    expect(allChainToggleBtn).toHaveAttribute('aria-pressed', 'true');
 
     // Global Topbar store MUST NOT be mutated
     expect(useActiveBranchStore.getState().activeBranch?.id).toBe('branch-1');
   });
 
-  it('DashboardSummaryRow splits Bank card into Riêng CN and Dùng chung chuỗi and shows 1-click "Xem toàn chuỗi" button', async () => {
+  it('DashboardSummaryRow shows primary Bank balance, only shows shared bank line when > 0, and keeps 1-click "Xem toàn chuỗi" button', async () => {
     render(
       <MemoryRouter>
         <DashboardSummaryRow
@@ -171,10 +171,25 @@ describe('Wave0DashboardAuditProbe (Red tests for Dashboard 3A + 3B)', () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByText(/Riêng CN/i)).toBeInTheDocument();
-    expect(screen.getByText(/Dùng chung chuỗi/i)).toBeInTheDocument();
     expect(screen.getByText(/5\.000\.000/)).toBeInTheDocument();
+    expect(screen.getByText(/Dùng chung chuỗi/i)).toBeInTheDocument();
     expect(screen.getByText(/21\.000\.000/)).toBeInTheDocument();
+
+    // When sharedBankBalance is 0, hide the shared-bank subline completely
+    cleanup();
+    render(
+      <MemoryRouter>
+        <DashboardSummaryRow
+          finance={{ ...branch1Payload.finance, sharedBankBalance: 0 }}
+          inventory={branch1Payload.inventory}
+          branchName="Chi nhánh 1"
+          isBranchScoped={true}
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText(/5\.000\.000/)).toBeInTheDocument();
+    expect(screen.queryByText(/Dùng chung chuỗi/i)).toBeNull();
+    expect(screen.queryByText(/Riêng CN/i)).toBeNull();
 
     // Also verify 1-click "Xem toàn chuỗi" works inside StoreOwnerDashboardPage
     cleanup();

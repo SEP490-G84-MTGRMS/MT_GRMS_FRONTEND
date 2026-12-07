@@ -427,3 +427,73 @@
   display: flex;
   justify-content: flex-end;
 }
+
+.transfer-header-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.transfer-header-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.transfer-header-btn--secondary {
+  border: 1px solid #cbd5e1;
+  background-color: #ffffff;
+  color: #1e293b;
+}
+
+.transfer-header-btn--secondary:hover:not(:disabled) {
+  background-color: #f8fafc;
+  border-color: #94a3b8;
+}
+
+.transfer-header-btn--primary {
+  border: 1px solid var(--blue-primary, #0f766e);
+  background-color: var(--blue-primary, #0f766e);
+  color: #ffffff;
+  box-shadow: 0 1px 2px rgba(15, 118, 110, 0.2);
+}
+
+.transfer-header-btn--primary:hover:not(:disabled) {
+  background-color: var(--blue-hover, #115e59);
+  border-color: var(--blue-hover, #115e59);
+}
+
+.transfer-filter-select {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.transfer-filter-select .app-select-trigger--full {
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 6px;
+  font-size: 12.5px;
+}
+
+.transfer-filter-select--active .app-select-trigger--full {
+  border-color: #0f766e;
+  background: #f0fdfa;
+  color: #0f766e;
+  font-weight: 600;
+}
+
+.transfer-filter-icon-btn {
+  width: 34px;
+  height: 32px;
+  padding: 0;
+  justify-content: center;
+}

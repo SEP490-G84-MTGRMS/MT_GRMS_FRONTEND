@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import type { FC, FormEvent } from 'react';
-import { X, ArrowLeftRight, PlusCircle } from 'lucide-react';
+import { X, ArrowLeftRight, PlusCircle, AlertCircle } from 'lucide-react';
 import type { CashAccount, FundTransferResult } from '../types/cashbook.types';
 import { cashbookService } from '../services/cashbookService';
 import { useCashbookSubmissionKey } from '../hooks/useCashbookSubmissionKey';
@@ -62,6 +62,7 @@ export const InternalTransferModal: FC<InternalTransferModalProps> = ({
   const [note, setNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [showTillHint, setShowTillHint] = useState(false);
 
   const getSubmissionKey = useCashbookSubmissionKey(isOpen);
 
@@ -79,6 +80,7 @@ export const InternalTransferModal: FC<InternalTransferModalProps> = ({
     setAmountInput('');
     setNote('');
     setErrorMsg('');
+    setShowTillHint(false);
   }, [isOpen, sortedAccounts]);
 
   const selectedFrom = useMemo(
@@ -338,19 +340,32 @@ export const InternalTransferModal: FC<InternalTransferModalProps> = ({
                     onChange={(e) => setNote(e.target.value)}
                   />
                 </div>
-
-                {involvesTill && (
-                  <div className="kv-alert kv-alert--info">
-                    Nếu két quầy đang có ca bán hàng mở, hệ thống hỗ trợ nạp thêm tiền vào két quầy
-                    và tự động cập nhật số liệu ca; việc rút bớt tiền khỏi két quầy giữa ca thực
-                    hiện tại mục Quản lý ca.
-                  </div>
-                )}
               </>
             )}
           </div>
 
           <div className="kv-modal-footer">
+            {involvesTill && (
+              <div
+                className={`kv-void-hint${showTillHint ? ' is-open' : ''}`}
+                onMouseLeave={() => setShowTillHint(false)}
+              >
+                <button
+                  type="button"
+                  className="kv-void-hint-btn"
+                  aria-label="Lưu ý chuyển quỹ liên quan két quầy"
+                  aria-expanded={showTillHint}
+                  onClick={() => setShowTillHint((prev) => !prev)}
+                >
+                  <AlertCircle size={17} aria-hidden="true" />
+                </button>
+                <div className="kv-void-hint-popover" role="tooltip">
+                  Nếu két quầy đang có ca bán hàng mở, hệ thống hỗ trợ nạp thêm tiền vào két quầy
+                  và tự động cập nhật số liệu ca; việc rút bớt tiền khỏi két quầy giữa ca thực
+                  hiện tại mục Quản lý ca.
+                </div>
+              </div>
+            )}
             <button type="button" className="kv-btn kv-btn--secondary" onClick={onClose}>
               Đóng
             </button>

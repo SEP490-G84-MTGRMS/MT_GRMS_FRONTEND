@@ -87,7 +87,6 @@ export const StoreOwnerDashboardPage = () => {
     }
   }, [loading, data, location.hash]);
 
-  const periodLabel = periods.find((option) => option.value === period)?.label ?? 'Hôm nay';
   const activeBranchName = isBranchScoped
     ? topbarBranch.name || data?.scope.branchName || 'Chi nhánh'
     : 'Toàn chuỗi';
@@ -99,9 +98,6 @@ export const StoreOwnerDashboardPage = () => {
         <div>
           <div className="owner-dash-title-row">
             <h1>Tình hình kinh doanh</h1>
-            <span className={`owner-dash-scope-badge ${isBranchScoped ? 'is-branch' : 'is-all'}`}>
-              Đang xem: {activeBranchName}
-            </span>
           </div>
           <p className="owner-dash-subtitle">{user?.tenantName || 'Hệ thống cửa hàng'}</p>
         </div>
@@ -181,12 +177,7 @@ export const StoreOwnerDashboardPage = () => {
 
           <div className="owner-dash-primary-grid">
             <DashboardRevenueChartCard sales={data.sales} hourlyTrend={hourlyTrend} />
-            <DashboardPnlCard
-              finance={data.finance}
-              periodLabel={periodLabel}
-              branchName={activeBranchName}
-              isBranchScoped={isBranchScoped}
-            />
+            <DashboardPnlCard finance={data.finance} />
           </div>
 
           <DashboardTopProductsCard topProducts={data.sales.topProducts} />

@@ -177,10 +177,14 @@ describe('INTEGRATION TEST SUITE – Transfer Management (FE-15 Single Flow)', (
         expect(screen.getByText('TRF-20261114-002')).toBeInTheDocument();
       });
 
+      expect(screen.queryByText(/Tổng giá trị:/i)).not.toBeInTheDocument();
+
       fireEvent.change(screen.getByPlaceholderText('Mã phiếu, ghi chú...'), {
         target: { value: 'mì gói' },
       });
-      fireEvent.click(screen.getByText('Tìm kiếm'));
+      const searchBtn = screen.getByRole('button', { name: 'Tìm kiếm' });
+      expect(searchBtn.textContent?.trim()).toBe('');
+      fireEvent.click(searchBtn);
 
       await waitFor(() => {
         expect(transferService.list).toHaveBeenCalledWith(
@@ -190,7 +194,9 @@ describe('INTEGRATION TEST SUITE – Transfer Management (FE-15 Single Flow)', (
         expect(screen.getByText('TRF-20261114-002')).toBeInTheDocument();
       });
 
-      fireEvent.click(screen.getByText('Đặt lại'));
+      const resetBtn = screen.getByRole('button', { name: 'Đặt lại' });
+      expect(resetBtn.textContent?.trim()).toBe('');
+      fireEvent.click(resetBtn);
 
       await waitFor(() => {
         expect(screen.getByText('TRF-20261114-001')).toBeInTheDocument();

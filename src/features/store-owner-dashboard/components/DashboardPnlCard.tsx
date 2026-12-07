@@ -1,15 +1,10 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { ArrowRight, ChevronDown, ChevronRight, Download } from 'lucide-react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import type { StoreOwnerDashboardData } from '../api/dashboardApi';
 import { formatDashboardVnd } from '../utils/dashboardFormatters';
-import { exportDashboardPnlExcel } from '../utils/dashboardPnlExport';
 
 interface DashboardPnlCardProps {
   finance: StoreOwnerDashboardData['finance'];
-  periodLabel: string;
-  branchName: string;
-  isBranchScoped: boolean;
 }
 
 const formatDeduction = (value: number) =>
@@ -18,12 +13,7 @@ const formatDeduction = (value: number) =>
 /**
  * Compact KiotViet-style 8-line P&L statement integrated directly into the Store Owner Dashboard.
  */
-export function DashboardPnlCard({
-  finance,
-  periodLabel,
-  branchName,
-  isBranchScoped,
-}: DashboardPnlCardProps) {
+export function DashboardPnlCard({ finance }: DashboardPnlCardProps) {
   const [showDeductions, setShowDeductions] = useState(false);
   const [showExpenses, setShowExpenses] = useState(false);
 
@@ -34,20 +24,6 @@ export function DashboardPnlCard({
     <section className="owner-dash-card owner-dash-pnl-card" id="pnl">
       <div className="owner-dash-section-heading">
         <h2>Kết quả kinh doanh</h2>
-        <div className="owner-dash-pnl-actions">
-          <button
-            type="button"
-            className="owner-dash-export-btn"
-            onClick={() => exportDashboardPnlExcel(finance, periodLabel, branchName, isBranchScoped)}
-          >
-            <Download size={14} />
-            <span>Xuất Excel</span>
-          </button>
-          <Link to="/store-owner/cashbook">
-            Sổ quỹ
-            <ArrowRight size={14} />
-          </Link>
-        </div>
       </div>
 
       <table className="owner-dash-pnl-table" aria-label="Báo cáo kết quả hoạt động kinh doanh">

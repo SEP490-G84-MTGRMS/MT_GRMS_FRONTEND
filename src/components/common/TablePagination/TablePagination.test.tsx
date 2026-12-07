@@ -84,8 +84,9 @@ describe('TablePagination Component', () => {
       />
     );
 
-    const select = screen.getByRole('combobox');
-    fireEvent.change(select, { target: { value: '20' } });
+    const select = screen.getByRole('combobox', { name: 'Số dòng mỗi trang' });
+    fireEvent.click(select);
+    fireEvent.click(screen.getByRole('option', { name: '20 / trang' }));
     expect(handlePageSizeChange).toHaveBeenCalledWith(20);
   });
 });

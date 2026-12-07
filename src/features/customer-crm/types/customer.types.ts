@@ -1,5 +1,5 @@
 /**
- * Membership tier for loyalty program
+ * Membership tier for loyalty program (kept optional for POS compatibility)
  */
 export type MembershipTier = 'Standard' | 'Silver' | 'Gold' | 'VIP';
 
@@ -9,13 +9,15 @@ export type MembershipTier = 'Standard' | 'Silver' | 'Gold' | 'VIP';
 export type DebtFilterStatus = 'ALL' | 'NO_DEBT' | 'DEBT';
 
 /**
- * Summary of an invoice linked to a customer
+ * Summary of a debt-bearing invoice (DEBT, CREDIT, or MIXED with credit split) linked to a customer
  */
 export interface CustomerInvoiceSummary {
   id: string;
   date: string;
   amount: number;
   status: 'Debt';
+  paymentMethod?: string;
+  orderTotal?: number;
 }
 
 /**
@@ -25,27 +27,27 @@ export interface CustomerDebtPaymentSummary {
   id: string;
   date: string;
   amount: number;
-  method: 'Cash' | 'VietQR';
+  method: 'Cash' | 'VietQR' | string;
   staffName?: string;
   note?: string;
 }
 
 /**
- * Customer profile entity DTO matching database schema and API contract
+ * Customer profile entity DTO matching backend API contract
  */
 export interface CustomerDto {
   id: string;
-  tenantId: string;
+  tenantId?: string;
   customerCode?: string;
   phoneNumber: string;
   fullName: string;
   email?: string;
   address?: string;
   loyaltyPoints: number;
-  membershipTier: MembershipTier;
+  membershipTier?: MembershipTier;
   currentDebtAR: number;
   totalSpending: number;
-  status: 'Active' | 'Inactive';
+  status?: 'Active' | 'Inactive';
   createdAt: string;
   invoices?: CustomerInvoiceSummary[];
   payments?: CustomerDebtPaymentSummary[];
@@ -69,7 +71,6 @@ export interface UpdateCustomerInput {
   fullName?: string;
   email?: string;
   address?: string;
-  membershipTier?: MembershipTier;
 }
 
 /**
@@ -84,25 +85,6 @@ export interface CollectDebtInput {
   transactionRef?: string;
 }
 
-export interface CustomerDebtLedgerDto {
-  id: string;
-  customerId: string;
-  entryType?: string;
-  transactionType: 'DEBT_INCREASE' | 'DEBT_DECREASE';
-  amount: number;
-  balanceBefore?: number;
-  balanceAfter?: number;
-  totalIncreased?: number;
-  totalDecreased?: number;
-  currentBalance?: number;
-  totalCount?: number;
-  referenceDocId?: string;
-  paymentMethod?: 'Cash' | 'VietQR';
-  cashTransactionCode?: string;
-  note?: string;
-  createdAt: string;
-}
-
 /**
  * VietQR payload structure for instant bank transfer
  */
@@ -114,14 +96,4 @@ export interface VietQrConfig {
   amount: number;
   description: string;
   qrDataUrl: string;
-}
-
-/**
- * High-level KPI summary for Customer CRM dashboard
- */
-export interface CustomerKpiSummary {
-  totalCustomers: number;
-  totalDebtAR: number;
-  debtorCount: number;
-  totalLoyaltyPoints: number;
 }

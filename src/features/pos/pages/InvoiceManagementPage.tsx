@@ -348,10 +348,22 @@ export const InvoiceManagementPage: FC = () => {
         || Boolean(custPhoneQ.length > 0 && inv.customerPhone?.replace(/\D/g, '').includes(custPhoneQ));
 
       let matchMethod = true;
+      const splits = inv.paymentSplits ?? [];
       if (paymentMethodFilter === 'DEBT') {
-        matchMethod = inv.paymentMethod === 'DEBT' || inv.paymentMethod === 'CREDIT' || (inv.debtAmount || 0) > 0;
+        matchMethod =
+          inv.paymentMethod === 'DEBT' ||
+          inv.paymentMethod === 'CREDIT' ||
+          (inv.debtAmount || 0) > 0 ||
+          splits.some((s) => (s.method === 'CREDIT' || s.method === 'DEBT') && s.amount > 0);
       } else if (paymentMethodFilter === 'VIETQR') {
-        matchMethod = inv.paymentMethod === 'VIETQR' || inv.paymentMethod === 'BANK';
+        matchMethod =
+          inv.paymentMethod === 'VIETQR' ||
+          inv.paymentMethod === 'BANK' ||
+          splits.some((s) => (s.method === 'BANK' || s.method === 'VIETQR') && s.amount > 0);
+      } else if (paymentMethodFilter === 'CASH') {
+        matchMethod =
+          inv.paymentMethod === 'CASH' ||
+          splits.some((s) => s.method === 'CASH' && s.amount > 0);
       } else if (paymentMethodFilter !== 'ALL') {
         matchMethod = inv.paymentMethod === paymentMethodFilter;
       }

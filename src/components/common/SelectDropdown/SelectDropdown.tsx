@@ -139,14 +139,15 @@ export const SelectDropdown: FC<SelectDropdownProps> = ({
             key={opt.value}
             role="option"
             aria-selected={isSelected}
+            title={opt.label}
             className={`app-select-option${isSelected ? ' app-select-option--active' : ''}`}
             onClick={() => {
               onChange(opt.value);
               setIsOpen(false);
             }}
           >
-            <span>{opt.label}</span>
-            {isSelected && <Check size={13} />}
+            <span className="app-select-option-label">{opt.label}</span>
+            {isSelected && <Check size={13} className="app-select-option-check" />}
           </button>
         );
       })}

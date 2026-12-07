@@ -60,21 +60,12 @@ export function DashboardSummaryRow({
 
           <div className="owner-dash-summary-metric">
             <span>Ngân hàng</span>
-            {isBranchScoped ? (
+            <strong>{formatDashboardVnd(finance.bankBalance)}</strong>
+            {sharedBankBalance > 0 && (
               <div className="owner-dash-cash-split">
-                <span>
-                  Riêng CN: <strong>{formatDashboardVnd(branchBankBalance)}</strong>
-                </span>
+                {!isBranchScoped && <span>Riêng CN: {formatDashboardVnd(branchBankBalance)}</span>}
                 <span>Dùng chung chuỗi: {formatDashboardVnd(sharedBankBalance)}</span>
               </div>
-            ) : (
-              <>
-                <strong>{formatDashboardVnd(finance.bankBalance)}</strong>
-                <div className="owner-dash-cash-split">
-                  <span>Riêng CN: {formatDashboardVnd(branchBankBalance)}</span>
-                  <span>Dùng chung chuỗi: {formatDashboardVnd(sharedBankBalance)}</span>
-                </div>
-              </>
             )}
           </div>
         </div>
@@ -114,27 +105,18 @@ export function DashboardSummaryRow({
         </div>
 
         <div className="owner-dash-summary-metrics">
-          <Link
-            to="/store-owner/inventory"
-            className={`owner-dash-summary-metric is-link${inventory.lowStockCount > 0 ? ' is-warn' : ''}`}
-          >
+          <div className={`owner-dash-summary-metric${inventory.lowStockCount > 0 ? ' is-warn' : ''}`}>
             <span>Tồn thấp</span>
             <strong>{formatDashboardNumber(inventory.lowStockCount)}</strong>
-          </Link>
-          <Link
-            to="/store-owner/inventory"
-            className={`owner-dash-summary-metric is-link${inventory.outOfStockCount > 0 ? ' is-danger' : ''}`}
-          >
+          </div>
+          <div className={`owner-dash-summary-metric${inventory.outOfStockCount > 0 ? ' is-danger' : ''}`}>
             <span>Hết hàng</span>
             <strong>{formatDashboardNumber(inventory.outOfStockCount)}</strong>
-          </Link>
-          <Link
-            to="/store-owner/batches"
-            className={`owner-dash-summary-metric is-link${inventory.expiryWarningCount > 0 ? ' is-warn' : ''}`}
-          >
+          </div>
+          <div className={`owner-dash-summary-metric${inventory.expiryWarningCount > 0 ? ' is-warn' : ''}`}>
             <span>Cận hạn</span>
             <strong>{formatDashboardNumber(inventory.expiryWarningCount)}</strong>
-          </Link>
+          </div>
         </div>
       </section>
     </div>
