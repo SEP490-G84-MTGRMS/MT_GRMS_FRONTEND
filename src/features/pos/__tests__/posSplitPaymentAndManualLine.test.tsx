@@ -3,7 +3,8 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import { PosPaymentPanel } from '../components/PosPaymentPanel';
 import { PosCartTable } from '../components/PosCartTable';
-import type { CartItem, Customer } from '../types/pos.types';
+import { PosReceiptModal } from '../components/PosReceiptModal';
+import type { CartItem, Customer, ReceiptData } from '../types/pos.types';
 
 vi.mock('../../../stores/useAuthStore', () => ({
   useAuthStore: () => ({
@@ -158,5 +159,58 @@ describe('PosCartTable — Manual Item Batch Expiry Field', () => {
     );
 
     expect(screen.getByLabelText('Hạn sử dụng')).toHaveValue('2026-12-31');
+  });
+});
+
+describe('PosReceiptModal — Partial Credit Prepayment & Customer Spacing (R18-BUG-02)', () => {
+  const baseReceipt: ReceiptData = {
+    orderId: 'ord-1',
+    orderCode: 'HD261206175957698',
+    createdAt: '07/12/2026 01:00',
+    storeName: 'SIÊU THỊ THỰC PHẨM AN NHIÊN',
+    branchName: 'Chi nhánh Cầu Giấy',
+    storeAddress: '123 Xuân Thủy, Cầu Giấy',
+    storePhone: '02438229988',
+    hotline: '02438229988',
+    posMachine: 'Quầy #01',
+    cashierName: 'Thu ngân An',
+    customer: { name: 'Chị Thu Hà', phone: '0976543210', address: '28 Ngọc Hà', loyaltyPoints: 50 },
+    items: [{ stt: 1, name: 'Gạo ST25', quantity: 1, unitPrice: 8950, totalAmount: 8950 }],
+    totalItemAmount: 8950,
+    orderDiscountAmount: 0,
+    pointsDiscountAmount: 0,
+    vatAmount: 0,
+    finalAmount: 8950,
+    finalAmountInWords: '',
+    paymentMethodText: 'Ghi nợ · Trả trước một phần',
+    cashTendered: 2000,
+    debtAmount: 6950,
+    earnedPoints: 0,
+  };
+
+  it('shows prepaid cash line and non-stuck customer spacing for partial-credit receipt', () => {
+    const { container } = render(
+      <PosReceiptModal isOpen={true} receiptData={baseReceipt} onClose={vi.fn()} />
+    );
+
+    expect(screen.getByText('Đã trả trước (Tiền mặt):')).toBeInTheDocument();
+    expect(screen.getByText('2.000 đ')).toBeInTheDocument();
+    expect(screen.getByText('Ghi nợ đơn:')).toBeInTheDocument();
+    expect(screen.getAllByText('6.950 đ').length).toBeGreaterThanOrEqual(2);
+    expect(container.textContent).toContain('Tên khách hàng: Chị Thu Hà');
+    expect(container.textContent).toContain('Địa chỉ: 28 Ngọc Hà');
+    expect(container.textContent).toContain('Số điện thoại: 0976543210');
+  });
+
+  it('hides prepaid cash line when entire order is on credit', () => {
+    render(
+      <PosReceiptModal
+        isOpen={true}
+        receiptData={{ ...baseReceipt, paymentMethodText: 'Ghi nợ', cashTendered: 0, debtAmount: 8950 }}
+        onClose={vi.fn()}
+      />
+    );
+
+    expect(screen.queryByText('Đã trả trước (Tiền mặt):')).not.toBeInTheDocument();
   });
 });

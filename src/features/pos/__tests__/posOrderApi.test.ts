@@ -138,4 +138,42 @@ describe('posOrderApi Integration Tests', () => {
       ).rejects.toThrow('CREDIT_LIMIT_EXCEEDED: Hạn mức không đủ');
     });
   });
+
+  describe('confirmOrderPayment & refundOverpayment (R18-BUG-01)', () => {
+    it('confirmOrderPayment sends Idempotency-Key header', async () => {
+      vi.mocked(httpClient.post).mockResolvedValueOnce({
+        data: { data: { id: 'ord-qr-1', status: 'Completed' } },
+      } as never);
+
+      await posOrderApi.confirmOrderPayment('ord-qr-1', { remainingSettlementMethod: 'CASH' });
+
+      expect(httpClient.post).toHaveBeenCalledWith(
+        '/v1/pos/orders/ord-qr-1/confirm-payment',
+        { remainingSettlementMethod: 'CASH' },
+        expect.objectContaining({
+          headers: expect.objectContaining({
+            'Idempotency-Key': expect.any(String),
+          }),
+        })
+      );
+    });
+
+    it('refundOverpayment sends Idempotency-Key header', async () => {
+      vi.mocked(httpClient.post).mockResolvedValueOnce({
+        data: { data: { id: 'ord-qr-2', overpaidRefunded: true } },
+      } as never);
+
+      await posOrderApi.refundOverpayment('ord-qr-2', '  Thối tiền dư  ');
+
+      expect(httpClient.post).toHaveBeenCalledWith(
+        '/v1/pos/orders/ord-qr-2/refund-overpayment',
+        { note: 'Thối tiền dư' },
+        expect.objectContaining({
+          headers: expect.objectContaining({
+            'Idempotency-Key': expect.any(String),
+          }),
+        })
+      );
+    });
+  });
 });

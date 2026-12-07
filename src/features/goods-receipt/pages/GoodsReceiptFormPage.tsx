@@ -321,7 +321,7 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
 
       const productIdsToLoad = targetProductId
         ? [targetProductId]
-        : Array.from(new Set(items.map((it) => it.productId).filter(Boolean)));
+        : Array.from(new Set(items.map((it) => it.productId).filter((id): id is string => Boolean(id))));
 
       const pendingProductIds = productIdsToLoad.filter(
         (pid) => !loadedBatchKeysRef.current.has(`${targetBranch}::${pid}`)

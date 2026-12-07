@@ -695,11 +695,12 @@ export const posOrderApi = {
     return mapBranchProductToPos(raw);
   },
 
-  /** Lấy danh sách hóa đơn / đơn đặt trước có bộ lọc & phân trang từ Backend. */
+  /** Lấy danh sách hóa đơn có bộ lọc và phân trang từ Backend. */
   getOrders: async (
-    params?: OrderListQueryParams
+    params?: OrderListQueryParams,
+    signal?: AbortSignal
   ): Promise<{ items: RawOrderDto[]; totalCount: number }> => {
-    const res = await httpClient.get('/orders', { params });
+    const res = await httpClient.get('/orders', { params, signal });
     const data = res.data?.data ?? res.data;
     if (data && Array.isArray(data.items)) {
       return {
@@ -713,7 +714,7 @@ export const posOrderApi = {
     return { items: [], totalCount: 0 };
   },
 
-  /** Hủy hóa đơn chờ thanh toán hoặc đơn đặt trước, hoàn trả tồn kho về BranchStocks qua API v1. */
+  /** Hủy hóa đơn chờ thanh toán và hoàn trả tồn kho về BranchStocks qua API v1. */
   cancelOrder: async (orderId: string, data: CancelOrderRequest): Promise<{ data?: RawOrderDto } & Partial<RawOrderDto>> => {
     const res = await httpClient.put(`/v1/pos/orders/${orderId}/cancel`, data);
     return res.data;
@@ -722,17 +723,32 @@ export const posOrderApi = {
   /** Xác nhận đơn hàng chờ thanh toán (PendingPayment -> Completed) qua API v1; hỗ trợ thu phần thiếu bằng tiền mặt. */
   confirmOrderPayment: async (
     orderId: string,
-    body?: { remainingSettlementMethod?: 'BANK' | 'CASH' }
+    body?: { remainingSettlementMethod?: 'BANK' | 'CASH' },
+    idempotencyKey?: string
   ): Promise<OrderResponse> => {
-    const res = await httpClient.post(`/v1/pos/orders/${orderId}/confirm-payment`, body ?? {});
+    const res = await httpClient.post(`/v1/pos/orders/${orderId}/confirm-payment`, body ?? {}, {
+      headers: {
+        'Idempotency-Key': idempotencyKey || generateUuidV7(),
+      },
+    });
     return (res.data?.data ?? res.data) as OrderResponse;
   },
 
   /** Ghi nhận thu ngân lấy tiền mặt trong két thối lại phần khách chuyển khoản VietQR dư và ghi chú vào hóa đơn. */
-  refundOverpayment: async (orderId: string, note?: string): Promise<OrderResponse> => {
-    const res = await httpClient.post(`/v1/pos/orders/${orderId}/refund-overpayment`, {
-      note: note?.trim() || undefined,
-    });
+  refundOverpayment: async (
+    orderId: string,
+    note?: string,
+    idempotencyKey?: string
+  ): Promise<OrderResponse> => {
+    const res = await httpClient.post(
+      `/v1/pos/orders/${orderId}/refund-overpayment`,
+      { note: note?.trim() || undefined },
+      {
+        headers: {
+          'Idempotency-Key': idempotencyKey || generateUuidV7(),
+        },
+      }
+    );
     return (res.data?.data ?? res.data) as OrderResponse;
   },
 
@@ -777,7 +793,8 @@ export const posOrderApi = {
   getBranchBatchExpiryMap: async (
     branchId: string,
     soldLotIds: Set<string>,
-    productIds?: Iterable<string>
+    productIds?: Iterable<string>,
+    signal?: AbortSignal
   ): Promise<Record<string, string>> => {
     if (!branchId || soldLotIds.size === 0) return {};
     const uniqueProductIds = Array.from(new Set(productIds ?? [])).filter(Boolean);
@@ -785,7 +802,7 @@ export const posOrderApi = {
 
     const expiryMap: Record<string, string> = {};
     const results = await Promise.allSettled(
-      uniqueProductIds.map((pid) => posOrderApi.getProductBatches(pid, branchId))
+      uniqueProductIds.map((pid) => posOrderApi.getProductBatches(pid, branchId, signal))
     );
     for (const res of results) {
       if (res.status !== 'fulfilled') continue;
@@ -811,7 +828,7 @@ export const posOrderApi = {
   },
 };
 
-// ── Order / PreOrder / Return DTO Mappers ─────────────────────────────────────
+// ── Order & Return DTO Mappers ────────────────────────────────────────────────
 
 export interface ReturnReturnedItem {
   productName: string;
@@ -909,6 +926,14 @@ const parseReturnedItemLine = (line: string): ReturnReturnedItem => {
   return { productName: line, qtyText: '—', conditionLabel: '—', amountText: '—' };
 };
 
+/** Loại bỏ các thẻ đánh dấu nội bộ hệ thống khỏi ghi chú hiển thị trên hóa đơn. */
+export const stripInternalOrderTags = (value?: string | null): string =>
+  (value || '')
+    .replace(/\[ĐÃ VÀO KÉT SẮT\]/gi, '')
+    .replace(/\[ĐÃ VÀO NGÂN HÀNG\]/gi, '')
+    .replace(/\[CHỐT CUỐI NGÀY:[^\]]+\]/gi, '')
+    .trim();
+
 /** Phân tích ghi chú phiếu đổi/trả (DT) thành danh sách hàng trả, lý do và ghi chú thêm. */
 export const parseReturnOrderNote = (note?: string | null) => {
   const raw = (note || '').trim();
@@ -926,18 +951,16 @@ export const parseReturnOrderNote = (note?: string | null) => {
   const returnedAmtMatch = raw.match(/Tiền hàng trả:\s*([\d.,]+)\s*đ/i);
   const noteReturnedAmount = returnedAmtMatch ? Number(returnedAmtMatch[1].replace(/[.,]/g, '')) : null;
 
-  const extraNote = raw
-    .replace(/Đổi\/Trả từ đơn '[^']+'\.?\s*/gi, '')
-    .replace(/Tiền hàng trả:\s*[+-]?[\d.,]+\s*đ\.?\s*/gi, '')
-    .replace(/Tiền hàng mới:\s*[+-]?[\d.,]+\s*đ\.?\s*/gi, '')
-    .replace(/Chênh lệch(?:\s*\([^)]*\))?:\s*[+-]?[\d.,]+\s*đ\.?\s*/gi, '')
-    .replace(/\[HÀNG TRẢ:[^\]]+\]/gi, '')
-    .replace(/\[LÝ DO:[^\]]+\]/gi, '')
-    .replace(/\[ĐÃ VÀO KÉT SẮT\]/gi, '')
-    .replace(/\[ĐÃ VÀO NGÂN HÀNG\]/gi, '')
-    .replace(/\[CHỐT CUỐI NGÀY:[^\]]+\]/gi, '')
-    .replace(/^\s*[.|·\-:]+\s*/, '')
-    .trim();
+  const cleanedNote = stripInternalOrderTags(
+    raw
+      .replace(/Đổi\/Trả từ đơn '[^']+'\.?\s*/gi, '')
+      .replace(/Tiền hàng trả:\s*[+-]?[\d.,]+\s*đ\.?\s*/gi, '')
+      .replace(/Tiền hàng mới:\s*[+-]?[\d.,]+\s*đ\.?\s*/gi, '')
+      .replace(/Chênh lệch(?:\s*\([^)]*\))?:\s*[+-]?[\d.,]+\s*đ\.?\s*/gi, '')
+      .replace(/\[HÀNG TRẢ:[^\]]+\]/gi, '')
+      .replace(/\[LÝ DO:[^\]]+\]/gi, '')
+  );
+  const extraNote = cleanedNote.replace(/^\s*[.|·\-:]+\s*/, '').trim();
 
   return {
     returnedItems,
@@ -1141,15 +1164,29 @@ const mapRawOrderItemToInvoiceItem = (it: RawOrderItemDto): InvoiceItemDTO => ({
   promotionId: it.promotionId || null,
 });
 
-/** Ánh xạ bản ghi đơn hàng backend sang InvoiceDTO hiển thị trên màn Quản lý đơn hàng. */
+/** Chuẩn hóa trạng thái hóa đơn từ backend sang mã và nhãn hiển thị trên UI. */
+const resolveInvoiceStatus = (
+  rawStatus?: string
+): { status: InvoiceDTO['status']; statusLabel: string } => {
+  if (rawStatus === 'Cancelled') {
+    return { status: 'CANCELLED', statusLabel: 'Đã hủy' };
+  }
+  if (rawStatus === 'PendingPayment') {
+    return { status: 'PENDING_PAYMENT', statusLabel: 'Chờ chuyển khoản' };
+  }
+  return { status: 'COMPLETED', statusLabel: 'Hoàn thành' };
+};
+
+/** Chuyển mã phương thức thanh toán hóa đơn sang nhãn tiếng Việt. */
+const resolveInvoicePaymentLabel = (paymentMethod?: string): string => {
+  if (paymentMethod === 'MIXED') return 'Thanh toán kết hợp';
+  if (paymentMethod === 'VIETQR' || paymentMethod === 'BANK') return 'Chuyển khoản VietQR';
+  if (paymentMethod === 'DEBT' || paymentMethod === 'CREDIT') return 'Ghi nợ';
+  return 'Tiền mặt';
+};
+
+/** Ánh xạ bản ghi đơn hàng backend sang InvoiceDTO hiển thị trên màn Quản lý hóa đơn. */
 export const mapBackendOrderToInvoice = (o: RawOrderDto): InvoiceDTO => {
-  const isPreOrderFlag = Boolean(
-    o.orderCode?.startsWith('PO') ||
-      o.orderCode?.startsWith('PRE-') ||
-      o.note?.toLowerCase().includes('đặt trước') ||
-      o.status === 'PreOrder' ||
-      o.status === 'PendingPickup'
-  );
   const isDebtMethod = o.paymentMethod === 'DEBT' || o.paymentMethod === 'CREDIT';
   const isMixedMethod = o.paymentMethod === 'MIXED';
   const paymentSplits: Array<{
@@ -1168,52 +1205,63 @@ export const mapBackendOrderToInvoice = (o: RawOrderDto): InvoiceDTO => {
         }))
         .filter((s) => s.amount > 0)
     : [];
-  const mixedPaidAmount = isMixedMethod
-    ? paymentSplits
-        .filter((s) => s.method !== 'CREDIT' && s.method !== 'DEBT')
-        .reduce((sum, s) => sum + s.amount, 0)
-    : 0;
-  const mixedDebtAmount = isMixedMethod
-    ? paymentSplits
-        .filter((s) => s.method === 'CREDIT' || s.method === 'DEBT')
-        .reduce((sum, s) => sum + s.amount, 0)
-    : 0;
+
+  let mixedPaidAmount = 0;
+  let mixedDebtAmount = 0;
+  if (isMixedMethod) {
+    for (const split of paymentSplits) {
+      if (split.method === 'CREDIT' || split.method === 'DEBT') {
+        mixedDebtAmount += split.amount;
+      } else {
+        mixedPaidAmount += split.amount;
+      }
+    }
+  }
+
+  let finalPaidAmount = o.finalAmount || 0;
+  if (o.status === 'PendingPayment') {
+    finalPaidAmount = 0;
+  } else if (isMixedMethod) {
+    finalPaidAmount = mixedPaidAmount;
+  } else if (isDebtMethod) {
+    finalPaidAmount = o.depositAmount || 0;
+  }
+
+  let debtAmount = 0;
+  let paidDebtAmount = 0;
+  if (isMixedMethod) {
+    debtAmount = mixedDebtAmount;
+    paidDebtAmount = mixedPaidAmount;
+  } else if (isDebtMethod) {
+    debtAmount = Math.max(0, (o.finalAmount || 0) - (o.depositAmount || 0));
+    paidDebtAmount = o.depositAmount || 0;
+  }
+
+  const { status, statusLabel } = resolveInvoiceStatus(o.status);
 
   return {
     orderUuid: o.id,
     invoiceId: o.orderCode || o.id,
-    isOutsideShift: !isPreOrderFlag && o.shiftId === null,
+    isOutsideShift: o.shiftId === null,
     createdAt: o.orderDate ? (parseOrderDateToLocal(o.orderDate)?.toLocaleString('vi-VN') ?? '') : '',
     createdAtIso: o.orderDate || '',
     branchId: o.branchId || '',
     branchName: o.branchName || '—',
-    cashierId: '',
+    cashierId: o.cashierId || '',
     cashierName: o.cashierName || 'Thu ngân POS',
     customerId: o.customerId,
     customerName: o.customerName || 'Khách lẻ',
     customerPhone: o.customerPhone || '',
     note: o.note || '',
     paymentMethod: (o.paymentMethod || 'CASH') as InvoiceDTO['paymentMethod'],
-    paymentMethodLabel: isMixedMethod
-      ? 'Thanh toán kết hợp'
-      : o.paymentMethod === 'VIETQR' || o.paymentMethod === 'BANK'
-        ? 'Chuyển khoản VietQR'
-        : isDebtMethod
-          ? 'Ghi nợ'
-          : 'Tiền mặt',
+    paymentMethodLabel: resolveInvoicePaymentLabel(o.paymentMethod),
     paymentSplits,
+    referenceCode: o.referenceCode || '',
     overpaidAmount: Math.max(0, Number(o.overpaidAmount || 0)),
     overpaidRefunded: Boolean(o.overpaidRefunded),
     totalMerchandiseAmount: o.totalAmount || 0,
     totalDiscount: o.discountAmount || 0,
-    finalPaidAmount:
-      o.status === 'PendingPayment'
-        ? 0
-        : isMixedMethod
-          ? mixedPaidAmount
-          : isDebtMethod
-            ? o.depositAmount || 0
-            : o.finalAmount || 0,
+    finalPaidAmount,
     appliedPromotionId: o.appliedPromotionId || null,
     appliedPromotionSummary: o.appliedPromotionSummary || null,
     promotionDiscountAmount: o.promotionDiscountAmount || 0,
@@ -1221,27 +1269,10 @@ export const mapBackendOrderToInvoice = (o: RawOrderDto): InvoiceDTO => {
     voucherDiscountAmount: o.voucherDiscountAmount || 0,
     pointsRedeemed: o.pointsRedeemed || 0,
     pointsDiscountAmount: o.pointsDiscountAmount || 0,
-    debtAmount: isMixedMethod
-      ? mixedDebtAmount
-      : isDebtMethod
-        ? Math.max(0, (o.finalAmount || 0) - (o.depositAmount || 0))
-        : 0,
-    paidDebtAmount: isMixedMethod ? mixedPaidAmount : isDebtMethod ? o.depositAmount || 0 : 0,
-    debtPaymentRecords: [],
-    status:
-      o.status === 'Cancelled'
-        ? 'CANCELLED'
-        : o.status === 'PendingPayment'
-          ? 'PENDING_PAYMENT'
-          : 'COMPLETED',
-    statusLabel:
-      o.status === 'Cancelled'
-        ? 'Đã hủy'
-        : o.status === 'PendingPayment'
-          ? 'Chờ chuyển khoản'
-          : 'Hoàn thành',
-    isPreOrder: isPreOrderFlag,
-    orderOrigin: isPreOrderFlag ? 'PRE_ORDER' : 'RETAIL',
+    debtAmount,
+    paidDebtAmount,
+    status,
+    statusLabel,
     items: (o.items || []).map(mapRawOrderItemToInvoiceItem),
   };
 };

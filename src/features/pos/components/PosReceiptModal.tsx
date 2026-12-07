@@ -1,141 +1,163 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { FC } from 'react';
-import { Receipt, Printer, X, CheckCircle2, AlertCircle, Loader2, Gift, AlertTriangle } from 'lucide-react';
+import { Receipt, Printer, X, CheckCircle2, Loader2, Gift, AlertTriangle } from 'lucide-react';
 import type { ReceiptData } from '../types/pos.types';
 import { posOrderApi } from '../api/posOrderApi';
 import { printThermalElementById } from '../../../utils/printHtmlDocument';
 
-interface Props {
+interface PosReceiptModalProps {
   isOpen: boolean;
   receiptData: ReceiptData | null;
   onClose: () => void;
 }
 
-export const PosReceiptModal: FC<Props> = ({ isOpen, receiptData, onClose }) => {
-  const [isPrinting, setIsPrinting] = useState(false);
-  const [printStatus, setPrintStatus] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
-  const [autoPrint, setAutoPrint] = useState<boolean>(() => {
-    return localStorage.getItem('mtgrms_pos_auto_print') === 'true';
-  });
+const AUTO_PRINT_STORAGE_KEY = 'mtgrms_pos_auto_print';
+const RECEIPT_LABEL_STYLE = { minWidth: 118, whiteSpace: 'nowrap' } as const;
 
-  const isPreOrder = Boolean(
-    receiptData?.isPreOrder ||
-    receiptData?.orderCode?.startsWith('DH') ||
-    receiptData?.orderCode?.startsWith('PO')
+/** Lấy nhãn tiếng Việt cho từng phần thanh toán trên bill nhiệt. */
+const getReceiptSplitLabel = (method: 'CASH' | 'BANK' | 'CREDIT'): string => {
+  if (method === 'CASH') return 'Tiền mặt:';
+  if (method === 'BANK') return 'Chuyển khoản:';
+  return 'Ghi nợ:';
+};
+
+/** Modal xem trước và in hóa đơn nhiệt POS-58 (dùng chung cho quầy POS và màn Quản lý hóa đơn). */
+export const PosReceiptModal: FC<PosReceiptModalProps> = ({ isOpen, receiptData, onClose }) => {
+  const [isPrinting, setIsPrinting] = useState(false);
+  const [printMessage, setPrintMessage] = useState<string | null>(null);
+  const [autoPrint, setAutoPrint] = useState<boolean>(
+    () => localStorage.getItem(AUTO_PRINT_STORAGE_KEY) === 'true'
   );
+
+  // Xóa thông báo trạng thái in cũ mỗi khi đóng hoặc mở sang hóa đơn khác
+  useEffect(() => {
+    setPrintMessage(null);
+  }, [isOpen, receiptData?.orderCode]);
 
   if (!isOpen || !receiptData) return null;
 
+  /** Đóng modal an toàn (tránh đóng trong lúc đang gửi lệnh in). */
+  const handleSafeClose = () => {
+    if (!isPrinting) onClose();
+  };
+
+  /** Gửi lệnh in nhiệt trực tiếp qua POS-58; tự động fallback sang hộp thoại in trình duyệt nếu máy in chưa sẵn sàng. */
   const handleThermalPrintRaw = async () => {
+    if (isPrinting) return;
+
     try {
       setIsPrinting(true);
-      setPrintStatus(null);
+      setPrintMessage(null);
       const res = await posOrderApi.printDirect(receiptData);
       if (res.success) {
-        setPrintStatus({
-          type: 'success',
-          message: res.message || 'Đã gửi lệnh in thành công tới máy in POS-58!',
-        });
+        setPrintMessage(res.message || 'Đã gửi lệnh in thành công tới máy in POS-58!');
       } else {
-        printThermalElementById(
-          'pos-receipt-print-area',
-          isPreOrder ? `Phiếu đặt hàng ${receiptData.orderCode}` : `Hóa đơn ${receiptData.orderCode}`
-        );
-        setPrintStatus({
-          type: 'success',
-          message: 'Đã mở hộp thoại in của trình duyệt (giữ nguyên mẫu bill khổ 58mm).',
-        });
+        printThermalElementById('pos-receipt-print-area', `Hóa đơn ${receiptData.orderCode}`);
+        setPrintMessage('Đã mở hộp thoại in của trình duyệt (giữ nguyên mẫu bill khổ 58mm).');
       }
     } catch {
-      printThermalElementById(
-        'pos-receipt-print-area',
-        isPreOrder ? `Phiếu đặt hàng ${receiptData.orderCode}` : `Hóa đơn ${receiptData.orderCode}`
-      );
-      setPrintStatus({
-        type: 'success',
-        message: 'Đã mở hộp thoại in của trình duyệt (giữ nguyên mẫu bill khổ 58mm).',
-      });
+      printThermalElementById('pos-receipt-print-area', `Hóa đơn ${receiptData.orderCode}`);
+      setPrintMessage('Đã mở hộp thoại in của trình duyệt (giữ nguyên mẫu bill khổ 58mm).');
     } finally {
       setIsPrinting(false);
     }
   };
 
+  const hasNamedCustomer = Boolean(
+    receiptData.customer &&
+      receiptData.customer.name.trim().toLowerCase() !== 'khách lẻ' &&
+      receiptData.customer.name.trim().toLowerCase() !== 'khách hàng lẻ'
+  );
+
+  const paymentSplits = receiptData.paymentSplits || [];
+  const cashSplitAmount = paymentSplits
+    .filter((s) => s.method === 'CASH')
+    .reduce((sum, s) => sum + s.amount, 0);
+  const splitCashChange =
+    cashSplitAmount > 0 && receiptData.cashTendered
+      ? Math.max(0, receiptData.cashTendered - cashSplitAmount)
+      : 0;
+  const splitDebtAmount = paymentSplits
+    .filter((s) => s.method === 'CREDIT')
+    .reduce((sum, s) => sum + s.amount, 0);
+  const creditPrepaidCash = receiptData.debtAmount
+    ? Math.max(0, Math.min(receiptData.finalAmount - receiptData.debtAmount, receiptData.cashTendered ?? 0))
+    : 0;
+
   return (
-    <div className="pos-modal-overlay" onClick={onClose}>
+    <div className="pos-modal-overlay" onClick={handleSafeClose}>
       <div
-        className="pos-modal-dialog"
-        style={{ maxWidth: '480px' }}
+        className="pos-modal-dialog pos-receipt-dialog"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header Modal */}
         <div className="pos-modal-header">
           <div className="flex items-center gap-2">
             <Receipt size={18} className="text-teal-700" />
-            <h2 className="pos-modal-title">
-              {isPreOrder
-                ? 'Phiếu Đặt Hàng Trước'
-                : 'Hóa Đơn Bán Lẻ'}
-            </h2>
+            <h2 className="pos-modal-title">Hóa Đơn Bán Lẻ</h2>
           </div>
-          <button type="button" className="pos-modal-close-btn" onClick={onClose}>
+          <button
+            type="button"
+            className="pos-modal-close-btn"
+            onClick={handleSafeClose}
+            disabled={isPrinting}
+          >
             <X size={18} />
           </button>
         </div>
 
         {/* Thông báo trạng thái in nhiệt nếu có */}
-        {printStatus && (
-          <div
-            className={`px-4 py-2.5 text-xs flex items-center gap-2 border-b ${
-              printStatus.type === 'success'
-                ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                : 'bg-amber-50 text-amber-800 border-amber-200'
-            }`}
-          >
-            {printStatus.type === 'success' ? (
-              <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
-            ) : (
-              <AlertCircle size={16} className="text-amber-600 shrink-0" />
-            )}
-            <span>{printStatus.message}</span>
+        {printMessage && (
+          <div className="px-4 py-2.5 text-xs flex items-center gap-2 border-b bg-emerald-50 text-emerald-800 border-emerald-200">
+            <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
+            <span>{printMessage}</span>
           </div>
         )}
 
         {/* Thân Modal cuộn êm */}
-        <div
-          className="pos-modal-body"
-          style={{ background: '#f8fafc', padding: '16px', maxHeight: '70vh', overflowY: 'auto' }}
-        >
+        <div className="pos-modal-body pos-receipt-body">
           {/* Khổ giấy in nhiệt chuẩn siêu thị bán lẻ */}
           <div className="z-report-paper printable-receipt" id="pos-receipt-print-area">
-            {/* 1. Header Cửa Hàng / Siêu Thị Chuẩn Bán Lẻ */}
+            {/* 1. Header Cửa Hàng */}
             <div className="text-center mb-2.5">
               <div className="font-bold text-sm tracking-wide text-slate-900 uppercase">
                 {receiptData.storeName || 'SIÊU THỊ THỰC PHẨM'}
               </div>
-              <div className="text-[11.5px] text-slate-600 mt-1 leading-snug">
-                Địa chỉ: {receiptData.storeAddress}
-              </div>
-              <div className="text-[11.5px] text-slate-600 mt-0.5">
-                Hotline: {receiptData.hotline || receiptData.storePhone || '024 3822 9988'}
-              </div>
+              {receiptData.branchName && receiptData.branchName !== receiptData.storeName && (
+                <div className="text-[11.5px] font-medium text-slate-700 mt-0.5">
+                  {receiptData.branchName}
+                </div>
+              )}
+              {receiptData.storeAddress && (
+                <div className="text-[11.5px] text-slate-600 mt-1 leading-snug">
+                  Địa chỉ: {receiptData.storeAddress}
+                </div>
+              )}
+              {(receiptData.hotline || receiptData.storePhone) && (
+                <div className="text-[11.5px] text-slate-600 mt-0.5">
+                  Hotline: {receiptData.hotline || receiptData.storePhone}
+                </div>
+              )}
 
               <h3 className="font-bold text-base tracking-wider uppercase text-slate-900 mt-2.5 mb-1">
-                {isPreOrder ? 'PHIẾU ĐẶT HÀNG TRƯỚC / GIAO HÀNG' : 'HÓA ĐƠN BÁN LẺ'}
+                HÓA ĐƠN BÁN LẺ
               </h3>
               <div className="text-[11.5px] font-mono text-slate-600">
-                {isPreOrder ? 'MÃ ĐẶT: ' : 'HĐ: '}{receiptData.orderCode}
+                HĐ: {receiptData.orderCode}
               </div>
             </div>
 
             {/* 2. Thông tin ngày bán & Thu ngân */}
             <div className="space-y-1 text-xs border-b border-dashed border-slate-300 pb-2 mb-2">
-              <div className="flex justify-between items-center text-slate-700">
-                <span>{isPreOrder ? 'Ngày tạo:' : 'Ngày bán:'}</span>
+              <div className="flex justify-between items-center gap-2 text-slate-700">
+                <span className="shrink-0" style={{ whiteSpace: 'nowrap' }}>Ngày bán:</span>
                 <span className="font-mono text-slate-800">{receiptData.createdAt}</span>
               </div>
-              <div className="flex justify-between items-center text-slate-700">
-                <span>Thu ngân:</span>
-                <span className="font-semibold text-slate-800">{receiptData.cashierName}</span>
+              <div className="flex justify-between items-start gap-2 text-slate-700">
+                <span className="shrink-0" style={{ whiteSpace: 'nowrap' }}>Thu ngân:</span>
+                <span className="font-semibold text-slate-800" style={{ textAlign: 'right' }}>
+                  {receiptData.cashierName}
+                </span>
               </div>
             </div>
 
@@ -147,7 +169,7 @@ export const PosReceiptModal: FC<Props> = ({ isOpen, receiptData, onClose }) => 
               </div>
             )}
 
-            {/* 3. Danh Sách Mặt Hàng Dạng Bảng Chuẩn Siêu Thị */}
+            {/* 3. Danh Sách Mặt Hàng */}
             <div className="text-xs mb-2">
               <table className="w-full border-collapse">
                 <thead>
@@ -201,7 +223,7 @@ export const PosReceiptModal: FC<Props> = ({ isOpen, receiptData, onClose }) => 
               </table>
             </div>
 
-            {/* 4. Tổng Kết Tiền Hàng & Thanh Toán (Hoàn Toàn Không Có VAT) */}
+            {/* 4. Tổng Kết Tiền Hàng & Thanh Toán */}
             <div className="space-y-1.5 text-xs py-2 border-b border-dashed border-slate-300">
               {Boolean(receiptData.itemDiscountAmount && receiptData.itemDiscountAmount > 0) && (
                 <div className="flex justify-between items-center text-rose-600">
@@ -229,7 +251,8 @@ export const PosReceiptModal: FC<Props> = ({ isOpen, receiptData, onClose }) => 
                   )}
                 </div>
               )}
-              {(Boolean(receiptData.voucherDiscountAmount && receiptData.voucherDiscountAmount > 0) || Boolean(receiptData.appliedVoucherCode)) && (
+              {(Boolean(receiptData.voucherDiscountAmount && receiptData.voucherDiscountAmount > 0) ||
+                Boolean(receiptData.appliedVoucherCode)) && (
                 <div className="flex justify-between items-center text-indigo-700">
                   <span>
                     Mã Voucher{receiptData.appliedVoucherCode ? ` (${receiptData.appliedVoucherCode})` : ''}:
@@ -262,56 +285,36 @@ export const PosReceiptModal: FC<Props> = ({ isOpen, receiptData, onClose }) => 
               <div className="pt-1 text-slate-700 space-y-1">
                 <div className="flex justify-between items-center">
                   <span>Tiền khách trả:</span>
-                  <span className="text-[11px] text-slate-500 font-medium">({receiptData.paymentMethodText})</span>
+                  <span className="text-[11px] text-slate-500 font-medium">
+                    ({receiptData.paymentMethodText})
+                  </span>
                 </div>
-                {receiptData.paymentSplits && receiptData.paymentSplits.length > 0 ? (
+                {paymentSplits.length > 0 ? (
                   <>
-                    {receiptData.paymentSplits.map((sp, i) => (
+                    {paymentSplits.map((sp, i) => (
                       <div key={i} className="flex justify-between items-center pl-4 text-slate-600">
-                        <span>
-                          {sp.method === 'CASH'
-                            ? 'Tiền mặt:'
-                            : sp.method === 'BANK'
-                            ? 'Chuyển khoản:'
-                            : 'Ghi nợ:'}
-                        </span>
+                        <span>{getReceiptSplitLabel(sp.method)}</span>
                         <span className="font-mono tabular-nums">
                           {sp.amount.toLocaleString('vi-VN')} đ
                         </span>
                       </div>
                     ))}
-                    {(() => {
-                      const cashSplit = receiptData.paymentSplits
-                        .filter((s) => s.method === 'CASH')
-                        .reduce((sum, s) => sum + s.amount, 0);
-                      const cashChange =
-                        cashSplit > 0 && receiptData.cashTendered
-                          ? Math.max(0, receiptData.cashTendered - cashSplit)
-                          : 0;
-                      const debtSplit = receiptData.paymentSplits
-                        .filter((s) => s.method === 'CREDIT')
-                        .reduce((sum, s) => sum + s.amount, 0);
-                      return (
-                        <>
-                          {cashChange > 0 && (
-                            <div className="flex justify-between items-center text-slate-700 font-medium">
-                              <span>Tiền thừa trả khách:</span>
-                              <span className="font-mono tabular-nums text-slate-900">
-                                {cashChange.toLocaleString('vi-VN')} đ
-                              </span>
-                            </div>
-                          )}
-                          {debtSplit > 0 && (
-                            <div className="flex justify-between items-center text-slate-800 font-bold">
-                              <span>Còn nợ:</span>
-                              <span className="font-mono tabular-nums">
-                                {debtSplit.toLocaleString('vi-VN')} đ
-                              </span>
-                            </div>
-                          )}
-                        </>
-                      );
-                    })()}
+                    {splitCashChange > 0 && (
+                      <div className="flex justify-between items-center text-slate-700 font-medium">
+                        <span>Tiền thừa trả khách:</span>
+                        <span className="font-mono tabular-nums text-slate-900">
+                          {splitCashChange.toLocaleString('vi-VN')} đ
+                        </span>
+                      </div>
+                    )}
+                    {splitDebtAmount > 0 && (
+                      <div className="flex justify-between items-center text-slate-800 font-bold">
+                        <span>Còn nợ:</span>
+                        <span className="font-mono tabular-nums">
+                          {splitDebtAmount.toLocaleString('vi-VN')} đ
+                        </span>
+                      </div>
+                    )}
                   </>
                 ) : receiptData.paymentMethodText.includes('Tiền mặt') ? (
                   <>
@@ -324,12 +327,24 @@ export const PosReceiptModal: FC<Props> = ({ isOpen, receiptData, onClose }) => 
                     <div className="flex justify-between items-center text-slate-700 font-medium">
                       <span>Tiền còn dư:</span>
                       <span className="font-mono tabular-nums text-slate-900">
-                        {Math.max(0, (receiptData.cashTendered || receiptData.finalAmount) - receiptData.finalAmount).toLocaleString('vi-VN')} đ
+                        {Math.max(
+                          0,
+                          (receiptData.cashTendered || receiptData.finalAmount) - receiptData.finalAmount
+                        ).toLocaleString('vi-VN')}{' '}
+                        đ
                       </span>
                     </div>
                   </>
                 ) : receiptData.debtAmount ? (
                   <>
+                    {creditPrepaidCash > 0 && (
+                      <div className="flex justify-between items-center pl-4 text-slate-600">
+                        <span>Đã trả trước (Tiền mặt):</span>
+                        <span className="font-mono tabular-nums">
+                          {creditPrepaidCash.toLocaleString('vi-VN')} đ
+                        </span>
+                      </div>
+                    )}
                     <div className="flex justify-between items-center pl-4 text-amber-700 font-medium">
                       <span>Ghi nợ đơn:</span>
                       <span className="font-mono tabular-nums">
@@ -360,29 +375,27 @@ export const PosReceiptModal: FC<Props> = ({ isOpen, receiptData, onClose }) => 
               </div>
             </div>
 
-            {/* 5. Khối Thông Tin Khách Hàng (Chuẩn Hóa Ở Chân Bill) */}
-            {receiptData.customer &&
-             receiptData.customer.name.trim().toLowerCase() !== 'khách lẻ' &&
-             receiptData.customer.name.trim().toLowerCase() !== 'khách hàng lẻ' ? (
+            {/* 5. Thông Tin Khách Hàng */}
+            {hasNamedCustomer && receiptData.customer ? (
               <div className="py-2.5 border-b border-dashed border-slate-300 text-xs">
                 <div className="font-bold text-center text-slate-800 uppercase tracking-wide mb-1.5">
                   THÔNG TIN KHÁCH HÀNG
                 </div>
                 <div className="space-y-1 text-slate-700">
-                  <div className="flex items-start">
-                    <span className="w-28 shrink-0 text-slate-500">Tên khách hàng:</span>
+                  <div className="flex items-start gap-2">
+                    <span className="shrink-0 text-slate-500" style={RECEIPT_LABEL_STYLE}>Tên khách hàng:{' '}</span>
                     <span className="font-medium text-slate-900">{receiptData.customer.name}</span>
                   </div>
-                  <div className="flex items-start">
-                    <span className="w-28 shrink-0 text-slate-500">Địa chỉ:</span>
+                  <div className="flex items-start gap-2">
+                    <span className="shrink-0 text-slate-500" style={RECEIPT_LABEL_STYLE}>Địa chỉ:{' '}</span>
                     <span className="text-slate-800">{receiptData.customer.address || '---'}</span>
                   </div>
-                  <div className="flex items-start">
-                    <span className="w-28 shrink-0 text-slate-500">Số điện thoại:</span>
+                  <div className="flex items-start gap-2">
+                    <span className="shrink-0 text-slate-500" style={RECEIPT_LABEL_STYLE}>Số điện thoại:{' '}</span>
                     <span className="font-mono text-slate-800">{receiptData.customer.phone || '---'}</span>
                   </div>
-                  <div className="flex items-start">
-                    <span className="w-28 shrink-0 text-slate-500">Tổng điểm tích lũy:</span>
+                  <div className="flex items-start gap-2">
+                    <span className="shrink-0 text-slate-500" style={RECEIPT_LABEL_STYLE}>Tổng điểm tích lũy:{' '}</span>
                     <span className="font-mono font-semibold text-teal-700">
                       {receiptData.customer.loyaltyPoints ?? 0} điểm
                     </span>
@@ -396,7 +409,7 @@ export const PosReceiptModal: FC<Props> = ({ isOpen, receiptData, onClose }) => 
               </div>
             )}
 
-            {/* 6. Chân Hóa Đơn Chuẩn Siêu Thị */}
+            {/* 6. Chân Hóa Đơn */}
             <div className="text-center text-xs mt-3">
               <div className="font-bold text-slate-800 text-xs uppercase">
                 CẢM ƠN QUÝ KHÁCH & HẸN GẶP LẠI!
@@ -405,21 +418,26 @@ export const PosReceiptModal: FC<Props> = ({ isOpen, receiptData, onClose }) => 
           </div>
         </div>
 
-        {/* Footer Modal: In trực tiếp 1-Click không popup */}
+        {/* Footer Modal */}
         <div className="pos-modal-footer flex items-center justify-between gap-2">
-          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: '#475569', cursor: 'pointer', userSelect: 'none' }}>
+          <label className="pos-receipt-auto-print">
             <input
               type="checkbox"
               checked={autoPrint}
               onChange={(e) => {
                 setAutoPrint(e.target.checked);
-                localStorage.setItem('mtgrms_pos_auto_print', String(e.target.checked));
+                localStorage.setItem(AUTO_PRINT_STORAGE_KEY, String(e.target.checked));
               }}
             />
             <span>Tự động in bill sau khi thanh toán</span>
           </label>
           <div className="flex items-center gap-2">
-            <button type="button" className="pos-btn-secondary-pill" onClick={onClose}>
+            <button
+              type="button"
+              className="pos-btn-secondary-pill"
+              onClick={handleSafeClose}
+              disabled={isPrinting}
+            >
               Đóng
             </button>
             <button
@@ -436,11 +454,7 @@ export const PosReceiptModal: FC<Props> = ({ isOpen, receiptData, onClose }) => 
               ) : (
                 <>
                   <Printer size={15} />
-                  <span>
-                    {isPreOrder
-                      ? 'In phiếu đặt hàng'
-                      : 'In bill'}
-                  </span>
+                  <span>In bill</span>
                 </>
               )}
             </button>

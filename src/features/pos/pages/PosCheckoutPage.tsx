@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import type { FC } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { HubConnectionBuilder, LogLevel } from '@microsoft/signalr';
 import { AlertOctagon, AlertTriangle, ShieldAlert, Zap, Clock } from 'lucide-react';
 import { AdminToast, type ToastState } from '../../admin/components';
@@ -267,7 +268,6 @@ export const PosCheckoutPage: FC = () => {
   const { user } = useAuthStore();
   const currentTenantId = user?.tenantId || 'tenant_mt_mart_01';
   const currentUserId = user?.id || 'anonymous';
-  const isAnNhienStore = currentTenantId === 'tenant_an_nhien_02';
 
   // Danh mục sản phẩm khởi tạo rỗng [], chỉ nạp từ /api/branches/{branchId}/products của chi nhánh đang chọn
   const [products, setProducts] = useState<Product[]>([]);
@@ -276,15 +276,24 @@ export const PosCheckoutPage: FC = () => {
   /** Chặn gọi API sản phẩm với branchId mock/cũ trước khi load xong danh sách CN từ BE. */
   const [branchesReady, setBranchesReady] = useState(false);
 
+  const navigate = useNavigate();
   const isStoreOwner = user?.role === 'STORE_OWNER' || user?.role === 'ADMIN';
   const [currentShift, setCurrentShift] = useState<ShiftDetailResponse | null>(null);
   const [cashierEligibility, setCashierEligibility] = useState<CashierShiftEligibilityDto | null>(null);
+  /** Cờ quyền mở ca POS của nhân viên (fallback về isAllowed nếu BE chưa trả field mới). */
+  const canOpenShift = !cashierEligibility || (cashierEligibility.canOpenShift ?? cashierEligibility.isAllowed);
+  /** Cờ quyền tạo đơn / bán hàng trong ca hiện tại. */
+  const canSellInShift = !cashierEligibility || (cashierEligibility.canSell ?? cashierEligibility.isAllowed);
+  /** Cờ quyền chốt/đóng ca (vẫn true khi ca vừa hết giờ để nhân viên kịp bàn giao). */
+  const canCloseShift = !cashierEligibility || (cashierEligibility.canCloseShift ?? cashierEligibility.isAllowed);
   const isShiftClosing =
     !isStoreOwner &&
     (currentShift?.status === 'Closing' || currentShift?.status === 3);
   const [isOpenShiftModalOpen, setIsOpenShiftModalOpen] = useState(false);
   const [isCashMovementModalOpen, setIsCashMovementModalOpen] = useState(false);
   const [isCloseShiftModalOpen, setIsCloseShiftModalOpen] = useState(false);
+  /** Giờ kết ca (HH:mm) hiển thị trên banner nhắc sắp hết ca khi còn <= 15 phút. */
+  const [shiftEndingSoonLabel, setShiftEndingSoonLabel] = useState<string | null>(null);
   const [ownerShiftMode, setOwnerShiftMode] = useState<OwnerShiftMode | null>(null);
 
   // Tab Đa đơn hàng (Multi-tab orders) được lưu trữ riêng biệt theo từng TenantId
@@ -468,7 +477,7 @@ export const PosCheckoutPage: FC = () => {
   }, []);
 
   // Kiểm tra ca làm việc & Chế độ bán hàng của Chủ cửa hàng (REQ-OWNER-SHIFT-MODE-01 & REQ-OWNER-SHIFTLESS-04)
-  const checkShiftStatus = useCallback(async () => {
+  const checkShiftStatus = useCallback(async (options?: { suppressAutoOpenModal?: boolean }) => {
     if (!activeBranch?.id || !isValidGuid(activeBranch.id)) return;
     try {
       if (isStoreOwner) {
@@ -501,11 +510,10 @@ export const PosCheckoutPage: FC = () => {
       setCurrentShift(shift);
 
       if (!shift) {
-        if (eligibility && (!eligibility.isAllowed || eligibility.hasClosedShiftToday)) {
-          setIsOpenShiftModalOpen(false);
-        } else {
-          setIsOpenShiftModalOpen(true);
-        }
+        const allowOpen = !eligibility || (eligibility.canOpenShift ?? eligibility.isAllowed);
+        setIsOpenShiftModalOpen(
+          allowOpen && !options?.suppressAutoOpenModal && !eligibility?.hasClosedShiftToday
+        );
       } else {
         setIsOpenShiftModalOpen(false);
       }
@@ -517,6 +525,32 @@ export const PosCheckoutPage: FC = () => {
   useEffect(() => {
     checkShiftStatus();
   }, [checkShiftStatus]);
+
+  // Nhắc nhẹ nhân viên khi còn <= 15 phút tới giờ kết ca (tính theo giờ kết thúc đã cộng OT duyệt)
+  useEffect(() => {
+    if (isStoreOwner || !currentShift || !canSellInShift || !cashierEligibility?.effectiveEndAtVn) {
+      setShiftEndingSoonLabel(null);
+      return;
+    }
+    const endDate = new Date(cashierEligibility.effectiveEndAtVn);
+    if (Number.isNaN(endDate.getTime())) {
+      setShiftEndingSoonLabel(null);
+      return;
+    }
+
+    const updateNotice = () => {
+      const minsLeft = Math.ceil((endDate.getTime() - Date.now()) / 60000);
+      if (minsLeft > 0 && minsLeft <= 15) {
+        setShiftEndingSoonLabel(endDate.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }));
+      } else {
+        setShiftEndingSoonLabel(null);
+      }
+    };
+
+    updateNotice();
+    const timer = window.setInterval(updateNotice, 30000);
+    return () => window.clearInterval(timer);
+  }, [isStoreOwner, currentShift, canSellInShift, cashierEligibility?.effectiveEndAtVn]);
 
   // Khi chuyển đổi tài khoản (TenantId thay đổi) -> reset và nạp dữ liệu riêng của Tenant đó
   useEffect(() => {
@@ -545,7 +579,7 @@ export const PosCheckoutPage: FC = () => {
     }
   }, [activeTabId, currentTenantId, currentUserId]);
 
-  // Chế độ bán hàng (fast vs normal) & Modal danh mục sản phẩm cảm ứng (F3)
+  // Chế độ bán hàng (Bán nhanh vs Bán thường)
   const [isCatalogModalOpen, setIsCatalogModalOpen] = useState(false);
   const [unitSelectContext, setUnitSelectContext] = useState<{
     product: Product;
@@ -924,38 +958,6 @@ export const PosCheckoutPage: FC = () => {
       prev.map((tab) => (tab.id === activeTabId ? { ...tab, ...updater } : tab))
     );
   };
-
-  // Keyboard Shortcuts: F1, F2, F3, F4, F8, ESC
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'F1') {
-        e.preventDefault();
-        handleAddTab();
-      } else if (e.key === 'F2') {
-        e.preventDefault();
-        const searchInput = document.getElementById('product_search');
-        searchInput?.focus();
-      } else if (e.key === 'F3') {
-        e.preventDefault();
-        setIsCatalogModalOpen((prev) => !prev);
-      } else if (e.key === 'F4') {
-        e.preventDefault();
-        const custSearch = document.getElementById('customer_search');
-        custSearch?.focus();
-      } else if (e.key === 'F8') {
-        e.preventDefault();
-        updateCurrentTab({ paymentMethod: 'cash' });
-      } else if (e.key === 'Escape') {
-        setIsCatalogModalOpen(false);
-        setIsAddCustomerOpen(false);
-        setIsVietQrOpen(false);
-        setIsReceiptModalOpen(false);
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [tabs, activeTabId]);
 
   // Hook lắng nghe máy quét mã vạch USB HID phần cứng
   useBarcodeScanner({
@@ -1652,7 +1654,7 @@ export const PosCheckoutPage: FC = () => {
     } else if (currentTab.paymentMethod === 'vietqr') {
       paymentMethodText = 'Chuyển khoản VietQR';
     } else if (currentTab.paymentMethod === 'debt') {
-      paymentMethodText = cashTenderedVal > 0 ? 'Ghi nợ (trả trước một phần)' : 'Ghi nợ';
+      paymentMethodText = cashTenderedVal > 0 ? 'Ghi nợ · Trả trước một phần' : 'Ghi nợ';
     }
 
     const receiptSubTotal =
@@ -1670,14 +1672,15 @@ export const PosCheckoutPage: FC = () => {
       resolvedDebtNote = currentTab.note || undefined;
     }
 
+    const tenantHotline = (user as { tenantHotline?: string } | null)?.tenantHotline || '';
     return {
       orderId: backendOrder?.id,
       orderCode: backendOrder?.orderCode || `HD${Math.floor(100000 + Math.random() * 900000)}`,
       createdAt: new Date().toLocaleString('vi-VN'),
-      storeName: user?.tenantName || (isAnNhienStore ? 'TẠP HÓA AN NHIÊN' : 'SIÊU THỊ MINI MT-MART'),
-      storeAddress: activeBranch.address || (isAnNhienStore ? 'Số 88 Đường Láng, Đống Đa, Hà Nội' : '123 Xuân Thủy, Cầu Giấy, Hà Nội'),
-      storePhone: activeBranch.phone || (user as { tenantHotline?: string } | null)?.tenantHotline || '0987.654.321',
-      hotline: (user as { tenantHotline?: string } | null)?.tenantHotline || activeBranch.phone || '0987.654.321',
+      storeName: user?.tenantName || activeBranch.name || 'SIÊU THỊ THỰC PHẨM',
+      storeAddress: activeBranch.address || '',
+      storePhone: activeBranch.phone || tenantHotline,
+      hotline: tenantHotline || activeBranch.phone || '',
       branchName: activeBranch.name,
       posMachine: 'Quầy #01',
       cashierName:
@@ -1814,8 +1817,8 @@ export const PosCheckoutPage: FC = () => {
       setIsOpenShiftModalOpen(true);
       return;
     }
-    if (!isStoreOwner && cashierEligibility && !cashierEligibility.isAllowed) {
-      showToast(cashierEligibility.reason || 'Bạn không có lịch làm việc trong ca hiện tại của chi nhánh.', 'error');
+    if (!isStoreOwner && !canSellInShift) {
+      showToast(cashierEligibility?.reason || 'Không đủ điều kiện bán hàng trong ca hiện tại.', 'error');
       return;
     }
     if (!isStoreOwner && isShiftClosing) {
@@ -1930,7 +1933,7 @@ export const PosCheckoutPage: FC = () => {
     setIsVietQrOpen(false);
     if (pendingPaymentOrder) {
       showToast(
-        `Đã ẩn mã QR — đơn ${pendingPaymentOrder.orderCode} vẫn giữ trạng thái chờ chuyển khoản. Bấm "+ [F1]" để bán đơn khác hoặc bấm "THANH TOÁN" ở tab này để mở lại mã QR.`,
+        `Đã ẩn mã QR — đơn ${pendingPaymentOrder.orderCode} vẫn giữ trạng thái chờ chuyển khoản. Bấm "+" để bán đơn khác hoặc bấm "THANH TOÁN" ở tab này để mở lại mã QR.`,
         'info'
       );
     }
@@ -1988,8 +1991,10 @@ export const PosCheckoutPage: FC = () => {
     options?: {
       remainingSettlementMethod?: 'BANK' | 'CASH';
       refundOverpayment?: boolean;
+      /** Nếu true thì ném lại lỗi để caller (VD: VietQrModal) tự hiển thị lỗi và giữ nguyên modal. */
+      rethrowError?: boolean;
     }
-  ) => {
+  ): Promise<boolean> => {
     let createdOrderId: string | undefined;
     let createdOrderCode: string | undefined;
 
@@ -2025,7 +2030,7 @@ export const PosCheckoutPage: FC = () => {
           if (confirmStatus === 404 || errCode === 'ORDER_CANCELLED' || errCode === 'ORDER_EXPIRED') {
             setPendingPaymentOrder(null);
             showToast('Đơn chờ chuyển khoản đã hết hạn hoặc bị hủy. Vui lòng bấm THANH TOÁN để tạo mã QR mới.', 'warning');
-            return;
+            return false;
           }
           throw confirmErr;
         }
@@ -2127,7 +2132,11 @@ export const PosCheckoutPage: FC = () => {
       }).catch(() => { });
 
       setIsReceiptModalOpen(true);
+      return true;
     } catch (apiErr: unknown) {
+      if (options?.rethrowError) {
+        throw apiErr;
+      }
       console.warn('Backend createOrder error:', apiErr);
       const axiosErr = apiErr as { response?: { status?: number; data?: { message?: string } }; message?: string };
       const errMsg = axiosErr.response?.data?.message || axiosErr.message || String(apiErr);
@@ -2151,6 +2160,7 @@ export const PosCheckoutPage: FC = () => {
       } else {
         showToast('Lỗi tạo đơn hàng: ' + errMsg, 'error');
       }
+      return false;
     }
   };
 
@@ -2162,8 +2172,8 @@ export const PosCheckoutPage: FC = () => {
       return;
     }
 
-    if (!isStoreOwner && cashierEligibility && !cashierEligibility.isAllowed) {
-      showToast(cashierEligibility.reason || 'Bạn không có lịch làm việc trong ca hiện tại của chi nhánh.', 'error');
+    if (!isStoreOwner && !canSellInShift) {
+      showToast(cashierEligibility?.reason || 'Không đủ điều kiện bán hàng trong ca hiện tại.', 'error');
       return;
     }
 
@@ -2666,20 +2676,30 @@ export const PosCheckoutPage: FC = () => {
   // ── 6. Dữ liệu hiển thị & JSX ───────────────────────────────────────────────
   const cartStockViolations = getCartStockViolations(currentTab.cart);
   const totalItemQuantity = currentTab.cart.reduce((sum, item) => sum + item.quantity, 0);
-  const shiftBlockedReason = !isStoreOwner
-    ? isShiftClosing
-      ? 'Ca đang kiểm đếm chốt ca'
-      : cashierEligibility && !cashierEligibility.isAllowed
-        ? 'Ngoài lịch trực ca hiện tại'
-        : undefined
-    : undefined;
-  const shiftBlockedTooltip = !isStoreOwner
-    ? isShiftClosing
-      ? 'Ca bán hàng đang trong trạng thái kiểm đếm chốt ca (Closing).'
-      : cashierEligibility && !cashierEligibility.isAllowed
-        ? cashierEligibility.reason || 'Bạn không có lịch làm việc trong ca hiện tại của chi nhánh.'
-        : undefined
-    : undefined;
+  // Xác định lý do chặn bán hàng và tiêu đề banner trạng thái ca bằng if/else rõ ràng
+  let shiftBlockedReason: string | undefined;
+  let shiftBlockedTooltip: string | undefined;
+  let shiftBlockedBannerTitle = 'Không trong ca làm việc';
+
+  if (!isStoreOwner) {
+    if (isShiftClosing) {
+      shiftBlockedReason = 'Ca đang chốt';
+      shiftBlockedTooltip = 'Ca đang kiểm đếm chốt ca.';
+    } else if (!canSellInShift) {
+      if (cashierEligibility?.reasonCode === 'NOT_CHECKED_IN') {
+        shiftBlockedReason = 'Chưa chấm công vào ca';
+        shiftBlockedBannerTitle = 'Chưa chấm công vào ca';
+      } else if (cashierEligibility?.reasonCode === 'SHIFT_EXPIRED_NEED_OT') {
+        shiftBlockedReason = 'Ca đã hết giờ';
+        shiftBlockedBannerTitle = 'Ca làm việc đã hết giờ';
+      } else {
+        shiftBlockedReason = 'Ngoài ca trực';
+        shiftBlockedBannerTitle = 'Không trong ca làm việc';
+      }
+      shiftBlockedTooltip =
+        cashierEligibility?.reason || 'Không đủ điều kiện bán hàng trong ca hiện tại.';
+    }
+  }
 
   const unitSelectModalState = useMemo(() => {
     const ctx = unitSelectContext;
@@ -2733,8 +2753,8 @@ export const PosCheckoutPage: FC = () => {
         onOpenCloseShift={() => setIsCloseShiftModalOpen(true)}
         onNotify={showToast}
         onOpenShift={() => {
-          if (!isStoreOwner && cashierEligibility && !cashierEligibility.isAllowed) {
-            showToast(cashierEligibility.reason || 'Bạn không có lịch làm việc trong ca hiện tại của chi nhánh.', 'error');
+          if (!isStoreOwner && !canOpenShift) {
+            showToast(cashierEligibility?.reason || 'Không đủ điều kiện mở ca.', 'error');
             return;
           }
           setIsOpenShiftModalOpen(true);
@@ -2742,50 +2762,98 @@ export const PosCheckoutPage: FC = () => {
       />
 
       {/* Cảnh báo trạng thái ca làm việc cho nhân viên thu ngân */}
-      {!isStoreOwner && !currentShift && (
+      {!isStoreOwner && !currentShift && canOpenShift && (
         <div className="pos-shift-banner pos-shift-banner--warning">
           <div className="pos-shift-banner-content">
-            <AlertTriangle size={20} className="pos-shift-banner-icon" />
+            <AlertTriangle size={18} className="pos-shift-banner-icon" />
             <div>
-              <strong className="pos-shift-banner-title">Quầy bán hàng hiện chưa có ca làm việc nào đang mở</strong>
-              <span className="pos-shift-banner-sub">
-                Bắt buộc phải mở ca làm việc và kiểm đếm tiền đầu ca trước khi thực hiện bán hàng hoặc thanh toán.
-              </span>
+              <strong className="pos-shift-banner-title">Chưa mở ca bán hàng</strong>
+              <span className="pos-shift-banner-sub">Mở ca để bắt đầu bán.</span>
             </div>
           </div>
-          {(!cashierEligibility || cashierEligibility.isAllowed) && (
-            <button type="button" className="pos-btn-primary pos-shift-banner-action" onClick={() => setIsOpenShiftModalOpen(true)}>
-              + Mở ca làm việc ngay
-            </button>
-          )}
+          <button type="button" className="pos-btn-primary pos-shift-banner-action" onClick={() => setIsOpenShiftModalOpen(true)}>
+            Mở ca
+          </button>
         </div>
       )}
 
-      {!isStoreOwner && cashierEligibility && !cashierEligibility.isAllowed && (
+      {!isStoreOwner && cashierEligibility && !canSellInShift && (
         <div className="pos-shift-banner pos-shift-banner--danger">
           <div className="pos-shift-banner-content">
-            <ShieldAlert size={20} className="pos-shift-banner-icon" />
+            <ShieldAlert size={18} className="pos-shift-banner-icon" />
             <div>
-              <strong className="pos-shift-banner-title">Không đủ điều kiện bán hàng trong ca hiện tại</strong>
+              <strong className="pos-shift-banner-title">{shiftBlockedBannerTitle}</strong>
               <span className="pos-shift-banner-sub">
-                {cashierEligibility.reason || 'Bạn không có lịch làm việc trong ca hiện tại của chi nhánh.'}
+                {cashierEligibility.reason || 'Bạn chưa có lịch trực hợp lệ tại chi nhánh này.'}
               </span>
             </div>
           </div>
-          <span className="pos-shift-banner-lock-badge">Khóa thanh toán POS</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+            {cashierEligibility.reasonCode === 'NOT_CHECKED_IN' && (
+              <button
+                type="button"
+                className="pos-btn-primary pos-shift-banner-action"
+                onClick={() => navigate('/employee/attendance')}
+              >
+                Chấm công
+              </button>
+            )}
+            {cashierEligibility.reasonCode === 'SHIFT_EXPIRED_NEED_OT' && (
+              <>
+                <button
+                  type="button"
+                  className="pos-shift-lockdown-btn"
+                  onClick={() => navigate('/employee/attendance')}
+                >
+                  Gửi OT
+                </button>
+                {currentShift && canCloseShift && (
+                  <button
+                    type="button"
+                    className="pos-btn-primary pos-shift-banner-action"
+                    onClick={() => setIsCloseShiftModalOpen(true)}
+                  >
+                    Đóng ca
+                  </button>
+                )}
+              </>
+            )}
+            {cashierEligibility.reasonCode !== 'NOT_CHECKED_IN' &&
+              cashierEligibility.reasonCode !== 'SHIFT_EXPIRED_NEED_OT' && (
+                <span className="pos-shift-banner-lock-badge">Khóa bán hàng</span>
+              )}
+          </div>
+        </div>
+      )}
+
+      {!isStoreOwner && currentShift && canSellInShift && !isShiftClosing && shiftEndingSoonLabel && (
+        <div className="pos-shift-banner pos-shift-banner--warning">
+          <div className="pos-shift-banner-content">
+            <Clock size={18} className="pos-shift-banner-icon" />
+            <span>
+              Ca kết thúc lúc <strong>{shiftEndingSoonLabel}</strong>. Gửi OT nếu cần bán tiếp.
+            </span>
+          </div>
+          <button
+            type="button"
+            className="pos-shift-lockdown-btn"
+            onClick={() => navigate('/employee/attendance')}
+          >
+            Gửi OT
+          </button>
         </div>
       )}
 
       {!isStoreOwner && isShiftClosing && (
         <div className="pos-shift-lockdown-bar">
           <div className="pos-shift-banner-content">
-            <AlertOctagon size={20} className="pos-shift-banner-icon" />
+            <AlertOctagon size={18} className="pos-shift-banner-icon" />
             <span>
-              <strong>Ca bán hàng đang được kiểm đếm chốt ca (Closing).</strong> Hệ thống tạm thời khóa thanh toán đơn hàng trên mọi máy quầy để bảo toàn số liệu tiền két.
+              <strong>Ca đang kiểm đếm chốt ca.</strong> Tạm khóa thanh toán đơn mới.
             </span>
           </div>
           <button type="button" className="pos-shift-lockdown-btn" onClick={() => setIsCloseShiftModalOpen(true)}>
-            Xem bảng kiểm đếm &amp; Chốt ca
+            Tiếp tục chốt ca
           </button>
         </div>
       )}
@@ -3170,17 +3238,23 @@ export const PosCheckoutPage: FC = () => {
         expiresAtMs={pendingPaymentOrder?.qrExpiresAtMs}
         onClose={handleDismissVietQrModal}
         onCancelOrder={pendingPaymentOrder ? handleCancelPendingVietQrPayment : undefined}
-        onConfirmAndPrint={() => {
+        onConfirmAndPrint={async () => {
+          await executeCompleteCheckout(undefined, false, { rethrowError: true });
           setIsVietQrOpen(false);
-          executeCompleteCheckout();
         }}
-        onSettleRemainingByCash={() => {
+        onSettleRemainingByCash={async () => {
+          await executeCompleteCheckout(undefined, false, {
+            remainingSettlementMethod: 'CASH',
+            rethrowError: true,
+          });
           setIsVietQrOpen(false);
-          executeCompleteCheckout(undefined, false, { remainingSettlementMethod: 'CASH' });
         }}
         onRefundOverpaymentAndPrint={async () => {
+          await executeCompleteCheckout(undefined, false, {
+            refundOverpayment: true,
+            rethrowError: true,
+          });
           setIsVietQrOpen(false);
-          await executeCompleteCheckout(undefined, false, { refundOverpayment: true });
         }}
       />
 
@@ -3211,12 +3285,13 @@ export const PosCheckoutPage: FC = () => {
           isOpen={isOpenShiftModalOpen}
           branchId={activeBranch.id}
           branchName={activeBranch.name}
+          activeSchedule={cashierEligibility?.activeSchedule}
           canCancel={true}
           onCancel={() => setIsOpenShiftModalOpen(false)}
           onShiftOpened={(newShift) => {
             setCurrentShift(newShift);
             setIsOpenShiftModalOpen(false);
-            showToast(`Đã mở ${newShift.shiftName} (${newShift.shiftCode}) thành công!`);
+            showToast(`Đã mở ${newShift.shiftName} (${newShift.shiftCode}).`);
           }}
         />
       )}
@@ -3244,8 +3319,18 @@ export const PosCheckoutPage: FC = () => {
           onShiftClosed={(_closed) => {
             setCurrentShift(null);
             setIsCloseShiftModalOpen(false);
-            showToast('Đã chốt ca làm việc và kết toán thành công!');
-            checkShiftStatus();
+            setIsOpenShiftModalOpen(false);
+            showToast('Đã chốt ca làm việc.');
+            setConfirmDialog({
+              title: 'Đã chốt ca POS',
+              message: 'Chuyển sang trang Chấm công để Check-out ra ca?',
+              confirmLabel: 'Đi Check-out',
+              onConfirm: () => {
+                setConfirmDialog(null);
+                navigate('/employee/attendance');
+              },
+            });
+            void checkShiftStatus({ suppressAutoOpenModal: true });
           }}
         />
       )}

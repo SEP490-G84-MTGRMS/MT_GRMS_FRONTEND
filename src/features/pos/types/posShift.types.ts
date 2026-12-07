@@ -75,7 +75,6 @@ export interface ShiftDetailResponse {
   handoverStatus: HandoverStatus;
   status: ShiftState;
   notes?: string | null;
-  businessDate?: string | null;
   discrepancyReason?: string | null;
   openedScheduleId?: string | null;
   closedScheduleId?: string | null;
@@ -212,4 +211,16 @@ export interface CashierShiftEligibilityDto {
   isFullTime?: boolean;
   hasClosedShiftToday?: boolean;
   salaryType?: string | null;
+  /** Có được phép mở ca POS mới hay không (null/undefined thì fallback về isAllowed). */
+  canOpenShift?: boolean | null;
+  /** Có được phép tạo đơn / bán hàng trong ca hiện tại hay không. */
+  canSell?: boolean | null;
+  /** Có được phép chốt/đóng ca hay không (vẫn true kể cả khi ca vừa hết giờ để NV kịp bàn giao). */
+  canCloseShift?: boolean | null;
+  /** Mã lý do chặn từ BE: NOT_CHECKED_IN, SHIFT_EXPIRED_NEED_OT, ALREADY_CHECKED_OUT, SHIFT_ON_LEAVE, NO_SCHEDULE... */
+  reasonCode?: string | null;
+  /** Mốc kết thúc ca hiệu lực theo giờ VN (đã cộng OT duyệt + 15 phút gia hạn). */
+  effectiveEndAtVn?: string | null;
+  /** Tổng số phút OT đã được duyệt cho ca hiện tại. */
+  approvedOvertimeMinutes?: number;
 }
