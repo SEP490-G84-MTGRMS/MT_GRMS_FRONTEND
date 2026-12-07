@@ -42,7 +42,10 @@ export function resolveCartItemConversionRate(item: CartItem): number {
 }
 
 /** Kiểm tra toàn bộ dòng hàng trong giỏ để phát hiện vượt tồn kho (cả theo tổng sản phẩm lẫn theo từng lô) nhằm chặn bán âm. */
-export function getCartStockViolations(cart: CartItem[]): Record<string, CartStockViolation> {
+export function getCartStockViolations(
+  cart: CartItem[],
+  heldBonusByKey?: Record<string, number>
+): Record<string, CartStockViolation> {
   const violations: Record<string, CartStockViolation> = {};
   const productTotalBase = new Map<string, number>();
   const batchTotalBase = new Map<string, number>();
@@ -67,31 +70,49 @@ export function getCartStockViolations(cart: CartItem[]): Record<string, CartSto
     );
     const unitLabel = (matchedUnit?.unitName || item.unit || item.product.baseUnit || '').trim();
 
-    const prodAvail = Math.max(0, Number(item.product.quantityOnHand) || 0);
+    // Cộng thêm phần tồn mà chính tab hiện tại đang giữ (Hold Draft / PendingPayment) để không tự chặn chính giỏ hàng của mình
+    const heldProdBonus = Math.max(0, Number(heldBonusByKey?.[item.product.id]) || 0);
+    const prodAvail = Math.max(0, Number(item.product.quantityOnHand) || 0) + heldProdBonus;
     const prodUsed = productTotalBase.get(item.product.id) ?? lineReqBase;
     const otherProdBase = Math.max(0, prodUsed - lineReqBase);
     const prodExceeds = prodUsed > prodAvail + 1e-6;
 
     const hasBatchLimit = Boolean(item.batchId && item.availableQty != null);
-    const batchAvail = hasBatchLimit ? Math.max(0, Number(item.availableQty) || 0) : Infinity;
     const bKey = item.batchId ? `${item.product.id}::${item.batchId}` : '';
+    const heldBatchBonus = hasBatchLimit ? Math.max(0, Number(heldBonusByKey?.[bKey]) || 0) : 0;
+    const batchAvail = hasBatchLimit ? Math.max(0, Number(item.availableQty) || 0) + heldBatchBonus : Infinity;
     const batchUsed = hasBatchLimit ? (batchTotalBase.get(bKey) ?? lineReqBase) : 0;
     const otherBatchBase = hasBatchLimit ? Math.max(0, batchUsed - lineReqBase) : 0;
     const batchExceeds = hasBatchLimit && batchUsed > batchAvail + 1e-6;
 
     if (!prodExceeds && !batchExceeds) continue;
 
+    // Tính số lượng tối đa còn lại cho riêng dòng này (trừ đi các dòng khác cùng sản phẩm/lô trong giỏ)
     const remainingProdForLine = Math.max(0, prodAvail - otherProdBase);
     const remainingBatchForLine = hasBatchLimit ? Math.max(0, batchAvail - otherBatchBase) : Infinity;
     const remainingForLine = Math.min(remainingProdForLine, remainingBatchForLine);
-    const maxUnitsForLine = Math.max(0, Math.floor((remainingForLine + 1e-6) / rate));
-    const availableBase = batchExceeds && (!prodExceeds || batchAvail <= prodAvail) ? batchAvail : prodAvail;
-    const requestedBase = batchExceeds && (!prodExceeds || batchAvail <= prodAvail) ? batchUsed : prodUsed;
+
+    let maxUnitsForLine: number;
+    if (item.product.sellRawByWeight) {
+      maxUnitsForLine = Math.max(0, Math.floor(((remainingForLine + 1e-6) / rate) * 1000) / 1000);
+    } else {
+      maxUnitsForLine = Math.max(0, Math.floor((remainingForLine + 1e-6) / rate));
+    }
+
+    // Xác định ngưỡng tồn bị vượt chặt hơn (theo lô đích danh hay theo tổng tồn sản phẩm)
+    const isBatchTighter = batchExceeds && (!prodExceeds || batchAvail <= prodAvail);
+    let availableBase = prodAvail;
+    let requestedBase = prodUsed;
+    if (isBatchTighter) {
+      availableBase = batchAvail;
+      requestedBase = batchUsed;
+    }
 
     const stockText = formatPosStockByUnit(availableBase, unitLabel, rate, item.product.baseUnit);
-    const message = maxUnitsForLine > 0
-      ? `Không đủ tồn kho cho "${item.product.name}" (còn ${stockText}, tối đa ${maxUnitsForLine} ${unitLabel})`
-      : `Không đủ tồn kho cho "${item.product.name}" (còn ${stockText})`;
+    let message = `Không đủ tồn kho cho "${item.product.name}" (còn ${stockText})`;
+    if (maxUnitsForLine > 0) {
+      message = `Không đủ tồn kho cho "${item.product.name}" (còn ${stockText}, tối đa ${maxUnitsForLine} ${unitLabel})`;
+    }
 
     violations[item.id] = {
       requestedBase,
@@ -135,6 +156,7 @@ interface Props {
   orderNote: string;
   onOrderNoteChange: (note: string) => void;
   stockViolations?: Record<string, CartStockViolation>;
+  heldBonusByKey?: Record<string, number>;
 }
 
 export const PosCartTable: FC<Props> = ({
@@ -153,6 +175,7 @@ export const PosCartTable: FC<Props> = ({
   orderNote,
   onOrderNoteChange,
   stockViolations = {},
+  heldBonusByKey,
 }) => {
   const [customCategories, setCustomCategories] = useState<string[]>([]);
 
@@ -187,8 +210,17 @@ export const PosCartTable: FC<Props> = ({
             {cart.map((item, index) => {
               const discountPerUnit = Math.max(0, item.unitPrice - item.actualPrice);
               const hasFefoDiscount = Boolean((item.fefoDiscountPercent || 0) > 0);
-              const baseAvailableQty =
-                item.batchId && item.availableQty != null ? item.availableQty : item.product.quantityOnHand;
+              // Tồn hiển thị cho dòng hàng = Tồn DB hiện có + phần chính tab này đang giữ (Hold)
+              const useBatchStock = Boolean(item.batchId && item.availableQty != null);
+              let heldBonus = 0;
+              let rawStockQty = item.product.quantityOnHand;
+              if (useBatchStock) {
+                heldBonus = Math.max(0, Number(heldBonusByKey?.[`${item.product.id}::${item.batchId}`]) || 0);
+                rawStockQty = item.availableQty ?? 0;
+              } else {
+                heldBonus = Math.max(0, Number(heldBonusByKey?.[item.product.id]) || 0);
+              }
+              const baseAvailableQty = rawStockQty + heldBonus;
               const selectedUnitRate = resolveCartItemConversionRate(item);
               const allowDecimal = Boolean(item.product.sellRawByWeight);
               const stepValue = allowDecimal ? 0.5 : 1;

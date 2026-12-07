@@ -1,13 +1,4 @@
 import type { FC } from 'react';
-import {
-  AlertTriangle,
-  Banknote,
-  BookOpen,
-  Building2,
-  Plus,
-  ShieldCheck,
-  WalletCards,
-} from 'lucide-react';
 import type { FinanceAccountItem, FinanceAccountType } from '../api/financeAccountsApi';
 import type { BranchItemResponse } from '../../../pages/store/api/branchManagementApi';
 import { AccountRow } from './AccountRow';
@@ -42,8 +33,7 @@ interface AccountsAndDrawersTabProps {
 }
 
 /**
- * Tab hiển thị danh sách Tài khoản ngân hàng hoặc Két quỹ theo chi nhánh,
- * đi kèm bộ lọc trạng thái hoạt động và khung lưu ý nghiệp vụ ở cột phải.
+ * Tab hiển thị danh sách Tài khoản ngân hàng hoặc Két quỹ theo chi nhánh dạng bảng gọn gàng.
  */
 export const AccountsAndDrawersTab: FC<AccountsAndDrawersTabProps> = ({
   mode,
@@ -69,34 +59,23 @@ export const AccountsAndDrawersTab: FC<AccountsAndDrawersTabProps> = ({
   const visibleCount = isAccountsMode ? displayBanks.length : drawerCount;
 
   return (
-    <div className="fa-layout">
-      <section className="fa-card">
-        <header>
-          <div>
-            <h2>
-              {isAccountsMode
-                ? `Tài khoản ngân hàng (${displayBanks.length})`
-                : `Két quỹ theo chi nhánh (${drawerCount})`}
-            </h2>
-            <p>
-              {isAccountsMode
-                ? 'Mỗi chi nhánh sử dụng 01 tài khoản ngân hàng hoạt động để nhận VietQR.'
-                : 'Mỗi chi nhánh duy trì 01 Két quầy và 01 Két sắt đang hoạt động.'}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => onOpenCreate(isAccountsMode ? 'Bank' : 'Till')}
-          >
-            <Plus size={15} /> Thêm
-          </button>
-        </header>
+    <section className="fa-card">
+      <header className="fa-card-toolbar">
+        <div>
+          <h2>
+            {isAccountsMode
+              ? `Tài khoản ngân hàng (${displayBanks.length})`
+              : `Két quỹ theo chi nhánh (${drawerCount})`}
+          </h2>
+          <p>
+            {isAccountsMode
+              ? 'Mỗi chi nhánh sử dụng 1 tài khoản hoạt động để nhận VietQR.'
+              : 'Mỗi chi nhánh duy trì 1 két sắt và 1 két quầy đang hoạt động.'}
+          </p>
+        </div>
 
-        <div className="fa-inline-filter">
-          <span className="fa-active-branch-pill">
-            <Building2 size={13} />
-            <span>{activeBranchLabel}</span>
-          </span>
+        <div className="fa-toolbar-controls">
+          <span className="fa-branch-label">{activeBranchLabel}</span>
           <label className="fa-inline-filter-check">
             <input
               type="checkbox"
@@ -106,142 +85,132 @@ export const AccountsAndDrawersTab: FC<AccountsAndDrawersTabProps> = ({
             <span>Chỉ hiện đang hoạt động</span>
           </label>
         </div>
+      </header>
 
-        {visibleCount === 0 ? (
-          <div className="fa-empty">
-            <WalletCards />
-            <b>Chưa có dữ liệu phù hợp</b>
-            <span>
-              {onlyActiveFilter
-                ? 'Thử bỏ lọc để xem cả các mục đang tạm ngưng.'
-                : `Thêm ${isAccountsMode ? 'tài khoản ngân hàng' : 'két quỹ'} đầu tiên để bắt đầu.`}
-            </span>
-          </div>
-        ) : isAccountsMode ? (
-          <div className="fa-list fa-list--scrollable">
-            {displayBanks.map((item) => (
-              <AccountRow
-                key={item.id}
-                item={item}
-                isVerifyingSepay={verifyingId === item.id}
-                onConnect={() => onConnectSepay(item)}
-                onDisconnectSepay={() => onDisconnectSepay(item)}
-                onResumeSepay={() => onResumeSepay(item)}
-                onVerifySepay={() => onVerifySepay(item)}
-                onEdit={!item.hasTransactions ? () => onOpenEdit(item) : undefined}
-                onDelete={item.canDelete ? () => onRequestDelete(item) : undefined}
-                onToggle={() => onToggleStatus(item)}
-              />
-            ))}
-          </div>
-        ) : (
-          <div className="fa-list fa-list--scrollable">
-            {groupedDrawers.map(({ branch, safes, tills, activeSafes, activeTills }) => (
-              <div className="fa-branch" key={branch.id} style={{ marginBottom: 14 }}>
-                <h3>
-                  <Building2 size={14} />
-                  {branch.name}
-                  <span style={{ fontSize: 11, fontWeight: 600 }}>
-                    {activeSafes.length > 0 ? '01 Két sắt' : 'Chưa có két sắt'} ·{' '}
-                    {activeTills.length > 0 ? '01 Két quầy' : 'Chưa có két quầy'}
+      {visibleCount === 0 ? (
+        <div className="fa-empty">
+          <span>
+            {onlyActiveFilter
+              ? 'Không có mục nào đang hoạt động. Bỏ lọc để xem cả các mục tạm ngưng.'
+              : `Chưa có ${isAccountsMode ? 'tài khoản ngân hàng' : 'két quỹ'} nào.`}
+          </span>
+          {!onlyActiveFilter && (
+            <button
+              type="button"
+              className="fa-link-btn"
+              onClick={() => onOpenCreate(isAccountsMode ? 'Bank' : 'Till')}
+            >
+              + Thêm {isAccountsMode ? 'tài khoản đầu tiên' : 'két quỹ đầu tiên'}
+            </button>
+          )}
+        </div>
+      ) : isAccountsMode ? (
+        <div className="fa-table-wrap">
+          <table className="fa-data-table">
+            <thead>
+              <tr>
+                <th>Tài khoản</th>
+                <th style={{ width: '21%' }}>Chi nhánh</th>
+                <th style={{ width: 124 }}>Trạng thái</th>
+                <th style={{ width: 120 }} className="fa-th-right">
+                  Số dư
+                </th>
+                <th style={{ width: 220 }} className="fa-th-right">
+                  Thao tác
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {displayBanks.map((item) => (
+                <AccountRow
+                  key={item.id}
+                  item={item}
+                  isVerifyingSepay={verifyingId === item.id}
+                  onConnect={() => onConnectSepay(item)}
+                  onDisconnectSepay={() => onDisconnectSepay(item)}
+                  onResumeSepay={() => onResumeSepay(item)}
+                  onVerifySepay={() => onVerifySepay(item)}
+                  onEdit={!item.hasTransactions ? () => onOpenEdit(item) : undefined}
+                  onDelete={item.canDelete ? () => onRequestDelete(item) : undefined}
+                  onToggle={() => onToggleStatus(item)}
+                />
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div className="fa-drawers-wrap">
+          {groupedDrawers.map(({ branch, safes, tills, activeSafes, activeTills }) => {
+            const orderedDrawers = [...safes, ...tills];
+            return (
+              <div className="fa-branch-block" key={branch.id}>
+                <div className="fa-branch-head">
+                  <strong>{branch.name}</strong>
+                  <span>
+                    {activeSafes.length > 0 ? '1 két sắt' : 'Chưa có két sắt'} ·{' '}
+                    {activeTills.length > 0 ? '1 két quầy' : 'Chưa có két quầy'}
                   </span>
-                </h3>
+                </div>
 
                 {(activeSafes.length > 1 || activeTills.length > 1) && (
-                  <div
-                    style={{
-                      padding: '6px 14px',
-                      backgroundColor: '#fffbeb',
-                      borderBottom: '1px solid #fef3c7',
-                      fontSize: 11.5,
-                      color: '#92400e',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 6,
-                    }}
-                  >
-                    <AlertTriangle size={13} className="shrink-0 text-amber-600" />
-                    <span>
-                      Chi nhánh đang có nhiều hơn 01 két cùng loại hoạt động. Bấm &quot;Đổi sang két
-                      này&quot; để hệ thống tự tắt két còn lại.
-                    </span>
+                  <div className="fa-branch-warning">
+                    Chi nhánh đang có nhiều hơn 1 két cùng loại hoạt động. Bấm &quot;Đổi sang két
+                    này&quot; để hệ thống tự tắt két còn lại.
                   </div>
                 )}
 
-                <div className="fa-list">
-                  {safes.length > 0 && (
-                    <>
-                      <div className="fa-drawer-section-title safe">
-                        <ShieldCheck size={13} />
-                        <span>Két sắt chi nhánh</span>
-                      </div>
-                      {safes.map((item) => (
+                <div className="fa-table-wrap">
+                  <table className="fa-data-table">
+                    <thead>
+                      <tr>
+                        <th>Két quỹ</th>
+                        <th style={{ width: 135 }}>Trạng thái</th>
+                        <th style={{ width: 135 }} className="fa-th-right">
+                          Số dư
+                        </th>
+                        <th style={{ width: 260 }} className="fa-th-right">
+                          Thao tác
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {orderedDrawers.map((item) => (
                         <AccountRow
                           key={item.id}
                           item={item}
                           onEdit={!item.hasTransactions ? () => onOpenEdit(item) : undefined}
                           onDelete={item.canDelete ? () => onRequestDelete(item) : undefined}
                           onToggle={() => onToggleStatus(item)}
-                          onDeposit={onNavigateCashbook}
+                          onDeposit={item.accountType === 'Safe' ? onNavigateCashbook : undefined}
                         />
                       ))}
-                    </>
-                  )}
-
-                  {tills.length > 0 && (
-                    <>
-                      <div className="fa-drawer-section-title till">
-                        <Banknote size={13} />
-                        <span>Két quầy bán hàng</span>
-                      </div>
-                      {tills.map((item) => (
-                        <AccountRow
-                          key={item.id}
-                          item={item}
-                          onEdit={!item.hasTransactions ? () => onOpenEdit(item) : undefined}
-                          onDelete={item.canDelete ? () => onRequestDelete(item) : undefined}
-                          onToggle={() => onToggleStatus(item)}
-                        />
-                      ))}
-                    </>
-                  )}
+                    </tbody>
+                  </table>
                 </div>
               </div>
-            ))}
-          </div>
-        )}
-      </section>
+            );
+          })}
+        </div>
+      )}
 
-      <aside className="fa-card fa-guide">
-        <h2>{isAccountsMode ? 'Lưu ý' : 'Lưu ý két'}</h2>
+      <footer className="fa-card-footer">
         {isAccountsMode ? (
           <>
-            <ol>
-              <li>
-                <b>VietQR thủ công</b>
-                <span>Dùng ngay. Kiểm tra tiền về rồi bấm xác nhận trên POS.</span>
-              </li>
-              <li>
-                <b>SePay tự động</b>
-                <span>Kết nối API Token để tự gạch nợ và phát loa.</span>
-              </li>
-              <li>
-                <b>Sửa / Xóa</b>
-                <span>Chỉ sửa hoặc xóa khi tài khoản chưa phát sinh giao dịch.</span>
-              </li>
-            </ol>
-            <button type="button" onClick={onOpenGuideModal} className="fa-guide-btn">
-              <BookOpen size={13} />
-              <span>Hướng dẫn SePay</span>
+            <span>
+              VietQR thủ công xác nhận trực tiếp trên POS; kết nối SePay để tự động gạch nợ. Chỉ sửa
+              hoặc xóa khi chưa phát sinh giao dịch.
+            </span>
+            <button type="button" onClick={onOpenGuideModal} className="fa-link-btn">
+              Hướng dẫn SePay
             </button>
           </>
         ) : (
-          <p>
-            Két chưa phát sinh giao dịch có thể sửa hoặc xóa. Két đã có giao dịch chỉ được tạm
-            ngưng; không thể tắt két đang có ca POS mở.
-          </p>
+          <span>
+            Két chưa phát sinh giao dịch có thể sửa hoặc xóa. Không thể tạm ngưng két đang có ca POS
+            mở.
+          </span>
         )}
-      </aside>
-    </div>
+      </footer>
+    </section>
   );
 };

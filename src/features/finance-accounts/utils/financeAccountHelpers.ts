@@ -41,40 +41,31 @@ export function createInitialAccountForm(
   };
 }
 
-/** Đọc chi nhánh đang chọn từ localStorage (đồng bộ với thanh điều hướng trên cùng) */
-export function readStoredActiveBranch(): { id: string; name: string } {
-  try {
-    const stored = localStorage.getItem('mtgrms_active_branch');
-    if (stored) {
-      const parsed = JSON.parse(stored);
-      return { id: parsed.id || 'ALL', name: parsed.name || 'Toàn hệ thống' };
-    }
-  } catch {
-    // Bỏ qua nếu dữ liệu lưu cục bộ bị hỏng
-  }
-  return { id: 'ALL', name: 'Toàn hệ thống' };
-}
-
-/** Định dạng thời điểm UTC từ Backend sang giờ Việt Nam (Asia/Ho_Chi_Minh) */
-export function formatVnDateTime(dateStr: string | null | undefined): string {
-  if (!dateStr) return '—';
+/** Tách thời điểm UTC từ Backend sang ngày và giờ Việt Nam (Asia/Ho_Chi_Minh) */
+export function splitVnDateTime(dateStr: string | null | undefined): { date: string; time: string } {
+  if (!dateStr) return { date: '—', time: '' };
   const raw = String(dateStr).trim();
   const hasOffset =
     raw.endsWith('Z') || raw.includes('+') || (raw.includes('-') && raw.lastIndexOf('-') > 10);
   const normalized = hasOffset ? raw : `${raw.replace(' ', 'T')}Z`;
   const parsed = new Date(normalized);
-  if (Number.isNaN(parsed.getTime())) return raw;
+  if (Number.isNaN(parsed.getTime())) return { date: raw, time: '' };
 
-  return parsed.toLocaleString('vi-VN', {
+  const date = parsed.toLocaleDateString('vi-VN', {
     timeZone: 'Asia/Ho_Chi_Minh',
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
+  });
+  const time = parsed.toLocaleTimeString('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh',
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
     hour12: false,
   });
+
+  return { date, time };
 }
 
 interface HttpErrorShape {

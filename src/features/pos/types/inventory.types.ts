@@ -54,12 +54,16 @@ export class InvoiceDTO {
   customerId?: string = '';
   customerName: string = 'Khách lẻ';
   customerPhone?: string = '';
+  customerAddress?: string = '';
+  customerLoyaltyPoints?: number = 0;
   note?: string = '';
 
   // Tổng tiền
   totalMerchandiseAmount: number = 0;
   totalDiscount: number = 0;
   finalPaidAmount: number = 0;
+  cashTendered?: number = 0;
+  changeAmount?: number = 0;
 
   // Khuyến mãi / Voucher / Điểm tích lũy
   appliedPromotionId?: string | null = null;

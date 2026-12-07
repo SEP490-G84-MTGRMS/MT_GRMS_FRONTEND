@@ -142,6 +142,10 @@ export class OrderTabDTO {
   paymentMethod: 'cash' | 'vietqr' | 'debt' | 'mixed' = 'cash';
   cashTendered: number = 0;
   splitPayment?: SplitPaymentState;
+  /** ID đơn nháp giữ tồn kho trên Backend (Orders.Status = 'Draft') gắn với tab này. */
+  holdOrderId?: string;
+  /** Tồn cơ bản mà chính tab này đang giữ trên BE (key: productId hoặc `${productId}::${batchId}`). */
+  heldQtyByKey?: Record<string, number>;
   createdAt: string = '';
 
   constructor(init?: Partial<OrderTabDTO>) {
@@ -164,14 +168,12 @@ export class CategoryDTO {
 }
 
 /**
- * Receipt Item DTO (Line item on printed thermal receipt)
+ * Dòng mặt hàng hiển thị trên phiếu hóa đơn nhiệt POS-58
  * C# Equivalent: ReceiptItemDto / OrderReceiptItemDto
  */
 export class ReceiptItemDTO {
-  stt: number = 1;
   name: string = '';
   unitPrice: number = 0;
-  batchCode?: string;
   quantity: number = 1;
   totalAmount: number = 0;
   isGift?: boolean;
@@ -182,7 +184,7 @@ export class ReceiptItemDTO {
 }
 
 /**
- * Receipt Customer Info DTO
+ * Thông tin khách hàng trên phiếu hóa đơn nhiệt
  * C# Equivalent: ReceiptCustomerDto
  */
 export class ReceiptCustomerDTO {
@@ -197,11 +199,10 @@ export class ReceiptCustomerDTO {
 }
 
 /**
- * Thermal Receipt Printout DTO (K80 / 80mm format)
+ * Dữ liệu in hóa đơn nhiệt POS-58 (khổ giấy 58mm)
  * C# Equivalent: PosReceiptDto / ReceiptDataDto
  */
 export class ReceiptDataDTO {
-  orderId?: string;
   storeName: string = '';
   storeAddress: string = '';
   storePhone: string = '';
@@ -209,7 +210,6 @@ export class ReceiptDataDTO {
   orderCode: string = '';
   createdAt: string = '';
   cashierName: string = '';
-  posMachine: string = '';
   branchName: string = '';
   customer: ReceiptCustomerDTO | null = null;
   items: ReceiptItemDTO[] = [];
@@ -221,20 +221,12 @@ export class ReceiptDataDTO {
   appliedPromotionSummary?: string;
   pointsDiscountAmount: number = 0;
   pointsRedeemed?: number;
-  vatAmount: number = 0;
   finalAmount: number = 0;
-  finalAmountInWords: string = '';
   paymentMethodText: string = 'Tiền mặt';
   paymentSplits?: PaymentSplitItem[];
   cashTendered?: number;
-  earnedPoints: number = 0;
   debtAmount?: number;
-  remainingDebt?: number;
-  debtNote?: string;
   giftStockWarning?: string;
-  isPreOrder?: boolean;
-  depositAmount?: number;
-  remainingAmount?: number;
 
   constructor(init?: Partial<ReceiptDataDTO>) {
     Object.assign(this, init);
@@ -242,83 +234,8 @@ export class ReceiptDataDTO {
 }
 
 // ============================================================================
-// Shift Management DTOs
+// Shift Management DTOs (dùng chung với DenominationCounter)
 // ============================================================================
-
-/**
- * Active Shift Details DTO
- * C# Equivalent: PosShiftInfoDto / ShiftDto
- */
-export class ShiftInfoDTO {
-  shiftCode: string = '';
-  shiftName: string = '';
-  branchName: string = '';
-  posMachine: string = '';
-  cashierName: string = '';
-  cashierCode: string = '';
-  supervisorName: string = '';
-  startTime: string = '';
-  durationText: string = '';
-  status: 'on_duty' | 'closed' = 'on_duty';
-
-  constructor(init?: Partial<ShiftInfoDTO>) {
-    Object.assign(this, init);
-  }
-}
-
-/**
- * Shift Summary KPI Metric DTO
- * C# Equivalent: ShiftKpiItemDto
- */
-export class ShiftKpiItemDTO {
-  id: string = '';
-  title: string = '';
-  value: number = 0;
-  formattedValue: string = '';
-  subtitle: string = '';
-  colorType: 'primary' | 'success' | 'warning' | 'info' = 'primary';
-
-  constructor(init?: Partial<ShiftKpiItemDTO>) {
-    Object.assign(this, init);
-  }
-}
-
-/**
- * Revenue Breakdown by Payment Method DTO
- * C# Equivalent: PaymentMethodRevenueDto
- */
-export class PaymentMethodRevenueDTO {
-  id: string = '';
-  methodName: string = '';
-  methodDescription: string = '';
-  orderCount: number = 0;
-  amount: number = 0;
-  percentage: number = 0;
-  icon: string = '';
-
-  constructor(init?: Partial<PaymentMethodRevenueDTO>) {
-    Object.assign(this, init);
-  }
-}
-
-/**
- * Cash Drawer In/Out Transaction DTO (Thu / Chi tại két)
- * C# Equivalent: CashDrawerTransactionDto / CashInOutTransactionDto
- */
-export class CashInOutTransactionDTO {
-  id: string = '';
-  code: string = '';
-  time: string = '';
-  type: 'in' | 'out' = 'in';
-  typeLabel: string = '';
-  reason: string = '';
-  amount: number = 0;
-  note?: string;
-
-  constructor(init?: Partial<CashInOutTransactionDTO>) {
-    Object.assign(this, init);
-  }
-}
 
 /**
  * Currency Denomination Tally Item DTO (Kiểm đếm tiền mặt theo mệnh giá)
@@ -330,57 +247,6 @@ export class DenominationItemDTO {
   count: number = 0;
 
   constructor(init?: Partial<DenominationItemDTO>) {
-    Object.assign(this, init);
-  }
-}
-
-/**
- * Shift Handover / Cash Float Handover DTO
- * C# Equivalent: ShiftHandoverDto / ShiftHandoverDataDto
- */
-export class ShiftHandoverDataDTO {
-  receiverName: string = '';
-  floatRetained: number = 0;
-  cashHandedOver: number = 0;
-  notes: string = '';
-
-  constructor(init?: Partial<ShiftHandoverDataDTO>) {
-    Object.assign(this, init);
-  }
-}
-
-/**
- * Historical Shift Record DTO
- * C# Equivalent: ShiftHistoryItemDto / ShiftSummaryRecordDto
- */
-export class ShiftHistoryItemDTO {
-  shiftCode: string = '';
-  branchName: string = '';
-  timeRange: string = '';
-  cashierName: string = '';
-  initialFloat: number = 0;
-  totalRevenue: number = 0;
-  actualCashCounted: number = 0;
-  reconciliationDiff: number = 0;
-  reconciliationStatus: 'match' | 'surplus' | 'deficit' = 'match';
-  status: 'completed' | 'on_duty' = 'completed';
-
-  constructor(init?: Partial<ShiftHistoryItemDTO>) {
-    Object.assign(this, init);
-  }
-}
-
-/**
- * Shift History Query Filter DTO
- * C# Equivalent: ShiftHistoryFilterQueryDto
- */
-export class ShiftHistoryFilterStateDTO {
-  timePreset: 'today' | 'yesterday' | 'last_7_days' | 'this_month' | 'custom' = 'today';
-  customDate: string = '';
-  cashierName: string = '';
-  branchName: string = '';
-
-  constructor(init?: Partial<ShiftHistoryFilterStateDTO>) {
     Object.assign(this, init);
   }
 }
@@ -501,55 +367,6 @@ export class CustomerCreateRequestDTO {
   }
 }
 
-/**
- * Request payload for Cash In / Out (Thu / Chi)
- * C# Equivalent: CashInOutRequestDto
- */
-export class CashInOutRequestDTO {
-  shiftCode: string = '';
-  type: 'in' | 'out' = 'in';
-  reason: string = '';
-  amount: number = 0;
-  note?: string;
-
-  constructor(init?: Partial<CashInOutRequestDTO>) {
-    Object.assign(this, init);
-  }
-}
-
-/**
- * Request payload for Opening Shift Float
- * C# Equivalent: ShiftOpenRequestDto
- */
-export class ShiftOpenRequestDTO {
-  cashierCode: string = '';
-  posMachine: string = '';
-  initialFloat: number = 0;
-  note?: string;
-
-  constructor(init?: Partial<ShiftOpenRequestDTO>) {
-    Object.assign(this, init);
-  }
-}
-
-/**
- * Request payload for Closing Shift
- * C# Equivalent: ShiftCloseRequestDto
- */
-export class ShiftCloseRequestDTO {
-  shiftCode: string = '';
-  actualCashCounted: number = 0;
-  floatRetained: number = 0;
-  cashHandedOver: number = 0;
-  receiverName: string = '';
-  denominations: DenominationItemDTO[] = [];
-  notes?: string;
-
-  constructor(init?: Partial<ShiftCloseRequestDTO>) {
-    Object.assign(this, init);
-  }
-}
-
 // ============================================================================
 // Backwards Compatibility Type Aliases
 // (Allows existing frontend components to compile cleanly without breaking)
@@ -562,23 +379,13 @@ export type CategoryDto = CategoryDTO;
 export type ReceiptItemDto = ReceiptItemDTO;
 export type ReceiptCustomerDto = ReceiptCustomerDTO;
 export type ReceiptDataDto = ReceiptDataDTO;
-export type ShiftInfoDto = ShiftInfoDTO;
-export type ShiftKpiItemDto = ShiftKpiItemDTO;
-export type PaymentMethodRevenueDto = PaymentMethodRevenueDTO;
-export type CashInOutTransactionDto = CashInOutTransactionDTO;
 export type DenominationItemDto = DenominationItemDTO;
-export type ShiftHandoverDataDto = ShiftHandoverDataDTO;
-export type ShiftHistoryItemDto = ShiftHistoryItemDTO;
-export type ShiftHistoryFilterStateDto = ShiftHistoryFilterStateDTO;
 export type OrderCreateRequestDto = OrderCreateRequestDTO;
 export type OrderItemCreateDto = OrderItemCreateDTO;
 export type OrderResponseDto = OrderResponseDTO;
 export type OrderItemResponseDto = OrderItemResponseDTO;
 export type QuickProductCreateRequestDto = QuickProductCreateRequestDTO;
 export type CustomerCreateRequestDto = CustomerCreateRequestDTO;
-export type CashInOutRequestDto = CashInOutRequestDTO;
-export type ShiftOpenRequestDto = ShiftOpenRequestDTO;
-export type ShiftCloseRequestDto = ShiftCloseRequestDTO;
 
 export type Product = ProductDTO;
 export type CartItem = CartItemDTO;
@@ -586,13 +393,6 @@ export type Customer = CustomerDTO;
 export type OrderTab = OrderTabDTO;
 export type Category = CategoryDTO;
 export type ReceiptData = ReceiptDataDTO;
-export type ShiftInfo = ShiftInfoDTO;
-export type ShiftKpiItem = ShiftKpiItemDTO;
-export type PaymentMethodRevenue = PaymentMethodRevenueDTO;
-export type CashInOutTransaction = CashInOutTransactionDTO;
 export type DenominationItem = DenominationItemDTO;
-export type ShiftHandoverData = ShiftHandoverDataDTO;
-export type ShiftHistoryItem = ShiftHistoryItemDTO;
-export type ShiftHistoryFilterState = ShiftHistoryFilterStateDTO;
 export type PaymentMethod = 'cash' | 'vietqr' | 'debt' | 'mixed';
 

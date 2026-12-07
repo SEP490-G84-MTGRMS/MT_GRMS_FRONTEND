@@ -1,181 +1,188 @@
 import type { FC } from 'react';
-import { Coins, ArrowDownLeft, Sparkles, AlertCircle } from 'lucide-react';
 import type { LoyaltySystemConfig } from '../../types/promotion.types';
 
 interface LoyaltyConfigFormProps {
   config: LoyaltySystemConfig;
   onChange: (newConfig: LoyaltySystemConfig) => void;
-  onSave: () => void;
 }
 
-export const LoyaltyConfigForm: FC<LoyaltyConfigFormProps> = ({
-  config,
-  onChange,
-}) => {
-  const handleUpdateField = (field: keyof LoyaltySystemConfig, value: unknown) => {
+const SAMPLE_ORDER_AMOUNT = 200000;
+
+export const LoyaltyConfigForm: FC<LoyaltyConfigFormProps> = ({ config, onChange }) => {
+  const updateField = <K extends keyof LoyaltySystemConfig>(
+    field: K,
+    value: LoyaltySystemConfig[K]
+  ) => {
     onChange({ ...config, [field]: value });
   };
 
+  const maxRedemptionPercent = config.maxRedemptionPercent ?? 50;
+  const samplePoints =
+    config.earningRateAmount > 0
+      ? Math.floor(SAMPLE_ORDER_AMOUNT / config.earningRateAmount)
+      : 0;
+  const sampleRedeemValue =
+    samplePoints > 0 && config.redemptionRateAmount > 0
+      ? samplePoints * config.redemptionRateAmount
+      : 0;
+
   return (
-    <div className="loyalty-config-container">
-      {/* Alert Notice if loyalty is disabled */}
+    <div className="loyalty-sheet">
       {!config.isEnabled && (
         <div className="loyalty-disabled-notice">
-          <AlertCircle size={18} className="flex-shrink-0" />
-          <span>
-            Tính năng tích điểm đang <strong>tạm tắt</strong>. Mọi đơn thanh toán tại POS sẽ không cộng hoặc trừ điểm. Bấm nút <strong>&quot;Tích điểm: Tắt&quot;</strong> ở góc trên bên phải để kích hoạt lại.
-          </span>
+          Tích điểm đang tạm tắt. Đơn hàng tại POS sẽ không cộng hoặc trừ điểm cho đến khi bật lại và lưu thiết lập.
         </div>
       )}
 
-      {/* 2-Column Grid: Cộng điểm (Trái) & Tiêu điểm (Phải) */}
-      <div className="loyalty-rules-grid">
-        {/* Card 1: Quy tắc cộng điểm từ đơn hàng */}
-        <div className="promotion-card loyalty-card">
-          <div className="promotion-card-header loyalty-card-header-compact">
-            <div className="flex items-center gap-2">
-              <Coins size={18} color="#0F766E" />
-              <h3 className="loyalty-card-title">1. Quy tắc cộng điểm từ đơn hàng</h3>
-            </div>
+      <div className="loyalty-sheet-columns">
+        <section className={`loyalty-section ${!config.isEnabled ? 'is-disabled' : ''}`}>
+          <div className="loyalty-section-head">
+            <h2>Tích điểm từ đơn hàng</h2>
+            <p>Quy đổi giá trị thanh toán sang điểm tích lũy cho khách hàng.</p>
           </div>
 
-          <div className="loyalty-card-body">
-            <div className="loyalty-fields-2col">
-              {/* Field 1 */}
-              <div className="loyalty-rule-field">
-                <label className="loyalty-rule-label">Số tiền chi tiêu nhận 1 điểm</label>
-                <div className="loyalty-input-wrapper">
-                  <input
-                    type="number"
-                    value={config.earningRateAmount}
-                    onChange={(e) => handleUpdateField('earningRateAmount', Number(e.target.value))}
-                    className="loyalty-input-field font-bold"
-                    disabled={!config.isEnabled}
-                    min={1000}
-                    step={1000}
-                  />
-                  <span className="loyalty-input-addon">đ = 1 điểm</span>
-                </div>
-                <span className="loyalty-rule-hint">Mặc định: 10.000 đ = 1 điểm tích lũy</span>
-              </div>
-
-              {/* Field 2 */}
-              <div className="loyalty-rule-field">
-                <label className="loyalty-rule-label">Thời hạn sử dụng điểm</label>
-                <div className="loyalty-input-wrapper">
-                  <input
-                    type="number"
-                    value={config.pointsExpiryMonths}
-                    onChange={(e) => handleUpdateField('pointsExpiryMonths', Number(e.target.value))}
-                    className="loyalty-input-field font-bold"
-                    disabled={!config.isEnabled}
-                    min={0}
-                    step={1}
-                  />
-                  <span className="loyalty-input-addon">tháng</span>
-                </div>
-                <span className="loyalty-rule-hint">Nhập 0 nếu điểm có hiệu lực vĩnh viễn</span>
-              </div>
-            </div>
-
-            {/* Example Box */}
-            <div className="loyalty-example-box">
-              <Sparkles size={15} className="example-box-icon" />
-              <div className="example-box-text">
-                <strong>Minh họa tích điểm:</strong> Đơn <strong>200.000 đ</strong> của khách sẽ được tích lũy{' '}
-                <strong className="text-teal-700 font-bold">
-                  +{Math.floor(200000 / (config.earningRateAmount || 10000))} điểm
-                </strong>.
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Card 2: Quy tắc tiêu điểm / Đổi thưởng tại POS */}
-        <div className="promotion-card loyalty-card">
-          <div className="promotion-card-header loyalty-card-header-compact">
-            <div className="flex items-center gap-2">
-              <ArrowDownLeft size={18} color="#0F766E" />
-              <h3 className="loyalty-card-title">2. Quy tắc tiêu điểm / Đổi thưởng tại POS</h3>
-            </div>
-          </div>
-
-          <div className="loyalty-card-body">
-            <div className="loyalty-fields-2col">
-              {/* Field 1 */}
-              <div className="loyalty-rule-field">
-                <label className="loyalty-rule-label">Giá trị quy đổi tiền mặt</label>
-                <div className="loyalty-input-wrapper">
-                  <input
-                    type="number"
-                    value={config.redemptionRateAmount}
-                    onChange={(e) => handleUpdateField('redemptionRateAmount', Number(e.target.value))}
-                    className="loyalty-input-field font-bold text-teal-700"
-                    disabled={!config.isEnabled}
-                    min={100}
-                    step={100}
-                  />
-                  <span className="loyalty-input-addon">VNĐ / 1 điểm</span>
-                </div>
-                <span className="loyalty-rule-hint">1 điểm trừ trực tiếp vào bill thanh toán</span>
-              </div>
-
-              {/* Field 2 */}
-              <div className="loyalty-rule-field">
-                <label className="loyalty-rule-label">Mức điểm tối thiểu để đổi</label>
-                <div className="loyalty-input-wrapper">
-                  <input
-                    type="number"
-                    value={config.minRedemptionPoints}
-                    onChange={(e) => handleUpdateField('minRedemptionPoints', Number(e.target.value))}
-                    className="loyalty-input-field font-bold"
-                    disabled={!config.isEnabled}
-                    min={1}
-                    step={1}
-                  />
-                  <span className="loyalty-input-addon">điểm</span>
-                </div>
-                <span className="loyalty-rule-hint">Tối thiểu {config.minRedemptionPoints} điểm mới được cấn trừ</span>
-              </div>
-            </div>
-
-            {/* Field 3: Trần % giá trị hóa đơn được đổi điểm (LOC-BUG-010) */}
-            <div className="loyalty-rule-field" style={{ marginTop: 12 }}>
-              <label className="loyalty-rule-label">Giới hạn tối đa % hóa đơn được đổi điểm</label>
-              <div className="loyalty-input-wrapper">
+          <div className="loyalty-fields-stack">
+            <div className="loyalty-field">
+              <label htmlFor="loyalty-earn-amount" className="loyalty-label">
+                Số tiền để nhận 1 điểm
+              </label>
+              <div className="loyalty-input-group">
                 <input
+                  id="loyalty-earn-amount"
                   type="number"
-                  value={config.maxRedemptionPercent ?? 50}
-                  onChange={(e) => handleUpdateField('maxRedemptionPercent', Number(e.target.value))}
-                  className="loyalty-input-field font-bold"
+                  value={config.earningRateAmount}
+                  onChange={(e) => updateField('earningRateAmount', Number(e.target.value))}
+                  className="loyalty-input"
+                  disabled={!config.isEnabled}
+                  min={1000}
+                  step={1000}
+                />
+                <span className="loyalty-addon">đ = 1 điểm</span>
+              </div>
+              <span className="loyalty-hint">Mặc định 10.000 đ = 1 điểm</span>
+            </div>
+
+            <div className="loyalty-field">
+              <label htmlFor="loyalty-expiry-months" className="loyalty-label">
+                Thời hạn sử dụng điểm
+              </label>
+              <div className="loyalty-input-group">
+                <input
+                  id="loyalty-expiry-months"
+                  type="number"
+                  value={config.pointsExpiryMonths}
+                  onChange={(e) => updateField('pointsExpiryMonths', Number(e.target.value))}
+                  className="loyalty-input"
+                  disabled={!config.isEnabled}
+                  min={0}
+                  step={1}
+                />
+                <span className="loyalty-addon">tháng</span>
+              </div>
+              <span className="loyalty-hint">Nhập 0 nếu điểm không hết hạn</span>
+            </div>
+          </div>
+        </section>
+
+        <section className={`loyalty-section ${!config.isEnabled ? 'is-disabled' : ''}`}>
+          <div className="loyalty-section-head">
+            <h2>Đổi điểm tại quầy POS</h2>
+            <p>Áp dụng khi khách dùng điểm để trừ trực tiếp vào hóa đơn.</p>
+          </div>
+
+          <div className="loyalty-grid-2">
+            <div className="loyalty-field">
+              <label htmlFor="loyalty-redeem-amount" className="loyalty-label">
+                Giá trị quy đổi
+              </label>
+              <div className="loyalty-input-group">
+                <input
+                  id="loyalty-redeem-amount"
+                  type="number"
+                  value={config.redemptionRateAmount}
+                  onChange={(e) => updateField('redemptionRateAmount', Number(e.target.value))}
+                  className="loyalty-input"
+                  disabled={!config.isEnabled}
+                  min={100}
+                  step={100}
+                />
+                <span className="loyalty-addon">đ / điểm</span>
+              </div>
+              <span className="loyalty-hint">Trừ trực tiếp vào tổng thanh toán</span>
+            </div>
+
+            <div className="loyalty-field">
+              <label htmlFor="loyalty-min-points" className="loyalty-label">
+                Điểm tối thiểu để đổi
+              </label>
+              <div className="loyalty-input-group">
+                <input
+                  id="loyalty-min-points"
+                  type="number"
+                  value={config.minRedemptionPoints}
+                  onChange={(e) => updateField('minRedemptionPoints', Number(e.target.value))}
+                  className="loyalty-input"
+                  disabled={!config.isEnabled}
+                  min={0}
+                  step={1}
+                />
+                <span className="loyalty-addon">điểm</span>
+              </div>
+              <span className="loyalty-hint">
+                Từ {config.minRedemptionPoints} điểm trở lên mới được đổi
+              </span>
+            </div>
+
+            <div className="loyalty-field loyalty-field--full">
+              <label htmlFor="loyalty-max-percent" className="loyalty-label">
+                Mức trừ tối đa mỗi hóa đơn
+              </label>
+              <div className="loyalty-input-group">
+                <input
+                  id="loyalty-max-percent"
+                  type="number"
+                  value={maxRedemptionPercent}
+                  onChange={(e) => updateField('maxRedemptionPercent', Number(e.target.value))}
+                  className="loyalty-input"
                   disabled={!config.isEnabled}
                   min={1}
                   max={100}
                   step={1}
                 />
-                <span className="loyalty-input-addon">% giá trị đơn</span>
+                <span className="loyalty-addon">% giá trị đơn</span>
               </div>
-              <span className="loyalty-rule-hint">
-                Mặc định 50%: giá trị quy đổi điểm không được vượt quá {config.maxRedemptionPercent ?? 50}% hóa đơn
+              <span className="loyalty-hint">
+                Không vượt quá {maxRedemptionPercent}% giá trị đơn
               </span>
             </div>
-
-            {/* Checkbox Box */}
-            <div className="loyalty-checkbox-box">
-              <label className="loyalty-checkbox-label">
-                <input
-                  type="checkbox"
-                  checked={config.allowPointsWithPromotions}
-                  onChange={(e) => handleUpdateField('allowPointsWithPromotions', e.target.checked)}
-                  disabled={!config.isEnabled}
-                  className="loyalty-custom-checkbox"
-                />
-                <span>Cho phép tiêu điểm song song với các Voucher &amp; CTKM khác</span>
-              </label>
-            </div>
           </div>
-        </div>
+
+          <label className="loyalty-checkbox-row">
+            <input
+              type="checkbox"
+              checked={config.allowPointsWithPromotions}
+              onChange={(e) => updateField('allowPointsWithPromotions', e.target.checked)}
+              disabled={!config.isEnabled}
+            />
+            <span>Cho phép dùng điểm cùng Voucher và chương trình khuyến mãi khác</span>
+          </label>
+        </section>
       </div>
+
+      <footer className="loyalty-preview-bar">
+        <span>
+          Ví dụ quy đổi: đơn <strong>200.000 đ</strong> tích{' '}
+          <strong>+{samplePoints.toLocaleString('vi-VN')} điểm</strong>
+          {sampleRedeemValue > 0 && (
+            <>
+              {' '}
+              (tương đương giảm{' '}
+              <strong>{sampleRedeemValue.toLocaleString('vi-VN')} đ</strong>)
+            </>
+          )}
+          .
+        </span>
+      </footer>
     </div>
   );
 };

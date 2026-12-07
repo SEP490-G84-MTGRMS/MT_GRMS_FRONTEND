@@ -292,13 +292,16 @@ let sharedAudioCtx: AudioContext | null = null;
 const decodedBufferCache = new Map<VoiceToken, AudioBuffer>();
 const pendingBufferLoads = new Map<VoiceToken, Promise<AudioBuffer | null>>();
 let activeSourceNode: AudioBufferSourceNode | null = null;
+let activeSourceDone: (() => void) | null = null;
 let activeHtmlAudio: HTMLAudioElement | null = null;
+let activeHtmlAudioDone: (() => void) | null = null;
 let playbackChain: Promise<void> = Promise.resolve();
 let hasTriggeredPreload = false;
 
 function getAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
-  if (sharedAudioCtx) return sharedAudioCtx;
+  if (sharedAudioCtx && sharedAudioCtx.state !== 'closed') return sharedAudioCtx;
+  sharedAudioCtx = null;
 
   const AudioCtxCtor =
     window.AudioContext ||
@@ -452,28 +455,44 @@ function stitchBuffers(
   return combined;
 }
 
+/** Phát tuần tự các từ vựng bằng HTMLAudio khi Web Audio bị chặn hoặc chưa tải đủ buffer. */
 async function playTokensViaHtmlAudioFallback(tokens: VoiceToken[]): Promise<void> {
   if (typeof Audio === 'undefined') return;
   for (const token of tokens) {
     if (!isPaymentVoiceEnabled()) break;
     await new Promise<void>((resolve) => {
+      let settled = false;
+      let safetyTimer: ReturnType<typeof setTimeout> | null = null;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        if (safetyTimer !== null) {
+          clearTimeout(safetyTimer);
+          safetyTimer = null;
+        }
+        if (activeHtmlAudioDone === done) activeHtmlAudioDone = null;
+        if (activeHtmlAudio === audio) activeHtmlAudio = null;
+        resolve();
+      };
+
+      let audio: HTMLAudioElement | null = null;
       try {
-        const audio = new Audio(resolveSoundUrl(token));
+        audio = new Audio(resolveSoundUrl(token));
         activeHtmlAudio = audio;
-        const done = () => {
-          if (activeHtmlAudio === audio) activeHtmlAudio = null;
-          resolve();
-        };
+        activeHtmlAudioDone = done;
         audio.onended = done;
         audio.onerror = done;
+        // Bảo vệ chống treo hàng đợi nếu trình duyệt không bắn sự kiện onended
+        safetyTimer = setTimeout(done, 4000);
         audio.play().catch(done);
       } catch {
-        resolve();
+        done();
       }
     });
   }
 }
 
+/** Phát âm thanh Ting-ting + câu thông báo số tiền bằng Web Audio API, tự fallback an toàn sang HTMLAudio. */
 async function playTokensSequence(tokens: VoiceToken[]): Promise<void> {
   if (!isPaymentVoiceEnabled()) return;
 
@@ -491,8 +510,8 @@ async function playTokensSequence(tokens: VoiceToken[]): Promise<void> {
     const loadedBuffers = await Promise.all(tokens.map((t) => loadTokenBuffer(ctx, t)));
     const validWordBuffers = loadedBuffers.filter((b): b is AudioBuffer => b !== null);
 
-    // Nếu không tải được đủ từ vựng qua fetch/AudioContext thì chuyển qua fallback HTMLAudio
-    if (validWordBuffers.length !== tokens.length && ctx.state !== 'running') {
+    // Nếu thiếu bất kỳ từ vựng nào HOẶC AudioContext vẫn đang bị khóa autoplay -> fallback sang HTMLAudio để không đọc sai tiền và không treo hàng đợi
+    if (validWordBuffers.length !== tokens.length || ctx.state !== 'running') {
       await playTokensViaHtmlAudioFallback(tokens);
       return;
     }
@@ -501,20 +520,36 @@ async function playTokensSequence(tokens: VoiceToken[]): Promise<void> {
 
     const chimeBuffer = createTingTingChimeBuffer(ctx);
     const fullBuffer = stitchBuffers(ctx, chimeBuffer, validWordBuffers);
+    const maxPlayMs = Math.max(4000, Math.ceil(fullBuffer.duration * 1000) + 1500);
 
     await new Promise<void>((resolve) => {
+      let settled = false;
+      let safetyTimer: ReturnType<typeof setTimeout> | null = null;
+      let source: AudioBufferSourceNode | null = null;
+
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        if (safetyTimer !== null) {
+          clearTimeout(safetyTimer);
+          safetyTimer = null;
+        }
+        if (activeSourceDone === done) activeSourceDone = null;
+        if (activeSourceNode === source) activeSourceNode = null;
+        resolve();
+      };
+
       try {
-        const source = ctx.createBufferSource();
+        source = ctx.createBufferSource();
         source.buffer = fullBuffer;
         source.connect(ctx.destination);
         activeSourceNode = source;
-        source.onended = () => {
-          if (activeSourceNode === source) activeSourceNode = null;
-          resolve();
-        };
+        activeSourceDone = done;
+        source.onended = done;
+        safetyTimer = setTimeout(done, maxPlayMs);
         source.start(0);
       } catch {
-        resolve();
+        done();
       }
     });
   } catch {
@@ -522,6 +557,7 @@ async function playTokensSequence(tokens: VoiceToken[]): Promise<void> {
   }
 }
 
+/** Dừng ngay đoạn âm thanh đang phát và giải phóng Promise hàng đợi để các thông báo sau không bị kẹt. */
 export function stopCurrentVoicePlayback(): void {
   try {
     if (activeSourceNode) {
@@ -532,6 +568,9 @@ export function stopCurrentVoicePlayback(): void {
   } catch {
     activeSourceNode = null;
   }
+  if (activeSourceDone) {
+    activeSourceDone();
+  }
 
   try {
     if (activeHtmlAudio) {
@@ -540,6 +579,9 @@ export function stopCurrentVoicePlayback(): void {
     }
   } catch {
     activeHtmlAudio = null;
+  }
+  if (activeHtmlAudioDone) {
+    activeHtmlAudioDone();
   }
 }
 

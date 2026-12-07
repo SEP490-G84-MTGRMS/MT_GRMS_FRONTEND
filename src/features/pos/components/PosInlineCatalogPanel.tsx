@@ -23,6 +23,7 @@ interface Props {
   onSelectCustomer: (customer: Customer | null) => void;
   onOpenAddCustomerModal: () => void;
   customerSearchList: Customer[];
+  onClose?: () => void;
 }
 
 type StockFilter = 'all' | 'in_stock' | 'out_of_stock';
@@ -39,6 +40,7 @@ export const PosInlineCatalogPanel: FC<Props> = ({
   onSelectCustomer,
   onOpenAddCustomerModal,
   customerSearchList,
+  onClose,
 }) => {
   const [keyword, setKeyword] = useState('');
 
@@ -121,14 +123,29 @@ export const PosInlineCatalogPanel: FC<Props> = ({
 
   return (
     <div className="pos-kv-catalog-panel">
-      {/* Thông tin khách hàng */}
-      <PosCustomerPicker
-        customer={customer}
-        onSelectCustomer={onSelectCustomer}
-        onOpenAddCustomerModal={onOpenAddCustomerModal}
-        customerSearchList={customerSearchList}
-        inputId="customer_search"
-      />
+      {/* Thông tin khách hàng + nút đóng tab */}
+      <div className="pos-kv-catalog-top-row">
+        <div className="pos-kv-catalog-cust-grow">
+          <PosCustomerPicker
+            customer={customer}
+            onSelectCustomer={onSelectCustomer}
+            onOpenAddCustomerModal={onOpenAddCustomerModal}
+            customerSearchList={customerSearchList}
+            inputId="customer_search"
+          />
+        </div>
+        {onClose && (
+          <button
+            type="button"
+            className="pos-kv-catalog-close-btn"
+            onClick={onClose}
+            title="Đóng danh sách sản phẩm"
+            aria-label="Đóng danh sách sản phẩm"
+          >
+            <X size={16} />
+          </button>
+        )}
+      </div>
 
       {/* Thanh tìm kiếm sản phẩm + nút Bộ lọc */}
       <div className="pos-kv-catalog-search-row">

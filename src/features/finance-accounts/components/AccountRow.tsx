@@ -1,14 +1,5 @@
 import type { FC } from 'react';
-import {
-  AlertTriangle,
-  ArrowDownToLine,
-  Banknote,
-  Landmark,
-  Pencil,
-  RefreshCw,
-  ShieldCheck,
-  Trash2,
-} from 'lucide-react';
+import { Pencil, RefreshCw, Trash2 } from 'lucide-react';
 import type { FinanceAccountItem } from '../api/financeAccountsApi';
 import { isSepaySupportedBank, resolveBankDisplayName } from '../../../utils/vietQrHelper';
 import { formatAccountMoney } from '../utils/financeAccountHelpers';
@@ -27,7 +18,7 @@ interface AccountRowProps {
 }
 
 /**
- * Một dòng hiển thị Tài khoản ngân hàng, Két sắt hoặc Két quầy kèm trạng thái và nút thao tác nhanh.
+ * Một dòng dữ liệu trong bảng Tài khoản ngân hàng hoặc Két quỹ.
  */
 export const AccountRow: FC<AccountRowProps> = ({
   item,
@@ -43,7 +34,6 @@ export const AccountRow: FC<AccountRowProps> = ({
 }) => {
   const isBank = item.accountType === 'Bank';
   const isSafe = item.accountType === 'Safe';
-  const isTill = item.accountType === 'Till';
   const isSepayConnected = item.sepayConnectionStatus === 'Connected';
   const isSepayPaused = item.sepayConnectionStatus === 'Paused';
   const isSepayError = item.sepayConnectionStatus === 'Error';
@@ -51,182 +41,179 @@ export const AccountRow: FC<AccountRowProps> = ({
     isBank && !isSepayConnected && !isSepayPaused && isSepaySupportedBank(item.bankCode);
   const displayBankName = isBank ? resolveBankDisplayName(item.bankCode, item.bankName) : '';
 
-  return (
-    <article
-      className={`fa-row ${isBank ? 'fa-row--bank' : 'fa-row--drawer'} ${
-        !item.isActive ? 'fa-row--inactive' : ''
-      }`}
-    >
-      <div className={`fa-icon ${isBank ? 'bank' : isSafe ? 'safe' : 'till'}`}>
-        {isBank ? <Landmark /> : isSafe ? <ShieldCheck /> : <Banknote />}
-      </div>
+  const bankMetaText = isBank
+    ? [
+        displayBankName && !item.accountName.toLowerCase().includes(displayBankName.toLowerCase())
+          ? displayBankName
+          : null,
+        item.maskedAccountNumber ?? 'Chưa có STK',
+        item.accountHolderName || null,
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : '';
 
-      <div className="fa-row-main">
-        <div className="fa-row-title">
-          <b>{item.accountName}</b>
-          {isBank ? (
-            <span
-              className={`fa-status ${
-                isSepayConnected ? 'ok' : isSepayError ? 'err' : item.isActive ? 'manual' : 'wait'
-              }`}
-            >
-              {isSepayConnected
-                ? 'SePay tự động'
-                : isSepayError
-                ? 'Lỗi SePay'
-                : item.isActive
-                ? 'VietQR thủ công'
-                : 'Tạm ngưng'}
+  const statusTone = isBank
+    ? isSepayConnected
+      ? 'ok'
+      : isSepayError
+      ? 'err'
+      : item.isActive
+      ? 'manual'
+      : 'off'
+    : item.isActive
+    ? 'ok'
+    : 'off';
+
+  const statusLabel = isBank
+    ? isSepayConnected
+      ? 'SePay tự động'
+      : isSepayError
+      ? 'Lỗi SePay'
+      : item.isActive
+      ? 'VietQR thủ công'
+      : 'Tạm ngưng'
+    : item.isActive
+    ? 'Đang hoạt động'
+    : 'Tạm ngưng';
+
+  return (
+    <tr className={!item.isActive ? 'fa-tr--inactive' : undefined}>
+      <td>
+        <div className="fa-cell-primary">
+          {!isBank && (
+            <span className={`fa-kind-tag ${isSafe ? 'safe' : 'till'}`}>
+              {isSafe ? 'Két sắt' : 'Két quầy'}
             </span>
-          ) : item.isActive ? (
-            <span className="fa-status-pill-active">Đang hoạt động</span>
-          ) : (
-            <span className="fa-status-pill-inactive">Tạm ngưng</span>
           )}
+          <span className="fa-account-name">{item.accountName}</span>
         </div>
 
         {isBank ? (
-          <div className="fa-row-meta">
-            {!item.accountName.toLowerCase().includes(displayBankName.toLowerCase()) && (
-              <span>{displayBankName}</span>
-            )}
-            <span>{item.maskedAccountNumber ?? 'Chưa có STK'}</span>
-            {item.accountHolderName && <span>{item.accountHolderName}</span>}
-          </div>
+          <div className="fa-cell-sub">{bankMetaText}</div>
         ) : (
-          <div className="fa-account-subtext">
-            {isSafe && 'Tiền nộp ca, chốt doanh thu & chi đổi trả/nhập hàng.'}
-            {isTill && 'Nhân viên mở ca & thu tiền mặt tại quầy POS.'}
+          <div className="fa-cell-sub">
+            {isSafe
+              ? 'Tiền nộp ca, chốt doanh thu và chi nhập hàng'
+              : 'Mở ca và thu tiền mặt tại quầy POS'}
           </div>
         )}
 
         {isBank && isSepayError && (
-          <div
-            style={{
-              fontSize: 11.5,
-              color: '#dc2626',
-              marginTop: 3,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 4,
-            }}
-          >
-            <AlertTriangle size={12} />
-            <span>Không kết nối được SePay</span>
-          </div>
+          <div className="fa-cell-error">Không kết nối được SePay</div>
         )}
-      </div>
+      </td>
 
       {isBank && (
-        <div className="fa-row-col fa-row-col--branch">
-          <span className="fa-row-col-label">Chi nhánh</span>
-          <span className="fa-row-col-value" title={item.branchName || 'Toàn hệ thống'}>
-            {item.branchName || 'Toàn hệ thống'}
-          </span>
-        </div>
+        <td>
+          <span className="fa-branch-text">{item.branchName || 'Toàn hệ thống'}</span>
+        </td>
       )}
 
-      <div className="fa-row-col fa-row-col--balance">
-        <span className="fa-row-col-label">Số dư</span>
-        <strong className="fa-row-col-amount">{formatAccountMoney.format(item.currentBalance)}</strong>
-      </div>
+      <td>
+        <span className={`fa-badge fa-badge--${statusTone}`}>{statusLabel}</span>
+      </td>
 
-      <div className="fa-row-actions">
-        {canConnectSepay && onConnect && (
-          <button type="button" className="fa-primary" onClick={onConnect}>
-            {isSepayError ? 'Kết nối lại SePay' : 'Kết nối SePay'}
-          </button>
-        )}
+      <td className="fa-td-right">
+        <span className="fa-money">{formatAccountMoney.format(item.currentBalance)}</span>
+      </td>
 
-        {isBank && isSepayPaused && onResumeSepay && (
+      <td className="fa-td-right">
+        <div className="fa-actions">
+          {canConnectSepay && onConnect && (
+            <button type="button" className="fa-act-btn fa-act-btn--teal" onClick={onConnect}>
+              {isSepayError ? 'Kết nối lại SePay' : 'Kết nối SePay'}
+            </button>
+          )}
+
+          {isBank && isSepayPaused && onResumeSepay && (
+            <button
+              type="button"
+              className="fa-act-btn fa-act-btn--teal"
+              onClick={onResumeSepay}
+              title="Xác minh lại token với SePay và bật lại chế độ tự động"
+            >
+              Bật lại SePay
+            </button>
+          )}
+
+          {isBank && isSepayConnected && onVerifySepay && (
+            <button
+              type="button"
+              className="fa-icon-btn"
+              disabled={isVerifyingSepay}
+              onClick={onVerifySepay}
+              title="Kiểm tra kết nối SePay"
+              aria-label="Kiểm tra kết nối SePay"
+            >
+              <RefreshCw size={13} className={isVerifyingSepay ? 'spin' : ''} />
+            </button>
+          )}
+
+          {isBank && isSepayConnected && onDisconnectSepay && (
+            <button
+              type="button"
+              className="fa-act-btn"
+              onClick={onDisconnectSepay}
+              title="Chuyển sang VietQR thủ công (vẫn lưu cấu hình SePay để bật lại)"
+            >
+              Chuyển thủ công
+            </button>
+          )}
+
+          {isSafe && item.isActive && onDeposit && (
+            <button
+              type="button"
+              className="fa-act-btn"
+              onClick={onDeposit}
+              title="Mở Sổ Quỹ để lập phiếu nạp tiền vào két sắt"
+            >
+              Nạp tiền két
+            </button>
+          )}
+
           <button
             type="button"
-            className="fa-primary"
-            onClick={onResumeSepay}
-            title="Xác minh lại token với SePay và bật lại chế độ tự động"
+            className={`fa-act-btn ${!item.isActive ? 'fa-act-btn--activate' : ''}`}
+            onClick={onToggle}
+            title={
+              item.isActive
+                ? isBank
+                  ? 'Tạm ngưng tài khoản ngân hàng này'
+                  : 'Tạm ngưng két này'
+                : isBank
+                ? 'Kích hoạt làm tài khoản nhận VietQR chính của chi nhánh'
+                : 'Đổi sang két này (két cùng loại đang hoạt động sẽ tự tắt)'
+            }
           >
-            Bật lại SePay
+            {item.isActive ? 'Tạm ngưng' : isBank ? 'Kích hoạt' : 'Đổi sang két này'}
           </button>
-        )}
 
-        {isBank && isSepayConnected && onVerifySepay && (
-          <button
-            type="button"
-            className="fa-icon-btn"
-            disabled={isVerifyingSepay}
-            onClick={onVerifySepay}
-            title="Kiểm tra nhanh kết nối SePay"
-            aria-label="Kiểm tra kết nối SePay"
-          >
-            <RefreshCw size={13} className={isVerifyingSepay ? 'spin' : ''} />
-          </button>
-        )}
+          {onEdit && (
+            <button
+              type="button"
+              className="fa-icon-btn"
+              onClick={onEdit}
+              title="Sửa thông tin"
+              aria-label="Sửa"
+            >
+              <Pencil size={13} />
+            </button>
+          )}
 
-        {isBank && isSepayConnected && onDisconnectSepay && (
-          <button
-            type="button"
-            className="subtle"
-            onClick={onDisconnectSepay}
-            title="Chuyển sang VietQR thủ công — cấu hình SePay vẫn được lưu để bật lại bằng 1 click"
-          >
-            Chuyển thủ công
-          </button>
-        )}
-
-        {isSafe && item.isActive && onDeposit && (
-          <button
-            type="button"
-            className="subtle"
-            onClick={onDeposit}
-            title="Mở Sổ Quỹ để lập phiếu nạp thêm tiền/bổ sung vốn vào két sắt"
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
-          >
-            <ArrowDownToLine size={13} />
-            <span>Nạp tiền két</span>
-          </button>
-        )}
-
-        <button
-          type="button"
-          className={item.isActive ? 'subtle' : 'fa-btn-switch'}
-          onClick={onToggle}
-          title={
-            item.isActive
-              ? isBank
-                ? 'Tạm ngưng tài khoản ngân hàng này'
-                : 'Tạm ngưng két này'
-              : isBank
-              ? 'Kích hoạt tài khoản này làm tài khoản nhận VietQR chính của chi nhánh (tài khoản Bank khác cùng chi nhánh sẽ tự tắt)'
-              : 'Bấm để đổi sang két này (két cùng loại đang hoạt động sẽ tự động tắt)'
-          }
-        >
-          {item.isActive ? 'Tạm ngưng' : isBank ? 'Kích hoạt' : 'Đổi sang két này'}
-        </button>
-
-        {onEdit && (
-          <button
-            type="button"
-            className="fa-icon-btn"
-            onClick={onEdit}
-            title="Sửa thông tin tài khoản / két quỹ"
-            aria-label="Sửa"
-          >
-            <Pencil size={13} />
-          </button>
-        )}
-
-        {onDelete && (
-          <button
-            type="button"
-            className="fa-icon-btn danger"
-            onClick={onDelete}
-            title="Xóa tài khoản/két quỹ chưa phát sinh giao dịch"
-            aria-label="Xóa"
-          >
-            <Trash2 size={13} />
-          </button>
-        )}
-      </div>
-    </article>
+          {onDelete && (
+            <button
+              type="button"
+              className="fa-icon-btn danger"
+              onClick={onDelete}
+              title="Xóa mục chưa phát sinh giao dịch"
+              aria-label="Xóa"
+            >
+              <Trash2 size={13} />
+            </button>
+          )}
+        </div>
+      </td>
+    </tr>
   );
 };

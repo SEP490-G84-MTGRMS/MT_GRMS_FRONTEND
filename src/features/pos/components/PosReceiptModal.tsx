@@ -1,8 +1,6 @@
-import { useEffect, useState } from 'react';
 import type { FC } from 'react';
-import { Receipt, Printer, X, CheckCircle2, Loader2, Gift, AlertTriangle } from 'lucide-react';
+import { Receipt, Printer, X, AlertTriangle } from 'lucide-react';
 import type { ReceiptData } from '../types/pos.types';
-import { posOrderApi } from '../api/posOrderApi';
 import { printThermalElementById } from '../../../utils/printHtmlDocument';
 
 interface PosReceiptModalProps {
@@ -11,58 +9,59 @@ interface PosReceiptModalProps {
   onClose: () => void;
 }
 
-const AUTO_PRINT_STORAGE_KEY = 'mtgrms_pos_auto_print';
-const RECEIPT_LABEL_STYLE = { minWidth: 118, whiteSpace: 'nowrap' } as const;
+/** Định dạng tiền VNĐ chuẩn dấu chấm phân tách hàng nghìn. */
+const formatMoney = (value: number): string => Math.round(value || 0).toLocaleString('vi-VN');
 
-/** Lấy nhãn tiếng Việt cho từng phần thanh toán trên bill nhiệt. */
+/** Lấy nhãn tiếng Việt cho từng phần thanh toán trên hóa đơn nhiệt. */
 const getReceiptSplitLabel = (method: 'CASH' | 'BANK' | 'CREDIT'): string => {
   if (method === 'CASH') return 'Tiền mặt:';
   if (method === 'BANK') return 'Chuyển khoản:';
   return 'Ghi nợ:';
 };
 
-/** Modal xem trước và in hóa đơn nhiệt POS-58 (dùng chung cho quầy POS và màn Quản lý hóa đơn). */
-export const PosReceiptModal: FC<PosReceiptModalProps> = ({ isOpen, receiptData, onClose }) => {
-  const [isPrinting, setIsPrinting] = useState(false);
-  const [printMessage, setPrintMessage] = useState<string | null>(null);
-  const [autoPrint, setAutoPrint] = useState<boolean>(
-    () => localStorage.getItem(AUTO_PRINT_STORAGE_KEY) === 'true'
-  );
+/** Chuẩn hóa dòng người bán khớp đúng form bill nhiệt (Chủ cửa hàng hoặc Thu ngân). */
+const formatCashierLine = (cashierName?: string): string => {
+  const trimmed = (cashierName || '').trim();
+  if (!trimmed) {
+    return 'Thu ngân: Thu ngân POS';
+  }
+  const lower = trimmed.toLowerCase();
+  if (lower.startsWith('chủ cửa hàng') || lower.startsWith('chu cua hang') || lower.startsWith('owner')) {
+    return trimmed;
+  }
+  return `Thu ngân: ${trimmed}`;
+};
 
-  // Xóa thông báo trạng thái in cũ mỗi khi đóng hoặc mở sang hóa đơn khác
-  useEffect(() => {
-    setPrintMessage(null);
-  }, [isOpen, receiptData?.orderCode]);
-
+/** Modal xem trước và in hóa đơn nhiệt khổ 58mm trực tiếp qua trình duyệt (dùng chung cho POS và Quản lý hóa đơn). */
+export const PosReceiptModal: FC<PosReceiptModalProps> = ({
+  isOpen,
+  receiptData,
+  onClose,
+}) => {
   if (!isOpen || !receiptData) return null;
 
-  /** Đóng modal an toàn (tránh đóng trong lúc đang gửi lệnh in). */
-  const handleSafeClose = () => {
-    if (!isPrinting) onClose();
+  /** Mở hộp thoại in trình duyệt ngay lập tức với mẫu bill nhiệt 58mm chuẩn. */
+  const handleBrowserPrint = () => {
+    printThermalElementById('pos-receipt-print-area', `Hóa đơn ${receiptData.orderCode}`, {
+      paperWidthMm: 58,
+    });
   };
 
-  /** Gửi lệnh in nhiệt trực tiếp qua POS-58; tự động fallback sang hộp thoại in trình duyệt nếu máy in chưa sẵn sàng. */
-  const handleThermalPrintRaw = async () => {
-    if (isPrinting) return;
-
-    try {
-      setIsPrinting(true);
-      setPrintMessage(null);
-      const res = await posOrderApi.printDirect(receiptData);
-      if (res.success) {
-        setPrintMessage(res.message || 'Đã gửi lệnh in thành công tới máy in POS-58!');
-      } else {
-        printThermalElementById('pos-receipt-print-area', `Hóa đơn ${receiptData.orderCode}`);
-        setPrintMessage('Đã mở hộp thoại in của trình duyệt (giữ nguyên mẫu bill khổ 58mm).');
-      }
-    } catch {
-      printThermalElementById('pos-receipt-print-area', `Hóa đơn ${receiptData.orderCode}`);
-      setPrintMessage('Đã mở hộp thoại in của trình duyệt (giữ nguyên mẫu bill khổ 58mm).');
-    } finally {
-      setIsPrinting(false);
+  // Gộp tiêu đề cửa hàng / chi nhánh gọn gàng giống bill nhiệt thực tế (tránh lặp tên cửa hàng 2 dòng)
+  const rawStoreName = (receiptData.storeName || '').trim();
+  const rawBranchName = (receiptData.branchName || '').trim();
+  let primaryStoreTitle = rawStoreName || 'SIÊU THỊ MINI';
+  let secondaryBranchLine = '';
+  if (rawBranchName) {
+    if (!rawStoreName || rawBranchName.toLowerCase().includes(rawStoreName.toLowerCase())) {
+      primaryStoreTitle = rawBranchName;
+    } else if (rawBranchName.toLowerCase() !== rawStoreName.toLowerCase()) {
+      secondaryBranchLine = rawBranchName;
     }
-  };
+  }
 
+  const totalQty = receiptData.items.reduce((sum, it) => sum + (Number(it.quantity) || 0), 0);
+  const hotline = receiptData.hotline || receiptData.storePhone || '';
   const hasNamedCustomer = Boolean(
     receiptData.customer &&
       receiptData.customer.name.trim().toLowerCase() !== 'khách lẻ' &&
@@ -83,380 +82,280 @@ export const PosReceiptModal: FC<PosReceiptModalProps> = ({ isOpen, receiptData,
   const creditPrepaidCash = receiptData.debtAmount
     ? Math.max(0, Math.min(receiptData.finalAmount - receiptData.debtAmount, receiptData.cashTendered ?? 0))
     : 0;
+  const cashPaid = receiptData.cashTendered && receiptData.cashTendered > 0
+    ? receiptData.cashTendered
+    : receiptData.finalAmount;
+  const cashChange = Math.max(0, cashPaid - receiptData.finalAmount);
 
   return (
-    <div className="pos-modal-overlay" onClick={handleSafeClose}>
-      <div
-        className="pos-modal-dialog pos-receipt-dialog"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header Modal */}
+    <div className="pos-modal-overlay" onClick={onClose}>
+      <div className="pos-modal-dialog pos-receipt-dialog" onClick={(e) => e.stopPropagation()}>
         <div className="pos-modal-header">
-          <div className="flex items-center gap-2">
-            <Receipt size={18} className="text-teal-700" />
+          <div className="pos-receipt-header-title">
+            <Receipt size={18} className="pos-receipt-header-icon" />
             <h2 className="pos-modal-title">Hóa Đơn Bán Lẻ</h2>
           </div>
-          <button
-            type="button"
-            className="pos-modal-close-btn"
-            onClick={handleSafeClose}
-            disabled={isPrinting}
-          >
+          <button type="button" className="pos-modal-close-btn" onClick={onClose} aria-label="Đóng">
             <X size={18} />
           </button>
         </div>
 
-        {/* Thông báo trạng thái in nhiệt nếu có */}
-        {printMessage && (
-          <div className="px-4 py-2.5 text-xs flex items-center gap-2 border-b bg-emerald-50 text-emerald-800 border-emerald-200">
-            <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
-            <span>{printMessage}</span>
-          </div>
-        )}
-
-        {/* Thân Modal cuộn êm */}
         <div className="pos-modal-body pos-receipt-body">
-          {/* Khổ giấy in nhiệt chuẩn siêu thị bán lẻ */}
-          <div className="z-report-paper printable-receipt" id="pos-receipt-print-area">
+          {/* Mẫu bill nhiệt khổ 58mm chuẩn (48mm vùng in, bố cục 2 dòng/món giống máy in POS-58) */}
+          <div className="pos-receipt-paper printable-receipt" id="pos-receipt-print-area">
             {/* 1. Header Cửa Hàng */}
-            <div className="text-center mb-2.5">
-              <div className="font-bold text-sm tracking-wide text-slate-900 uppercase">
-                {receiptData.storeName || 'SIÊU THỊ THỰC PHẨM'}
-              </div>
-              {receiptData.branchName && receiptData.branchName !== receiptData.storeName && (
-                <div className="text-[11.5px] font-medium text-slate-700 mt-0.5">
-                  {receiptData.branchName}
-                </div>
+            <div className="pos-receipt-center">
+              <div className="pos-receipt-store-name">{primaryStoreTitle}</div>
+              {secondaryBranchLine && (
+                <div className="pos-receipt-store-sub">{secondaryBranchLine}</div>
               )}
               {receiptData.storeAddress && (
-                <div className="text-[11.5px] text-slate-600 mt-1 leading-snug">
-                  Địa chỉ: {receiptData.storeAddress}
-                </div>
+                <div className="pos-receipt-store-sub">Địa chỉ: {receiptData.storeAddress}</div>
               )}
-              {(receiptData.hotline || receiptData.storePhone) && (
-                <div className="text-[11.5px] text-slate-600 mt-0.5">
-                  Hotline: {receiptData.hotline || receiptData.storePhone}
-                </div>
+              {hotline && (
+                <div className="pos-receipt-store-sub">Hotline: {hotline}</div>
               )}
-
-              <h3 className="font-bold text-base tracking-wider uppercase text-slate-900 mt-2.5 mb-1">
-                HÓA ĐƠN BÁN LẺ
-              </h3>
-              <div className="text-[11.5px] font-mono text-slate-600">
-                HĐ: {receiptData.orderCode}
-              </div>
+              <div className="pos-receipt-title">HÓA ĐƠN BÁN LẺ</div>
             </div>
 
-            {/* 2. Thông tin ngày bán & Thu ngân */}
-            <div className="space-y-1 text-xs border-b border-dashed border-slate-300 pb-2 mb-2">
-              <div className="flex justify-between items-center gap-2 text-slate-700">
-                <span className="shrink-0" style={{ whiteSpace: 'nowrap' }}>Ngày bán:</span>
-                <span className="font-mono text-slate-800">{receiptData.createdAt}</span>
+            {/* 2. Thông tin mã hóa đơn, ngày bán và người lập */}
+            <div className="pos-receipt-meta">
+              <div>HĐ: {receiptData.orderCode}</div>
+              <div className="pos-receipt-row">
+                <span className="pos-receipt-nowrap">Ngày bán:</span>
+                <span className="pos-receipt-right">{receiptData.createdAt}</span>
               </div>
-              <div className="flex justify-between items-start gap-2 text-slate-700">
-                <span className="shrink-0" style={{ whiteSpace: 'nowrap' }}>Thu ngân:</span>
-                <span className="font-semibold text-slate-800" style={{ textAlign: 'right' }}>
-                  {receiptData.cashierName}
-                </span>
-              </div>
+              <div>{formatCashierLine(receiptData.cashierName)}</div>
             </div>
 
-            {/* Thông báo thiếu kho quà tặng nếu có */}
             {receiptData.giftStockWarning && (
-              <div className="mb-2 px-2.5 py-1.5 rounded bg-amber-50 border border-amber-200 text-[11px] text-amber-800 flex items-center gap-1.5">
-                <AlertTriangle size={13} className="shrink-0 text-amber-600" />
+              <div className="pos-receipt-gift-warning no-print">
+                <AlertTriangle size={13} className="pos-receipt-nowrap" />
                 <span>{receiptData.giftStockWarning}</span>
               </div>
             )}
 
-            {/* 3. Danh Sách Mặt Hàng */}
-            <div className="text-xs mb-2">
-              <table className="w-full border-collapse">
-                <thead>
-                  <tr className="border-b border-dashed border-slate-400 text-slate-700 font-semibold text-[11.5px]">
-                    <th className="text-left py-1 w-6 font-semibold">STT</th>
-                    <th className="text-left py-1 font-semibold">Hàng hóa</th>
-                    <th className="text-center py-1 w-10 font-semibold">S.Lg</th>
-                    <th className="text-right py-1 w-16 font-semibold">Đơn giá</th>
-                    <th className="text-right py-1 w-18 font-semibold">Thành tiền</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-dashed divide-slate-200">
-                  {receiptData.items.map((item, idx) => (
-                    <tr key={idx} className="align-top text-[11.5px]">
-                      <td className="py-1.5 text-slate-500 font-mono">{idx + 1}</td>
-                      <td className="py-1.5 pr-1 font-medium text-slate-900">
-                        {item.isGift ? (
-                          <div>
-                            <span>{item.name}</span>
-                            <span className="ml-1 inline-flex items-center gap-1 px-1.5 py-0.2 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-semibold">
-                              <Gift size={10} className="text-emerald-600" />
-                              Quà tặng KM
-                            </span>
-                          </div>
-                        ) : (
-                          item.name
-                        )}
-                      </td>
-                      <td className="py-1.5 text-center text-slate-700 font-mono">{item.quantity}</td>
-                      <td className="py-1.5 pr-2 text-right text-slate-700 font-mono tabular-nums whitespace-nowrap">
-                        {item.isGift ? '0' : Math.round(item.unitPrice).toLocaleString('vi-VN')}
-                      </td>
-                      <td className="py-1.5 text-right font-semibold text-slate-900 font-mono tabular-nums whitespace-nowrap">
-                        {item.isGift ? '0' : Math.round(item.totalAmount).toLocaleString('vi-VN')}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-                <tfoot>
-                  <tr className="border-t border-b border-dashed border-slate-400 font-semibold text-xs">
-                    <td colSpan={2} className="py-1 text-slate-800">Tổng cộng:</td>
-                    <td className="py-1 text-center font-mono text-slate-900">
-                      {receiptData.items.reduce((sum, it) => sum + (it.quantity || 0), 0)}
-                    </td>
-                    <td className="py-1"></td>
-                    <td className="py-1 text-right font-semibold font-mono text-slate-900 tabular-nums">
-                      {receiptData.totalItemAmount.toLocaleString('vi-VN')}
-                    </td>
-                  </tr>
-                </tfoot>
-              </table>
+            {/* 3. Danh sách mặt hàng (layout 2 dòng chuẩn POS-58) */}
+            <div className="pos-receipt-divider" />
+            <div className="pos-receipt-row pos-receipt-row-bold">
+              <span>STT&nbsp;&nbsp;Tên hàng</span>
+              <span className="pos-receipt-nowrap">Thành tiền</span>
             </div>
+            <div className="pos-receipt-col-sub">Đơn giá / Số lượng</div>
+            <div className="pos-receipt-divider" />
 
-            {/* 4. Tổng Kết Tiền Hàng & Thanh Toán */}
-            <div className="space-y-1.5 text-xs py-2 border-b border-dashed border-slate-300">
-              {Boolean(receiptData.itemDiscountAmount && receiptData.itemDiscountAmount > 0) && (
-                <div className="flex justify-between items-center text-rose-600">
-                  <span>Chiết khấu hàng hóa:</span>
-                  <span className="font-mono tabular-nums font-semibold">
-                    - {receiptData.itemDiscountAmount?.toLocaleString('vi-VN')} đ
-                  </span>
-                </div>
-              )}
-              {(receiptData.orderDiscountAmount > 0 || Boolean(receiptData.appliedPromotionSummary)) && (
-                <div>
-                  {receiptData.orderDiscountAmount > 0 && (
-                    <div className="flex justify-between items-center text-rose-600">
-                      <span>Khuyến mãi đơn hàng:</span>
-                      <span className="font-mono tabular-nums font-semibold">
-                        - {receiptData.orderDiscountAmount.toLocaleString('vi-VN')} đ
-                      </span>
-                    </div>
-                  )}
-                  {receiptData.appliedPromotionSummary && (
-                    <div className="text-[11px] text-teal-700 font-medium flex items-center gap-1">
-                      <Gift size={11} className="text-teal-700" />
-                      <span>CTKM: {receiptData.appliedPromotionSummary}</span>
-                    </div>
-                  )}
-                </div>
-              )}
-              {(Boolean(receiptData.voucherDiscountAmount && receiptData.voucherDiscountAmount > 0) ||
-                Boolean(receiptData.appliedVoucherCode)) && (
-                <div className="flex justify-between items-center text-indigo-700">
-                  <span>
-                    Mã Voucher{receiptData.appliedVoucherCode ? ` (${receiptData.appliedVoucherCode})` : ''}:
-                  </span>
-                  <span className="font-mono tabular-nums font-semibold">
-                    - {(receiptData.voucherDiscountAmount || 0).toLocaleString('vi-VN')} đ
-                  </span>
-                </div>
-              )}
-              {receiptData.pointsDiscountAmount > 0 && (
-                <div className="flex justify-between items-center text-emerald-600">
-                  <span>
-                    Dùng điểm tích lũy{receiptData.pointsRedeemed ? ` (${receiptData.pointsRedeemed} điểm)` : ''}:
-                  </span>
-                  <span className="font-mono tabular-nums font-semibold">
-                    - {receiptData.pointsDiscountAmount.toLocaleString('vi-VN')} đ
-                  </span>
-                </div>
-              )}
-
-              {/* Dòng tổng phải trả nổi bật */}
-              <div className="flex justify-between items-center text-sm font-bold text-slate-900 pt-1 border-t border-dashed border-slate-300">
-                <span>TỔNG PHẢI TRẢ:</span>
-                <span className="font-mono tabular-nums text-base text-teal-800">
-                  {receiptData.finalAmount.toLocaleString('vi-VN')} đ
-                </span>
-              </div>
-
-              {/* Khối Tiền khách trả chi tiết */}
-              <div className="pt-1 text-slate-700 space-y-1">
-                <div className="flex justify-between items-center">
-                  <span>Tiền khách trả:</span>
-                  <span className="text-[11px] text-slate-500 font-medium">
-                    ({receiptData.paymentMethodText})
-                  </span>
-                </div>
-                {paymentSplits.length > 0 ? (
-                  <>
-                    {paymentSplits.map((sp, i) => (
-                      <div key={i} className="flex justify-between items-center pl-4 text-slate-600">
-                        <span>{getReceiptSplitLabel(sp.method)}</span>
-                        <span className="font-mono tabular-nums">
-                          {sp.amount.toLocaleString('vi-VN')} đ
-                        </span>
-                      </div>
-                    ))}
-                    {splitCashChange > 0 && (
-                      <div className="flex justify-between items-center text-slate-700 font-medium">
-                        <span>Tiền thừa trả khách:</span>
-                        <span className="font-mono tabular-nums text-slate-900">
-                          {splitCashChange.toLocaleString('vi-VN')} đ
-                        </span>
-                      </div>
-                    )}
-                    {splitDebtAmount > 0 && (
-                      <div className="flex justify-between items-center text-slate-800 font-bold">
-                        <span>Còn nợ:</span>
-                        <span className="font-mono tabular-nums">
-                          {splitDebtAmount.toLocaleString('vi-VN')} đ
-                        </span>
-                      </div>
-                    )}
-                  </>
-                ) : receiptData.paymentMethodText.includes('Tiền mặt') ? (
-                  <>
-                    <div className="flex justify-between items-center pl-4 text-slate-600">
-                      <span>Tiền mặt:</span>
-                      <span className="font-mono tabular-nums">
-                        {(receiptData.cashTendered || receiptData.finalAmount).toLocaleString('vi-VN')} đ
-                      </span>
-                    </div>
-                    <div className="flex justify-between items-center text-slate-700 font-medium">
-                      <span>Tiền còn dư:</span>
-                      <span className="font-mono tabular-nums text-slate-900">
-                        {Math.max(
-                          0,
-                          (receiptData.cashTendered || receiptData.finalAmount) - receiptData.finalAmount
-                        ).toLocaleString('vi-VN')}{' '}
-                        đ
-                      </span>
-                    </div>
-                  </>
-                ) : receiptData.debtAmount ? (
-                  <>
-                    {creditPrepaidCash > 0 && (
-                      <div className="flex justify-between items-center pl-4 text-slate-600">
-                        <span>Đã trả trước (Tiền mặt):</span>
-                        <span className="font-mono tabular-nums">
-                          {creditPrepaidCash.toLocaleString('vi-VN')} đ
-                        </span>
-                      </div>
-                    )}
-                    <div className="flex justify-between items-center pl-4 text-amber-700 font-medium">
-                      <span>Ghi nợ đơn:</span>
-                      <span className="font-mono tabular-nums">
-                        {receiptData.debtAmount.toLocaleString('vi-VN')} đ
-                      </span>
-                    </div>
-                    <div className="flex justify-between items-center text-amber-800 font-bold">
-                      <span>Còn nợ:</span>
-                      <span className="font-mono tabular-nums">
-                        {receiptData.debtAmount.toLocaleString('vi-VN')} đ
-                      </span>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div className="flex justify-between items-center pl-4 text-slate-600">
-                      <span>Chuyển khoản:</span>
-                      <span className="font-mono tabular-nums">
-                        {receiptData.finalAmount.toLocaleString('vi-VN')} đ
-                      </span>
-                    </div>
-                    <div className="flex justify-between items-center text-slate-700">
-                      <span>Tiền còn dư:</span>
-                      <span className="font-mono tabular-nums">0 đ</span>
-                    </div>
-                  </>
-                )}
-              </div>
-            </div>
-
-            {/* 5. Thông Tin Khách Hàng */}
-            {hasNamedCustomer && receiptData.customer ? (
-              <div className="py-2.5 border-b border-dashed border-slate-300 text-xs">
-                <div className="font-bold text-center text-slate-800 uppercase tracking-wide mb-1.5">
-                  THÔNG TIN KHÁCH HÀNG
-                </div>
-                <div className="space-y-1 text-slate-700">
-                  <div className="flex items-start gap-2">
-                    <span className="shrink-0 text-slate-500" style={RECEIPT_LABEL_STYLE}>Tên khách hàng:{' '}</span>
-                    <span className="font-medium text-slate-900">{receiptData.customer.name}</span>
+            <div className="pos-receipt-items">
+              {receiptData.items.map((item, idx) => (
+                <div key={`${item.name}-${idx}`}>
+                  <div className="pos-receipt-item-name">
+                    {idx + 1}. {item.isGift ? `[Quà KM] ${item.name}` : item.name}
                   </div>
-                  <div className="flex items-start gap-2">
-                    <span className="shrink-0 text-slate-500" style={RECEIPT_LABEL_STYLE}>Địa chỉ:{' '}</span>
-                    <span className="text-slate-800">{receiptData.customer.address || '---'}</span>
-                  </div>
-                  <div className="flex items-start gap-2">
-                    <span className="shrink-0 text-slate-500" style={RECEIPT_LABEL_STYLE}>Số điện thoại:{' '}</span>
-                    <span className="font-mono text-slate-800">{receiptData.customer.phone || '---'}</span>
-                  </div>
-                  <div className="flex items-start gap-2">
-                    <span className="shrink-0 text-slate-500" style={RECEIPT_LABEL_STYLE}>Tổng điểm tích lũy:{' '}</span>
-                    <span className="font-mono font-semibold text-teal-700">
-                      {receiptData.customer.loyaltyPoints ?? 0} điểm
+                  <div className="pos-receipt-row pos-receipt-item-price">
+                    <span>
+                      {item.quantity} x {item.isGift ? '0 (Tặng KM)' : formatMoney(item.unitPrice)}
+                    </span>
+                    <span className="pos-receipt-right pos-receipt-nowrap">
+                      {item.isGift ? '0' : formatMoney(item.totalAmount)}
                     </span>
                   </div>
                 </div>
+              ))}
+            </div>
+
+            <div className="pos-receipt-divider" />
+            <div className="pos-receipt-row pos-receipt-row-bold">
+              <span>Tổng cộng: {totalQty}</span>
+              <span className="pos-receipt-right pos-receipt-nowrap">
+                {formatMoney(receiptData.totalItemAmount)}
+              </span>
+            </div>
+            <div className="pos-receipt-divider" />
+
+            {/* 4. Chiết khấu, Khuyến mãi, Tổng phải trả & Chi tiết thanh toán */}
+            <div>
+              {Boolean(receiptData.itemDiscountAmount && receiptData.itemDiscountAmount > 0) && (
+                <div className="pos-receipt-row">
+                  <span>Chiết khấu SP:</span>
+                  <span className="pos-receipt-right pos-receipt-nowrap">
+                    -{formatMoney(receiptData.itemDiscountAmount || 0)} đ
+                  </span>
+                </div>
+              )}
+
+              {(receiptData.orderDiscountAmount > 0 || Boolean(receiptData.appliedPromotionSummary)) && (
+                <div>
+                  <div className="pos-receipt-row">
+                    <span>Khuyến mãi đơn:</span>
+                    <span className="pos-receipt-right pos-receipt-nowrap">
+                      {receiptData.orderDiscountAmount > 0
+                        ? `-${formatMoney(receiptData.orderDiscountAmount)} đ`
+                        : ''}
+                    </span>
+                  </div>
+                  {receiptData.appliedPromotionSummary && (
+                    <div className="pos-receipt-promo-note">
+                      CTKM: {receiptData.appliedPromotionSummary}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {(Boolean(receiptData.voucherDiscountAmount && receiptData.voucherDiscountAmount > 0) ||
+                Boolean(receiptData.appliedVoucherCode)) && (
+                <div className="pos-receipt-row">
+                  <span>
+                    Voucher{receiptData.appliedVoucherCode ? ` (${receiptData.appliedVoucherCode})` : ''}:
+                  </span>
+                  <span className="pos-receipt-right pos-receipt-nowrap">
+                    -{formatMoney(receiptData.voucherDiscountAmount || 0)} đ
+                  </span>
+                </div>
+              )}
+
+              {receiptData.pointsDiscountAmount > 0 && (
+                <div className="pos-receipt-row">
+                  <span>
+                    Đổi {receiptData.pointsRedeemed || 0} điểm:
+                  </span>
+                  <span className="pos-receipt-right pos-receipt-nowrap">
+                    -{formatMoney(receiptData.pointsDiscountAmount)} đ
+                  </span>
+                </div>
+              )}
+
+              <div className="pos-receipt-row pos-receipt-row-total">
+                <span>TỔNG PHẢI TRẢ:</span>
+                <span className="pos-receipt-right pos-receipt-nowrap">
+                  {formatMoney(receiptData.finalAmount)} đ
+                </span>
+              </div>
+
+              <div className="pos-receipt-row">
+                <span>Tiền khách trả:</span>
+                <span className="pos-receipt-right">({receiptData.paymentMethodText})</span>
+              </div>
+
+              {paymentSplits.length > 0 && (
+                <>
+                  {paymentSplits.map((sp, i) => (
+                    <div key={`${sp.method}-${i}`} className="pos-receipt-row pos-receipt-row-indent">
+                      <span>{getReceiptSplitLabel(sp.method)}</span>
+                      <span className="pos-receipt-right pos-receipt-nowrap">
+                        {formatMoney(sp.amount)} đ
+                      </span>
+                    </div>
+                  ))}
+                  {splitCashChange > 0 && (
+                    <div className="pos-receipt-row pos-receipt-row-indent">
+                      <span>Tiền thừa trả khách:</span>
+                      <span className="pos-receipt-right pos-receipt-nowrap">
+                        {formatMoney(splitCashChange)} đ
+                      </span>
+                    </div>
+                  )}
+                  {splitDebtAmount > 0 && (
+                    <div className="pos-receipt-row pos-receipt-row-indent pos-receipt-row-bold">
+                      <span>Còn nợ:</span>
+                      <span className="pos-receipt-right pos-receipt-nowrap">
+                        {formatMoney(splitDebtAmount)} đ
+                      </span>
+                    </div>
+                  )}
+                </>
+              )}
+
+              {paymentSplits.length === 0 && receiptData.paymentMethodText.includes('Tiền mặt') && (
+                <>
+                  <div className="pos-receipt-row pos-receipt-row-indent">
+                    <span>Tiền mặt:</span>
+                    <span className="pos-receipt-right pos-receipt-nowrap">
+                      {formatMoney(cashPaid)} đ
+                    </span>
+                  </div>
+                  <div className="pos-receipt-row pos-receipt-row-indent">
+                    <span>Tiền còn dư:</span>
+                    <span className="pos-receipt-right pos-receipt-nowrap">
+                      {formatMoney(cashChange)} đ
+                    </span>
+                  </div>
+                </>
+              )}
+
+              {paymentSplits.length === 0 &&
+                !receiptData.paymentMethodText.includes('Tiền mặt') &&
+                Boolean(receiptData.debtAmount) && (
+                  <>
+                    {creditPrepaidCash > 0 && (
+                      <div className="pos-receipt-row pos-receipt-row-indent">
+                        <span>Đã trả trước (Tiền mặt):</span>
+                        <span className="pos-receipt-right pos-receipt-nowrap">
+                          {formatMoney(creditPrepaidCash)} đ
+                        </span>
+                      </div>
+                    )}
+                    <div className="pos-receipt-row pos-receipt-row-indent">
+                      <span>Ghi nợ đơn:</span>
+                      <span className="pos-receipt-right pos-receipt-nowrap">
+                        {formatMoney(receiptData.debtAmount || 0)} đ
+                      </span>
+                    </div>
+                    <div className="pos-receipt-row pos-receipt-row-indent pos-receipt-row-bold">
+                      <span>Còn nợ:</span>
+                      <span className="pos-receipt-right pos-receipt-nowrap">
+                        {formatMoney(receiptData.debtAmount || 0)} đ
+                      </span>
+                    </div>
+                  </>
+                )}
+
+              {paymentSplits.length === 0 &&
+                !receiptData.paymentMethodText.includes('Tiền mặt') &&
+                !receiptData.debtAmount && (
+                  <>
+                    <div className="pos-receipt-row pos-receipt-row-indent">
+                      <span>Chuyển khoản:</span>
+                      <span className="pos-receipt-right pos-receipt-nowrap">
+                        {formatMoney(receiptData.finalAmount)} đ
+                      </span>
+                    </div>
+                    <div className="pos-receipt-row pos-receipt-row-indent">
+                      <span>Tiền còn dư:</span>
+                      <span className="pos-receipt-right pos-receipt-nowrap">0 đ</span>
+                    </div>
+                  </>
+                )}
+            </div>
+
+            {/* 5. Thông Tin Khách Hàng */}
+            <div className="pos-receipt-divider" />
+            {hasNamedCustomer && receiptData.customer ? (
+              <div className="pos-receipt-customer">
+                <div className="pos-receipt-section-title">THÔNG TIN KHÁCH HÀNG</div>
+                <div>Tên khách hàng: {receiptData.customer.name}</div>
+                <div>Địa chỉ: {receiptData.customer.address || '---'}</div>
+                <div>Số điện thoại: {receiptData.customer.phone || '---'}</div>
+                <div>Tổng điểm tích lũy: {receiptData.customer.loyaltyPoints ?? 0} điểm</div>
               </div>
             ) : (
-              <div className="py-2 border-b border-dashed border-slate-300 text-xs flex justify-between items-center text-slate-700">
-                <span className="text-slate-500">Khách hàng:</span>
-                <span className="font-medium text-slate-800">Khách hàng lẻ (Không tích điểm)</span>
+              <div className="pos-receipt-customer">
+                <div>Khách hàng: Khách hàng lẻ (Không tích điểm)</div>
               </div>
             )}
 
-            {/* 6. Chân Hóa Đơn */}
-            <div className="text-center text-xs mt-3">
-              <div className="font-bold text-slate-800 text-xs uppercase">
-                CẢM ƠN QUÝ KHÁCH & HẸN GẶP LẠI!
-              </div>
-            </div>
+            {/* 6. Chân hóa đơn */}
+            <div className="pos-receipt-divider" />
+            <div className="pos-receipt-footer-thanks">CẢM ƠN QUÝ KHÁCH &amp; HẸN GẶP LẠI!</div>
           </div>
         </div>
 
-        {/* Footer Modal */}
-        <div className="pos-modal-footer flex items-center justify-between gap-2">
-          <label className="pos-receipt-auto-print">
-            <input
-              type="checkbox"
-              checked={autoPrint}
-              onChange={(e) => {
-                setAutoPrint(e.target.checked);
-                localStorage.setItem(AUTO_PRINT_STORAGE_KEY, String(e.target.checked));
-              }}
-            />
-            <span>Tự động in bill sau khi thanh toán</span>
-          </label>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              className="pos-btn-secondary-pill"
-              onClick={handleSafeClose}
-              disabled={isPrinting}
-            >
+        <div className="pos-modal-footer pos-receipt-modal-footer">
+          <div className="pos-receipt-modal-actions">
+            <button type="button" className="pos-btn-secondary-pill" onClick={onClose}>
               Đóng
             </button>
-            <button
-              type="button"
-              className="pos-btn-primary-pill flex items-center gap-1.5 bg-teal-600 hover:bg-teal-700 text-white font-medium"
-              onClick={handleThermalPrintRaw}
-              disabled={isPrinting}
-            >
-              {isPrinting ? (
-                <>
-                  <Loader2 size={15} className="animate-spin" />
-                  <span>Đang gửi lệnh in bill...</span>
-                </>
-              ) : (
-                <>
-                  <Printer size={15} />
-                  <span>In bill</span>
-                </>
-              )}
+            <button type="button" className="pos-btn-primary-pill" onClick={handleBrowserPrint}>
+              <Printer size={15} />
+              <span>In bill</span>
             </button>
           </div>
         </div>

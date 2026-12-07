@@ -103,47 +103,9 @@ export interface CashMovementRequest {
   createdByName?: string | null;
 }
 
-export interface CloseShiftRequest {
-  actualCashCounted: number;
-  retainedFloatAmount: number;
-  droppedToSafeAmount: number;
-  receiverUserId?: string | null;
-  notes?: string | null;
-  earlyOrLateReason?: string | null;
-}
-
 export interface ConfirmHandoverRequest {
   status: 2 | 3; // 2 = CONFIRMED, 3 = DISPUTED
   disputeReason?: string | null;
-}
-
-export interface ZReportResponse {
-  shiftId: string;
-  shiftCode: string;
-  shiftName: string;
-  branchId: string;
-  branchName?: string | null;
-  tillId: string;
-  openedAtUtc: string;
-  closedAtUtc?: string | null;
-  openingFloat: number;
-  cashSales: number;
-  totalCashIn: number;
-  totalCashOut: number;
-  totalCashSales?: number;
-  totalBankRevenue: number;
-  totalOrdersCount: number;
-  expectedCashInTill: number;
-  actualCashCounted?: number | null;
-  discrepancy?: number | null;
-  retainedFloatAmount: number;
-  droppedToSafeAmount: number;
-  handoverStatus: HandoverStatus;
-  receiverUserId?: string | null;
-  notes?: string | null;
-  cashMovements: ShiftCashMovementDto[];
-  totalReturnRefunds?: number;
-  netCashSalesAfterRefunds?: number;
 }
 
 export interface CashMovementSettingsDto {
@@ -168,11 +130,6 @@ export interface StartClosingShiftRequest {
 
 export interface CancelClosingShiftRequest {
   reason?: string | null;
-}
-
-export interface UpdateCountedCashRequest {
-  countedCash: number;
-  notes?: string | null;
 }
 
 export interface ConfirmCloseShiftRequest {

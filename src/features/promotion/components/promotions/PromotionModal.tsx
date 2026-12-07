@@ -1,19 +1,19 @@
 import { useState, useEffect, type FC } from "react";
-import { X, Plus, Trash2, Tag } from "lucide-react";
+import { X, Plus, Trash2 } from "lucide-react";
 import type {
   PromotionItem,
   PromotionType,
   PromotionTier,
 } from "../../types/promotion.types";
-import { MOCK_BRANCHES } from "../../mock/promotionMockData";
 import { ProductUnitPicker } from "./ProductUnitPicker";
 import { ProductPicker } from "./ProductPicker";
 import { productApi } from "../../../product/api/productApi";
+import { promotionApi, extractPromotionApiError } from "../../api/promotionApi";
 
 interface PromotionModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSave: (promo: PromotionItem) => Promise<void> | void;
+  onSaved: (promoName: string, isEdit: boolean) => Promise<void> | void;
   editingPromo: PromotionItem | null;
   branches?: string[];
 }
@@ -21,11 +21,11 @@ interface PromotionModalProps {
 export const PromotionModal: FC<PromotionModalProps> = ({
   isOpen,
   onClose,
-  onSave,
+  onSaved,
   editingPromo,
-  branches,
+  branches = [],
 }) => {
-  const branchOptions = branches && branches.length > 0 ? branches : MOCK_BRANCHES;
+  const branchOptions = branches;
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
   const [type, setType] = useState<PromotionType>("ORDER_DISCOUNT");
@@ -251,36 +251,113 @@ export const PromotionModal: FC<PromotionModalProps> = ({
     }
     setValidationErrors([]);
 
-    const payload: PromotionItem = {
-      id: editingPromo ? editingPromo.id : `promo-${Date.now()}`,
-      code: code.trim(),
-      name: name.trim(),
-      type,
-      startDate,
-      endDate,
-      status: editingPromo ? editingPromo.status : "ACTIVE",
-      isActive: editingPromo?.isActive ?? true,
-      branches: selectedBranches,
-      description: description.trim(),
-      budgetLimit,
-      usageCount: editingPromo ? editingPromo.usageCount : 0,
-      totalDiscountGiven: editingPromo ? editingPromo.totalDiscountGiven : 0,
-      createdAt: editingPromo
-        ? editingPromo.createdAt
-        : new Date().toISOString().slice(0, 10),
-      tiers,
-    };
+    const firstTier = tiers[0];
+    const discountVal = firstTier ? firstTier.discountValue : 0;
+    const minOrderVal = firstTier ? firstTier.minOrderValue || 0 : 0;
+    const maxDiscount = firstTier ? firstTier.maxDiscount : undefined;
+
+    const conditions: Array<{
+      productId: string;
+      productName?: string;
+      productRole: "BUY" | "GIFT" | "DISCOUNT";
+      minQty: number;
+      discountValue?: number;
+      note?: string;
+    }> = [];
+
+    if (type === "BUY_X_GET_Y") {
+      for (const [idx, t] of tiers.entries()) {
+        if (t.buyProductId && t.buyProductId !== "00000000-0000-0000-0000-000000000000") {
+          conditions.push({
+            productId: t.buyProductId,
+            productName: t.buyProductName,
+            productRole: "BUY",
+            minQty: t.requiredQty || 1,
+            discountValue: 0,
+          });
+        }
+        if (t.giftProductId && t.giftProductId !== "00000000-0000-0000-0000-000000000000") {
+          conditions.push({
+            productId: t.giftProductId,
+            productName: t.giftProductName || `Quà tặng bậc ${idx + 1}`,
+            productRole: "GIFT",
+            minQty: t.giftQty || 1,
+            discountValue: 0,
+            note: t.giftUnit ? `ĐVT: ${t.giftUnit}` : undefined,
+          });
+        }
+      }
+    }
+
+    if (type === "PRODUCT_DISCOUNT") {
+      for (const t of tiers) {
+        if (!t.buyProductId) {
+          setValidationErrors(["Phải chọn sản phẩm giảm giá"]);
+          return;
+        }
+        conditions.push({
+          productId: t.buyProductId,
+          productName: t.buyProductName,
+          productRole: "DISCOUNT",
+          minQty: 1,
+          discountValue: t.discountValue,
+          note: t.discountType,
+        });
+      }
+    }
+
+    const tiersJson = JSON.stringify(tiers);
+    const cleanDesc = description.trim().replace(/\[TIERS_JSON\][\s\S]*?\[\/TIERS_JSON\]/g, "").trim();
+    const descriptionWithTiers = cleanDesc
+      ? `${cleanDesc}\n[TIERS_JSON]${tiersJson}[/TIERS_JSON]`
+      : `[TIERS_JSON]${tiersJson}[/TIERS_JSON]`;
+    const isStillActive = editingPromo ? (editingPromo.isActive ?? editingPromo.status !== "PAUSED") : true;
+    const effectiveStartDate = `${startDate}T00:00:00+07:00`;
+    const effectiveEndDate = `${endDate}T23:59:59+07:00`;
+    const trimmedName = name.trim();
 
     try {
       setIsSubmitting(true);
-      await onSave(payload);
-    } catch (err: any) {
-      const apiMsg =
-        err?.response?.data?.message ||
-        err?.response?.data?.detail ||
-        err?.message ||
-        'Không thể lưu chương trình khuyến mãi. Vui lòng kiểm tra lại thông tin.';
-      setValidationErrors([apiMsg]);
+      if (editingPromo) {
+        await promotionApi.updatePromotion(editingPromo.id, {
+          promotionName: trimmedName,
+          type,
+          discountValue: discountVal,
+          minOrderValue: minOrderVal,
+          maxDiscountAmount: maxDiscount,
+          usageLimit: undefined,
+          startDate: effectiveStartDate,
+          endDate: effectiveEndDate,
+          isActive: isStillActive,
+          description: descriptionWithTiers,
+          targetBranches: selectedBranches.join(","),
+          budgetLimit,
+          conditions: conditions.length > 0 ? conditions : undefined,
+        });
+      } else {
+        await promotionApi.createPromotion({
+          promotionCode: code.trim().toUpperCase(),
+          promotionName: trimmedName,
+          type,
+          discountValue: discountVal,
+          minOrderValue: minOrderVal,
+          maxDiscountAmount: maxDiscount,
+          usageLimit: undefined,
+          startDate: effectiveStartDate,
+          endDate: effectiveEndDate,
+          isActive: isStillActive,
+          description: descriptionWithTiers,
+          targetBranches: selectedBranches.join(","),
+          budgetLimit,
+          conditions: conditions.length > 0 ? conditions : undefined,
+        });
+      }
+      await onSaved(trimmedName, Boolean(editingPromo));
+      onClose();
+    } catch (err: unknown) {
+      setValidationErrors([
+        extractPromotionApiError(err, "Không thể lưu chương trình khuyến mãi. Vui lòng kiểm tra lại thông tin."),
+      ]);
     } finally {
       setIsSubmitting(false);
     }
@@ -291,27 +368,16 @@ export const PromotionModal: FC<PromotionModalProps> = ({
       <div className="promo-modal-dialog promo-modal-dialog-lg">
         <div className="promo-modal-header">
           <h3>
-            <Tag className="w-5 h-5 text-teal-700" />
-            <span>
-              {editingPromo
-                ? "Chỉnh sửa chương trình khuyến mãi"
-                : "Tạo mới chương trình khuyến mãi"}
-            </span>
+            {editingPromo
+              ? "Chỉnh sửa chương trình khuyến mãi"
+              : "Tạo chương trình khuyến mãi"}
           </h3>
-          <button onClick={onClose} className="promo-modal-close" title="Đóng">
-            <X className="w-5 h-5" />
+          <button type="button" onClick={onClose} className="promo-modal-close" title="Đóng" aria-label="Đóng">
+            <X size={18} />
           </button>
         </div>
 
-        <form
-          onSubmit={handleSubmit}
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            overflow: "hidden",
-            flex: 1,
-          }}
-        >
+        <form onSubmit={handleSubmit} className="promo-modal-form">
           <div className="promo-modal-body">
             {validationErrors.length > 0 && (
               <div role="alert" className="promo-validation-summary">
@@ -332,6 +398,7 @@ export const PromotionModal: FC<PromotionModalProps> = ({
                   value={code}
                   onChange={(e) => setCode(e.target.value)}
                   className="form-input font-mono font-bold"
+                  disabled={Boolean(editingPromo)}
                   required
                 />
               </div>
@@ -425,39 +492,33 @@ export const PromotionModal: FC<PromotionModalProps> = ({
                 <label className="form-label">Ngân sách tối đa (VNĐ)</label>
                 <input
                   type="number"
-                  value={budgetLimit || ""}
+                  value={budgetLimit ?? ""}
                   onChange={(e) =>
                     setBudgetLimit(
-                      e.target.value ? Number(e.target.value) : undefined,
+                      e.target.value === "" ? undefined : Number(e.target.value),
                     )
                   }
-                  placeholder="Không giới hạn"
+                  placeholder="Để trống nếu không giới hạn"
                   className="form-input"
                 />
-                <span className="text-xs text-slate-500 mt-1 block">
-                  Tổng ngân sách chiết khấu toàn chiến dịch (để trống = không giới hạn kinh phí).
-                </span>
                 {editingPromo && (
-                  <div
-                    style={{
-                      marginTop: 8,
-                      padding: '8px 12px',
-                      backgroundColor: '#f8fafc',
-                      border: '1px solid #e2e8f0',
-                      borderRadius: 6,
-                      fontSize: 12,
-                    }}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', color: '#475569' }}>
-                      <span>Đã giải ngân thực tế:</span>
-                      <strong style={{ color: '#0f766e' }}>
+                  <div className="promo-budget-summary">
+                    <div className="promo-budget-summary-row">
+                      <span>Đã giải ngân thực tế</span>
+                      <strong className="promo-budget-used">
                         {editingPromo.totalDiscountGiven.toLocaleString('vi-VN')} đ ({editingPromo.usageCount} lượt)
                       </strong>
                     </div>
                     {budgetLimit && budgetLimit > 0 && (
-                      <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4, color: '#475569' }}>
-                        <span>Ngân sách còn lại:</span>
-                        <strong style={{ color: budgetLimit - editingPromo.totalDiscountGiven <= 0 ? '#dc2626' : '#16a34a' }}>
+                      <div className="promo-budget-summary-row">
+                        <span>Ngân sách còn lại</span>
+                        <strong
+                          className={
+                            budgetLimit - editingPromo.totalDiscountGiven <= 0
+                              ? 'promo-budget-empty'
+                              : 'promo-budget-left'
+                          }
+                        >
                           {Math.max(0, budgetLimit - editingPromo.totalDiscountGiven).toLocaleString('vi-VN')} đ
                           {budgetLimit - editingPromo.totalDiscountGiven <= 0 && ' (Hết ngân sách)'}
                         </strong>
@@ -469,52 +530,46 @@ export const PromotionModal: FC<PromotionModalProps> = ({
             </div>
 
             <div className="form-group">
-              <label className="form-label">Mô tả / Thể lệ tóm tắt</label>
+              <label className="form-label">Mô tả / Thể lệ</label>
               <textarea
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="Ghi chú chi tiết điều kiện áp dụng tại quầy..."
+                placeholder="Ghi chú điều kiện áp dụng tại quầy..."
                 rows={2}
                 className="form-textarea"
               />
             </div>
 
             {/* Cấu hình các bậc thang điều kiện */}
-            <div style={{ marginTop: 12 }}>
-              <div className="flex items-center justify-between mb-2">
-                <h4 className="text-sm font-bold text-teal-800 m-0">
-                  {type === "PRODUCT_DISCOUNT" ? "Danh sách sản phẩm giảm giá" : "Thiết lập bậc thang khuyến mãi & Quà tặng"}
+            <div className="promo-modal-section">
+              <div className="promo-modal-section-head">
+                <h4>
+                  {type === "PRODUCT_DISCOUNT" ? "Sản phẩm giảm giá" : "Bậc khuyến mãi"}
                 </h4>
                 <button
                   type="button"
                   onClick={handleAddTier}
-                  className="btn-secondary-pill text-xs py-1 px-3"
+                  className="promo-btn-secondary promo-btn-sm"
                 >
-                  <Plus className="w-3.5 h-3.5" />
+                  <Plus size={13} />
                   <span>{type === "PRODUCT_DISCOUNT" ? "Thêm sản phẩm" : "Thêm bậc"}</span>
                 </button>
               </div>
 
               <div className="modal-tiers-list">
                 {tiers.map((tier, idx) => (
-                  <div key={tier.id} className="modal-tier-row">
-                    {type !== "PRODUCT_DISCOUNT" && <span className="modal-tier-badge">
-                      Bậc {tier.tierLevel}
-                    </span>}
+                  <div
+                    key={tier.id}
+                    className={`modal-tier-row ${type === "BUY_X_GET_Y" ? "is-buy-gift" : ""}`}
+                  >
+                    {type !== "PRODUCT_DISCOUNT" && (
+                      <span className="modal-tier-badge">Bậc {tier.tierLevel}</span>
+                    )}
 
                     {type === "ORDER_DISCOUNT" && (
                       <>
-                        <div style={{ flex: 1 }}>
-                          <label
-                            style={{
-                              display: "block",
-                              color: "#64748b",
-                              fontSize: "0.74rem",
-                              marginBottom: 2,
-                            }}
-                          >
-                            Đơn từ (đ)
-                          </label>
+                        <div className="promo-tier-field" style={{ flex: 1 }}>
+                          <label className="promo-tier-label">Đơn từ (đ)</label>
                           <input
                             type="number"
                             value={tier.minOrderValue || ""}
@@ -526,20 +581,10 @@ export const PromotionModal: FC<PromotionModalProps> = ({
                               )
                             }
                             className="form-input"
-                            style={{ padding: "6px 8px", fontSize: "0.8rem" }}
                           />
                         </div>
-                        <div style={{ width: 100 }}>
-                          <label
-                            style={{
-                              display: "block",
-                              color: "#64748b",
-                              fontSize: "0.74rem",
-                              marginBottom: 2,
-                            }}
-                          >
-                            Loại giảm
-                          </label>
+                        <div className="promo-tier-field" style={{ width: 96 }}>
+                          <label className="promo-tier-label">Loại giảm</label>
                           <select
                             value={tier.discountType}
                             onChange={(e) =>
@@ -550,23 +595,13 @@ export const PromotionModal: FC<PromotionModalProps> = ({
                               )
                             }
                             className="form-select-control"
-                            style={{ padding: "6px 8px", fontSize: "0.8rem" }}
                           >
                             <option value="PERCENT">%</option>
                             <option value="FIXED_AMOUNT">VNĐ</option>
                           </select>
                         </div>
-                        <div style={{ width: 90 }}>
-                          <label
-                            style={{
-                              display: "block",
-                              color: "#64748b",
-                              fontSize: "0.74rem",
-                              marginBottom: 2,
-                            }}
-                          >
-                            Mức giảm
-                          </label>
+                        <div className="promo-tier-field" style={{ width: 96 }}>
+                          <label className="promo-tier-label">Mức giảm</label>
                           <input
                             type="number"
                             value={tier.discountValue}
@@ -578,21 +613,11 @@ export const PromotionModal: FC<PromotionModalProps> = ({
                               )
                             }
                             className="form-input"
-                            style={{ padding: "6px 8px", fontSize: "0.8rem" }}
                           />
                         </div>
                         {tier.discountType === "PERCENT" && (
-                          <div style={{ flex: 1 }}>
-                            <label
-                              style={{
-                                display: "block",
-                                color: "#64748b",
-                                fontSize: "0.74rem",
-                                marginBottom: 2,
-                              }}
-                            >
-                              Giảm tối đa (đ)
-                            </label>
+                          <div className="promo-tier-field" style={{ flex: 1 }}>
+                            <label className="promo-tier-label">Giảm tối đa (đ)</label>
                             <input
                               type="number"
                               value={tier.maxDiscount || ""}
@@ -604,7 +629,6 @@ export const PromotionModal: FC<PromotionModalProps> = ({
                                 )
                               }
                               className="form-input"
-                              style={{ padding: "6px 8px", fontSize: "0.8rem" }}
                             />
                           </div>
                         )}
@@ -613,30 +637,12 @@ export const PromotionModal: FC<PromotionModalProps> = ({
 
                     {type === "BUY_X_GET_Y" && (
                       <div className="promotion-buy-gift-grid">
-                        <div style={{ flex: 2, minWidth: 190 }}>
-                          <label
-                            style={{
-                              display: "block",
-                              color: "#64748b",
-                              fontSize: "0.74rem",
-                              marginBottom: 2,
-                            }}
-                          >
-                            Sản phẩm mua (X)
-                          </label>
+                        <div className="promo-tier-field">
+                          <label className="promo-tier-label">Sản phẩm mua (X)</label>
                           <ProductPicker products={availableProducts} value={tier.buyProductId} selectedName={tier.buyProductName} optional onChange={(p) => handleUpdateTier(idx, { buyProductId: p?.id, buyProductName: p?.name, buyUnit: p?.baseUnit || "Cái" })} />
                         </div>
-                        <div style={{ width: 75 }}>
-                          <label
-                            style={{
-                              display: "block",
-                              color: "#64748b",
-                              fontSize: "0.74rem",
-                              marginBottom: 2,
-                            }}
-                          >
-                            Mua SL (X)
-                          </label>
+                        <div className="promo-tier-field">
+                          <label className="promo-tier-label">Mua SL (X)</label>
                           <input
                             type="number"
                             min={1}
@@ -649,33 +655,14 @@ export const PromotionModal: FC<PromotionModalProps> = ({
                               )
                             }
                             className="form-input"
-                            style={{ padding: "6px 8px", fontSize: "0.8rem" }}
                           />
                         </div>
-                        <div style={{ width: 105 }}>
-                          <label
-                            style={{
-                              display: "block",
-                              color: "#64748b",
-                              fontSize: "0.74rem",
-                              marginBottom: 2,
-                            }}
-                          >
-                            Đơn vị mua (X)
-                          </label>
+                        <div className="promo-tier-field">
+                          <label className="promo-tier-label">Đơn vị mua (X)</label>
                           <ProductUnitPicker productId={tier.buyProductId} baseUnit={availableProducts.find(p => p.id === tier.buyProductId)?.baseUnit} value={tier.buyUnit} onChange={unit => handleUpdateTier(idx, "buyUnit", unit)} />
                         </div>
-                        <div style={{ flex: 2, minWidth: 200 }}>
-                          <label
-                            style={{
-                              display: "block",
-                              color: "#64748b",
-                              fontSize: "0.74rem",
-                              marginBottom: 2,
-                            }}
-                          >
-                            Sản phẩm quà tặng (Y)
-                          </label>
+                        <div className="promo-tier-field">
+                          <label className="promo-tier-label">Sản phẩm quà tặng (Y)</label>
                           <ProductPicker products={availableProducts} value={tier.giftProductId} selectedName={tier.giftProductName} onChange={(p) => handleUpdateTier(idx, { giftProductId: p?.id, giftProductName: p?.name, giftUnit: p?.baseUnit || "Cái", giftProductSku: p?.productCode })} />
                           {(!tier.giftProductId || !availableProducts.some((p) => p.id === tier.giftProductId)) && (
                             <input
@@ -689,35 +676,16 @@ export const PromotionModal: FC<PromotionModalProps> = ({
                                 )
                               }
                               placeholder="Hoặc nhập tên quà tặng..."
-                              className="form-input"
-                              style={{ padding: "4px 8px", fontSize: "0.75rem", marginTop: 4 }}
+                              className="form-input promo-tier-gift-fallback"
                             />
                           )}
                         </div>
-                        <div style={{ width: 110 }}>
-                          <label
-                            style={{
-                              display: "block",
-                              color: "#64748b",
-                              fontSize: "0.74rem",
-                              marginBottom: 2,
-                            }}
-                          >
-                            Đơn vị tặng (Y)
-                          </label>
+                        <div className="promo-tier-field">
+                          <label className="promo-tier-label">Đơn vị tặng (Y)</label>
                           <ProductUnitPicker productId={tier.giftProductId} baseUnit={availableProducts.find(p => p.id === tier.giftProductId)?.baseUnit} value={tier.giftUnit} onChange={unit => handleUpdateTier(idx, "giftUnit", unit)} />
                         </div>
-                        <div style={{ width: 75 }}>
-                          <label
-                            style={{
-                              display: "block",
-                              color: "#64748b",
-                              fontSize: "0.74rem",
-                              marginBottom: 2,
-                            }}
-                          >
-                            SL Tặng
-                          </label>
+                        <div className="promo-tier-field">
+                          <label className="promo-tier-label">SL tặng</label>
                           <input
                             type="number"
                             min={1}
@@ -730,7 +698,6 @@ export const PromotionModal: FC<PromotionModalProps> = ({
                               )
                             }
                             className="form-input"
-                            style={{ padding: "6px 8px", fontSize: "0.8rem" }}
                           />
                         </div>
                       </div>
@@ -738,21 +705,12 @@ export const PromotionModal: FC<PromotionModalProps> = ({
 
                     {type === "PRODUCT_DISCOUNT" && (
                       <>
-                        <div style={{ flex: 2 }}>
-                          <label className="form-label">Sản phẩm áp dụng</label>
+                        <div className="promo-tier-field" style={{ flex: 2 }}>
+                          <label className="promo-tier-label">Sản phẩm áp dụng</label>
                           <ProductPicker products={availableProducts} value={tier.buyProductId} selectedName={tier.buyProductName} onChange={(p) => handleUpdateTier(idx, { buyProductId: p?.id, buyProductName: p?.name })} />
                         </div>
-                        <div style={{ width: 100 }}>
-                          <label
-                            style={{
-                              display: "block",
-                              color: "#64748b",
-                              fontSize: "0.74rem",
-                              marginBottom: 2,
-                            }}
-                          >
-                            Loại giảm
-                          </label>
+                        <div className="promo-tier-field" style={{ width: 96 }}>
+                          <label className="promo-tier-label">Loại giảm</label>
                           <select
                             value={tier.discountType}
                             onChange={(e) =>
@@ -763,23 +721,13 @@ export const PromotionModal: FC<PromotionModalProps> = ({
                               )
                             }
                             className="form-select-control"
-                            style={{ padding: "6px 8px", fontSize: "0.8rem" }}
                           >
                             <option value="PERCENT">%</option>
                             <option value="FIXED_AMOUNT">VNĐ</option>
                           </select>
                         </div>
-                        <div style={{ flex: 1 }}>
-                          <label
-                            style={{
-                              display: "block",
-                              color: "#64748b",
-                              fontSize: "0.74rem",
-                              marginBottom: 2,
-                            }}
-                          >
-                            Giá trị giảm
-                          </label>
+                        <div className="promo-tier-field" style={{ flex: 1 }}>
+                          <label className="promo-tier-label">Giá trị giảm</label>
                           <input
                             type="number"
                             value={tier.discountValue}
@@ -791,7 +739,6 @@ export const PromotionModal: FC<PromotionModalProps> = ({
                               )
                             }
                             className="form-input"
-                            style={{ padding: "6px 8px", fontSize: "0.8rem" }}
                           />
                         </div>
                       </>
@@ -801,11 +748,11 @@ export const PromotionModal: FC<PromotionModalProps> = ({
                       <button
                         type="button"
                         onClick={() => handleRemoveTier(idx)}
-                        className="btn-table-icon btn-danger-icon"
-                        style={{ marginTop: 16 }}
+                        className="btn-table-icon btn-danger-icon promo-tier-remove-btn"
                         title="Xóa bậc này"
+                        aria-label="Xóa bậc này"
                       >
-                        <Trash2 size={13} />
+                        <Trash2 size={14} />
                       </button>
                     )}
                   </div>
@@ -818,12 +765,13 @@ export const PromotionModal: FC<PromotionModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="btn-secondary-pill"
+              className="promo-btn-secondary"
+              disabled={isSubmitting}
             >
-              Hủy bỏ
+              Hủy
             </button>
-            <button type="submit" disabled={isSubmitting} className="btn-primary-pill">
-              {isSubmitting ? "Đang lưu..." : editingPromo ? "Lưu thay đổi" : "Kích hoạt CTKM"}
+            <button type="submit" disabled={isSubmitting} className="promo-btn-primary">
+              {isSubmitting ? "Đang lưu..." : editingPromo ? "Lưu thay đổi" : "Tạo chương trình"}
             </button>
           </div>
         </form>
