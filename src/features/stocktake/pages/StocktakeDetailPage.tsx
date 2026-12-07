@@ -3,17 +3,16 @@ import type { FC } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import {
   ArrowLeft,
+  Check,
   CheckCircle2,
   Edit3,
   Printer,
-  Building2,
   UserCheck,
   AlertTriangle,
   BarChart3,
 } from 'lucide-react';
 import { AdminToast, type ToastState } from '../../admin/components';
 import { stocktakeApi } from '../api/stocktakeApi';
-import { stocktakeStatusBadge } from './StocktakeListPage';
 import type { StocktakeDetail } from '../types/stocktake.types';
 import { formatStocktakeBatchCode } from '../utils/stocktakeLotExpand';
 import '../../purchase-order/purchase-order.css';
@@ -120,12 +119,11 @@ export const StocktakeDetailPage: FC<{ defaultRole?: 'store_owner' | 'employee' 
     );
   }
 
-  const badge = stocktakeStatusBadge(detail.status);
   const isDraft = detail.status === 'DRAFT';
 
   const steps = [
-    { key: 'DRAFT', label: '1. Lập phiếu & Đếm thực tế (Bản nháp)' },
-    { key: 'COMPLETED', label: '2. Hoàn thành & Cân bằng tồn kho' },
+    { key: 'DRAFT', label: '1. Lập phiếu & Đếm thực tế' },
+    { key: 'COMPLETED', label: '2. Hoàn thành' },
   ];
   const currentStepIdx = detail.status === 'COMPLETED' ? 1 : 0;
 
@@ -161,7 +159,8 @@ export const StocktakeDetailPage: FC<{ defaultRole?: 'store_owner' | 'employee' 
             type="button"
             className="po-btn po-btn-secondary"
             onClick={() => navigate(basePath)}
-            style={{ width: 36, height: 36, padding: 0, justifyContent: 'center', borderRadius: 9999 }}
+            style={{ width: 34, height: 34, padding: 0, justifyContent: 'center', borderRadius: 8 }}
+            title="Quay lại danh sách phiếu kiểm kê"
           >
             <ArrowLeft size={16} />
           </button>
@@ -178,24 +177,9 @@ export const StocktakeDetailPage: FC<{ defaultRole?: 'store_owner' | 'employee' 
               >
                 {detail.code}
               </h1>
-              <span
-                style={{
-                  display: 'inline-block',
-                  padding: '3px 12px',
-                  borderRadius: 9999,
-                  fontSize: 12,
-                  fontWeight: 700,
-                  backgroundColor: badge.bg,
-                  color: badge.color,
-                  border: `1px solid ${badge.border}`,
-                }}
-              >
-                {badge.label}
-              </span>
             </div>
             <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
-              Chi nhánh: <b>{detail.branchName}</b> · Ngày tạo:{' '}
-              {new Date(detail.createdAt).toLocaleString('vi-VN')}
+              Ngày tạo: {new Date(detail.createdAt).toLocaleString('vi-VN')}
             </div>
           </div>
         </div>
@@ -205,7 +189,7 @@ export const StocktakeDetailPage: FC<{ defaultRole?: 'store_owner' | 'employee' 
           <button
             type="button"
             className="po-btn po-btn-secondary"
-            style={{ borderRadius: 9999 }}
+            style={{ borderRadius: 8, height: 34 }}
             onClick={() => window.print()}
           >
             <Printer size={14} />
@@ -217,7 +201,7 @@ export const StocktakeDetailPage: FC<{ defaultRole?: 'store_owner' | 'employee' 
               <button
                 type="button"
                 className="po-btn po-btn-secondary"
-                style={{ borderRadius: 9999 }}
+                style={{ borderRadius: 8, height: 34 }}
                 onClick={() => navigate(`${basePath}/${detail.id}/edit`)}
               >
                 <Edit3 size={14} />
@@ -226,7 +210,7 @@ export const StocktakeDetailPage: FC<{ defaultRole?: 'store_owner' | 'employee' 
               <button
                 type="button"
                 className="po-btn po-btn-primary"
-                style={{ backgroundColor: '#0066ff', borderRadius: 9999 }}
+                style={{ backgroundColor: 'var(--blue-primary, #0f766e)', borderRadius: 8, height: 34 }}
                 disabled={isCompleting}
                 onClick={() => void handleCompleteStocktake()}
               >
@@ -262,9 +246,10 @@ export const StocktakeDetailPage: FC<{ defaultRole?: 'store_owner' | 'employee' 
       <div
         style={{
           backgroundColor: '#ffffff',
-          border: '1px solid #e5edf8',
-          borderRadius: 20,
-          padding: '12px 20px',
+          border: '1px solid #e2e8f0',
+          borderRadius: 8,
+          boxShadow: '0 1px 2px rgba(0, 0, 0, 0.03)',
+          padding: '10px 16px',
           marginBottom: 12,
           display: 'flex',
           alignItems: 'center',
@@ -273,42 +258,51 @@ export const StocktakeDetailPage: FC<{ defaultRole?: 'store_owner' | 'employee' 
       >
         {steps.map((st, idx) => {
           const isDone = currentStepIdx >= idx;
+          const isLast = idx === steps.length - 1;
           return (
-            <div key={st.key} style={{ display: 'flex', alignItems: 'center', flex: 1 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <div
+              key={st.key}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                flex: isLast ? '0 0 auto' : 1,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, whiteSpace: 'nowrap' }}>
                 <div
                   style={{
-                    width: 26,
-                    height: 26,
+                    width: 24,
+                    height: 24,
                     borderRadius: 9999,
-                    backgroundColor: isDone ? '#0066ff' : '#e2e8f0',
+                    backgroundColor: isDone ? 'var(--blue-primary, #0f766e)' : '#e2e8f0',
                     color: isDone ? '#ffffff' : '#64748b',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
                     fontSize: 12,
                     fontWeight: 700,
+                    flexShrink: 0,
                   }}
                 >
-                  {isDone ? '✓' : idx + 1}
+                  {isDone ? <Check size={13} strokeWidth={2.5} /> : idx + 1}
                 </div>
                 <span
                   style={{
-                    fontSize: 12.5,
-                    fontWeight: currentStepIdx === idx ? 700 : 500,
-                    color: isDone ? '#0066ff' : '#64748b',
+                    fontSize: 13,
+                    fontWeight: currentStepIdx === idx ? 700 : 600,
+                    color: isDone ? 'var(--blue-primary, #0f766e)' : '#64748b',
                   }}
                 >
                   {st.label}
                 </span>
               </div>
-              {idx < steps.length - 1 && (
+              {!isLast && (
                 <div
                   style={{
                     flex: 1,
                     height: 2,
-                    backgroundColor: currentStepIdx > idx ? '#0066ff' : '#e2e8f0',
-                    margin: '0 14px',
+                    backgroundColor: currentStepIdx > idx ? 'var(--blue-primary, #0f766e)' : '#e2e8f0',
+                    margin: '0 16px',
                   }}
                 />
               )}
@@ -326,22 +320,15 @@ export const StocktakeDetailPage: FC<{ defaultRole?: 'store_owner' | 'employee' 
           marginBottom: 12,
         }}
       >
-        <div style={{ background: '#fff', border: '1px solid #e5edf8', borderRadius: 20, padding: 16 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
-            <Building2 size={14} />
-            <span>Thông tin Chi nhánh</span>
-          </div>
-          <div style={{ marginTop: 8, fontSize: 14, fontWeight: 700, color: '#0f172a' }}>
-            {detail.branchName}
-          </div>
-          {detail.note && (
-            <div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>
-              Ghi chú: {detail.note}
-            </div>
-          )}
-        </div>
-
-        <div style={{ background: '#fff', border: '1px solid #e5edf8', borderRadius: 20, padding: 16 }}>
+        <div
+          style={{
+            background: '#ffffff',
+            border: '1px solid #e2e8f0',
+            borderRadius: 8,
+            boxShadow: '0 1px 2px rgba(0, 0, 0, 0.03)',
+            padding: 16,
+          }}
+        >
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
             <UserCheck size={14} />
             <span>Người lập &amp; Thời gian</span>
@@ -356,9 +343,22 @@ export const StocktakeDetailPage: FC<{ defaultRole?: 'store_owner' | 'employee' 
             Hoàn thành cân bằng:{' '}
             {detail.completedAt ? new Date(detail.completedAt).toLocaleString('vi-VN') : 'Chưa hoàn thành'}
           </div>
+          {detail.note && (
+            <div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>
+              Ghi chú: {detail.note}
+            </div>
+          )}
         </div>
 
-        <div style={{ background: '#fff', border: '1px solid #e5edf8', borderRadius: 20, padding: 16 }}>
+        <div
+          style={{
+            background: '#ffffff',
+            border: '1px solid #e2e8f0',
+            borderRadius: 8,
+            boxShadow: '0 1px 2px rgba(0, 0, 0, 0.03)',
+            padding: 16,
+          }}
+        >
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
             <BarChart3 size={14} />
             <span>Tổng hợp chênh lệch</span>
@@ -412,49 +412,15 @@ export const StocktakeDetailPage: FC<{ defaultRole?: 'store_owner' | 'employee' 
       <div
         style={{
           backgroundColor: '#ffffff',
-          border: '1px solid #e5edf8',
-          borderRadius: 20,
+          border: '1px solid #e2e8f0',
+          borderRadius: 8,
+          boxShadow: '0 1px 3px rgba(0, 0, 0, 0.05)',
           overflow: 'hidden',
           display: 'flex',
           flexDirection: 'column',
           flex: 1,
         }}
       >
-        <div
-          style={{
-            padding: '12px 16px',
-            borderBottom: '1px solid #e5edf8',
-            backgroundColor: '#f8fafc',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: 12,
-          }}
-        >
-          <div style={{ fontWeight: 700, fontSize: 14, color: '#0f172a' }}>
-            Chi tiết kiểm kê ({detail.lines.length} dòng lô hàng)
-          </div>
-          <div style={{ display: 'flex', gap: 16, fontSize: 12.5 }}>
-            <span>
-              Dòng lệch: <b style={{ color: '#ff9500' }}>{detail.discrepancyLines}</b>
-            </span>
-            <span>
-              Tổng chênh lệch:{' '}
-              <b
-                style={{
-                  fontFamily: "'JetBrains Mono', Consolas, monospace",
-                  color: detail.totalVarianceQty < 0 ? '#ff3b30' : '#0066ff',
-                }}
-              >
-                {detail.totalVarianceQty > 0
-                  ? `+${fmt(detail.totalVarianceQty)}`
-                  : fmt(detail.totalVarianceQty)}
-              </b>
-            </span>
-          </div>
-        </div>
-
         <div style={{ overflowX: 'auto', flex: 1 }}>
           <table style={{ width: '100%', minWidth: 920, borderCollapse: 'collapse', fontSize: 12.5 }}>
             <thead>

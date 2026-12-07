@@ -102,6 +102,9 @@ describe('SubscriptionPlanDetailPage', () => {
     });
 
     expect(screen.getByText('Siêu Thị Hòa Lạc')).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Dung lượng lưu trữ/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Chu kỳ sao lưu/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Tính năng của gói/i)).not.toBeInTheDocument();
     expect(screen.getByText('Đã khóa')).toBeInTheDocument();
     expect(screen.getByText('Tạp Hóa Mới Đăng Ký')).toBeInTheDocument();
     expect(screen.getByText('Chờ kích hoạt')).toBeInTheDocument();

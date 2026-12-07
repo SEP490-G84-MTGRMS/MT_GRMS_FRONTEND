@@ -191,7 +191,7 @@ export const WalletLedgerTab: FC<WalletLedgerTabProps> = ({
               alignItems: 'center',
               gap: 6,
               padding: '9px 18px',
-              borderRadius: 'var(--radius-pill)',
+              borderRadius: 8,
               backgroundColor: 'var(--blue-primary)',
               color: '#FFFFFF',
               border: 'none',
@@ -334,7 +334,7 @@ export const WalletLedgerTab: FC<WalletLedgerTabProps> = ({
                 }}
                 style={{
                   padding: '5px 12px',
-                  borderRadius: 'var(--radius-pill)',
+                  borderRadius: 8,
                   border: isSelected ? '1.5px solid var(--blue-primary)' : '1px solid #CBD5E1',
                   backgroundColor: isSelected ? 'var(--blue-light)' : '#FFFFFF',
                   color: isSelected ? 'var(--blue-primary)' : '#475569',
@@ -357,7 +357,7 @@ export const WalletLedgerTab: FC<WalletLedgerTabProps> = ({
               alignItems: 'center',
               gap: 5,
               padding: '5px 12px',
-              borderRadius: 'var(--radius-pill)',
+              borderRadius: 8,
               border: '1px solid #CBD5E1',
               backgroundColor: '#FFFFFF',
               color: '#475569',
@@ -386,7 +386,7 @@ export const WalletLedgerTab: FC<WalletLedgerTabProps> = ({
                 <th className="so-list-th" style={{ position: 'sticky', top: 0, zIndex: 10 }}>Nội dung mô tả</th>
                 <th className="so-list-th" style={{ width: 150, textAlign: 'right', position: 'sticky', top: 0, zIndex: 10 }}>Số tiền biến động</th>
                 <th className="so-list-th" style={{ width: 150, textAlign: 'right', position: 'sticky', top: 0, zIndex: 10 }}>Số dư sau GD</th>
-                <th className="so-list-th" style={{ width: 120, textAlign: 'center', position: 'sticky', top: 0, zIndex: 10 }}>Phương thức</th>
+                <th className="so-list-th" style={{ width: 150, textAlign: 'center', position: 'sticky', top: 0, zIndex: 10 }}>Phương thức</th>
                 <th className="so-list-th" style={{ width: 130, textAlign: 'center', position: 'sticky', top: 0, zIndex: 10 }}>Trạng thái</th>
               </tr>
             </thead>
@@ -449,12 +449,13 @@ export const WalletLedgerTab: FC<WalletLedgerTabProps> = ({
                           style={{
                             display: 'inline-block',
                             padding: '2px 10px',
-                            borderRadius: 9999,
+                            borderRadius: 6,
                             fontSize: 11.5,
                             fontWeight: 600,
                             backgroundColor: isVietQr ? '#f0fdfa' : '#f8fafc',
                             color: isVietQr ? '#0f766e' : '#334155',
                             border: isVietQr ? '1px solid #ccfbf1' : '1px solid #e2e8f0',
+                            whiteSpace: 'nowrap',
                           }}
                         >
                           {methodLabel}
@@ -467,12 +468,13 @@ export const WalletLedgerTab: FC<WalletLedgerTabProps> = ({
                             alignItems: 'center',
                             justifyContent: 'center',
                             padding: '3px 10px',
-                            borderRadius: 9999,
+                            borderRadius: 6,
                             fontSize: 11.5,
                             fontWeight: 600,
                             backgroundColor: statusCfg.bg,
                             color: statusCfg.color,
                             border: `1px solid ${statusCfg.border}`,
+                            whiteSpace: 'nowrap',
                           }}
                         >
                           {statusCfg.label}

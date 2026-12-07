@@ -16,7 +16,7 @@ import {
   validatePlanQuotas,
 } from "../../features/admin/utils/planValidation";
 import { planApi, mapBackendPlanToFrontend } from "../../features/admin/api";
-import { Loader2, ArrowLeft, Layers, Save, RotateCcw, Building2, SlidersHorizontal, Settings2 } from "lucide-react";
+import { Loader2, ArrowLeft, Layers, Save, RotateCcw, Building2, SlidersHorizontal } from "lucide-react";
 import { PlanTenantsCard } from "../../features/admin/components/subscriptions/details/PlanTenantsCard";
 
 export const SubscriptionPlanDetailPage: React.FC = () => {
@@ -264,15 +264,6 @@ export const SubscriptionPlanDetailPage: React.FC = () => {
     }
   };
 
-  const featureLabels: Record<keyof PlanFeatureConfig, string> = {
-    barcodeScanning: "Quét mã vạch bán hàng",
-    fefoExpiryAlert: "Cảnh báo hạn sử dụng FEFO",
-    multiUnitConversion: "Quy đổi đơn vị tính",
-    vietQrDynamic: "Thanh toán VietQR",
-    debtZaloBook: "Sổ nợ và nhắc nợ Zalo",
-    financialReporting: "Báo cáo tài chính",
-  };
-
   return (
     <div className="admin-plans plan-profile">
       <button type="button" className="plan-profile-back" onClick={() => navigate("/admin/subscriptions")}><ArrowLeft size={16} />Danh sách gói dịch vụ</button>
@@ -314,20 +305,10 @@ export const SubscriptionPlanDetailPage: React.FC = () => {
                 <label>Số chi nhánh<input type="number" min={-1} max={2147483647} step={1} required value={quotas.maxBranches} onChange={(event) => setQuotas({ ...quotas, maxBranches: Number(event.target.value) })} aria-invalid={Boolean(errors.maxBranches)} /></label>
                 <label>Tài khoản nhân viên<input type="number" min={-1} max={2147483647} step={1} required value={quotas.maxEmployees} onChange={(event) => setQuotas({ ...quotas, maxEmployees: Number(event.target.value) })} aria-invalid={Boolean(errors.maxEmployees)} /></label>
                 <p className="plan-profile-hint is-full">Nhập -1 cho hạn mức không giới hạn chi nhánh hoặc nhân viên.</p>
-                <label>Dung lượng lưu trữ (GB)<input type="number" min={1} max={2147483647} step={1} required value={quotas.maxStorageGb} onChange={(event) => setQuotas({ ...quotas, maxStorageGb: Number(event.target.value) })} aria-invalid={Boolean(errors.maxStorageGb)} /></label>
-                <label>Chu kỳ sao lưu<select value={quotas.backupFrequency} onChange={(event) => setQuotas({ ...quotas, backupFrequency: event.target.value as PlanQuotaConfig["backupFrequency"] })}><option value="Hourly">Hàng giờ</option><option value="Daily">Hàng ngày</option><option value="Weekly">Hàng tuần</option></select></label>
               </div>
               <dl className="plan-profile-record"><div><dt>Ngày khởi tạo</dt><dd>{new Date(currentPlan.createdAt).toLocaleDateString("vi-VN")}</dd></div><div><dt>Mã định danh</dt><dd>{currentPlan.id}</dd></div></dl>
             </section>
           </div>
-          <section className="plan-profile-card plan-profile-features">
-            <h2><Settings2 size={18} />Tính năng của gói</h2>
-            <div className="plan-profile-feature-grid">
-              {(Object.keys(featureLabels) as (keyof PlanFeatureConfig)[]).map((key) => (
-                <label className="plan-profile-feature" key={key}><span>{featureLabels[key]}</span><input type="checkbox" role="switch" checked={features[key]} onChange={(event) => setFeatures({ ...features, [key]: event.target.checked })} /><span className="plan-profile-switch" aria-hidden="true" /></label>
-              ))}
-            </div>
-          </section>
         </fieldset>
       </form>
       <div className="plan-profile-tenants"><PlanTenantsCard plan={currentPlan} /></div>

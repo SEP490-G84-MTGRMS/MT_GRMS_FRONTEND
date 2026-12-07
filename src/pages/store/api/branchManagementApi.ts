@@ -38,25 +38,6 @@ export interface BranchItemResponse {
   createdAt: string;
 }
 
-export interface BranchEmployeeSummaryItem {
-  id: string;
-  employeeCode: string;
-  fullName: string;
-  phone: string;
-  status: string;
-  startDate?: string;
-}
-
-export interface BranchProductSummaryItem {
-  productId: string;
-  sku: string;
-  barcode?: string;
-  productName: string;
-  unit: string;
-  sellingPrice: number;
-  status: string;
-}
-
 export interface BranchDetailResponse {
   id: string;
   code: string;
@@ -68,15 +49,6 @@ export interface BranchDetailResponse {
   isHeadquarter: boolean;
   status: string;
   createdAt: string;
-  totalProducts: number;
-  totalStock: number;
-  lowStockCount: number;
-  totalEmployees: number;
-  activeEmployees: number;
-  pendingOrdersCount: number;
-  lastOrderDate?: string;
-  recentEmployees: BranchEmployeeSummaryItem[];
-  recentProducts: BranchProductSummaryItem[];
 }
 
 export interface CreateBranchPayload {

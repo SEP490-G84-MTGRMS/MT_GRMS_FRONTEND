@@ -68,7 +68,7 @@ export const StoreInfoTab: FC<StoreInfoTabProps> = ({ storeInfo, onUpdateStoreIn
   return (
     <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 14 }}>
       {toastMessage && (
-        <div role="status" style={{ position: 'fixed', bottom: 24, right: 24, zIndex: 1000, background: toastMessage.type === 'success' ? '#0F172A' : '#7F1D1D', color: '#fff', padding: '12px 20px', borderRadius: 'var(--radius-pill)', display: 'flex', alignItems: 'center', gap: 10 }}>
+        <div role="status" style={{ position: 'fixed', bottom: 24, right: 24, zIndex: 1000, background: toastMessage.type === 'success' ? '#0F172A' : '#7F1D1D', color: '#fff', padding: '12px 20px', borderRadius: 8, display: 'flex', alignItems: 'center', gap: 10 }}>
           {toastMessage.type === 'success' ? <CheckCircle2 size={18} /> : <AlertCircle size={18} />}
           {toastMessage.text}
         </div>
@@ -119,7 +119,7 @@ export const StoreInfoTab: FC<StoreInfoTabProps> = ({ storeInfo, onUpdateStoreIn
                   boxSizing: 'border-box',
                   padding: '10px 14px',
                   border: `1px solid ${fieldErrors[key] ? '#DC2626' : '#CBD5E1'}`,
-                  borderRadius: 'var(--radius-pill)',
+                  borderRadius: 8,
                   fontSize: 14,
                   fontWeight: 400,
                 }}
@@ -142,7 +142,7 @@ export const StoreInfoTab: FC<StoreInfoTabProps> = ({ storeInfo, onUpdateStoreIn
               gap: 8,
               padding: '10px 24px',
               border: 'none',
-              borderRadius: 'var(--radius-pill)',
+              borderRadius: 8,
               background: 'var(--blue-primary)',
               color: '#fff',
               fontWeight: 700,

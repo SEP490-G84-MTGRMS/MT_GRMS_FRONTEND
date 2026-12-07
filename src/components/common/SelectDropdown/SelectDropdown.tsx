@@ -1,4 +1,5 @@
-import { useState, useRef, useEffect, type FC } from 'react';
+import { useState, useRef, useEffect, useCallback, type FC, type CSSProperties } from 'react';
+import { createPortal } from 'react-dom';
 import { ChevronDown, Check } from 'lucide-react';
 import './SelectDropdown.css';
 
@@ -14,14 +15,19 @@ export interface SelectDropdownProps {
   options: readonly SelectDropdownOption[];
   onChange: (value: string) => void;
   minWidth?: number;
+  menuMinWidth?: number;
   direction?: 'down' | 'up';
   compact?: boolean;
   fullWidth?: boolean;
+  active?: boolean;
+  portal?: boolean;
   disabled?: boolean;
+  triggerStyle?: CSSProperties;
+  triggerClassName?: string;
 }
 
 /**
- * Shared accessible dropdown component replacing native <select> across toolbars and modals.
+ * Shared accessible dropdown component replacing native <select> across toolbars, tables, and modals.
  */
 export const SelectDropdown: FC<SelectDropdownProps> = ({
   id,
@@ -30,19 +36,66 @@ export const SelectDropdown: FC<SelectDropdownProps> = ({
   options,
   onChange,
   minWidth,
+  menuMinWidth,
   direction = 'down',
   compact = false,
   fullWidth = false,
+  active = false,
+  portal = false,
   disabled = false,
+  triggerStyle,
+  triggerClassName = '',
 }) => {
   const [isOpen, setIsOpen] = useState(false);
+  const [portalStyle, setPortalStyle] = useState<CSSProperties | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  const updatePortalPosition = useCallback(() => {
+    const el = rootRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const viewportW = window.innerWidth;
+    const viewportH = window.innerHeight;
+    const margin = 8;
+    const gap = 4;
+    const desiredMinW = Math.max(menuMinWidth ?? 120, rect.width);
+    const clampedLeft = Math.max(margin, Math.min(rect.left, viewportW - desiredMinW - margin));
+    const spaceBelow = viewportH - rect.bottom - margin;
+    const spaceAbove = rect.top - margin;
+    const openUpward = direction === 'up' || (spaceBelow < 160 && spaceAbove > spaceBelow);
+    const availableH = Math.max(100, Math.min(260, (openUpward ? spaceAbove : spaceBelow) - gap));
+
+    setPortalStyle({
+      position: 'fixed',
+      left: clampedLeft,
+      top: openUpward ? 'auto' : rect.bottom + gap,
+      bottom: openUpward ? viewportH - rect.top + gap : 'auto',
+      minWidth: desiredMinW,
+      maxWidth: viewportW - margin * 2,
+      maxHeight: availableH,
+      overflowY: 'auto',
+      zIndex: 10050,
+    });
+  }, [direction, menuMinWidth]);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      setPortalStyle(null);
+      return;
+    }
+
+    if (portal) {
+      updatePortalPosition();
+    }
 
     const handleOutside = (event: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(event.target as Node)) {
+      const target = event.target as Node;
+      if (
+        rootRef.current &&
+        !rootRef.current.contains(target) &&
+        (!menuRef.current || !menuRef.current.contains(target))
+      ) {
         setIsOpen(false);
       }
     };
@@ -52,13 +105,56 @@ export const SelectDropdown: FC<SelectDropdownProps> = ({
 
     document.addEventListener('mousedown', handleOutside);
     document.addEventListener('keydown', handleKeyDown);
+    if (portal) {
+      window.addEventListener('resize', updatePortalPosition);
+      window.addEventListener('scroll', updatePortalPosition, true);
+    }
     return () => {
       document.removeEventListener('mousedown', handleOutside);
       document.removeEventListener('keydown', handleKeyDown);
+      if (portal) {
+        window.removeEventListener('resize', updatePortalPosition);
+        window.removeEventListener('scroll', updatePortalPosition, true);
+      }
     };
-  }, [isOpen]);
+  }, [isOpen, portal, updatePortalPosition]);
 
   const activeOption = options.find((opt) => opt.value === value) ?? options[0];
+
+  const menuContent = (
+    <div
+      ref={menuRef}
+      role="listbox"
+      aria-label={ariaLabel}
+      style={portal ? (portalStyle ?? undefined) : menuMinWidth ? { minWidth: menuMinWidth } : undefined}
+      className={`app-select-menu${!portal && direction === 'up' ? ' app-select-menu--up' : ''}${
+        !portal && fullWidth ? ' app-select-menu--full' : ''
+      }`}
+    >
+      {options.map((opt) => {
+        const isSelected = opt.value === value;
+        return (
+          <button
+            type="button"
+            key={opt.value}
+            role="option"
+            aria-selected={isSelected}
+            className={`app-select-option${isSelected ? ' app-select-option--active' : ''}`}
+            onClick={() => {
+              onChange(opt.value);
+              setIsOpen(false);
+            }}
+          >
+            <span>{opt.label}</span>
+            {isSelected && <Check size={13} />}
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  const combinedTriggerStyle: CSSProperties | undefined =
+    minWidth || triggerStyle ? { ...(minWidth ? { minWidth } : {}), ...triggerStyle } : undefined;
 
   return (
     <div ref={rootRef} className={`app-select${fullWidth ? ' app-select--full' : ''}`}>
@@ -70,49 +166,26 @@ export const SelectDropdown: FC<SelectDropdownProps> = ({
         aria-label={ariaLabel}
         aria-expanded={isOpen}
         aria-haspopup="listbox"
-        style={minWidth ? { minWidth } : undefined}
+        title={activeOption?.label ?? ''}
+        style={combinedTriggerStyle}
         className={`app-select-trigger${compact ? ' app-select-trigger--compact' : ''}${
           fullWidth ? ' app-select-trigger--full' : ''
-        }${isOpen ? ' app-select-trigger--open' : ''}`}
+        }${active ? ' app-select-trigger--active' : ''}${
+          isOpen ? ' app-select-trigger--open' : ''
+        }${triggerClassName ? ` ${triggerClassName}` : ''}`}
         onClick={() => {
           if (!disabled) setIsOpen((prev) => !prev);
         }}
       >
         <span className="app-select-label">{activeOption?.label ?? ''}</span>
         <ChevronDown
-          size={14}
+          size={compact ? 12 : 14}
           className={`app-select-chevron${isOpen ? ' app-select-chevron--open' : ''}`}
         />
       </button>
 
       {isOpen && !disabled && (
-        <div
-          role="listbox"
-          aria-label={ariaLabel}
-          className={`app-select-menu${direction === 'up' ? ' app-select-menu--up' : ''}${
-            fullWidth ? ' app-select-menu--full' : ''
-          }`}
-        >
-          {options.map((opt) => {
-            const isSelected = opt.value === value;
-            return (
-              <button
-                type="button"
-                key={opt.value}
-                role="option"
-                aria-selected={isSelected}
-                className={`app-select-option${isSelected ? ' app-select-option--active' : ''}`}
-                onClick={() => {
-                  onChange(opt.value);
-                  setIsOpen(false);
-                }}
-              >
-                <span>{opt.label}</span>
-                {isSelected && <Check size={13} />}
-              </button>
-            );
-          })}
-        </div>
+        portal ? (portalStyle ? createPortal(menuContent, document.body) : null) : menuContent
       )}
     </div>
   );

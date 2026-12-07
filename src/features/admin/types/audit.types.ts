@@ -16,16 +16,24 @@ export type AuditTargetType = 'TENANT' | 'PLAN' | 'SUBSCRIPTION' | 'SYSTEM' | 'C
 
 export interface AuditLogItem {
   tenantId?: string | null;
+  branchId?: string | null;
+  branchName?: string;
   id: string;
   timestamp: string;
+  actorId?: string;
   actorName: string;
   actorEmail: string;
   actorRole: string;
+  actorRoleLabel?: string;
+  module?: string;
+  moduleLabel?: string;
+  scope?: 'PLATFORM' | 'TENANT' | string;
   actionType: string;
   actionTitle: string;
   targetType: string;
   targetId: string;
   targetName: string;
+  description?: string;
   riskLevel?: AuditRiskLevel;
   ipAddress: string;
   userAgent: string;
@@ -62,6 +70,7 @@ export interface AuditFilterParams {
   pageSize?: number;
   keyword?: string;
   actionType?: string;
+  scope?: 'ALL' | 'PLATFORM' | 'TENANT';
   riskLevel?: 'ALL' | AuditRiskLevel;
   dateRange?: 'today' | '7d' | '30d' | 'all';
 }
