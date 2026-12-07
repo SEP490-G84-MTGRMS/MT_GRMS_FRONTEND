@@ -1,0 +1,394 @@
+/* ============================================================================
+ * ShiftConfigModal — Modal thêm mới / chỉnh sửa cấu hình ca làm việc mẫu
+ * Prefix: scm-
+ * ============================================================================ */
+
+/* === 1. Lớp phủ & khung hộp thoại modal === */
+.emp-modal-overlay.scm-overlay {
+  z-index: 1200;
+}
+
+.emp-modal-card.scm-card {
+  border-radius: 16px;
+  box-shadow: 0 20px 40px -10px rgba(0, 0, 0, 0.25);
+  overflow: visible;
+}
+
+/* === 2. Header modal === */
+.scm-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 24px 14px;
+  border-bottom: 1px solid #F1F5F9;
+}
+
+.scm-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: #1E293B;
+}
+
+.scm-close-btn {
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  color: #64748B;
+  font-size: 18px;
+  padding: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* === 3. Bố cục form & thông báo lỗi chung === */
+.emp-modal-card.scm-card > form.scm-form {
+  overflow: visible;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  justify-content: space-between;
+}
+
+.scm-body {
+  padding: 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  overflow: visible;
+}
+
+.scm-error-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  background: #FEF2F2;
+  border: 1px solid #FECACA;
+  border-radius: 8px;
+  color: #DC2626;
+  font-size: 13px;
+}
+
+/* === 4. Hàng nhập liệu & nhãn trường === */
+.scm-row {
+  display: grid;
+  grid-template-columns: 170px 1fr;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.scm-label-col {
+  padding-top: 8px;
+}
+
+.scm-label-col--with-icon {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.scm-label {
+  font-size: 14px;
+  font-weight: 600;
+  color: #334155;
+}
+
+.scm-label--branch {
+  padding-top: 6px;
+}
+
+.scm-required {
+  color: #EF4444;
+}
+
+.scm-optional {
+  font-size: 12px;
+  color: #94A3B8;
+  margin-left: 4px;
+}
+
+.scm-info-icon {
+  cursor: pointer;
+  display: flex;
+}
+
+/* === 5. Ô nhập văn bản, bộ đếm ký tự & lỗi inline === */
+.scm-input-wrap {
+  position: relative;
+}
+
+.scm-input {
+  width: 100%;
+  height: 40px;
+  border-radius: 8px;
+  border: 1px solid #CBD5E1;
+  box-shadow: none;
+  font-size: 14px;
+  color: #1E293B;
+  outline: none;
+}
+
+.scm-input--name {
+  padding: 0 55px 0 12px;
+}
+
+.scm-input--code {
+  padding: 0 50px 0 12px;
+}
+
+.scm-input--error.scm-input--error {
+  border-color: #EF4444;
+  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.15);
+}
+
+.scm-char-count {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 11px;
+  color: #94A3B8;
+  pointer-events: none;
+}
+
+.scm-textarea-count {
+  position: absolute;
+  right: 10px;
+  bottom: 8px;
+  font-size: 11px;
+  color: #94A3B8;
+  pointer-events: none;
+}
+
+.scm-char-count--limit.scm-char-count--limit {
+  color: #EF4444;
+}
+
+.scm-field-error {
+  color: #DC2626;
+  font-size: 12px;
+  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* === 6. Khung giờ làm việc & thời lượng ca === */
+.scm-time-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.scm-time-input-wrap {
+  position: relative;
+  width: 205px;
+}
+
+.scm-time-input {
+  width: 100%;
+  height: 38px;
+  padding: 0 6px 0 10px;
+  border-radius: 8px;
+  border: 1px solid #CBD5E1;
+  box-shadow: none;
+  font-size: 14px;
+  font-weight: 500;
+  color: #1E293B;
+  background: #FFFFFF;
+  outline: none;
+}
+
+.scm-time-input--error.scm-time-input--error {
+  border-color: #EF4444;
+  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.15);
+}
+
+.scm-time-sep {
+  font-size: 13px;
+  color: #475569;
+  font-weight: 500;
+}
+
+.scm-duration {
+  font-size: 14px;
+  font-weight: 600;
+  color: #0F766E;
+  margin-left: 6px;
+}
+
+.scm-duration--invalid {
+  color: #EF4444;
+}
+
+/* === 7. Ô nhập mô tả ca === */
+.scm-textarea {
+  width: 100%;
+  padding: 8px 50px 8px 12px;
+  border-radius: 8px;
+  border: 1px solid #CBD5E1;
+  box-shadow: none;
+  font-size: 13px;
+  color: #1E293B;
+  outline: none;
+  resize: vertical;
+  min-height: 58px;
+}
+
+.scm-textarea--error.scm-textarea--error {
+  border-color: #EF4444;
+  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.15);
+}
+
+/* === 8. Footer modal & cụm nút hành động === */
+.scm-footer {
+  padding: 14px 24px;
+  border-top: 1px solid #F1F5F9;
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  background: #F8FAFC;
+  border-radius: 0 0 16px 16px;
+}
+
+.emp-btn.emp-btn-secondary.scm-cancel-btn {
+  padding: 0 18px;
+  height: 38px;
+}
+
+.emp-btn.emp-btn-primary.scm-submit-btn {
+  padding: 0 24px;
+  height: 38px;
+  background: var(--blue-primary, #0F766E);
+  border-color: var(--blue-primary, #0F766E);
+  font-weight: 600;
+}
+
+/* === 9. Responsive (Tablet & Mobile) === */
+@media (max-width: 1024px) {
+  .emp-modal-card.scm-card {
+    max-width: calc(100vw - 32px);
+    max-height: calc(100dvh - 32px);
+    overflow-y: auto;
+  }
+
+  .scm-row {
+    grid-template-columns: 140px 1fr;
+    gap: 10px;
+  }
+
+  .scm-time-row {
+    flex-wrap: wrap;
+  }
+
+  .scm-time-input-wrap {
+    width: 160px;
+    flex: 1 1 140px;
+  }
+}
+
+@media (max-width: 768px) {
+  .emp-modal-overlay.scm-overlay {
+    padding: 12px;
+  }
+
+  .emp-modal-card.scm-card {
+    width: calc(100vw - 24px);
+    max-width: 100%;
+    max-height: calc(100dvh - 24px);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+
+  .emp-modal-card.scm-card > form.scm-form {
+    overflow: hidden;
+  }
+
+  .scm-header {
+    padding: 14px 16px;
+  }
+
+  .scm-title {
+    font-size: 16px;
+  }
+
+  .scm-body {
+    padding: 14px 16px;
+    gap: 14px;
+    overflow-y: auto;
+    flex: 1;
+    min-height: 0;
+  }
+
+  .scm-row {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+
+  .scm-label-col,
+  .scm-label--branch {
+    padding-top: 0;
+  }
+
+  .scm-time-row {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .scm-time-input-wrap {
+    width: auto;
+    flex: 1 1 120px;
+    min-width: 0;
+  }
+
+  .scm-duration {
+    margin-left: 0;
+    width: 100%;
+  }
+
+  .scm-footer {
+    padding: 12px 16px;
+    flex-wrap: wrap;
+    border-radius: 0 0 12px 12px;
+  }
+}
+
+@media (max-width: 480px) {
+  .scm-header {
+    padding: 12px 14px;
+  }
+
+  .scm-body {
+    padding: 12px 14px;
+  }
+
+  .scm-time-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .scm-time-input-wrap {
+    width: 100%;
+    flex: none;
+  }
+
+  .scm-time-sep {
+    text-align: center;
+  }
+
+  .scm-footer {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 8px;
+    padding: 12px 14px;
+  }
+
+  .emp-btn.emp-btn-secondary.scm-cancel-btn,
+  .emp-btn.emp-btn-primary.scm-submit-btn {
+    width: 100%;
+    justify-content: center;
+  }
+}

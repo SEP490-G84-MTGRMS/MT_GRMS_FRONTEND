@@ -25,7 +25,7 @@ import { ManufacturedProductFormModal } from '../components/ManufacturedProductF
 import type { ComponentProductOption } from '../components/ProductComponentsSection';
 import { ProductDetailModal } from '../components/ProductDetailModal';
 import { ProductDeleteConfirmModal } from '../components/ProductDeleteConfirmModal';
-import { ProductImportModal } from '../components/ProductImportModal';
+import { ProductImportModal } from '../components/import-product-excel/ProductImportModal';
 import {
   MasterProductFilterBar,
   type MasterProductFilterValues,
@@ -718,13 +718,12 @@ export const ProductListPage: React.FC = () => {
     }
   };
 
-  const handleExcelImported = async (result: { summary: { createCount: number; updateCount: number; errorCount: number } }) => {
+  const handleExcelImported = async (res: { createCount: number; updateCount: number; errorCount: number }) => {
     await fetchCategories();
     await fetchProducts();
-    const { createCount, updateCount, errorCount } = result.summary;
     showToast(
-      `Import hoàn tất: +${createCount} mới, ${updateCount} cập nhật${errorCount > 0 ? `, ${errorCount} lỗi bỏ qua` : ''}.`,
-      errorCount > 0 ? 'warning' : 'success'
+      `Nhập Excel hoàn tất: +${res.createCount} mới, ${res.updateCount} ghi đè${res.errorCount > 0 ? `, ${res.errorCount} lỗi bỏ qua` : ''}.`,
+      res.errorCount > 0 ? 'warning' : 'success'
     );
   };
 
@@ -1107,7 +1106,7 @@ export const ProductListPage: React.FC = () => {
         onDelete={handleDeleteCategory}
       />
 
-      {/* 8. Excel Import Modal (Tải mẫu + Xem trước + Ghi sổ Backend) */}
+      {/* 8. Excel Import Modal (Nhập danh mục & tồn kho ban đầu) */}
       <ProductImportModal
         isOpen={isImportModalOpen}
         onClose={() => setIsImportModalOpen(false)}

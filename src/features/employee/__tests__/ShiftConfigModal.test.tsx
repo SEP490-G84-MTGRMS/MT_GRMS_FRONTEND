@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { ShiftConfigModal } from '../components/shift-config/ShiftConfigModal';
+import { ShiftConfigModal } from '../components/shift-config';
 import type { ShiftConfigDto } from '../api/shiftConfigApi';
 import type { Branch } from '../types';
 
@@ -166,6 +166,30 @@ describe('ShiftConfigModal - Duplicate Time Range Validation', () => {
     fireEvent.blur(endInput);
     expect(
       screen.getByText(/Khung giờ 22:00 - 06:00 bị trùng hoàn toàn với ca "Ca Đêm"/i)
+    ).toBeDefined();
+  });
+
+  it('chặn trùng tên ca tiếng Việt không dấu và chặn mã ca sai định dạng khớp BE ShiftConfigValidators', () => {
+    render(
+      <ShiftConfigModal
+        isOpen
+        onClose={vi.fn()}
+        branchId="br-1"
+        branches={branches}
+        existingShifts={existingShifts}
+      />
+    );
+
+    const nameInput = screen.getByPlaceholderText(/VD: Ca Sáng, Ca Chiều, Ca Tối/i);
+    fireEvent.change(nameInput, { target: { value: 'ca hanh chinh' } });
+    fireEvent.blur(nameInput);
+    expect(screen.getByText(/đã tồn tại trong chi nhánh/i)).toBeDefined();
+
+    const codeInput = screen.getByPlaceholderText(/VD: CA_SANG, CA_TOI/i);
+    fireEvent.change(codeInput, { target: { value: 'A@' } });
+    fireEvent.blur(codeInput);
+    expect(
+      screen.getByText(/Mã ca phải từ 2 đến 30 ký tự và chỉ gồm chữ cái không dấu, số, gạch ngang\/dưới/i)
     ).toBeDefined();
   });
 });

@@ -11,6 +11,7 @@ import type {
   UserRole,
 } from '../types/grn.types';
 import { goodsReceiptApi, type BackendGoodsReceiptDto } from '../api/goodsReceiptApi';
+import { classifyBatchExpiry, roundQty3 } from '../lib/grnDisplayUtils';
 import { branchApi } from '../../purchase-order/api/branchApi';
 import {
   GrnFormHeaderCard,
@@ -33,7 +34,7 @@ import { ProductFormModal } from '../../product/components/ProductFormModal';
 import { CategoryModal } from '../../product/components/CategoryModal';
 import { productApi } from '../../product/api/productApi';
 import { categoryApi } from '../../product/api/categoryApi';
-import { batchApi } from '../../batch/api/batchApi';
+import { inventoryApi } from '../../inventory/api/inventoryApi';
 import type { BatchStatus } from '../../batch/types/batch.types';
 import type { Category, ProductItem } from '../../product/types';
 import { supplierApi } from '../../supplier/api/supplierApi';
@@ -47,6 +48,9 @@ const computeLineTotal = (qty: number, unitPrice: number, discountAmount = 0): n
   const safeDiscount = Math.min(gross, Math.max(0, discountAmount));
   return Math.max(0, gross - safeDiscount);
 };
+
+const sumBatchQty = (batches: Array<{ acceptedQty?: number }>): number =>
+  roundQty3(batches.reduce((sum, b) => sum + Math.max(0, Number(b.acceptedQty) || 0), 0));
 
 const toDateInput = (value?: string | null): string => {
   if (!value) return '';
@@ -70,15 +74,9 @@ const isoToViDate = (iso?: string | null): string => {
   return `${parts[2]}/${parts[1]}/${parts[0]}`;
 };
 
-const computeBatchStatus = (expiryIso: string): BatchStatus => {
-  if (!expiryIso) return 'Normal';
-  const diffDays = Math.ceil(
-    (new Date(expiryIso).getTime() - Date.now()) / (1000 * 60 * 60 * 24)
-  );
-  if (diffDays <= 0) return 'Expired';
-  if (diffDays <= 7) return 'Critical';
-  if (diffDays <= 15) return 'Warning';
-  return 'Normal';
+const computeBatchStatus = (expiryIso: string, nearExpiryThresholdDays?: number | null): BatchStatus => {
+  const state = classifyBatchExpiry(expiryIso, nearExpiryThresholdDays);
+  return state === 'Expired' ? 'Expired' : state === 'NearExpiry' ? 'Warning' : 'Normal';
 };
 
 /** Tự sinh mã lô: BAT-{SKU}-{YYYYMMDD}[-n] · đổi hàng dùng BAT-EX-… để không trùng lô trả */
@@ -97,11 +95,6 @@ const generateBatchCode = (productCode: string, lotIndex = 1, isExchange = false
 const mapDtoToItems = (dto: BackendGoodsReceiptDto): GrnItemDetail[] =>
   (dto.lines ?? []).map((l) => {
     const hasBatches = Boolean(l.hasBatches);
-    const manageBatch = Boolean(
-      hasBatches ||
-      l.batchCode ||
-      l.expiryDate
-    );
     return {
       id: l.id,
       productId: l.productId,
@@ -117,10 +110,11 @@ const mapDtoToItems = (dto: BackendGoodsReceiptDto): GrnItemDetail[] =>
       unitPrice: l.unitPrice,
       discountAmount: l.discountAmount ?? 0,
       lineTotal: l.lineAmount,
-      batchCode: l.batchCode || '',
-      expiryDate: toDateInput(l.expiryDate),
+      batchCode: hasBatches ? l.batchCode || '' : '',
+      expiryDate: hasBatches ? toDateInput(l.expiryDate) : '',
       hasBatches,
-      manageBatch,
+      sellRawByWeight: Boolean(l.sellRawByWeight),
+      manageBatch: hasBatches,
       isSplitLine: false,
       note: l.note,
     };
@@ -154,7 +148,7 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
   const [catalogProducts, setCatalogProducts] = useState<GrnSelectableProduct[]>([]);
   const [productBatches, setProductBatches] = useState<GrnBatchOption[]>([]);
   const [isLoadingBatches, setIsLoadingBatches] = useState(false);
-  const loadedBatchesBranchRef = useRef<string | null>(null);
+  const loadedBatchKeysRef = useRef<Set<string>>(new Set());
   const [isCreateSupplierOpen, setIsCreateSupplierOpen] = useState(false);
   const [isCreateProductOpen, setIsCreateProductOpen] = useState(false);
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
@@ -320,62 +314,97 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
     void loadExisting();
   }, [loadExisting]);
 
-  const loadExistingBatchesLazy = useCallback(async () => {
-    const targetBranch = branchId || 'ALL';
-    if (loadedBatchesBranchRef.current === targetBranch) return;
-    setIsLoadingBatches(true);
-    try {
-      const res = await batchApi.getBatches({
-        keyword: '',
-        productName: '',
-        sku: '',
-        batchCode: '',
-        supplierName: '',
-        branchId: targetBranch,
-        status: 'ALL',
-        pageIndex: 1,
-        pageSize: 200,
-      });
-      const grouped = new Map<string, GrnBatchOption>();
-      for (const b of res.items ?? []) {
-        const expIso = b.rawExpiryDate || viDateToIso(b.expiryDate);
-        const key = `${b.productId}::${getBatchSelectionKey(b.batchCode, expIso)}`;
-        const existing = grouped.get(key);
-        if (existing) {
-          existing.qtyCurrent += Number(b.qtyCurrent) || 0;
-        } else {
-          grouped.set(key, {
-            id: b.id,
-            productId: b.productId,
-            batchCode: b.batchCode,
-            expiryDateDisplay: b.expiryDate || isoToViDate(expIso),
-            expiryDate: expIso,
-            qtyCurrent: Number(b.qtyCurrent) || 0,
-            unit: b.stockUnit || b.unit || 'Cái',
-            status: b.status,
-          });
-        }
-      }
-      const fetchedOptions = Array.from(grouped.values());
-      setProductBatches((prev) => {
-        const localNew = prev.filter((x) => x.id.startsWith('new-batch-'));
-        const fetchedKeys = new Set(
-          fetchedOptions.map((x) => `${x.productId}::${getBatchSelectionKey(x.batchCode, x.expiryDate)}`)
+  const loadExistingBatchesLazy = useCallback(
+    async (targetProductId?: string) => {
+      const targetBranch = branchId?.trim();
+      if (!targetBranch) return;
+
+      const productIdsToLoad = targetProductId
+        ? [targetProductId]
+        : Array.from(new Set(items.map((it) => it.productId).filter((id): id is string => Boolean(id))));
+
+      const pendingProductIds = productIdsToLoad.filter(
+        (pid) => !loadedBatchKeysRef.current.has(`${targetBranch}::${pid}`)
+      );
+      if (pendingProductIds.length === 0) return;
+
+      setIsLoadingBatches(true);
+      try {
+        const results = await Promise.all(
+          pendingProductIds.map(async (pid) => {
+            try {
+              const rows = await inventoryApi.getProductBatches(pid, targetBranch);
+              return { pid, rows };
+            } catch {
+              return { pid, rows: [] };
+            }
+          })
         );
-        return [
-          ...localNew.filter(
-            (x) => !fetchedKeys.has(`${x.productId}::${getBatchSelectionKey(x.batchCode, x.expiryDate)}`)
-          ),
-          ...fetchedOptions,
-        ];
-      });
-      loadedBatchesBranchRef.current = targetBranch;
-    } catch {
-      // non-blocking
-    } finally {
-      setIsLoadingBatches(false);
-    }
-  }, [branchId]);
+
+        const loadedSet = new Set<string>(pendingProductIds);
+        const fetchedOptions: GrnBatchOption[] = [];
+
+        for (const { pid, rows } of results) {
+          const catalogProd = catalogProducts.find((p) => p.id === pid);
+          const itemRow = items.find((it) => it.productId === pid);
+          const baseUnit = catalogProd?.baseUnit || itemRow?.unit || 'Cái';
+
+          const grouped = new Map<string, GrnBatchOption>();
+          for (const b of rows) {
+            const expIso = toDateInput(b.expiryDate) || viDateToIso(b.expiryDate);
+            const key = getBatchSelectionKey(b.batchCode, expIso);
+            const qty = Number(b.quantityOnHand ?? b.availableQty ?? 0) || 0;
+            const normalizedStatus: BatchStatus =
+              b.status === 'Expired' ||
+              b.status === 'Critical' ||
+              b.status === 'Warning' ||
+              b.status === 'Normal'
+                ? b.status
+                : computeBatchStatus(expIso, catalogProd?.nearExpiryThresholdDays);
+
+            const existing = grouped.get(key);
+            if (existing) {
+              existing.qtyCurrent += qty;
+            } else {
+              grouped.set(key, {
+                id: b.id || `${pid}-${key}`,
+                productId: pid,
+                batchCode: b.batchCode,
+                expiryDateDisplay: isoToViDate(expIso),
+                expiryDate: expIso,
+                qtyCurrent: qty,
+                unit: baseUnit,
+                status: normalizedStatus,
+              });
+            }
+          }
+
+          fetchedOptions.push(...grouped.values());
+          loadedBatchKeysRef.current.add(`${targetBranch}::${pid}`);
+        }
+
+        setProductBatches((prev) => {
+          const untouched = prev.filter(
+            (x) => !loadedSet.has(x.productId) || x.id.startsWith('new-batch-')
+          );
+          const fetchedKeys = new Set(
+            fetchedOptions.map(
+              (x) => `${x.productId}::${getBatchSelectionKey(x.batchCode, x.expiryDate)}`
+            )
+          );
+          return [
+            ...untouched.filter(
+              (x) => !fetchedKeys.has(`${x.productId}::${getBatchSelectionKey(x.batchCode, x.expiryDate)}`)
+            ),
+            ...fetchedOptions,
+          ];
+        });
+      } finally {
+        setIsLoadingBatches(false);
+      }
+    },
+    [branchId, catalogProducts, items]
+  );
 
   const handleItemChange = (itemId: string, field: keyof GrnItemDetail, value: any) => {
     setItems((prev) =>
@@ -480,6 +509,7 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
         discountAmount: 0,
         lineTotal: unitPrice,
         hasBatches: isBatchTracked,
+        sellRawByWeight: Boolean(prod.sellRawByWeight),
         manageBatch: isBatchTracked,
         batchCode: '',
         expiryDate: '',
@@ -556,10 +586,7 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
           ];
         added = !exists;
         const first = nextBatches[0];
-        const nextTotalQty =
-          nextBatches.length > 0
-            ? nextBatches.reduce((sum, b) => sum + Math.max(1, Number(b.acceptedQty) || 1), 0)
-            : it.receivedQty;
+        const nextTotalQty = nextBatches.length > 0 ? sumBatchQty(nextBatches) : it.receivedQty;
         return {
           ...it,
           batches: nextBatches,
@@ -588,11 +615,15 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
     qty: number,
     expiryDate?: string
   ) => {
-    const safeQty = Math.max(1, Math.floor(qty) || 1);
     const targetKey = getBatchSelectionKey(batchCode, expiryDate);
     setItems((prev) =>
       prev.map((it) => {
         if (it.id !== itemId) return it;
+        const catalogProd = catalogProducts.find((p) => p.id === it.productId);
+        const allowDecimal = Boolean(it.sellRawByWeight ?? catalogProd?.sellRawByWeight);
+        const safeQty = allowDecimal
+          ? roundQty3(qty)
+          : Math.max(0, Math.floor(Number(qty) || 0));
         const current =
           it.batches && it.batches.length > 0
             ? it.batches
@@ -602,7 +633,7 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
                   id: `${it.id}-b0`,
                   batchCode: it.batchCode,
                   expiryDate: it.expiryDate || '',
-                  acceptedQty: Math.max(1, it.receivedQty || 1),
+                  acceptedQty: Math.max(0, it.receivedQty || 0),
                 },
               ]
               : [];
@@ -611,10 +642,7 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
             ? { ...b, acceptedQty: safeQty }
             : b
         );
-        const totalQty = nextBatches.reduce(
-          (sum, b) => sum + Math.max(1, Number(b.acceptedQty) || 1),
-          0
-        );
+        const totalQty = sumBatchQty(nextBatches);
         return {
           ...it,
           batches: nextBatches,
@@ -649,10 +677,7 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
           (b) => getBatchSelectionKey(b.batchCode, b.expiryDate) !== targetKey
         );
         const first = nextBatches[0];
-        const nextTotalQty =
-          nextBatches.length > 0
-            ? nextBatches.reduce((sum, b) => sum + Math.max(1, Number(b.acceptedQty) || 1), 0)
-            : it.receivedQty;
+        const nextTotalQty = nextBatches.length > 0 ? sumBatchQty(nextBatches) : it.receivedQty;
         return {
           ...it,
           batches: nextBatches,
@@ -684,7 +709,10 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
       expiryDate: batch.expiryDate,
       qtyCurrent: 0,
       unit: targetItem?.unit || 'Cái',
-      status: computeBatchStatus(batch.expiryDate),
+      status: computeBatchStatus(
+        batch.expiryDate,
+        catalogProducts.find((p) => p.id === productId)?.nearExpiryThresholdDays
+      ),
     };
     setProductBatches((prev) => [newOption, ...prev]);
     setItems((prev) =>
@@ -713,10 +741,7 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
           },
         ];
         const first = nextBatches[0];
-        const totalQty = nextBatches.reduce(
-          (sum, b) => sum + Math.max(1, Number(b.acceptedQty) || 1),
-          0
-        );
+        const totalQty = sumBatchQty(nextBatches);
         return {
           ...it,
           batches: nextBatches,
@@ -816,6 +841,8 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
       costPrice: created.costPrice,
       sellingPrice: created.sellingPrice,
       hasBatches: Boolean(created.hasBatches ?? data.hasBatches),
+      nearExpiryThresholdDays: created.nearExpiryThresholdDays ?? data.nearExpiryThresholdDays ?? null,
+      sellRawByWeight: Boolean(created.sellRawByWeight ?? data.sellRawByWeight),
       unitPrices: (data.uomConversions || []).map((u) => ({
         id: u.id,
         unitName: u.unitName,
@@ -852,15 +879,67 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
       return false;
     }
 
+    const todayVn = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
     for (const it of items) {
       const qty = Number(it.receivedQty) || 0;
       if (qty <= 0) {
         showToast(`${it.productCode || it.productName}: số lượng nhập phải lớn hơn 0.`, 'error');
         return false;
       }
+      const catalogProd = catalogProducts.find((p) => p.id === it.productId);
+      const allowDecimal = Boolean(it.sellRawByWeight ?? catalogProd?.sellRawByWeight);
+      if (!allowDecimal && !Number.isInteger(qty)) {
+        showToast(
+          `${it.productCode || it.productName}: sản phẩm không cho phép nhập số lượng thập phân (${qty}).`,
+          'error'
+        );
+        return false;
+      }
+      const batchTracked = Boolean(it.hasBatches ?? catalogProd?.hasBatches);
+      if (!batchTracked) continue;
+
       const hasBatchList = Boolean(it.batches && it.batches.length > 0);
-      const requiresBatch = Boolean(it.hasBatches || it.manageBatch || hasBatchList);
-      if (!isDraft && requiresBatch) {
+      if (hasBatchList) {
+        const zeroLot = it.batches!.find((b) => (Number(b.acceptedQty) || 0) <= 0);
+        if (zeroLot) {
+          showToast(
+            `${it.productCode}: số lượng của lô ${zeroLot.batchCode || ''} phải lớn hơn 0.`,
+            'error'
+          );
+          return false;
+        }
+        if (!allowDecimal) {
+          const decLot = it.batches!.find((b) => !Number.isInteger(Number(b.acceptedQty) || 0));
+          if (decLot) {
+            showToast(
+              `${it.productCode}: lô ${decLot.batchCode || ''} không cho phép nhập số lượng thập phân.`,
+              'error'
+            );
+            return false;
+          }
+        }
+      }
+      if (hasBatchList) {
+        const pastLot = it.batches!.find(
+          (b) => b.expiryDate?.trim() && toDateInput(b.expiryDate) < todayVn
+        );
+        if (pastLot) {
+          showToast(
+            `${it.productCode}: lô ${pastLot.batchCode || ''} có hạn sử dụng ở trong quá khứ (${isoToViDate(pastLot.expiryDate)}).`,
+            'error'
+          );
+          return false;
+        }
+      } else if (it.expiryDate?.trim() && toDateInput(it.expiryDate) < todayVn) {
+        showToast(
+          `${it.productCode}: hạn sử dụng không được nằm trong quá khứ (${isoToViDate(it.expiryDate)}).`,
+          'error'
+        );
+        return false;
+      }
+
+      if (!isDraft) {
         if (hasBatchList) {
           const invalidLot = it.batches!.find((b) => !b.batchCode?.trim() || !b.expiryDate?.trim());
           if (invalidLot) {
@@ -884,7 +963,12 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
     // Tách phẳng mỗi lô hàng thành 1 dòng GoodsReceiptDetail để map 1-1 với BranchStockId
     const flattenedLines = items.flatMap((it) => {
       const lineDiscount = Math.max(0, Number(it.discountAmount) || 0);
-      const validBatches = (it.batches ?? []).filter((b) => (Number(b.acceptedQty) || 0) > 0);
+      const batchTracked = Boolean(
+        it.hasBatches ?? catalogProducts.find((p) => p.id === it.productId)?.hasBatches
+      );
+      const validBatches = batchTracked
+        ? (it.batches ?? []).filter((b) => (Number(b.acceptedQty) || 0) > 0)
+        : [];
 
       if (validBatches.length > 0) {
         const totalBatchQty = validBatches.reduce((sum, b) => sum + (Number(b.acceptedQty) || 0), 0);
@@ -921,8 +1005,8 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
           receivedQty: Number(it.receivedQty) || 0,
           unitPrice: Number(it.unitPrice) || 0,
           discountAmount: lineDiscount,
-          batchCode: it.batchCode?.trim() || null,
-          expiryDate: it.expiryDate ? new Date(it.expiryDate).toISOString() : null,
+          batchCode: batchTracked ? it.batchCode?.trim() || null : null,
+          expiryDate: batchTracked && it.expiryDate ? new Date(it.expiryDate).toISOString() : null,
           note: it.note?.trim() || null,
         },
       ];
@@ -1092,8 +1176,8 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
               onToggleBatch={handleToggleBatch}
               onUpdateBatchQty={handleUpdateBatchQty}
               onRemoveBatch={handleRemoveBatch}
-              onOpenBatchPanel={() => {
-                void loadExistingBatchesLazy();
+              onOpenBatchPanel={(productId) => {
+                void loadExistingBatchesLazy(productId);
               }}
               onOpenCreateBatchModal={setCreateBatchTarget}
               onRemoveRow={handleRemoveRow}
@@ -1133,7 +1217,7 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
               readOnly={isReadOnly || !isCreateMode}
               onBranchChange={(nextBranchId) => {
                 setBranchId(nextBranchId);
-                loadedBatchesBranchRef.current = null;
+                loadedBatchKeysRef.current.clear();
                 setProductBatches([]);
                 const selectedSupplier = suppliers.find(supplier => supplier.id === supplierId);
                 if (selectedSupplier?.branchId && selectedSupplier.branchId !== nextBranchId) {
@@ -1199,6 +1283,7 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
               ? productBatches.filter((b) => b.productId === createBatchTarget.productId).length
               : 0
           }
+          minExpiryDate={toDateInput(receiptTime)}
           onClose={() => setCreateBatchTarget(null)}
           onSubmit={handleCreateBatchForProduct}
         />

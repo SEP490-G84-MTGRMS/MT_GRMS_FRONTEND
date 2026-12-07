@@ -13,6 +13,8 @@ interface GrnFilterBarProps {
   onFilterChange: <K extends keyof GrnFilterState>(key: K, value: GrnFilterState[K]) => void;
   onSearch: () => void;
   onReset: () => void;
+  searchPlaceholder?: string;
+  showStatusFilter?: boolean;
 }
 
 export const GrnFilterBar: FC<GrnFilterBarProps> = ({
@@ -21,6 +23,8 @@ export const GrnFilterBar: FC<GrnFilterBarProps> = ({
   onFilterChange,
   onSearch,
   onReset,
+  searchPlaceholder = 'Tìm theo Mã GRN, Nhà cung cấp, Lô, Người nhận...',
+  showStatusFilter = true,
 }) => {
   return (
     <div className="so-list-filter">
@@ -39,7 +43,7 @@ export const GrnFilterBar: FC<GrnFilterBarProps> = ({
             onKeyDown={(e) => {
               if (e.key === 'Enter') onSearch();
             }}
-            placeholder="Tìm theo Mã GRN, Nhà cung cấp, Lô, Người nhận..."
+            placeholder={searchPlaceholder}
             style={{ width: '100%', paddingLeft: 32 }}
           />
         </div>
@@ -66,26 +70,28 @@ export const GrnFilterBar: FC<GrnFilterBarProps> = ({
           </select>
         </div>
 
-        <div className="so-list-filter-field">
-          <label className="so-list-filter-label" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-            <Filter size={12} color="#64748b" />
-            <span>Trạng thái:</span>
-          </label>
-          <select
-            className="so-list-filter-select"
-            value={filterInputs.status}
-            onChange={(e) => onFilterChange('status', e.target.value)}
-            style={{
-              borderColor: filterInputs.status !== 'ALL' ? '#0d9488' : undefined,
-              color: filterInputs.status !== 'ALL' ? '#0f766e' : undefined,
-              backgroundColor: filterInputs.status !== 'ALL' ? '#f0fdfa' : undefined,
-            }}
-          >
-            <option value="ALL">Tất cả trạng thái</option>
-            <option value="DRAFT">Bản nháp</option>
-            <option value="CONFIRMED">Đã nhập kho</option>
-          </select>
-        </div>
+        {showStatusFilter && (
+          <div className="so-list-filter-field">
+            <label className="so-list-filter-label" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+              <Filter size={12} color="#64748b" />
+              <span>Trạng thái:</span>
+            </label>
+            <select
+              className="so-list-filter-select"
+              value={filterInputs.status}
+              onChange={(e) => onFilterChange('status', e.target.value)}
+              style={{
+                borderColor: filterInputs.status !== 'ALL' ? '#0d9488' : undefined,
+                color: filterInputs.status !== 'ALL' ? '#0f766e' : undefined,
+                backgroundColor: filterInputs.status !== 'ALL' ? '#f0fdfa' : undefined,
+              }}
+            >
+              <option value="ALL">Tất cả trạng thái</option>
+              <option value="DRAFT">Bản nháp</option>
+              <option value="CONFIRMED">Đã nhập kho</option>
+            </select>
+          </div>
+        )}
       </div>
 
       <div className="so-list-filter-row so-list-filter-row--footer">

@@ -25,34 +25,37 @@ function toBackendProductStatus(status?: string | null): string | undefined {
   return s;
 }
 
-export interface ProductExcelImportSummary {
-  totalRows: number;
-  createCount: number;
-  updateCount: number;
-  unchangedCount: number;
-  errorCount: number;
-  validCount: number;
-  applicableCount: number;
+export interface InitialImportOptions {
+  replaceDuplicateName: boolean;
+  replaceDuplicateBarcode: boolean;
+  updateDescription: boolean;
 }
 
-export interface ProductExcelImportRow {
+export interface InitialImportRow {
   rowNumber: number;
-  action: 'CREATE' | 'UPDATE' | 'UNCHANGED' | 'ERROR';
+  action: 'CREATE' | 'UPDATE' | 'ERROR';
   productCode: string;
   productName: string;
-  categoryDisplay: string;
   baseUnit: string;
-  unitsSummary: string;
+  costPrice: number | null;
   sellingPrice: number;
-  statusDisplay: string;
+  initialStock: number;
+  expiryDateDisplay: string | null;
+  initialStockValue: number;
   message: string;
+  warningMessage?: string | null;
 }
 
-export interface ProductExcelImportResult {
+export interface InitialImportResult {
   fileName: string;
   isPreview: boolean;
-  summary: ProductExcelImportSummary;
-  rows: ProductExcelImportRow[];
+  createCount: number;
+  updateCount: number;
+  errorCount: number;
+  applicableCount: number;
+  totalInitialStockQty: number;
+  totalInitialStockValue: number;
+  rows: InitialImportRow[];
 }
 
 function parseContentDispositionFileName(header: unknown, fallback: string): string {
@@ -314,32 +317,35 @@ export const productApi = {
     return fileName;
   },
 
-  /**
-   * Tải file mẫu Excel (.xlsx) nhập hàng hóa kèm danh sách nhóm hàng hiện có của cửa hàng
-   * Endpoint Backend: GET /api/products/import-template
-   */
-  async downloadImportTemplate(): Promise<string> {
-    const res = await httpClient.get('/products/import-template', {
-      responseType: 'blob',
-    });
-    const fallbackName = `Mau_NhapHangHoa_${new Date().toISOString().slice(0, 10)}.xlsx`;
+  /** Tải file mẫu Excel 10 cột nhập danh mục & tồn kho ban đầu */
+  async downloadInitialImportTemplate(): Promise<string> {
+    const res = await httpClient.get('/products/initial-import-template', { responseType: 'blob' });
+    const fallbackName = `Mau_NhapTonKhoBanDau_${new Date().toISOString().slice(0, 10)}.xlsx`;
     const fileName = parseContentDispositionFileName(res.headers['content-disposition'], fallbackName);
     triggerBlobDownload(res.data as Blob, fileName);
     return fileName;
   },
 
-  /**
-   * Kiểm tra xem trước (previewOnly=true) hoặc thực thi Import Excel danh mục hàng hóa
-   * Endpoint Backend: POST /api/products/import-excel?previewOnly=true|false
-   */
-  async importProductsExcel(file: File, previewOnly = false): Promise<ProductExcelImportResult> {
+  /** Xem trước (previewOnly=true) hoặc ghi sổ (previewOnly=false) nhập danh mục & tồn kho ban đầu */
+  async importInitialInventory(
+    file: File,
+    branchId: string,
+    previewOnly = false,
+    options?: Partial<InitialImportOptions>
+  ): Promise<InitialImportResult> {
     const form = new FormData();
     form.append('file', file);
-    const res = await httpClient.post<ApiResponse<ProductExcelImportResult>>(
-      '/products/import-excel',
+    const res = await httpClient.post<ApiResponse<InitialImportResult>>(
+      '/products/initial-import',
       form,
       {
-        params: { previewOnly },
+        params: {
+          branchId,
+          previewOnly,
+          replaceDuplicateName: Boolean(options?.replaceDuplicateName),
+          replaceDuplicateBarcode: Boolean(options?.replaceDuplicateBarcode),
+          updateDescription: Boolean(options?.updateDescription),
+        },
         headers: { 'Content-Type': 'multipart/form-data' },
       }
     );

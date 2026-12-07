@@ -10,6 +10,7 @@ import {
   MenuIcon,
 } from "../../features/admin/components";
 import {
+  Award,
   Gift,
   MessageCircle,
   Settings,
@@ -158,6 +159,10 @@ const NAV_GROUPS: NavGroup[] = [
             to: "/store-owner/goods-receipts",
           },
           {
+            label: "Trả hàng nhà cung cấp",
+            to: "/store-owner/supplier-returns",
+          },
+          {
             label: "Danh sách nhà cung cấp",
             to: "/store-owner/suppliers",
           },
@@ -251,15 +256,6 @@ const NAV_GROUPS: NavGroup[] = [
           },
         ],
       },
-      {
-        title: "Tích điểm & Hội viên",
-        items: [
-          {
-            label: "Thiết lập tích điểm",
-            to: "/store-owner/loyalty-config",
-          },
-        ],
-      },
     ],
   },
 ];
@@ -298,13 +294,12 @@ const NAV_PATH_EXCLUSIONS: Record<
   },
   "/store-owner/suppliers/products": { excludedParams: ["view"] },
   "/store-owner/employees": {
-    excludedSegments: ["/schedule", "/shifts", "/attendance", "/payroll"],
+    excludedSegments: ["/schedule", "/shifts", "/attendance", "/payroll", "/approval-requests"],
     excludedParams: ["view"],
   },
   "/store-owner/employees/schedule": { excludedParams: ["view"] },
   "/store-owner/promotions": { excludedParams: ["view", "action"] },
   "/store-owner/vouchers": { excludedParams: ["view", "action"] },
-  "/store-owner/loyalty-config": { excludedParams: ["view", "action"] },
 };
 
 function matchesQueryParams(currQuery: string, toQuery: string): boolean {
@@ -1057,7 +1052,13 @@ export const AppTopNav: FC = () => {
         location.pathname === "/admin/suppliers/products" ||
         location.pathname.startsWith("/admin/suppliers/products/");
       const isPurchaseOrder = location.pathname.includes("/purchase-orders");
-      return (isSupplier && !isProduct) || isPurchaseOrder;
+      const isGoodsReceipt =
+        location.pathname === "/store-owner/goods-receipts" ||
+        location.pathname.startsWith("/store-owner/goods-receipts/");
+      const isSupplierReturn =
+        location.pathname === "/store-owner/supplier-returns" ||
+        location.pathname.startsWith("/store-owner/supplier-returns/");
+      return (isSupplier && !isProduct) || isPurchaseOrder || isGoodsReceipt || isSupplierReturn;
     }
     if (group.id === "finance") {
       return (
@@ -1208,11 +1209,11 @@ export const AppTopNav: FC = () => {
                     style={{
                       display: "inline-flex",
                       alignItems: "center",
-                      gap: 7,
-                      padding: "0 clamp(6px, calc((100vw - 1240px) / 50), 14px)",
+                      gap: 5,
+                      padding: "0 clamp(5px, calc((100vw - 1280px) / 50), 12px)",
                       height: "100%",
                       textDecoration: "none",
-                      fontSize: 13.5,
+                      fontSize: 13,
                       fontFamily: "var(--font-sans)",
                       fontWeight: active ? 700 : 500,
                       color: "#ffffff",
@@ -1276,8 +1277,8 @@ export const AppTopNav: FC = () => {
                     style={{
                       display: "inline-flex",
                       alignItems: "center",
-                      gap: 7,
-                      padding: "0 clamp(6px, calc((100vw - 1240px) / 50), 14px)",
+                      gap: 5,
+                      padding: "0 clamp(5px, calc((100vw - 1280px) / 50), 12px)",
                       height: "100%",
                       background: "none",
                       border: "none",
@@ -1288,7 +1289,7 @@ export const AppTopNav: FC = () => {
                       backgroundColor:
                         active || isOpen ? "rgba(0,0,0,0.2)" : "transparent",
                       color: "#ffffff",
-                      fontSize: 13.5,
+                      fontSize: 13,
                       fontWeight: active || isOpen ? 700 : 500,
                       cursor: "pointer",
                       fontFamily: "var(--font-sans)",
@@ -1433,7 +1434,7 @@ export const AppTopNav: FC = () => {
                   width: 32,
                   height: 32,
                   borderRadius: "50%",
-                  backgroundColor: settingsMenuOpen || location.pathname === "/store-owner/pos-cash-control" || location.pathname === "/store-owner/cash-control"
+                  backgroundColor: settingsMenuOpen || location.pathname === "/store-owner/pos-cash-control" || location.pathname === "/store-owner/cash-control" || location.pathname === "/store-owner/loyalty-config"
                     ? "rgba(255, 255, 255, 0.4)"
                     : "transparent",
                   display: "flex",
@@ -1449,7 +1450,7 @@ export const AppTopNav: FC = () => {
                     "rgba(255, 255, 255, 0.25)";
                 }}
                 onMouseLeave={(e) => {
-                  e.currentTarget.style.backgroundColor = settingsMenuOpen || location.pathname === "/store-owner/pos-cash-control" || location.pathname === "/store-owner/cash-control"
+                  e.currentTarget.style.backgroundColor = settingsMenuOpen || location.pathname === "/store-owner/pos-cash-control" || location.pathname === "/store-owner/cash-control" || location.pathname === "/store-owner/loyalty-config"
                     ? "rgba(255, 255, 255, 0.4)"
                     : "transparent";
                 }}
@@ -1566,6 +1567,65 @@ export const AppTopNav: FC = () => {
                             }}
                           >
                             Hạn mức chi quầy &amp; duyệt phiếu két thu ngân
+                          </div>
+                        </div>
+                      </Link>
+
+                      {/* Mục 2: Thiết lập tích điểm & đổi thưởng */}
+                      <Link
+                        to="/store-owner/loyalty-config"
+                        onClick={() => setSettingsMenuOpen(false)}
+                        style={{
+                          display: "flex",
+                          alignItems: "flex-start",
+                          gap: 12,
+                          padding: "10px 16px",
+                          textDecoration: "none",
+                          color: "inherit",
+                          borderTop: "1px solid #f1f5f9",
+                          transition: "background-color 0.15s ease",
+                        }}
+                        onMouseEnter={(e) => {
+                          e.currentTarget.style.backgroundColor = "#f0fdfa";
+                        }}
+                        onMouseLeave={(e) => {
+                          e.currentTarget.style.backgroundColor = "transparent";
+                        }}
+                      >
+                        <div
+                          style={{
+                            width: 36,
+                            height: 36,
+                            borderRadius: 8,
+                            backgroundColor: "#ccfbf1",
+                            color: "#0f766e",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            flexShrink: 0,
+                            marginTop: 1,
+                          }}
+                        >
+                          <Award size={18} />
+                        </div>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div
+                            style={{
+                              fontSize: 13.5,
+                              fontWeight: 700,
+                              color: "#0f766e",
+                            }}
+                          >
+                            Thiết lập tích điểm &amp; đổi thưởng
+                          </div>
+                          <div
+                            style={{
+                              fontSize: 12,
+                              color: "#64748b",
+                              marginTop: 2,
+                            }}
+                          >
+                            Quy tắc cộng điểm &amp; đổi thưởng thành viên tại POS
                           </div>
                         </div>
                       </Link>

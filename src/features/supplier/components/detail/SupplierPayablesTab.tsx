@@ -38,7 +38,9 @@ const DOC_TYPE_OPTIONS: Array<{ value: APDocType | ''; label: string }> = [
   { value: '', label: 'Tất cả giao dịch' },
   { value: 'PurchaseInvoice', label: 'Nhập hàng' },
   { value: 'PaymentVoucher', label: 'Thanh toán' },
-  { value: 'ReturnAdjustment', label: 'Trả hàng / Điều chỉnh' },
+  { value: 'PurchaseReturn', label: 'Trả hàng nhập' },
+  { value: 'PurchaseInvoiceReversal', label: 'Hủy phiếu nhập' },
+  { value: 'PaymentReversal', label: 'Hoàn tiền / Đảo thanh toán' },
   { value: 'ServiceInvoice', label: 'Dịch vụ' },
 ];
 
@@ -52,6 +54,12 @@ function resolveEntryTypeLabel(entry: APLedgerEntry): string {
       return 'Nhập hàng';
     case 'PaymentVoucher':
       return 'Thanh toán';
+    case 'PurchaseReturn':
+      return 'Trả hàng nhập';
+    case 'PurchaseInvoiceReversal':
+      return 'Hủy phiếu nhập';
+    case 'PaymentReversal':
+      return 'Hoàn tiền / Đảo thanh toán';
     case 'ReturnAdjustment':
       return 'Trả hàng';
     case 'ServiceInvoice':
@@ -404,7 +412,7 @@ export const SupplierPayablesTab: FC<Props> = ({
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <div className="supplier-detail-tab-panel">
       <div className="supplier-detail-card sup-ap-flat-card">
         {/* Top bar: Nợ cần trả hiện tại + dropdown lọc như ảnh tham chiếu 1 */}
         <div className="sup-ap-toolbar-row">
@@ -478,7 +486,8 @@ export const SupplierPayablesTab: FC<Props> = ({
 
         {/* Bảng 5 cột chuẩn theo ảnh tham chiếu 1 (có lọc sắp xếp lên/xuống từng cột) */}
         <div className="sup-ap-ledger-table-wrap">
-          <table className="sup-ap-ledger-table">
+          <div className="sup-ap-ledger-scroll">
+            <table className="sup-ap-ledger-table">
             <thead>
               <tr>
                 <th
@@ -557,8 +566,18 @@ export const SupplierPayablesTab: FC<Props> = ({
                       <td style={{ color: '#1e293b' }}>
                         {resolveEntryTypeLabel(entry)}
                       </td>
-                      <td className="sup-ap-num-cell">
-                        {signedVal < 0 ? `-${formatNum(Math.abs(signedVal))}` : formatNum(signedVal)}
+                      <td
+                        className="sup-ap-num-cell"
+                        style={{
+                          color: signedVal > 0 ? '#059669' : signedVal < 0 ? '#dc2626' : '#475569',
+                          fontWeight: 600,
+                        }}
+                      >
+                        {signedVal > 0
+                          ? `+${formatNum(signedVal)}`
+                          : signedVal < 0
+                            ? `-${formatNum(Math.abs(signedVal))}`
+                            : '0'}
                       </td>
                       <td className="sup-ap-num-cell sup-ap-num-cell--balance">
                         {formatNum(entry.balanceAfter)}
@@ -578,7 +597,8 @@ export const SupplierPayablesTab: FC<Props> = ({
                 </tr>
               )}
             </tbody>
-          </table>
+            </table>
+          </div>
 
           {!isStaticMode && totalItems > 0 && (
             <TablePagination
@@ -656,7 +676,6 @@ export const SupplierPayablesTab: FC<Props> = ({
         currentDebt={currentDebt}
         actorName={actorName}
         isSubmitting={isSubmittingPayment}
-        ledgers={ledgers}
         onClose={() => setIsPaymentModalOpen(false)}
         onConfirm={handleConfirmPayment}
       />

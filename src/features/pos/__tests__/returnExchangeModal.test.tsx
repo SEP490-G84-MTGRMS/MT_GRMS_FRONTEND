@@ -121,8 +121,7 @@ describe('ReturnExchangeModal new item barcode scan & search', () => {
     expect(condition.value).toBe('Damaged');
   });
 
-  it('shows the backend reason when a return is rejected with 422', async () => {
-    const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
+  it('shows the backend reason inline when a return is rejected with 422', async () => {
     vi.spyOn(posOrderApi, 'returnExchangeOrder').mockRejectedValue({
       response: { status: 422, data: { code: 'RETURN_BATCH_EXPIRED', message: 'Lô đã hết hạn sử dụng.' } },
     });
@@ -145,9 +144,9 @@ describe('ReturnExchangeModal new item barcode scan & search', () => {
     fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '1' } });
     fireEvent.click(screen.getByRole('button', { name: /Xác Nhận Đổi \/ Trả Hàng/ }));
 
-    await waitFor(() =>
-      expect(alertSpy).toHaveBeenCalledWith('Lỗi khi xử lý đổi/trả hàng: Lô đã hết hạn sử dụng.')
-    );
+    expect(
+      await screen.findByText('Lỗi khi xử lý đổi/trả hàng: Lô đã hết hạn sử dụng.')
+    ).toBeTruthy();
     expect(onSaved).not.toHaveBeenCalled();
   });
 
@@ -156,7 +155,6 @@ describe('ReturnExchangeModal new item barcode scan & search', () => {
     vi.spyOn(httpClient, 'get').mockResolvedValue({
       data: { data: [{ batchId: 'lot-expired', expiryDate: '2020-01-01T00:00:00' }] },
     });
-    const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
     const apiSpy = vi.spyOn(posOrderApi, 'returnExchangeOrder').mockResolvedValue({});
     const onSaved = vi.fn();
     const tracedInvoice = new InvoiceDTO({
@@ -185,7 +183,7 @@ describe('ReturnExchangeModal new item barcode scan & search', () => {
     fireEvent.change(screen.getByLabelText('Số lượng hoàn lô EXP'), { target: { value: '1' } });
     fireEvent.click(screen.getByRole('button', { name: /Xác Nhận Đổi \/ Trả Hàng/ }));
 
-    expect(alertSpy).toHaveBeenCalledWith(expect.stringContaining('không thể nhập lại kho bán'));
+    expect(screen.getByRole('alert').textContent).toContain('không thể nhập lại kho bán');
     expect(apiSpy).not.toHaveBeenCalled();
     expect(onSaved).not.toHaveBeenCalled();
   });
@@ -287,7 +285,6 @@ describe('ReturnExchangeModal new item barcode scan & search', () => {
   });
 
   it('requires non-empty note when OTHER reason is selected', () => {
-    const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
     const apiSpy = vi.spyOn(posOrderApi, 'returnExchangeOrder').mockResolvedValue({});
     const onSaved = vi.fn();
 
@@ -310,7 +307,9 @@ describe('ReturnExchangeModal new item barcode scan & search', () => {
     fireEvent.change(reasonSelect, { target: { value: 'OTHER' } });
 
     fireEvent.click(screen.getByRole('button', { name: /Xác Nhận Đổi \/ Trả Hàng/ }));
-    expect(alertSpy).toHaveBeenCalledWith('Vui lòng nhập chi tiết lý do đổi/trả hàng vào ô ghi chú!');
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Vui lòng nhập chi tiết lý do đổi/trả hàng vào ô ghi chú!'
+    );
     expect(apiSpy).not.toHaveBeenCalled();
     expect(onSaved).not.toHaveBeenCalled();
   });
@@ -391,5 +390,25 @@ describe('ReturnExchangeModal new item barcode scan & search', () => {
       invoiceId: 'HD2611120001',
       returnOrderCode: 'DT2611120003',
     });
+  });
+
+  it('does not fabricate a fake pack unit for a single-unit exchange product', () => {
+    render(
+      <ReturnExchangeModal
+        isOpen
+        invoice={invoice}
+        availableProducts={availableProducts}
+        currentDrawerCash={500000}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+      />
+    );
+
+    const searchInput = screen.getByLabelText('Quét Barcode hoặc tìm sản phẩm đổi mới');
+    fireEvent.change(searchInput, { target: { value: '8934588012345' } });
+    fireEvent.keyDown(searchInput, { key: 'Enter' });
+
+    expect(screen.getByText('Pepsi Lon 330ml')).toBeTruthy();
+    expect(screen.queryByText(/Thùng \(x10/)).toBeNull();
   });
 });

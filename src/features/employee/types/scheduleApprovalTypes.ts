@@ -27,8 +27,8 @@ export type ScheduleApprovalStatus = (typeof ScheduleApprovalStatus)[keyof typeo
 
 export const ScheduleRequestTypeLabels: Record<ScheduleRequestType, string> = {
   [ScheduleRequestType.Overtime]: 'Làm thêm giờ (OT)',
-  [ScheduleRequestType.CheckInIncident]: 'Sự cố Check-in (Vào ca)',
-  [ScheduleRequestType.CheckOutIncident]: 'Sự cố Check-out (Ra ca)',
+  [ScheduleRequestType.CheckInIncident]: 'Yêu cầu Check-in (Vào ca)',
+  [ScheduleRequestType.CheckOutIncident]: 'Yêu cầu Check-out (Ra ca)',
   [ScheduleRequestType.ShiftSwap]: 'Đổi ca làm việc',
   [ScheduleRequestType.LeaveRequest]: 'Xin nghỉ ca làm việc',
 };
@@ -40,6 +40,10 @@ export const LeaveTypeLabels: Record<LeaveType, string> = {
   [LeaveType.Maternity]: 'Nghỉ thai sản',
   [LeaveType.Other]: 'Lý do khác',
 };
+
+// ─── DTO giao tiếp API Đơn yêu cầu & Phê duyệt Lịch làm việc ───
+
+/** Dữ liệu gửi lên khi nhân viên tạo mới đơn xin nghỉ, đăng ký OT, đổi ca hoặc báo sự cố chấm công */
 
 export interface CreateScheduleApprovalRequestDto {
   requestType: ScheduleRequestType;
@@ -62,6 +66,13 @@ export interface ReviewScheduleApprovalRequestDto {
   approvedOvertimeMinutes?: number | null;
 }
 
+/** Dữ liệu gửi lên khi nhân viên được đề nghị đổi ca xác nhận đồng ý hoặc từ chối */
+export interface PeerConfirmShiftSwapDto {
+  isAgreed: boolean;
+  note?: string | null;
+}
+
+/** Thông tin chi tiết một đơn yêu cầu liên quan đến lịch làm việc / chấm công */
 export interface ScheduleApprovalRequestDto {
   id: string;
   scheduleId: string;
@@ -73,7 +84,7 @@ export interface ScheduleApprovalRequestDto {
   requestType: ScheduleRequestType;
   status: ScheduleApprovalStatus;
   reason: string;
-  evidenceImageUrls?: string[] | null;
+  evidenceImageUrls: string[];
   leaveType?: LeaveType | null;
   isPaidLeave: boolean;
   requestedCheckInTime?: string | null;
@@ -92,6 +103,7 @@ export interface ScheduleApprovalRequestDto {
   plannedEndTime: string;
 }
 
+/** Danh sách và tổng số đơn yêu cầu đang chờ quản lý phê duyệt */
 export interface PendingApprovalRequestsResponse {
   total: number;
   items: ScheduleApprovalRequestDto[];

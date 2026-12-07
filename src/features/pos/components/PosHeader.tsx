@@ -297,7 +297,7 @@ export const PosHeader: FC<Props> = ({
               }
             }}
             onKeyDown={handleSearchKeyDown}
-            placeholder="Tìm hàng hóa (F2)"
+            placeholder="Tìm hàng hóa"
             className="pos-kv-search-input"
             autoComplete="off"
           />
@@ -439,7 +439,7 @@ export const PosHeader: FC<Props> = ({
             type="button"
             className="pos-kv-add-tab-btn"
             onClick={onAddTab}
-            title="Thêm hóa đơn mới (F1)"
+            title="Thêm hóa đơn mới"
             aria-label="Thêm hóa đơn mới"
           >
             <Plus size={15} strokeWidth={2.5} />

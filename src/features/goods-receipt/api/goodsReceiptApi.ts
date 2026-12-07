@@ -2,12 +2,21 @@ import { httpClient } from '../../../api/httpClient';
 import type { ApiResponse, PagedResult } from '../../../api/types';
 import type { GoodsReceiptListItem, GrnFilterState } from '../types/grn.types';
 
+export interface BackendGoodsReceiptUnitOption {
+  unitId?: string | null;
+  unitName: string;
+  conversionRate: number;
+  isBaseUnit: boolean;
+}
+
 export interface BackendGoodsReceiptLineDto {
   id: string;
   productId: string;
   productCode: string;
   productName: string;
+  baseUnit?: string;
   hasBatches?: boolean;
+  sellRawByWeight?: boolean;
   unitId?: string;
   unitName: string;
   conversionRate: number;
@@ -21,6 +30,12 @@ export interface BackendGoodsReceiptLineDto {
   expiryDate?: string;
   branchStockId?: string;
   note?: string;
+  returnedQty?: number;
+  returnedBaseQty?: number;
+  returnableQty?: number;
+  returnableBaseQty?: number;
+  availableStockBaseQty?: number | null;
+  availableUnits?: BackendGoodsReceiptUnitOption[];
 }
 
 export interface BackendGoodsReceiptDto {
@@ -62,9 +77,9 @@ const mapUiStatusToBackend = (status?: string): string | undefined => {
 const mapBackendStatusToUi = (
   status: BackendGoodsReceiptDto['status']
 ): GoodsReceiptListItem['status'] => {
-  if (status === 'COMPLETED') return 'CONFIRMED';
-  if (status === 'DRAFT') return 'DRAFT';
-  return 'COMPLETED';
+  if (status === 'COMPLETED') return 'COMPLETED';
+  if (status === 'CANCELLED') return 'CANCELLED';
+  return 'DRAFT';
 };
 
 const mapDtoToListItem = (dto: BackendGoodsReceiptDto): GoodsReceiptListItem => {
@@ -201,14 +216,25 @@ export const goodsReceiptApi = {
     return res.data.data;
   },
 
-  async cancelGoodsReceipt(id: string, reason: string, rowVersion?: number): Promise<BackendGoodsReceiptDto> {
-    const res = await httpClient.post<ApiResponse<BackendGoodsReceiptDto>>(
-      `/v1/goods-receipts/${id}/cancel`,
-      { reason, rowVersion }
-    );
-    if (!res.data?.success || !res.data.data) {
-      throw new Error(res.data?.message || 'Không thể hủy phiếu nhập kho.');
+  async cancelGoodsReceipt(
+    id: string,
+    reason: string,
+    rowVersion?: number,
+    refundToCashbook?: boolean
+  ): Promise<BackendGoodsReceiptDto> {
+    try {
+      const res = await httpClient.post<ApiResponse<BackendGoodsReceiptDto>>(
+        `/v1/goods-receipts/${id}/cancel`,
+        { reason, rowVersion, refundToCashbook }
+      );
+      if (!res.data?.success || !res.data.data) {
+        throw new Error(res.data?.message || 'Không thể hủy phiếu nhập kho.');
+      }
+      return res.data.data;
+    } catch (err: any) {
+      throw new Error(
+        err?.response?.data?.message || err?.message || 'Không thể hủy phiếu nhập kho.'
+      );
     }
-    return res.data.data;
   },
 };

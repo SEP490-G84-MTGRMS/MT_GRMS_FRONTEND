@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useMemo, useState, type FC } from 'react';
 import { Loader2, Plus, Search, X } from 'lucide-react';
-import { batchApi } from '../../batch/api/batchApi';
 import type { BatchItem } from '../../batch/types/batch.types';
-import { fetchLotsForProduct, groupBatchesByProduct } from '../utils/stocktakeLotExpand';
+import {
+  fetchBranchInventoryProducts,
+  fetchLotsForProduct,
+  type StocktakeCatalogProduct,
+} from '../utils/stocktakeLotExpand';
 
 interface StocktakeAddProductModalProps {
   isOpen: boolean;
@@ -14,29 +17,8 @@ interface StocktakeAddProductModalProps {
   onAdd: (batches: BatchItem[]) => void;
 }
 
-interface ProductOption {
-  productId: string;
-  sku: string;
-  productName: string;
-  /** ĐVT tồn (base) — qtyCurrent luôn theo đơn vị này */
-  stockUnit: string;
-  /** ĐVT nhập (purchase) */
-  purchaseUnit: string;
-  purchaseToStockRate: number;
-  lotCount: number;
-  /** Tổng QuantityOnHand theo ĐVT tồn */
-  totalStockQty: number;
-  sample: BatchItem;
-}
-
 const fmtQty = (n: number) =>
   n.toLocaleString('vi-VN', { maximumFractionDigits: 3 });
-
-/** qtyCurrent lưu theo ĐVT tồn → quy đổi ra ĐVT nhập để hiển thị phụ. */
-const toPurchaseQty = (stockQty: number, rate: number) => {
-  const r = rate > 0 ? rate : 1;
-  return Math.round((stockQty / r) * 1000) / 1000;
-};
 
 export const StocktakeAddProductModal: FC<StocktakeAddProductModalProps> = ({
   isOpen,
@@ -50,7 +32,7 @@ export const StocktakeAddProductModal: FC<StocktakeAddProductModalProps> = ({
   const [loading, setLoading] = useState(false);
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [products, setProducts] = useState<ProductOption[]>([]);
+  const [products, setProducts] = useState<StocktakeCatalogProduct[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
   const load = useCallback(async () => {
@@ -58,45 +40,7 @@ export const StocktakeAddProductModal: FC<StocktakeAddProductModalProps> = ({
     setLoading(true);
     setError(null);
     try {
-      const res = await batchApi.getBatches({
-        keyword: appliedKeyword,
-        productName: '',
-        sku: '',
-        batchCode: '',
-        supplierName: '',
-        branchId,
-        status: 'ALL',
-        pageIndex: 1,
-        pageSize: 120,
-      });
-      const withStock = (res.items || []).filter((b) => b.qtyCurrent > 0);
-      const grouped = groupBatchesByProduct(withStock);
-      const opts: ProductOption[] = [];
-      grouped.forEach((lots, productId) => {
-        const sample = lots[0];
-        const stockUnit = (sample.stockUnit || sample.unit || 'Cái').trim() || 'Cái';
-        const purchaseUnit = (sample.unit || stockUnit).trim() || stockUnit;
-        // Mỗi lô có thể khác rate (hiếm) — quy đổi từng lô rồi cộng theo base, không cộng thùng + chai.
-        const totalStockQty = lots.reduce((s, l) => s + (Number(l.qtyCurrent) || 0), 0);
-        const rate =
-          lots
-            .map((l) => Number(l.purchaseToStockRate))
-            .find((r) => r > 0) ||
-          Number(sample.purchaseToStockRate) ||
-          1;
-        opts.push({
-          productId,
-          sku: sample.sku,
-          productName: sample.productName,
-          stockUnit,
-          purchaseUnit,
-          purchaseToStockRate: rate > 0 ? rate : 1,
-          lotCount: lots.length,
-          totalStockQty,
-          sample,
-        });
-      });
-      opts.sort((a, b) => a.sku.localeCompare(b.sku));
+      const opts = await fetchBranchInventoryProducts(branchId, appliedKeyword, 200);
       setProducts(opts);
       setSelected(new Set());
     } catch (e: unknown) {
@@ -152,8 +96,12 @@ export const StocktakeAddProductModal: FC<StocktakeAddProductModalProps> = ({
     try {
       const allLots: BatchItem[] = [];
       for (const p of picked) {
-        const lots = await fetchLotsForProduct(branchId, p.productId, p.sku);
-        allLots.push(...lots);
+        if (p.lots.length > 0) {
+          allLots.push(...p.lots);
+        } else {
+          const lots = await fetchLotsForProduct(branchId, p.productId, p.sku);
+          allLots.push(...lots);
+        }
       }
       if (allLots.length === 0) {
         setError('Không tìm thấy lô tồn kho (> 0) cho sản phẩm đã chọn.');
@@ -339,48 +287,15 @@ export const StocktakeAddProductModal: FC<StocktakeAddProductModalProps> = ({
                         style={{
                           padding: '8px 12px',
                           textAlign: 'right',
-                          fontFamily: 'monospace',
+                          fontFamily: "'JetBrains Mono', Consolas, monospace",
+                          fontVariantNumeric: 'tabular-nums',
                           fontWeight: 700,
                         }}
                       >
-                        {(() => {
-                          const rate = p.purchaseToStockRate > 0 ? p.purchaseToStockRate : 1;
-                          const sameUnit =
-                            rate === 1 ||
-                            p.purchaseUnit.toLowerCase() === p.stockUnit.toLowerCase();
-                          const purchaseQty = toPurchaseQty(p.totalStockQty, rate);
-                          const rateLabel = Number.isInteger(rate)
-                            ? String(rate)
-                            : rate.toLocaleString('vi-VN');
-                          return (
-                            <div
-                              title={
-                                sameUnit
-                                  ? undefined
-                                  : `1 ${p.purchaseUnit} = ${rateLabel} ${p.stockUnit}`
-                              }
-                            >
-                              <div>
-                                {fmtQty(p.totalStockQty)}{' '}
-                                <span style={{ fontWeight: 600, color: '#64748b' }}>
-                                  {p.stockUnit}
-                                </span>
-                              </div>
-                              {!sameUnit && (
-                                <div
-                                  style={{
-                                    fontSize: 11,
-                                    fontWeight: 600,
-                                    color: '#94a3b8',
-                                    lineHeight: 1.2,
-                                  }}
-                                >
-                                  ≈ {fmtQty(purchaseQty)} {p.purchaseUnit}
-                                </div>
-                              )}
-                            </div>
-                          );
-                        })()}
+                        {fmtQty(p.totalStockQty)}{' '}
+                        <span style={{ fontWeight: 600, color: '#64748b' }}>
+                          {p.stockUnit}
+                        </span>
                       </td>
                       <td
                         style={{

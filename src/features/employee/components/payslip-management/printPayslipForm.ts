@@ -1,4 +1,5 @@
 import type { PayslipDetailedRecord } from '../../types';
+import { groupPayslipAllowanceItems } from '../../api/payslipApi';
 
 const escapeHtml = (value: string): string =>
   value
@@ -32,10 +33,17 @@ export const buildPayslipPrintHtml = (
   options?: PrintPayslipOptions
 ): string => {
   const periodLabel = formatPeriodMonth(payslip.periodMonth);
-  const salaryRate = payslip.baseRate ?? payslip.contractBaseSalary ?? 0;
+  const salaryRate = payslip.baseRate ?? 0;
+  const { allowanceItems, bonusItems, penaltyItems } = groupPayslipAllowanceItems(payslip);
   const allowanceTotal =
     payslip.totalAllowance ??
-    (payslip.lunchAllowance || 0) + (payslip.travelAllowance || 0);
+    allowanceItems.reduce((sum, item) => sum + (item.amount || 0), 0);
+  const bonusTotal =
+    payslip.totalBonus ??
+    bonusItems.reduce((sum, item) => sum + (item.amount || 0), 0);
+  const penaltyTotal =
+    payslip.totalPenalty ??
+    penaltyItems.reduce((sum, item) => sum + (item.amount || 0), 0);
 
   const paidAmount =
     options?.paidAmount !== undefined
@@ -45,7 +53,43 @@ export const buildPayslipPrintHtml = (
         : 0;
   const remainingAmount = Math.max(0, (payslip.netSalary || 0) - paidAmount);
 
-  const subDeductions: Array<{ idx: string; label: string; amount: number }> = [];
+  const allowanceDetailRows = allowanceItems
+    .map(
+      (item) => `
+      <tr class="sub-item-row">
+        <td class="col-stt"></td>
+        <td class="col-label sub-item-label">- ${escapeHtml(item.name)}</td>
+        <td class="col-amount">${formatCurrency(item.amount)}</td>
+      </tr>`
+    )
+    .join('');
+
+  const bonusSectionRows =
+    bonusTotal > 0 || bonusItems.length > 0
+      ? `
+        <tr>
+          <td class="col-stt">4</td>
+          <td class="col-label bold-item">Thưởng</td>
+          <td class="col-amount">${formatCurrency(bonusTotal)}</td>
+        </tr>
+        ${bonusItems
+          .map(
+            (item) => `
+        <tr class="sub-item-row">
+          <td class="col-stt"></td>
+          <td class="col-label sub-item-label">- ${escapeHtml(item.name)}</td>
+          <td class="col-amount">${formatCurrency(item.amount)}</td>
+        </tr>`
+          )
+          .join('')}`
+      : '';
+
+  const subDeductions: Array<{
+    idx: string;
+    label: string;
+    amount: number;
+    details?: Array<{ name: string; amount: number }>;
+  }> = [];
   if ((payslip.socialInsurance || 0) > 0) {
     subDeductions.push({
       idx: String(subDeductions.length + 1),
@@ -53,18 +97,19 @@ export const buildPayslipPrintHtml = (
       amount: payslip.socialInsurance || 0,
     });
   }
+  if (penaltyTotal > 0 || penaltyItems.length > 0) {
+    subDeductions.push({
+      idx: String(subDeductions.length + 1),
+      label: 'Phạt / Khấu trừ',
+      amount: penaltyTotal,
+      details: penaltyItems.map((p) => ({ name: p.name, amount: p.amount })),
+    });
+  }
   if ((payslip.advanceDeduction || 0) > 0) {
     subDeductions.push({
       idx: String(subDeductions.length + 1),
       label: 'Trừ tạm ứng',
       amount: payslip.advanceDeduction || 0,
-    });
-  }
-  if ((payslip.violationDeduction || 0) > 0) {
-    subDeductions.push({
-      idx: String(subDeductions.length + 1),
-      label: 'Giảm trừ vi phạm',
-      amount: payslip.violationDeduction || 0,
     });
   }
 
@@ -75,7 +120,16 @@ export const buildPayslipPrintHtml = (
         <td class="col-stt">${d.idx}</td>
         <td class="col-label">${escapeHtml(d.label)}</td>
         <td class="col-amount">${formatCurrency(d.amount)}</td>
+      </tr>${(d.details || [])
+        .map(
+          (item) => `
+      <tr class="sub-item-row">
+        <td class="col-stt"></td>
+        <td class="col-label sub-item-label">- ${escapeHtml(item.name)}</td>
+        <td class="col-amount">${formatCurrency(item.amount)}</td>
       </tr>`
+        )
+        .join('')}`
     )
     .join('');
 
@@ -178,6 +232,14 @@ export const buildPayslipPrintHtml = (
       .main-table tr.section-row td.col-amount {
         font-weight: 700;
       }
+      .main-table tr.sub-item-row td {
+        color: #475569;
+        font-size: 11px;
+        padding: 4px 10px;
+      }
+      .main-table td.sub-item-label {
+        padding-left: 22px;
+      }
       .summary-table {
         width: 100%;
         border-collapse: collapse;
@@ -278,6 +340,8 @@ export const buildPayslipPrintHtml = (
           <td class="col-label bold-item">Phụ cấp</td>
           <td class="col-amount">${formatCurrency(allowanceTotal)}</td>
         </tr>
+        ${allowanceDetailRows}
+        ${bonusSectionRows}
         <tr class="section-row">
           <td class="col-stt">II</td>
           <td class="col-label">Các khoản giảm trừ</td>

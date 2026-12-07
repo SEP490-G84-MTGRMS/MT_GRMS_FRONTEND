@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { SupplierListPage } from '../pages/SupplierListPage';
+import { SupplierDetailPage } from '../pages/SupplierDetailPage';
 import { supplierApi } from '../api/supplierApi';
 import * as excelExporter from '../lib/supplierExcelExporter';
 import type { SupplierSummary } from '../types/supplier.types';
@@ -81,8 +82,11 @@ describe('Master Supplier Management — SupplierListPage Component Tests', () =
 
   const renderComponent = () =>
     render(
-      <MemoryRouter>
-        <SupplierListPage />
+      <MemoryRouter initialEntries={['/store-owner/suppliers']}>
+        <Routes>
+          <Route path="/store-owner/suppliers" element={<SupplierListPage />} />
+          <Route path="/store-owner/suppliers/:id" element={<SupplierDetailPage />} />
+        </Routes>
       </MemoryRouter>
     );
 
@@ -225,7 +229,7 @@ describe('Master Supplier Management — SupplierListPage Component Tests', () =
     });
   });
 
-  it('TC-09: Opens supplier detail as a popup while retaining the list', async () => {
+  it('TC-09: Navigates to dedicated supplier detail page and returns to list on back', async () => {
     renderComponent();
 
     await waitFor(() => {
@@ -235,16 +239,15 @@ describe('Master Supplier Management — SupplierListPage Component Tests', () =
     const detailBtns = screen.getAllByTitle('Xem chi tiết nhà cung cấp');
     fireEvent.click(detailBtns[0]);
 
-    expect(screen.getByText('Quản lý Nhà Cung Cấp')).toBeDefined();
-    expect(screen.getByRole('dialog', { name: /Chi tiết nhà cung cấp/ })).toBeDefined();
-    // Popup renders supplier profile while the list remains mounted.
+    // Dedicated full-page detail renders without a modal dialog overlay.
     await waitFor(() => {
       expect(screen.getByTestId('supplier-header-back-btn')).toBeDefined();
     });
-
-    // Click back button
-    fireEvent.click(screen.getByTestId('supplier-header-back-btn'));
     expect(screen.queryByRole('dialog', { name: /Chi tiết nhà cung cấp/ })).toBeNull();
+    expect(screen.queryByText('Quản lý Nhà Cung Cấp')).toBeNull();
+
+    // Click back button returns to supplier list
+    fireEvent.click(screen.getByTestId('supplier-header-back-btn'));
 
     await waitFor(() => {
       expect(screen.getByText('Quản lý Nhà Cung Cấp')).toBeDefined();
@@ -264,7 +267,7 @@ describe('Master Supplier Management — SupplierListPage Component Tests', () =
     expect(resetBtn).toBeTruthy();
   });
 
-  it('Escape in the nested edit form does not dismiss the supplier detail popup', async () => {
+  it('Escape in the nested edit form closes only the edit modal on detail page', async () => {
     renderComponent();
     await waitFor(() => expect(screen.getAllByTitle('Xem chi tiết nhà cung cấp').length).toBeGreaterThan(0));
     fireEvent.click(screen.getAllByTitle('Xem chi tiết nhà cung cấp')[0]);
@@ -273,12 +276,8 @@ describe('Master Supplier Management — SupplierListPage Component Tests', () =
     const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
     const input = screen.getByPlaceholderText('Nhập tên nhà cung cấp...');
     act(() => { input.dispatchEvent(escape); });
-    expect(escape.defaultPrevented).toBe(true);
     expect(screen.queryByText('Sửa Thông Tin Chung')).toBeNull();
-    const detail = screen.getByRole('dialog', { name: /Chi tiết nhà cung cấp/ });
-    expect(detail).toBeDefined();
-    fireEvent(detail, new Event('cancel', { bubbles: false, cancelable: true }));
-    expect(screen.queryByRole('dialog', { name: /Chi tiết nhà cung cấp/ })).toBeNull();
+    expect(screen.getByTestId('supplier-detail-header')).toBeDefined();
   });
 
   it('uses the topbar branch for listing and follows branch-change events', async () => {
@@ -301,7 +300,7 @@ describe('Master Supplier Management — SupplierListPage Component Tests', () =
     expect(supplierApi.createSupplier).not.toHaveBeenCalled();
   });
 
-  it('confirms deletion once, closes the popup and refreshes the list', async () => {
+  it('confirms deletion once, navigates back to list and refreshes', async () => {
     vi.mocked(supplierApi.deleteSupplier).mockResolvedValueOnce(true);
     renderComponent();
     await waitFor(() => expect(screen.getAllByTitle('Xem chi tiết nhà cung cấp').length).toBeGreaterThan(0));
@@ -310,7 +309,7 @@ describe('Master Supplier Management — SupplierListPage Component Tests', () =
     expect(supplierApi.deleteSupplier).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Xác nhận xóa' }));
     await waitFor(() => expect(supplierApi.deleteSupplier).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: /Chi tiết nhà cung cấp/ })).toBeNull());
+    await waitFor(() => expect(screen.getByText('Quản lý Nhà Cung Cấp')).toBeDefined());
   });
 
   it('keeps the profile when backend refuses deletion and displays the reason', async () => {
@@ -321,7 +320,7 @@ describe('Master Supplier Management — SupplierListPage Component Tests', () =
     fireEvent.click(await screen.findByRole('button', { name: 'Xóa nhà cung cấp' }));
     fireEvent.click(screen.getByRole('button', { name: 'Xác nhận xóa' }));
     await screen.findByText('Nhà cung cấp đã có phiếu nhập nháp.');
-    expect(screen.getByRole('dialog', { name: /Chi tiết nhà cung cấp/ })).toBeDefined();
+    expect(screen.getByTestId('supplier-detail-header')).toBeDefined();
   });
   it('shows a detail load failure and supports retry', async () => {
     vi.mocked(supplierApi.getSupplierById).mockRejectedValueOnce(new Error('Không thể tải hồ sơ.'));

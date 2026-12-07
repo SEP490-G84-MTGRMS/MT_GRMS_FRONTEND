@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { AddScheduleModal } from '../components/work-schedule/AddScheduleModal';
+import { AddScheduleModal } from '../components/work-schedule';
 import { scheduleApi } from '../api/scheduleApi';
 import type { Employee, Branch, WorkShiftDefinition, ScheduleAssignment } from '../types';
 
@@ -239,6 +239,9 @@ describe('AddScheduleModal', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Thứ 2' }));
     fireEvent.click(screen.getByRole('button', { name: 'Thứ 6' }));
 
+    const endDateInput = screen.getByLabelText(/Ngày kết thúc/i) as HTMLInputElement;
+    fireEvent.change(endDateInput, { target: { value: '2026-12-10' } });
+
     const submitBtn = screen.getByRole('button', { name: 'Lưu' });
     fireEvent.click(submitBtn);
 
@@ -247,10 +250,41 @@ describe('AddScheduleModal', () => {
         expect.objectContaining({
           employeeId: 'emp-1',
           startDate: '2026-11-25',
+          hasEndDate: true,
+          endDate: '2026-12-10',
           repeatDays: ['T4', 'T2', 'T6'],
         })
       );
     });
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it('requires endDate when "Lặp lại hàng tuần" is enabled and does not offer no-end-date option', async () => {
+    const onClose = vi.fn();
+
+    render(
+      <AddScheduleModal
+        isOpen={true}
+        onClose={onClose}
+        employees={employees}
+        shifts={shifts}
+        branches={branches}
+        defaultEmployeeId="emp-1"
+        defaultDayOfWeek="T4"
+      />
+    );
+
+    const toggle = screen.getAllByRole('checkbox')[0] as HTMLInputElement;
+    fireEvent.click(toggle);
+
+    expect(screen.queryByText(/Không kết thúc/i)).toBeNull();
+
+    const submitBtn = screen.getByRole('button', { name: 'Lưu' });
+    fireEvent.click(submitBtn);
+
+    const errEl = await screen.findByText(/Vui lòng chọn ngày kết thúc khi bật Lặp lại hàng tuần/i);
+    expect(errEl).toBeTruthy();
+    expect(scheduleApi.createRecurringSchedule).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
   });
 });

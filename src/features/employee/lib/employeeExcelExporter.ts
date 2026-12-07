@@ -2,32 +2,252 @@ import ExcelJS from 'exceljs';
 import dayjs from 'dayjs';
 import type { Employee, PayslipDetailedRecord } from '../types';
 
-const formatDateVN = (iso?: string | null): string => {
-  if (!iso) return '';
-  const d = dayjs(iso);
-  return d.isValid() ? d.format('DD/MM/YYYY') : '';
+// =========================================================================
+// CONSTANTS — Định dạng, màu sắc và chỉ số cột tường minh (không magic number)
+// =========================================================================
+
+const EXCEL_FONT_FAMILY = 'Calibri';
+
+const EXCEL_FORMAT = {
+  INTEGER: '#,##0',
+  DECIMAL_2: '0.00',
+  DATE_VN: 'DD/MM/YYYY',
+  DATETIME_VN: 'DD/MM/YYYY HH:mm',
+  FILE_TIMESTAMP: 'YYYYMMDD_HHmm',
+  MIME_XLSX: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+} as const;
+
+const EXCEL_COLOR = {
+  HEADER_BG: 'FF0F766E',
+  HEADER_TEXT: 'FFFFFFFF',
+  TITLE_TEXT: 'FF0F172A',
+  SUBTITLE_TEXT: 'FF475569',
+  DATA_TEXT: 'FF1E293B',
+  BORDER_GRAY: 'FFD1D5DB',
+  SUMMARY_LABEL_BG: 'FFF1F5F9',
+  SUMMARY_VALUE_TEXT: 'FF0F766E',
+  TOTAL_ROW_BG: 'FFE2E8F0',
+} as const;
+
+const THIN_BORDER: Partial<ExcelJS.Borders> = {
+  top: { style: 'thin', color: { argb: EXCEL_COLOR.BORDER_GRAY } },
+  bottom: { style: 'thin', color: { argb: EXCEL_COLOR.BORDER_GRAY } },
+  left: { style: 'thin', color: { argb: EXCEL_COLOR.BORDER_GRAY } },
+  right: { style: 'thin', color: { argb: EXCEL_COLOR.BORDER_GRAY } },
 };
 
-const formatDateTimeVN = (iso?: string | null): string => {
-  if (!iso) return '';
-  const d = dayjs(iso);
-  return d.isValid() ? d.format('DD/MM/YYYY HH:mm') : '';
+const HEADER_FILL: ExcelJS.Fill = {
+  type: 'pattern',
+  pattern: 'solid',
+  fgColor: { argb: EXCEL_COLOR.HEADER_BG },
 };
 
-const formatPeriodLabel = (periodMonth?: string): string => {
+const HEADER_FONT: Partial<ExcelJS.Font> = {
+  name: EXCEL_FONT_FAMILY,
+  size: 11,
+  bold: true,
+  color: { argb: EXCEL_COLOR.HEADER_TEXT },
+};
+
+const DATA_FONT: Partial<ExcelJS.Font> = {
+  name: EXCEL_FONT_FAMILY,
+  size: 11,
+  color: { argb: EXCEL_COLOR.DATA_TEXT },
+};
+
+const BOLD_LABEL_FONT: Partial<ExcelJS.Font> = {
+  name: EXCEL_FONT_FAMILY,
+  size: 11,
+  bold: true,
+  color: { argb: EXCEL_COLOR.TITLE_TEXT },
+};
+
+const SUMMARY_LABEL_FILL: ExcelJS.Fill = {
+  type: 'pattern',
+  pattern: 'solid',
+  fgColor: { argb: EXCEL_COLOR.SUMMARY_LABEL_BG },
+};
+
+const TOTAL_ROW_FILL: ExcelJS.Fill = {
+  type: 'pattern',
+  pattern: 'solid',
+  fgColor: { argb: EXCEL_COLOR.TOTAL_ROW_BG },
+};
+
+// Chỉ số cột (1-based) — Sheet Danh sách nhân viên
+const EMPLOYEE_COL = {
+  STT: 1,
+  EMPLOYEE_CODE: 2,
+  FULL_NAME: 3,
+  PHONE: 4,
+  CITIZEN_ID: 5,
+  DATE_OF_BIRTH: 6,
+  GENDER: 7,
+  WORKING_BRANCHES: 8,
+  START_DATE: 9,
+  USERNAME: 10,
+  ADDRESS: 11,
+} as const;
+
+const EMPLOYEE_LAST_COL_LETTER = 'K';
+const EMPLOYEE_HEADER_ROW = 4;
+const EMPLOYEE_DATA_START_ROW = 5;
+
+const EMPLOYEE_HEADERS: readonly string[] = [
+  'STT',
+  'Mã nhân viên',
+  'Tên nhân viên',
+  'Số điện thoại',
+  'Số CMND/CCCD',
+  'Ngày sinh',
+  'Giới tính',
+  'Chi nhánh làm việc',
+  'Ngày bắt đầu làm việc',
+  'Tài khoản đăng nhập',
+  'Địa chỉ',
+];
+
+const EMPLOYEE_COL_WIDTHS: readonly number[] = [7, 16, 26, 16, 18, 14, 12, 28, 20, 24, 34];
+
+const EMPLOYEE_CENTER_COLUMNS = new Set<number>([
+  EMPLOYEE_COL.STT,
+  EMPLOYEE_COL.DATE_OF_BIRTH,
+  EMPLOYEE_COL.GENDER,
+  EMPLOYEE_COL.START_DATE,
+]);
+
+// Chỉ số cột (1-based) — Sheet Bảng lương
+const PAYSLIP_COL = {
+  STT: 1,
+  EMPLOYEE_CODE: 2,
+  EMPLOYEE_NAME: 3,
+  BRANCH_NAME: 4,
+  SALARY_TYPE: 5,
+  STANDARD_DAYS: 6,
+  ACTUAL_WORK_SUMMARY: 7,
+  PAID_LEAVE_DAYS: 8,
+  LATE_MINUTES: 9,
+  EARLY_LEAVE_MINUTES: 10,
+  BASE_SALARY_EARNED: 11,
+  OVERTIME_PAY: 12,
+  TOTAL_ALLOWANCE: 13,
+  TOTAL_EARNINGS: 14,
+  SOCIAL_INSURANCE: 15,
+  ADVANCE_DEDUCTION: 16,
+  NET_SALARY: 17,
+  PAYMENT_STATUS: 18,
+  PAYMENT_METHOD: 19,
+  PAID_AT: 20,
+} as const;
+
+const PAYSLIP_LAST_COL_LETTER = 'T';
+const PAYSLIP_TOTAL_COLUMNS = 20;
+const PAYSLIP_SUMMARY_START_ROW = 4;
+const PAYSLIP_HEADER_ROW = 9;
+const PAYSLIP_DATA_START_ROW = 10;
+
+const PAYSLIP_HEADERS: readonly string[] = [
+  'STT',
+  'Mã NV',
+  'Họ và tên',
+  'Chi nhánh',
+  'Loại lương',
+  'Ngày công chuẩn',
+  'Công thực tế / Số ca / Giờ làm',
+  'Nghỉ phép có lương',
+  'Đi muộn (phút)',
+  'Về sớm (phút)',
+  'Lương cơ bản thực nhận',
+  'Lương OT',
+  'Tổng phụ cấp',
+  'Tổng thu nhập',
+  'BHXH (10.5%)',
+  'Khấu trừ tạm ứng',
+  'Thực nhận',
+  'Trạng thái thanh toán',
+  'Phương thức thanh toán',
+  'Ngày thanh toán',
+];
+
+const PAYSLIP_COL_WIDTHS: readonly number[] = [
+  6, 14, 24, 22, 14, 16, 26, 18, 15, 15, 22, 16, 16, 18, 16, 18, 18, 20, 22, 18,
+];
+
+const PAYSLIP_MONEY_COLUMNS = new Set<number>([
+  PAYSLIP_COL.BASE_SALARY_EARNED,
+  PAYSLIP_COL.OVERTIME_PAY,
+  PAYSLIP_COL.TOTAL_ALLOWANCE,
+  PAYSLIP_COL.TOTAL_EARNINGS,
+  PAYSLIP_COL.SOCIAL_INSURANCE,
+  PAYSLIP_COL.ADVANCE_DEDUCTION,
+  PAYSLIP_COL.NET_SALARY,
+]);
+
+const PAYSLIP_DECIMAL_COLUMNS = new Set<number>([
+  PAYSLIP_COL.STANDARD_DAYS,
+  PAYSLIP_COL.PAID_LEAVE_DAYS,
+]);
+
+const PAYSLIP_INTEGER_COLUMNS = new Set<number>([
+  PAYSLIP_COL.LATE_MINUTES,
+  PAYSLIP_COL.EARLY_LEAVE_MINUTES,
+]);
+
+const PAYSLIP_CENTER_COLUMNS = new Set<number>([
+  PAYSLIP_COL.STT,
+  PAYSLIP_COL.PAYMENT_STATUS,
+  PAYSLIP_COL.PAYMENT_METHOD,
+  PAYSLIP_COL.PAID_AT,
+]);
+
+interface PayslipTotalColumnDef {
+  columnIndex: number;
+  columnLetter: string;
+  extractValue: (record: PayslipDetailedRecord) => number;
+}
+
+const PAYSLIP_TOTAL_COLUMNS_SPEC: readonly PayslipTotalColumnDef[] = [
+  { columnIndex: PAYSLIP_COL.BASE_SALARY_EARNED, columnLetter: 'K', extractValue: (p) => Math.round(p.baseSalaryEarned || 0) },
+  { columnIndex: PAYSLIP_COL.OVERTIME_PAY, columnLetter: 'L', extractValue: (p) => Math.round(p.overtimePay || 0) },
+  { columnIndex: PAYSLIP_COL.TOTAL_ALLOWANCE, columnLetter: 'M', extractValue: (p) => Math.round(p.totalAllowance ?? 0) },
+  { columnIndex: PAYSLIP_COL.TOTAL_EARNINGS, columnLetter: 'N', extractValue: (p) => Math.round(p.totalEarnings || 0) },
+  { columnIndex: PAYSLIP_COL.SOCIAL_INSURANCE, columnLetter: 'O', extractValue: (p) => Math.round(p.socialInsurance || 0) },
+  { columnIndex: PAYSLIP_COL.ADVANCE_DEDUCTION, columnLetter: 'P', extractValue: (p) => Math.round(p.advanceDeduction || 0) },
+  { columnIndex: PAYSLIP_COL.NET_SALARY, columnLetter: 'Q', extractValue: (p) => Math.round(p.netSalary || 0) },
+];
+
+// =========================================================================
+// FORMATTERS & SHARED EXCEL HELPERS
+// =========================================================================
+
+function formatDateVN(iso?: string | null): string {
+  if (!iso) return '';
+  const parsed = dayjs(iso);
+  return parsed.isValid() ? parsed.format(EXCEL_FORMAT.DATE_VN) : '';
+}
+
+function formatDateTimeVN(iso?: string | null): string {
+  if (!iso) return '';
+  const parsed = dayjs(iso);
+  return parsed.isValid() ? parsed.format(EXCEL_FORMAT.DATETIME_VN) : '';
+}
+
+function formatPeriodLabel(periodMonth?: string): string {
   if (!periodMonth) return '';
   const parts = periodMonth.split('-');
-  if (parts.length === 2) return `Tháng ${parts[1]}/${parts[0]}`;
+  if (parts.length === 2) {
+    return `Tháng ${parts[1]}/${parts[0]}`;
+  }
   return periodMonth;
-};
+}
 
-const formatGenderVN = (gender?: string): string => {
+function formatGenderVN(gender?: string): string {
   if (gender === 'male') return 'Nam';
   if (gender === 'female') return 'Nữ';
   return '';
-};
+}
 
-const formatSalaryTypeVN = (salaryType?: string): string => {
+function formatSalaryTypeVN(salaryType?: string): string {
   switch ((salaryType || '').toUpperCase()) {
     case 'MONTHLY':
       return 'Lương tháng';
@@ -38,25 +258,82 @@ const formatSalaryTypeVN = (salaryType?: string): string => {
     default:
       return salaryType || '';
   }
-};
+}
 
-const formatActualWorkSummary = (p: PayslipDetailedRecord): string => {
-  const type = (p.salaryType || '').toUpperCase();
-  if (type === 'HOURLY') {
-    return `${Number(p.totalWorkHours || 0)} giờ`;
+function formatActualWorkSummary(payslip: PayslipDetailedRecord): string {
+  const normalizedType = (payslip.salaryType || '').toUpperCase();
+  if (normalizedType === 'HOURLY') {
+    return `${Number(payslip.totalWorkHours || 0)} giờ`;
   }
-  if (type === 'SHIFT') {
-    const shifts = p.totalShifts ?? p.workedDays ?? 0;
-    return `${shifts} ca (${p.workedDays} công)`;
+  if (normalizedType === 'SHIFT') {
+    const shiftCount = payslip.totalShifts ?? payslip.workedDays ?? 0;
+    return `${shiftCount} ca (${payslip.workedDays} công)`;
   }
-  return `${p.workedDays} công (${Number(p.totalWorkHours || 0)} giờ)`;
-};
+  return `${payslip.workedDays} công (${Number(payslip.totalWorkHours || 0)} giờ)`;
+}
 
-const triggerWorkbookDownload = async (workbook: ExcelJS.Workbook, fileName: string): Promise<void> => {
-  const buffer = await workbook.xlsx.writeBuffer();
-  const blob = new Blob([buffer], {
-    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+function createBaseWorkbook(): ExcelJS.Workbook {
+  const workbook = new ExcelJS.Workbook();
+  workbook.creator = 'MT_GRMS';
+  workbook.created = new Date();
+  return workbook;
+}
+
+function writeSheetTitleAndSubtitle(
+  sheet: ExcelJS.Worksheet,
+  lastColumnLetter: string,
+  title: string,
+  subtitle: string
+): void {
+  sheet.mergeCells(`A1:${lastColumnLetter}1`);
+  const titleCell = sheet.getCell('A1');
+  titleCell.value = title;
+  titleCell.font = { name: EXCEL_FONT_FAMILY, size: 15, bold: true, color: { argb: EXCEL_COLOR.TITLE_TEXT } };
+  titleCell.alignment = { horizontal: 'center', vertical: 'middle' };
+  sheet.getRow(1).height = 28;
+
+  sheet.mergeCells(`A2:${lastColumnLetter}2`);
+  const subtitleCell = sheet.getCell('A2');
+  subtitleCell.value = subtitle;
+  subtitleCell.font = { name: EXCEL_FONT_FAMILY, size: 10, italic: true, color: { argb: EXCEL_COLOR.SUBTITLE_TEXT } };
+  subtitleCell.alignment = { horizontal: 'center', vertical: 'middle' };
+  sheet.getRow(2).height = 20;
+}
+
+function writeTableHeaders(
+  sheet: ExcelJS.Worksheet,
+  headerRowNumber: number,
+  rowHeight: number,
+  headers: readonly string[],
+  centerAllHeaders: boolean
+): void {
+  const headerRow = sheet.getRow(headerRowNumber);
+  headerRow.height = rowHeight;
+
+  headers.forEach((headerText, index) => {
+    const colIndex = index + 1;
+    const cell = headerRow.getCell(colIndex);
+    cell.value = headerText;
+    cell.fill = HEADER_FILL;
+    cell.font = HEADER_FONT;
+    cell.alignment = {
+      horizontal: centerAllHeaders || colIndex === 1 ? 'center' : 'left',
+      vertical: 'middle',
+      wrapText: true,
+    };
+    cell.border = THIN_BORDER;
   });
+}
+
+function applyColumnWidths(sheet: ExcelJS.Worksheet, widths: readonly number[]): void {
+  widths.forEach((width, index) => {
+    sheet.getColumn(index + 1).width = width;
+  });
+}
+
+async function triggerWorkbookDownload(workbook: ExcelJS.Workbook, fileName: string): Promise<void> {
+  const buffer = await workbook.xlsx.writeBuffer();
+  const blob = new Blob([buffer], { type: EXCEL_FORMAT.MIME_XLSX });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
@@ -65,124 +342,76 @@ const triggerWorkbookDownload = async (workbook: ExcelJS.Workbook, fileName: str
   link.click();
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
-};
+}
 
-const thinBorder: Partial<ExcelJS.Borders> = {
-  top: { style: 'thin', color: { argb: 'FFD1D5DB' } },
-  bottom: { style: 'thin', color: { argb: 'FFD1D5DB' } },
-  left: { style: 'thin', color: { argb: 'FFD1D5DB' } },
-  right: { style: 'thin', color: { argb: 'FFD1D5DB' } },
-};
-
-const headerFill: ExcelJS.Fill = {
-  type: 'pattern',
-  pattern: 'solid',
-  fgColor: { argb: 'FF0F766E' },
-};
-
-const headerFont: Partial<ExcelJS.Font> = {
-  name: 'Calibri',
-  size: 11,
-  bold: true,
-  color: { argb: 'FFFFFFFF' },
-};
+// =========================================================================
+// EXPORT DANH SÁCH NHÂN VIÊN
+// =========================================================================
 
 export interface ExportEmployeesOptions {
   branchName?: string;
   statusLabel?: string;
 }
 
+function writeEmployeeDataRow(
+  sheet: ExcelJS.Worksheet,
+  rowNumber: number,
+  serialNumber: number,
+  employee: Employee
+): void {
+  const row = sheet.getRow(rowNumber);
+  row.height = 20;
+
+  const branchNames =
+    employee.workingBranchNames && employee.workingBranchNames.length > 0
+      ? employee.workingBranchNames.join(', ')
+      : employee.salaryBranchName || '';
+
+  const cellValues: Record<number, ExcelJS.CellValue> = {
+    [EMPLOYEE_COL.STT]: serialNumber,
+    [EMPLOYEE_COL.EMPLOYEE_CODE]: employee.employeeCode || '',
+    [EMPLOYEE_COL.FULL_NAME]: employee.fullName || '',
+    [EMPLOYEE_COL.PHONE]: employee.phone || '',
+    [EMPLOYEE_COL.CITIZEN_ID]: employee.citizenId || '',
+    [EMPLOYEE_COL.DATE_OF_BIRTH]: formatDateVN(employee.dateOfBirth),
+    [EMPLOYEE_COL.GENDER]: formatGenderVN(employee.gender),
+    [EMPLOYEE_COL.WORKING_BRANCHES]: branchNames,
+    [EMPLOYEE_COL.START_DATE]: formatDateVN(employee.startDate),
+    [EMPLOYEE_COL.USERNAME]: employee.userName || employee.email || '',
+    [EMPLOYEE_COL.ADDRESS]: employee.address || '',
+  };
+
+  for (let colIndex = 1; colIndex <= EMPLOYEE_HEADERS.length; colIndex++) {
+    const cell = row.getCell(colIndex);
+    cell.value = cellValues[colIndex];
+    cell.font = DATA_FONT;
+    cell.alignment = {
+      horizontal: EMPLOYEE_CENTER_COLUMNS.has(colIndex) ? 'center' : 'left',
+      vertical: 'middle',
+    };
+    cell.border = THIN_BORDER;
+  }
+}
+
 export async function buildEmployeesWorkbook(
   employees: Employee[],
   options?: ExportEmployeesOptions
 ): Promise<ExcelJS.Workbook> {
-  const workbook = new ExcelJS.Workbook();
-  workbook.creator = 'MT_GRMS';
-  workbook.created = new Date();
-
+  const workbook = createBaseWorkbook();
   const sheet = workbook.addWorksheet('Danh sách nhân viên');
 
-  // Title
-  sheet.mergeCells('A1:K1');
-  const titleCell = sheet.getCell('A1');
-  titleCell.value = 'DANH SÁCH NHÂN VIÊN';
-  titleCell.font = { name: 'Calibri', size: 15, bold: true, color: { argb: 'FF0F172A' } };
-  titleCell.alignment = { horizontal: 'center', vertical: 'middle' };
-  sheet.getRow(1).height = 28;
-
-  // Subtitle
-  sheet.mergeCells('A2:K2');
-  const subCell = sheet.getCell('A2');
   const branchText = options?.branchName || 'Tất cả chi nhánh';
   const statusText = options?.statusLabel || 'Tất cả trạng thái';
-  subCell.value = `Chi nhánh: ${branchText} | Trạng thái: ${statusText} | Ngày xuất: ${dayjs().format('DD/MM/YYYY HH:mm')}`;
-  subCell.font = { name: 'Calibri', size: 10, italic: true, color: { argb: 'FF475569' } };
-  subCell.alignment = { horizontal: 'center', vertical: 'middle' };
-  sheet.getRow(2).height = 20;
+  const subtitle = `Chi nhánh: ${branchText} | Trạng thái: ${statusText} | Ngày xuất: ${dayjs().format(EXCEL_FORMAT.DATETIME_VN)}`;
 
-  const headers = [
-    'STT',
-    'Mã nhân viên',
-    'Tên nhân viên',
-    'Số điện thoại',
-    'Số CMND/CCCD',
-    'Ngày sinh',
-    'Giới tính',
-    'Chi nhánh làm việc',
-    'Ngày bắt đầu làm việc',
-    'Tài khoản đăng nhập',
-    'Địa chỉ',
-  ];
+  writeSheetTitleAndSubtitle(sheet, EMPLOYEE_LAST_COL_LETTER, 'DANH SÁCH NHÂN VIÊN', subtitle);
+  writeTableHeaders(sheet, EMPLOYEE_HEADER_ROW, 24, EMPLOYEE_HEADERS, false);
 
-  const headerRow = sheet.getRow(4);
-  headerRow.height = 24;
-  headers.forEach((h, idx) => {
-    const cell = headerRow.getCell(idx + 1);
-    cell.value = h;
-    cell.fill = headerFill;
-    cell.font = headerFont;
-    cell.alignment = { horizontal: idx === 0 ? 'center' : 'left', vertical: 'middle', wrapText: true };
-    cell.border = thinBorder;
+  employees.forEach((employee, index) => {
+    writeEmployeeDataRow(sheet, EMPLOYEE_DATA_START_ROW + index, index + 1, employee);
   });
 
-  employees.forEach((emp, index) => {
-    const row = sheet.getRow(5 + index);
-    row.height = 20;
-    const branchNames =
-      emp.workingBranchNames && emp.workingBranchNames.length > 0
-        ? emp.workingBranchNames.join(', ')
-        : emp.salaryBranchName || '';
-    const values = [
-      index + 1,
-      emp.employeeCode || '',
-      emp.fullName || '',
-      emp.phone || '',
-      emp.citizenId || '',
-      formatDateVN(emp.dateOfBirth),
-      formatGenderVN(emp.gender),
-      branchNames,
-      formatDateVN(emp.startDate),
-      emp.userName || emp.email || '',
-      emp.address || '',
-    ];
-
-    values.forEach((val, colIdx) => {
-      const cell = row.getCell(colIdx + 1);
-      cell.value = val;
-      cell.font = { name: 'Calibri', size: 11, color: { argb: 'FF1E293B' } };
-      cell.alignment = {
-        horizontal: colIdx === 0 || colIdx === 5 || colIdx === 6 || colIdx === 8 ? 'center' : 'left',
-        vertical: 'middle',
-      };
-      cell.border = thinBorder;
-    });
-  });
-
-  const widths = [7, 16, 26, 16, 18, 14, 12, 28, 20, 24, 34];
-  widths.forEach((w, idx) => {
-    sheet.getColumn(idx + 1).width = w;
-  });
-
+  applyColumnWidths(sheet, EMPLOYEE_COL_WIDTHS);
   return workbook;
 }
 
@@ -191,263 +420,232 @@ export async function exportEmployeesToExcel(
   options?: ExportEmployeesOptions
 ): Promise<void> {
   const workbook = await buildEmployeesWorkbook(employees, options);
-  const fileName = `Danh_sach_nhan_vien_${dayjs().format('YYYYMMDD_HHmm')}.xlsx`;
+  const fileName = `Danh_sach_nhan_vien_${dayjs().format(EXCEL_FORMAT.FILE_TIMESTAMP)}.xlsx`;
   await triggerWorkbookDownload(workbook, fileName);
 }
+
+// =========================================================================
+// EXPORT BẢNG LƯƠNG NHÂN VIÊN
+// =========================================================================
 
 export interface ExportPayslipsOptions {
   periodMonth: string;
   branchName?: string;
 }
 
+interface PayslipSummaryRowSpec {
+  label: string;
+  value: ExcelJS.CellValue;
+  extraLabel?: string;
+  extraValue?: ExcelJS.CellValue;
+}
+
+function buildPayslipSummarySection(
+  sheet: ExcelJS.Worksheet,
+  payslips: PayslipDetailedRecord[],
+  dataEndRow: number
+): void {
+  const hasData = payslips.length > 0;
+  let totalNet = 0;
+  let totalPaid = 0;
+  let totalUnpaid = 0;
+  let paidCount = 0;
+  let unpaidCount = 0;
+
+  for (const payslip of payslips) {
+    const netAmount = payslip.netSalary || 0;
+    totalNet += netAmount;
+    if (payslip.status === 'PAID') {
+      totalPaid += netAmount;
+      paidCount += 1;
+    } else {
+      totalUnpaid += netAmount;
+      unpaidCount += 1;
+    }
+  }
+
+  const employeeCodeRange = `B${PAYSLIP_DATA_START_ROW}:B${dataEndRow}`;
+  const netSalaryRange = `Q${PAYSLIP_DATA_START_ROW}:Q${dataEndRow}`;
+  const statusRange = `R${PAYSLIP_DATA_START_ROW}:R${dataEndRow}`;
+
+  const summarySpecs: PayslipSummaryRowSpec[] = [
+    {
+      label: 'Tổng số nhân viên (phiếu lương):',
+      value: hasData ? { formula: `COUNTA(${employeeCodeRange})`, result: payslips.length } : 0,
+    },
+    {
+      label: 'Tổng quỹ lương phải trả (NetSalary):',
+      value: hasData ? { formula: `SUM(${netSalaryRange})`, result: totalNet } : 0,
+    },
+    {
+      label: 'Tổng tiền đã thanh toán:',
+      value: hasData ? { formula: `SUMIF(${statusRange},"Đã thanh toán",${netSalaryRange})`, result: totalPaid } : 0,
+      extraLabel: 'Số phiếu đã thanh toán:',
+      extraValue: hasData ? { formula: `COUNTIF(${statusRange},"Đã thanh toán")`, result: paidCount } : 0,
+    },
+    {
+      label: 'Tổng tiền chưa thanh toán:',
+      value: hasData ? { formula: `SUMIF(${statusRange},"Chưa thanh toán",${netSalaryRange})`, result: totalUnpaid } : 0,
+      extraLabel: 'Số phiếu chưa thanh toán:',
+      extraValue: hasData ? { formula: `COUNTIF(${statusRange},"Chưa thanh toán")`, result: unpaidCount } : 0,
+    },
+  ];
+
+  summarySpecs.forEach((spec, index) => {
+    const rowNumber = PAYSLIP_SUMMARY_START_ROW + index;
+    const row = sheet.getRow(rowNumber);
+    row.height = 20;
+
+    // Cột B:C — Nhãn thống kê chính
+    sheet.mergeCells(`B${rowNumber}:C${rowNumber}`);
+    const labelCell = row.getCell(PAYSLIP_COL.EMPLOYEE_CODE);
+    labelCell.value = spec.label;
+    labelCell.font = BOLD_LABEL_FONT;
+    labelCell.fill = SUMMARY_LABEL_FILL;
+    labelCell.border = THIN_BORDER;
+    row.getCell(PAYSLIP_COL.EMPLOYEE_NAME).border = THIN_BORDER;
+
+    // Cột D — Giá trị thống kê chính
+    const valueCell = row.getCell(PAYSLIP_COL.BRANCH_NAME);
+    valueCell.value = spec.value;
+    valueCell.font = { name: EXCEL_FONT_FAMILY, size: 11, bold: true, color: { argb: EXCEL_COLOR.SUMMARY_VALUE_TEXT } };
+    valueCell.alignment = { horizontal: 'right', vertical: 'middle' };
+    valueCell.numFmt = EXCEL_FORMAT.INTEGER;
+    valueCell.border = THIN_BORDER;
+
+    if (spec.extraLabel !== undefined) {
+      // Cột F:G — Nhãn phụ
+      sheet.mergeCells(`F${rowNumber}:G${rowNumber}`);
+      const extraLabelCell = row.getCell(PAYSLIP_COL.STANDARD_DAYS);
+      extraLabelCell.value = spec.extraLabel;
+      extraLabelCell.font = BOLD_LABEL_FONT;
+      extraLabelCell.fill = SUMMARY_LABEL_FILL;
+      extraLabelCell.border = THIN_BORDER;
+      row.getCell(PAYSLIP_COL.ACTUAL_WORK_SUMMARY).border = THIN_BORDER;
+
+      // Cột H — Giá trị phụ
+      const extraValueCell = row.getCell(PAYSLIP_COL.PAID_LEAVE_DAYS);
+      extraValueCell.value = spec.extraValue;
+      extraValueCell.font = { name: EXCEL_FONT_FAMILY, size: 11, bold: true, color: { argb: EXCEL_COLOR.DATA_TEXT } };
+      extraValueCell.alignment = { horizontal: 'right', vertical: 'middle' };
+      extraValueCell.numFmt = EXCEL_FORMAT.INTEGER;
+      extraValueCell.border = THIN_BORDER;
+    }
+  });
+}
+
+function writePayslipDataRow(
+  sheet: ExcelJS.Worksheet,
+  rowNumber: number,
+  serialNumber: number,
+  payslip: PayslipDetailedRecord
+): void {
+  const row = sheet.getRow(rowNumber);
+  row.height = 20;
+
+  const paymentStatusLabel = payslip.status === 'PAID' ? 'Đã thanh toán' : 'Chưa thanh toán';
+  const cellValues: Record<number, ExcelJS.CellValue> = {
+    [PAYSLIP_COL.STT]: serialNumber,
+    [PAYSLIP_COL.EMPLOYEE_CODE]: payslip.employeeCode || '',
+    [PAYSLIP_COL.EMPLOYEE_NAME]: payslip.employeeName || '',
+    [PAYSLIP_COL.BRANCH_NAME]: payslip.branchName || '',
+    [PAYSLIP_COL.SALARY_TYPE]: formatSalaryTypeVN(payslip.salaryType),
+    [PAYSLIP_COL.STANDARD_DAYS]: Number(payslip.standardDays || 0),
+    [PAYSLIP_COL.ACTUAL_WORK_SUMMARY]: formatActualWorkSummary(payslip),
+    [PAYSLIP_COL.PAID_LEAVE_DAYS]: Number(payslip.paidLeaveDays || 0),
+    [PAYSLIP_COL.LATE_MINUTES]: Number(payslip.totalLateMinutes || 0),
+    [PAYSLIP_COL.EARLY_LEAVE_MINUTES]: Number(payslip.totalEarlyLeaveMinutes || 0),
+    [PAYSLIP_COL.BASE_SALARY_EARNED]: Math.round(payslip.baseSalaryEarned || 0),
+    [PAYSLIP_COL.OVERTIME_PAY]: Math.round(payslip.overtimePay || 0),
+    [PAYSLIP_COL.TOTAL_ALLOWANCE]: Math.round(payslip.totalAllowance ?? 0),
+    [PAYSLIP_COL.TOTAL_EARNINGS]: Math.round(payslip.totalEarnings || 0),
+    [PAYSLIP_COL.SOCIAL_INSURANCE]: Math.round(payslip.socialInsurance || 0),
+    [PAYSLIP_COL.ADVANCE_DEDUCTION]: Math.round(payslip.advanceDeduction || 0),
+    [PAYSLIP_COL.NET_SALARY]: Math.round(payslip.netSalary || 0),
+    [PAYSLIP_COL.PAYMENT_STATUS]: paymentStatusLabel,
+    [PAYSLIP_COL.PAYMENT_METHOD]: payslip.paymentMethod || '',
+    [PAYSLIP_COL.PAID_AT]: formatDateTimeVN(payslip.paidAt),
+  };
+
+  for (let colIndex = 1; colIndex <= PAYSLIP_TOTAL_COLUMNS; colIndex++) {
+    const cell = row.getCell(colIndex);
+    cell.value = cellValues[colIndex];
+    cell.font = DATA_FONT;
+    cell.border = THIN_BORDER;
+
+    if (PAYSLIP_MONEY_COLUMNS.has(colIndex) || PAYSLIP_INTEGER_COLUMNS.has(colIndex)) {
+      cell.alignment = { horizontal: 'right', vertical: 'middle' };
+      cell.numFmt = EXCEL_FORMAT.INTEGER;
+    } else if (PAYSLIP_DECIMAL_COLUMNS.has(colIndex)) {
+      cell.alignment = { horizontal: 'right', vertical: 'middle' };
+      cell.numFmt = EXCEL_FORMAT.DECIMAL_2;
+    } else if (PAYSLIP_CENTER_COLUMNS.has(colIndex)) {
+      cell.alignment = { horizontal: 'center', vertical: 'middle' };
+    } else {
+      cell.alignment = { horizontal: 'left', vertical: 'middle' };
+    }
+  }
+}
+
+function writePayslipTotalRow(
+  sheet: ExcelJS.Worksheet,
+  payslips: PayslipDetailedRecord[],
+  dataEndRow: number
+): void {
+  const totalRowNumber = dataEndRow + 1;
+  const totalRow = sheet.getRow(totalRowNumber);
+  totalRow.height = 24;
+
+  sheet.mergeCells(`A${totalRowNumber}:J${totalRowNumber}`);
+  const totalLabelCell = totalRow.getCell(PAYSLIP_COL.STT);
+  totalLabelCell.value = 'TỔNG CỘNG';
+  totalLabelCell.font = BOLD_LABEL_FONT;
+  totalLabelCell.alignment = { horizontal: 'right', vertical: 'middle' };
+
+  for (let colIndex = 1; colIndex <= PAYSLIP_TOTAL_COLUMNS; colIndex++) {
+    const cell = totalRow.getCell(colIndex);
+    cell.fill = TOTAL_ROW_FILL;
+    cell.border = THIN_BORDER;
+  }
+
+  for (const colDef of PAYSLIP_TOTAL_COLUMNS_SPEC) {
+    const columnSum = payslips.reduce((acc, record) => acc + colDef.extractValue(record), 0);
+    const cell = totalRow.getCell(colDef.columnIndex);
+    cell.value = {
+      formula: `SUM(${colDef.columnLetter}${PAYSLIP_DATA_START_ROW}:${colDef.columnLetter}${dataEndRow})`,
+      result: columnSum,
+    };
+    cell.font = BOLD_LABEL_FONT;
+    cell.alignment = { horizontal: 'right', vertical: 'middle' };
+    cell.numFmt = EXCEL_FORMAT.INTEGER;
+  }
+}
+
 export async function buildPayslipsWorkbook(
   payslips: PayslipDetailedRecord[],
   options: ExportPayslipsOptions
 ): Promise<ExcelJS.Workbook> {
-  const workbook = new ExcelJS.Workbook();
-  workbook.creator = 'MT_GRMS';
-  workbook.created = new Date();
-
+  const workbook = createBaseWorkbook();
   const sheet = workbook.addWorksheet('Bảng lương');
 
-  // Title
-  sheet.mergeCells('A1:T1');
-  const titleCell = sheet.getCell('A1');
-  titleCell.value = `BẢNG LƯƠNG NHÂN VIÊN — ${formatPeriodLabel(options.periodMonth).toUpperCase()}`;
-  titleCell.font = { name: 'Calibri', size: 15, bold: true, color: { argb: 'FF0F172A' } };
-  titleCell.alignment = { horizontal: 'center', vertical: 'middle' };
-  sheet.getRow(1).height = 28;
+  const periodLabel = formatPeriodLabel(options.periodMonth);
+  const title = `BẢNG LƯƠNG NHÂN VIÊN — ${periodLabel.toUpperCase()}`;
+  const subtitle = `Kỳ lương: ${periodLabel} | Chi nhánh: ${options.branchName || 'Tất cả chi nhánh'} | Ngày xuất báo cáo: ${dayjs().format(EXCEL_FORMAT.DATETIME_VN)}`;
+  const dataEndRow = payslips.length > 0 ? PAYSLIP_DATA_START_ROW + payslips.length - 1 : PAYSLIP_DATA_START_ROW;
 
-  // Subtitle
-  sheet.mergeCells('A2:T2');
-  const subCell = sheet.getCell('A2');
-  subCell.value = `Kỳ lương: ${formatPeriodLabel(options.periodMonth)} | Chi nhánh: ${options.branchName || 'Tất cả chi nhánh'} | Ngày xuất báo cáo: ${dayjs().format('DD/MM/YYYY HH:mm')}`;
-  subCell.font = { name: 'Calibri', size: 10, italic: true, color: { argb: 'FF475569' } };
-  subCell.alignment = { horizontal: 'center', vertical: 'middle' };
-  sheet.getRow(2).height = 20;
+  writeSheetTitleAndSubtitle(sheet, PAYSLIP_LAST_COL_LETTER, title, subtitle);
+  buildPayslipSummarySection(sheet, payslips, dataEndRow);
+  writeTableHeaders(sheet, PAYSLIP_HEADER_ROW, 28, PAYSLIP_HEADERS, true);
 
-  // Detail table starts at row 10 (header = row 9, summary block = rows 4..7)
-  const HEADER_ROW = 9;
-  const DATA_START_ROW = 10;
-  const DATA_END_ROW = payslips.length > 0 ? DATA_START_ROW + payslips.length - 1 : DATA_START_ROW;
-
-  const totalNet = payslips.reduce((acc, p) => acc + (p.netSalary || 0), 0);
-  const totalPaid = payslips
-    .filter((p) => p.status === 'PAID')
-    .reduce((acc, p) => acc + (p.netSalary || 0), 0);
-  const totalUnpaid = payslips
-    .filter((p) => p.status !== 'PAID')
-    .reduce((acc, p) => acc + (p.netSalary || 0), 0);
-  const paidCount = payslips.filter((p) => p.status === 'PAID').length;
-  const unpaidCount = payslips.filter((p) => p.status !== 'PAID').length;
-
-  // Khối thống kê tổng hợp (Rows 4..7) — dùng công thức Excel SUM, SUMIF, COUNTIF, COUNTA
-  const summaryRows: Array<{
-    label: string;
-    value: ExcelJS.CellValue;
-    numFmt?: string;
-    extraLabel?: string;
-    extraValue?: ExcelJS.CellValue;
-  }> = [
-    {
-      label: 'Tổng số nhân viên (phiếu lương):',
-      value: payslips.length > 0 ? { formula: `COUNTA(B${DATA_START_ROW}:B${DATA_END_ROW})`, result: payslips.length } : 0,
-      numFmt: '#,##0',
-    },
-    {
-      label: 'Tổng quỹ lương phải trả (NetSalary):',
-      value: payslips.length > 0 ? { formula: `SUM(Q${DATA_START_ROW}:Q${DATA_END_ROW})`, result: totalNet } : 0,
-      numFmt: '#,##0',
-    },
-    {
-      label: 'Tổng tiền đã thanh toán:',
-      value:
-        payslips.length > 0
-          ? { formula: `SUMIF(R${DATA_START_ROW}:R${DATA_END_ROW},"Đã thanh toán",Q${DATA_START_ROW}:Q${DATA_END_ROW})`, result: totalPaid }
-          : 0,
-      numFmt: '#,##0',
-      extraLabel: 'Số phiếu đã thanh toán:',
-      extraValue:
-        payslips.length > 0
-          ? { formula: `COUNTIF(R${DATA_START_ROW}:R${DATA_END_ROW},"Đã thanh toán")`, result: paidCount }
-          : 0,
-    },
-    {
-      label: 'Tổng tiền chưa thanh toán:',
-      value:
-        payslips.length > 0
-          ? { formula: `SUMIF(R${DATA_START_ROW}:R${DATA_END_ROW},"Chưa thanh toán",Q${DATA_START_ROW}:Q${DATA_END_ROW})`, result: totalUnpaid }
-          : 0,
-      numFmt: '#,##0',
-      extraLabel: 'Số phiếu chưa thanh toán:',
-      extraValue:
-        payslips.length > 0
-          ? { formula: `COUNTIF(R${DATA_START_ROW}:R${DATA_END_ROW},"Chưa thanh toán")`, result: unpaidCount }
-          : 0,
-    },
-  ];
-
-  summaryRows.forEach((sr, idx) => {
-    const r = sheet.getRow(4 + idx);
-    r.height = 20;
-    sheet.mergeCells(`B${4 + idx}:C${4 + idx}`);
-    const labelCell = r.getCell(2);
-    labelCell.value = sr.label;
-    labelCell.font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FF0F172A' } };
-    labelCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
-    labelCell.border = thinBorder;
-    r.getCell(3).border = thinBorder;
-
-    const valCell = r.getCell(4);
-    valCell.value = sr.value;
-    valCell.font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FF0F766E' } };
-    valCell.alignment = { horizontal: 'right', vertical: 'middle' };
-    if (sr.numFmt) valCell.numFmt = sr.numFmt;
-    valCell.border = thinBorder;
-
-    if (sr.extraLabel !== undefined) {
-      sheet.mergeCells(`F${4 + idx}:G${4 + idx}`);
-      const exLabel = r.getCell(6);
-      exLabel.value = sr.extraLabel;
-      exLabel.font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FF0F172A' } };
-      exLabel.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
-      exLabel.border = thinBorder;
-      r.getCell(7).border = thinBorder;
-
-      const exVal = r.getCell(8);
-      exVal.value = sr.extraValue;
-      exVal.font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FF1E293B' } };
-      exVal.alignment = { horizontal: 'right', vertical: 'middle' };
-      exVal.numFmt = '#,##0';
-      exVal.border = thinBorder;
-    }
+  payslips.forEach((payslip, index) => {
+    writePayslipDataRow(sheet, PAYSLIP_DATA_START_ROW + index, index + 1, payslip);
   });
 
-  const headers = [
-    'STT',
-    'Mã NV',
-    'Họ và tên',
-    'Chi nhánh',
-    'Loại lương',
-    'Ngày công chuẩn',
-    'Công thực tế / Số ca / Giờ làm',
-    'Nghỉ phép có lương',
-    'Đi muộn (phút)',
-    'Về sớm (phút)',
-    'Lương cơ bản thực nhận',
-    'Lương OT',
-    'Tổng phụ cấp',
-    'Tổng thu nhập',
-    'BHXH (10.5%)',
-    'Khấu trừ tạm ứng',
-    'Thực nhận',
-    'Trạng thái thanh toán',
-    'Phương thức thanh toán',
-    'Ngày thanh toán',
-  ];
-
-  const headerRow = sheet.getRow(HEADER_ROW);
-  headerRow.height = 28;
-  headers.forEach((h, idx) => {
-    const cell = headerRow.getCell(idx + 1);
-    cell.value = h;
-    cell.fill = headerFill;
-    cell.font = headerFont;
-    cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
-    cell.border = thinBorder;
-  });
-
-  payslips.forEach((p, index) => {
-    const row = sheet.getRow(DATA_START_ROW + index);
-    row.height = 20;
-    const allowanceTotal =
-      p.totalAllowance ?? (p.lunchAllowance || 0) + (p.travelAllowance || 0);
-
-    const rowValues: ExcelJS.CellValue[] = [
-      index + 1,
-      p.employeeCode || '',
-      p.employeeName || '',
-      p.branchName || '',
-      formatSalaryTypeVN(p.salaryType),
-      Number(p.standardDays || 0),
-      formatActualWorkSummary(p),
-      Number(p.paidLeaveDays || 0),
-      Number(p.totalLateMinutes || 0),
-      Number(p.totalEarlyLeaveMinutes || 0),
-      Math.round(p.baseSalaryEarned || 0),
-      Math.round(p.overtimePay || 0),
-      Math.round(allowanceTotal),
-      Math.round(p.totalEarnings || 0),
-      Math.round(p.socialInsurance || 0),
-      Math.round(p.advanceDeduction || 0),
-      Math.round(p.netSalary || 0),
-      p.status === 'PAID' ? 'Đã thanh toán' : 'Chưa thanh toán',
-      p.paymentMethod || '',
-      formatDateTimeVN(p.paidAt),
-    ];
-
-    rowValues.forEach((val, colIdx) => {
-      const cell = row.getCell(colIdx + 1);
-      cell.value = val;
-      cell.font = { name: 'Calibri', size: 11, color: { argb: 'FF1E293B' } };
-      cell.border = thinBorder;
-      if (colIdx >= 10 && colIdx <= 16) {
-        cell.alignment = { horizontal: 'right', vertical: 'middle' };
-        cell.numFmt = '#,##0';
-      } else if (colIdx === 5 || colIdx === 7) {
-        cell.alignment = { horizontal: 'right', vertical: 'middle' };
-        cell.numFmt = '0.00';
-      } else if (colIdx === 8 || colIdx === 9) {
-        cell.alignment = { horizontal: 'right', vertical: 'middle' };
-        cell.numFmt = '#,##0';
-      } else if (colIdx === 0 || colIdx === 17 || colIdx === 18 || colIdx === 19) {
-        cell.alignment = { horizontal: 'center', vertical: 'middle' };
-      } else {
-        cell.alignment = { horizontal: 'left', vertical: 'middle' };
-      }
-    });
-  });
-
-  // Footer total row with SUM formulas
   if (payslips.length > 0) {
-    const totalRowIndex = DATA_END_ROW + 1;
-    const totalRow = sheet.getRow(totalRowIndex);
-    totalRow.height = 24;
-    sheet.mergeCells(`A${totalRowIndex}:J${totalRowIndex}`);
-    const totalLabel = totalRow.getCell(1);
-    totalLabel.value = 'TỔNG CỘNG';
-    totalLabel.font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FF0F172A' } };
-    totalLabel.alignment = { horizontal: 'right', vertical: 'middle' };
-    for (let c = 1; c <= 20; c++) {
-      totalRow.getCell(c).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
-      totalRow.getCell(c).border = thinBorder;
-    }
-
-    const colLetters = ['K', 'L', 'M', 'N', 'O', 'P', 'Q'];
-    const sums = [
-      payslips.reduce((a, p) => a + Math.round(p.baseSalaryEarned || 0), 0),
-      payslips.reduce((a, p) => a + Math.round(p.overtimePay || 0), 0),
-      payslips.reduce((a, p) => a + Math.round(p.totalAllowance ?? ((p.lunchAllowance || 0) + (p.travelAllowance || 0))), 0),
-      payslips.reduce((a, p) => a + Math.round(p.totalEarnings || 0), 0),
-      payslips.reduce((a, p) => a + Math.round(p.socialInsurance || 0), 0),
-      payslips.reduce((a, p) => a + Math.round(p.advanceDeduction || 0), 0),
-      payslips.reduce((a, p) => a + Math.round(p.netSalary || 0), 0),
-    ];
-
-    colLetters.forEach((letter, i) => {
-      const cell = totalRow.getCell(11 + i);
-      cell.value = { formula: `SUM(${letter}${DATA_START_ROW}:${letter}${DATA_END_ROW})`, result: sums[i] };
-      cell.font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FF0F172A' } };
-      cell.alignment = { horizontal: 'right', vertical: 'middle' };
-      cell.numFmt = '#,##0';
-    });
+    writePayslipTotalRow(sheet, payslips, dataEndRow);
   }
 
-  const widths = [6, 14, 24, 22, 14, 16, 26, 18, 15, 15, 22, 16, 16, 18, 16, 18, 18, 20, 22, 18];
-  widths.forEach((w, idx) => {
-    sheet.getColumn(idx + 1).width = w;
-  });
-
+  applyColumnWidths(sheet, PAYSLIP_COL_WIDTHS);
   return workbook;
 }
 
@@ -456,6 +654,7 @@ export async function exportPayslipsToExcel(
   options: ExportPayslipsOptions
 ): Promise<void> {
   const workbook = await buildPayslipsWorkbook(payslips, options);
-  const fileName = `Bang_luong_${options.periodMonth || dayjs().format('YYYY-MM')}_${dayjs().format('YYYYMMDD_HHmm')}.xlsx`;
+  const periodSegment = options.periodMonth || dayjs().format('YYYY-MM');
+  const fileName = `Bang_luong_${periodSegment}_${dayjs().format(EXCEL_FORMAT.FILE_TIMESTAMP)}.xlsx`;
   await triggerWorkbookDownload(workbook, fileName);
 }

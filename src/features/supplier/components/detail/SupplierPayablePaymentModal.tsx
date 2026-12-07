@@ -11,11 +11,12 @@ import {
 } from 'lucide-react';
 import type {
   SupplierSummary,
-  APLedgerEntry,
+  SupplierOpenBill,
   RecordAPTransactionCommand,
   APPaymentMethod,
   APPaymentSourceType,
 } from '../../types/supplier.types';
+import { supplierApi } from '../../api/supplierApi';
 import { MoneyInput } from '../../../../components/common/MoneyInput';
 import { formatMoney } from '../../../../utils/formatters';
 import { cashbookService } from '../../../cashbook/services/cashbookService';
@@ -27,19 +28,8 @@ interface Props {
   currentDebt: number;
   actorName: string;
   isSubmitting: boolean;
-  /** Sổ công nợ hiện tại để tự động tính danh sách phiếu nhập/dịch vụ còn nợ cho bảng phân bổ */
-  ledgers?: APLedgerEntry[];
   onClose: () => void;
   onConfirm: (command: RecordAPTransactionCommand, options?: { print?: boolean }) => Promise<void>;
-}
-
-interface AllocatableBill {
-  id: string;
-  docNo: string;
-  transactionDate: string;
-  totalAmount: number;
-  previouslyPaid: number;
-  remainingDue: number;
 }
 
 /** Sinh khóa nhận diện cho phiếu thanh toán để backend nhận biết yêu cầu gửi lại, tránh ghi công nợ hai lần. */
@@ -79,42 +69,6 @@ function formatNumber(val: number): string {
   return new Intl.NumberFormat('vi-VN').format(Math.round(val));
 }
 
-/** Từ các dòng công nợ được truyền vào, phân bổ khoản giảm nợ theo thứ tự cũ trước để dựng danh sách hóa đơn còn phải trả. */
-function buildOpenBills(ledgers: APLedgerEntry[], currentDebt: number): AllocatableBill[] {
-  if (!ledgers.length || currentDebt <= 0) return [];
-  const bills = ledgers
-    .filter((e) => e.direction === 1 && (e.docType === 'PurchaseInvoice' || e.docType === 'ServiceInvoice'))
-    .sort((a, b) => (a.transactionDate > b.transactionDate ? 1 : -1));
-
-  if (!bills.length) return [];
-
-  const totalCredits = ledgers
-    .filter((e) => e.direction === -1)
-    .reduce((sum, e) => sum + Math.max(0, Number(e.amount) || 0), 0);
-
-  let remainingCredit = totalCredits;
-  const result: AllocatableBill[] = [];
-
-  for (const bill of bills) {
-    const total = Math.max(0, Number(bill.amount) || 0);
-    const paid = Math.min(total, remainingCredit);
-    remainingCredit = Math.max(0, remainingCredit - paid);
-    const due = Math.max(0, total - paid);
-    if (due > 0) {
-      result.push({
-        id: bill.id,
-        docNo: bill.docNo,
-        transactionDate: bill.transactionDate,
-        totalAmount: total,
-        previouslyPaid: paid,
-        remainingDue: due,
-      });
-    }
-  }
-
-  return result;
-}
-
 const fieldLabelStyle: CSSProperties = {
   display: 'block',
   fontSize: 12.5,
@@ -143,7 +97,6 @@ export const SupplierPayablePaymentModal: FC<Props> = ({
   currentDebt,
   actorName,
   isSubmitting,
-  ledgers = [],
   onClose,
   onConfirm,
 }) => {
@@ -153,6 +106,8 @@ export const SupplierPayablePaymentModal: FC<Props> = ({
   const [amount, setAmount] = useState<number>(0);
   const [description, setDescription] = useState<string>('');
   const [allocateToBills, setAllocateToBills] = useState<boolean>(true);
+  const [openBills, setOpenBills] = useState<SupplierOpenBill[]>([]);
+  const [isLoadingOpenBills, setIsLoadingOpenBills] = useState<boolean>(false);
   const [billAllocations, setBillAllocations] = useState<Record<string, number>>({});
   const [errorMsg, setErrorMsg] = useState<string>('');
   const [cashAccounts, setCashAccounts] = useState<CashAccount[]>([]);
@@ -160,21 +115,20 @@ export const SupplierPayablePaymentModal: FC<Props> = ({
   const [selectedAccountId, setSelectedAccountId] = useState('');
 
   const idempotencyKeyRef = useRef<string>(generateIdempotencyKey());
-  const openBills = useMemo(() => buildOpenBills(ledgers, currentDebt), [ledgers, currentDebt]);
 
   /** Chia số tiền thanh toán lần lượt cho các hóa đơn từ cũ đến mới, tối đa bằng số còn nợ của từng hóa đơn. */
-  const computeFifoAllocations = (totalPay: number, bills: AllocatableBill[]): Record<string, number> => {
+  const computeFifoAllocations = (totalPay: number, bills: SupplierOpenBill[]): Record<string, number> => {
     let left = Math.max(0, totalPay);
     const next: Record<string, number> = {};
     for (const bill of bills) {
       const alloc = Math.min(bill.remainingDue, left);
-      next[bill.id] = alloc;
+      next[bill.goodsReceiptId] = alloc;
       left = Math.max(0, left - alloc);
     }
     return next;
   };
 
-  /** Khi mở modal thanh toán, khởi tạo thời điểm, người chi, phương thức, số tiền và dữ liệu form. */
+  /** Khi mở modal thanh toán, khởi tạo form và tải song song quỹ nguồn cùng danh sách phiếu nhập còn nợ thực tế từ Backend. */
   useEffect(() => {
     if (!isOpen) return;
     const defaultAmount = currentDebt > 0 ? Math.round(currentDebt) : 0;
@@ -184,13 +138,16 @@ export const SupplierPayablePaymentModal: FC<Props> = ({
     setAmount(defaultAmount);
     setDescription('');
     setAllocateToBills(true);
-    setBillAllocations(computeFifoAllocations(defaultAmount, buildOpenBills(ledgers, currentDebt)));
+    setOpenBills([]);
+    setBillAllocations({});
     setErrorMsg('');
     setSelectedAccountId('');
     idempotencyKeyRef.current = generateIdempotencyKey();
 
     let mounted = true;
     setIsLoadingAccounts(true);
+    setIsLoadingOpenBills(true);
+
     cashbookService
       .getCashAccounts()
       .then((accounts) => {
@@ -206,10 +163,26 @@ export const SupplierPayablePaymentModal: FC<Props> = ({
         if (mounted) setIsLoadingAccounts(false);
       });
 
+    supplierApi
+      .getOpenBills(supplier.id)
+      .then((bills) => {
+        if (!mounted) return;
+        setOpenBills(bills);
+        setBillAllocations(computeFifoAllocations(defaultAmount, bills));
+      })
+      .catch(() => {
+        if (!mounted) return;
+        setOpenBills([]);
+        setBillAllocations({});
+      })
+      .finally(() => {
+        if (mounted) setIsLoadingOpenBills(false);
+      });
+
     return () => {
       mounted = false;
     };
-  }, [isOpen, supplier.id, currentDebt, actorName, ledgers]);
+  }, [isOpen, supplier.id, currentDebt, actorName]);
 
   const matchingAccounts = useMemo(
     () =>
@@ -256,11 +229,11 @@ export const SupplierPayablePaymentModal: FC<Props> = ({
   };
 
   /** Giới hạn số tiền phân bổ trong dư nợ từng hóa đơn rồi tính lại tổng tiền thanh toán. */
-  const handleBillAllocationChange = (billId: string, maxDue: number, rawVal: number) => {
+  const handleBillAllocationChange = (goodsReceiptId: string, maxDue: number, rawVal: number) => {
     const clamped = Math.max(0, Math.min(maxDue, Math.round(rawVal || 0)));
-    const next = { ...billAllocations, [billId]: clamped };
+    const next = { ...billAllocations, [goodsReceiptId]: clamped };
     setBillAllocations(next);
-    const totalAllocated = openBills.reduce((sum, b) => sum + (next[b.id] ?? 0), 0);
+    const totalAllocated = openBills.reduce((sum, b) => sum + (next[b.goodsReceiptId] ?? 0), 0);
     setAmount(totalAllocated);
     setErrorMsg('');
   };
@@ -306,6 +279,15 @@ export const SupplierPayablePaymentModal: FC<Props> = ({
       ? new Date().toISOString()
       : parsedDate.toISOString();
 
+    const allocations = allocateToBills
+      ? openBills
+          .map((bill) => ({
+            goodsReceiptId: bill.goodsReceiptId,
+            amount: Math.max(0, Math.round(billAllocations[bill.goodsReceiptId] ?? 0)),
+          }))
+          .filter((item) => item.amount > 0)
+      : [];
+
     try {
       await onConfirm(
         {
@@ -321,6 +303,7 @@ export const SupplierPayablePaymentModal: FC<Props> = ({
           idempotencyKey: idempotencyKeyRef.current,
           paymentSourceAccountId: selectedAccount.id,
           paymentSourceType: resolvePaymentSourceType(selectedAccount),
+          allocations: allocations.length > 0 ? allocations : undefined,
         },
         { print: shouldPrint }
       );
@@ -792,12 +775,21 @@ export const SupplierPayablePaymentModal: FC<Props> = ({
                     </tr>
                   </thead>
                   <tbody>
-                    {allocateToBills && openBills.length > 0 ? (
+                    {allocateToBills && isLoadingOpenBills ? (
+                      <tr>
+                        <td colSpan={7} style={{ padding: '24px 16px', textAlign: 'center', color: '#64748b', fontSize: 13 }}>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                            <Loader2 size={15} className="animate-spin" />
+                            <span>Đang tải danh sách phiếu nhập còn nợ...</span>
+                          </span>
+                        </td>
+                      </tr>
+                    ) : allocateToBills && openBills.length > 0 ? (
                       openBills.map((bill) => {
-                        const payNow = billAllocations[bill.id] ?? 0;
+                        const payNow = billAllocations[bill.goodsReceiptId] ?? 0;
                         const remainBill = Math.max(0, bill.remainingDue - payNow);
                         return (
-                          <tr key={bill.id}>
+                          <tr key={bill.goodsReceiptId}>
                             <td style={{ color: '#0d7c66', fontWeight: 600, whiteSpace: 'nowrap' }}>
                               {bill.docNo}
                             </td>
@@ -822,7 +814,7 @@ export const SupplierPayablePaymentModal: FC<Props> = ({
                                 onChange={(e) => {
                                   const digits = e.target.value.replace(/[^\d]/g, '');
                                   handleBillAllocationChange(
-                                    bill.id,
+                                    bill.goodsReceiptId,
                                     bill.remainingDue,
                                     digits ? Number(digits) : 0
                                   );

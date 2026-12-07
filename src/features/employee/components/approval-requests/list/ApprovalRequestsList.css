@@ -1,0 +1,1089 @@
+/* ==========================================================================
+   ApprovalRequestsList Stylesheet (prefix: arl-)
+   Cụm hiển thị, lọc, duyệt nhanh & xem lịch sử phiếu yêu cầu ca làm việc.
+   ========================================================================== */
+
+/* ─── 1. ApprovalRequestCard — Thẻ chi tiết một phiếu yêu cầu ─── */
+.arl-card {
+  border: 1px solid #E2E8F0;
+  border-radius: 10px;
+  padding: 12px 16px;
+  background: #FFFFFF;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.arl-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.arl-card-head-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.arl-card-meta-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.arl-card-emp-name {
+  font-weight: 700;
+  font-size: 14px;
+  color: #0F172A;
+}
+
+.arl-card-emp-code {
+  font-size: 12px;
+  color: #64748B;
+}
+
+.arl-card-type-badge {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #EFF6FF;
+  color: #2563EB;
+}
+
+.arl-card-shift-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.arl-card-meta-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 6px;
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  font-size: 12px;
+  line-height: 1.3;
+  color: #475569;
+}
+
+.arl-card-meta-icon {
+  color: #0F766E;
+  flex-shrink: 0;
+}
+
+.arl-card-meta-label {
+  color: #64748B;
+  font-weight: 500;
+}
+
+.arl-card-meta-value {
+  color: #0F172A;
+  font-weight: 600;
+}
+
+.arl-card-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.arl-card-reject-btn {
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: 1px solid #FCA5A5;
+  background: #FEF2F2;
+  color: #DC2626;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.arl-card-approve-btn {
+  padding: 6px 14px;
+  border-radius: 6px;
+  border: none;
+  background: #0F766E;
+  color: #FFFFFF;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.arl-card-body {
+  border-top: 1px solid #F1F5F9;
+  padding-top: 8px;
+  font-size: 12px;
+  color: #334155;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.arl-card-reason-label {
+  font-weight: 600;
+  color: #64748B;
+}
+
+.arl-card-leave-row {
+  color: #475569;
+}
+
+.arl-card-ot-row {
+  color: #2563EB;
+  font-weight: 500;
+}
+
+.arl-card-ot-approved {
+  color: #16A34A;
+  margin-left: 8px;
+}
+
+.arl-card-incident-row {
+  color: #D97706;
+  font-weight: 500;
+}
+
+.arl-card-review-box {
+  margin-top: 4px;
+  padding: 6px 10px;
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 6px;
+  color: #334155;
+}
+
+.arl-card-review-label {
+  font-weight: 600;
+  color: #0F766E;
+}
+
+.arl-card-evidence-wrap {
+  margin-top: 6px;
+}
+
+.arl-card-evidence-label {
+  color: #64748B;
+  display: block;
+  margin-bottom: 4px;
+}
+
+.arl-evidence-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.arl-evidence-link {
+  display: inline-block;
+}
+
+.arl-evidence-thumb {
+  width: 44px;
+  height: 44px;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 1px solid #CBD5E1;
+}
+
+/* ─── 2. ApprovalRequestsToolbar — Thanh tiêu đề & bộ lọc trang ─── */
+.arl-topbar {
+  margin-bottom: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.emp-header-title.arl-header-title {
+  margin: 0;
+}
+
+.emp-btn.emp-btn-secondary.arl-refresh-btn {
+  height: 38px;
+  padding: 0 14px;
+  font-size: 13px;
+  gap: 6px;
+}
+
+.arl-filter-bar {
+  background: #FFFFFF;
+  border-radius: 12px;
+  border: 1px solid #E2E8F0;
+  padding: 12px 16px;
+  margin-bottom: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.arl-filter-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  flex: 1;
+}
+
+.emp-search-box.arl-search-box {
+  width: 300px;
+  position: relative;
+}
+
+.emp-search-box.arl-search-box input.arl-search-input {
+  padding-right: 16px;
+}
+
+.emp-search-box.arl-search-box input.arl-search-input--has-value {
+  padding-right: 36px;
+}
+
+.arl-search-clear-btn {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: none;
+  border: none;
+  color: #94A3B8;
+  cursor: pointer;
+  padding: 2px;
+  font-size: 18px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.arl-branch-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 8px;
+  background: #F0FDFA;
+  border: 1px solid #99F6E4;
+  color: #0F766E;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.arl-branch-chip-name {
+  font-weight: 600;
+}
+
+.arl-select-type-wrap {
+  min-width: 170px;
+}
+
+.arl-select-status-wrap {
+  min-width: 150px;
+}
+
+.emp-form-select.arl-filter-select {
+  height: 40px;
+  padding: 0 12px;
+  font-size: 13px;
+  background: #F8FAFC;
+}
+
+.arl-reset-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 14px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #94A3B8;
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 8px;
+  cursor: not-allowed;
+  transition: all 0.15s ease;
+}
+
+.arl-reset-btn--active {
+  color: #0F766E;
+  background: #F0FDFA;
+  border-color: #99F6E4;
+  cursor: pointer;
+}
+
+.arl-reset-btn--active:hover {
+  background: #CCFBF1;
+  border-color: #5EEAD4;
+}
+
+/* ─── 3. ApprovalRequestsTable — Bảng danh sách & banner lỗi ─── */
+.arl-error-banner {
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  background-color: #FEE2E2;
+  border: 1px solid #FCA5A5;
+  color: #B91C1C;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+}
+
+.arl-error-banner-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.arl-retry-btn {
+  background: #FFFFFF;
+  border: 1px solid #F87171;
+  color: #B91C1C;
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 12px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.emp-table-container.arl-table-container {
+  width: 100%;
+}
+
+.emp-table th.arl-col-code {
+  width: 110px;
+}
+
+.emp-table th.arl-col-status {
+  width: 120px;
+}
+
+.emp-table th.arl-col-actions {
+  width: 140px;
+  text-align: center;
+}
+
+.arl-state-cell {
+  text-align: center;
+  padding: 40px 0;
+}
+
+.arl-state-cell--empty {
+  text-align: center;
+  padding: 48px 0;
+}
+
+.arl-state-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.arl-state-box--empty {
+  gap: 10px;
+}
+
+.arl-loading-text {
+  color: #64748B;
+  font-size: 13px;
+}
+
+.arl-empty-text {
+  color: #64748B;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.arl-empty-reset-btn {
+  background: none;
+  border: none;
+  color: #0F766E;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.arl-table-row {
+  cursor: pointer;
+}
+
+.arl-cell-emp-code {
+  font-weight: 600;
+  color: #0F766E;
+}
+
+.arl-cell-emp-name {
+  font-weight: 600;
+  color: #1E293B;
+}
+
+.arl-cell-branch {
+  font-size: 13px;
+  color: #475569;
+}
+
+.arl-cell-date {
+  font-size: 13px;
+  font-weight: 500;
+  color: #1E293B;
+}
+
+.arl-cell-shift-sub {
+  font-size: 12px;
+  color: #64748B;
+  margin-top: 2px;
+}
+
+.arl-cell-type {
+  font-size: 13px;
+  font-weight: 500;
+  color: #1E293B;
+}
+
+.arl-cell-detail-box {
+  font-size: 13px;
+  color: #1E293B;
+  max-width: 300px;
+}
+
+.arl-cell-sub-note {
+  font-size: 12px;
+  color: #64748B;
+  margin-top: 2px;
+}
+
+.arl-cell-evidence-row {
+  margin-top: 4px;
+}
+
+.arl-cell-evidence-trigger {
+  color: #0F766E;
+  cursor: pointer;
+  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.arl-cell-review-box {
+  font-size: 13px;
+  color: #1E293B;
+  max-width: 200px;
+}
+
+.arl-cell-review-by {
+  color: #64748B;
+  font-size: 12px;
+  margin-top: 2px;
+}
+
+.arl-cell-dash {
+  font-size: 13px;
+  color: #94A3B8;
+}
+
+.arl-cell-actions {
+  text-align: center;
+}
+
+.arl-inline-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.arl-inline-approve-btn {
+  background: none;
+  border: none;
+  color: #0F766E;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+}
+
+.arl-inline-sep {
+  color: #CBD5E1;
+}
+
+.arl-inline-reject-btn {
+  background: none;
+  border: none;
+  color: #EF4444;
+  font-weight: 500;
+  cursor: pointer;
+  padding: 0;
+}
+
+.arl-inline-view-btn {
+  background: none;
+  border: none;
+  color: #94A3B8;
+  font-size: 13px;
+  cursor: default;
+  padding: 0;
+}
+
+.arl-inline-view-btn--active {
+  color: #0F766E;
+  cursor: pointer;
+}
+
+/* ─── 4. ApprovalRequestsModal — Modal duyệt nhanh & chi tiết đơn ─── */
+.emp-modal-overlay.arl-modal-overlay {
+  z-index: 1050;
+}
+
+.emp-modal-box.arl-modal-box {
+  max-width: 760px;
+  width: 92%;
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.emp-modal-header.arl-modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.arl-modal-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.arl-modal-title {
+  font-size: 16px;
+  font-weight: 700;
+  margin: 0;
+  color: #0F172A;
+}
+
+.arl-pending-count-badge {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  background: #FEF2F2;
+  color: #DC2626;
+}
+
+.arl-modal-x-btn {
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  color: #94A3B8;
+}
+
+.arl-tabs-bar {
+  display: flex;
+  border-bottom: 1px solid #E2E8F0;
+  padding: 0 16px;
+  background: #F8FAFC;
+  gap: 8px;
+  overflow-x: auto;
+}
+
+.arl-tab-btn {
+  padding: 10px 14px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #64748B;
+  border: none;
+  background: transparent;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.arl-tab-btn--active {
+  font-weight: 600;
+  color: #0F766E;
+  border-bottom-color: #0F766E;
+}
+
+.emp-modal-body.arl-modal-body {
+  padding: 16px 20px;
+  overflow-y: auto;
+  flex: 1;
+}
+
+.arl-modal-error-box {
+  padding: 8px 12px;
+  background: #FEF2F2;
+  border: 1px solid #FCA5A5;
+  border-radius: 8px;
+  color: #DC2626;
+  font-size: 13px;
+  margin-bottom: 12px;
+}
+
+.arl-modal-loading-state {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 40px 0;
+  gap: 8px;
+  color: #64748B;
+  font-size: 13px;
+}
+
+.arl-modal-empty-state {
+  text-align: center;
+  padding: 40px 0;
+  color: #94A3B8;
+  font-size: 13px;
+}
+
+.arl-card-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.emp-modal-footer.arl-modal-footer {
+  padding: 12px 20px;
+  border-top: 1px solid #E2E8F0;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.emp-btn.arl-modal-close-text-btn {
+  font-size: 13px;
+}
+
+/* ─── 5. ScheduleRequestsHistoryModal — Modal lịch sử phiếu của 1 ca ─── */
+.emp-modal-overlay.arl-history-overlay {
+  z-index: 1100;
+}
+
+.emp-modal-box.arl-history-box {
+  max-width: 760px;
+  width: 100%;
+  max-height: 85vh;
+  display: flex;
+  flex-direction: column;
+  background: #FFFFFF;
+  border-radius: 14px;
+  border: 1px solid #E2E8F0;
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.15);
+  overflow: hidden;
+}
+
+.emp-modal-header.arl-history-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px 20px;
+  border-bottom: 1px solid #E2E8F0;
+  background: #FFFFFF;
+}
+
+.arl-history-subtitle {
+  margin: 3px 0 0 0;
+  font-size: 12px;
+  color: #64748B;
+}
+
+.arl-history-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  background: #F1F5F9;
+  border: 1px solid #CBD5E1;
+  color: #64748B;
+}
+
+.arl-history-badge--pending {
+  background: #FFFBEB;
+  border-color: #FDE68A;
+  color: #D97706;
+}
+
+.arl-history-badge--approved {
+  background: #F0FDF4;
+  border-color: #BBF7D0;
+  color: #16A34A;
+}
+
+.arl-history-badge--rejected {
+  background: #FEF2F2;
+  border-color: #FECACA;
+  color: #DC2626;
+}
+
+.arl-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.arl-history-item {
+  border: 1px solid #E2E8F0;
+  border-radius: 8px;
+  padding: 12px 14px;
+  background: #F8FAFC;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.arl-history-item-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.arl-history-item-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.arl-history-item-type {
+  font-weight: 600;
+  font-size: 13px;
+  color: #0F172A;
+}
+
+.arl-history-item-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.arl-history-created-at {
+  font-size: 11px;
+  color: #94A3B8;
+}
+
+.arl-history-item-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.arl-history-edit-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid #CBD5E1;
+  background: #FFFFFF;
+  color: #0F766E;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.arl-history-delete-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid #FECACA;
+  background: #FEF2F2;
+  color: #DC2626;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.arl-history-reason {
+  font-size: 13px;
+  color: #334155;
+  line-height: 1.4;
+}
+
+.arl-history-reason-label {
+  color: #64748B;
+}
+
+.arl-history-ot {
+  font-size: 12px;
+  color: #334155;
+}
+
+.arl-history-ot-approved {
+  margin-left: 6px;
+  color: #16A34A;
+  font-weight: 600;
+}
+
+.arl-history-evidence-wrap {
+  margin-top: 4px;
+}
+
+.arl-history-evidence-header {
+  font-size: 11px;
+  color: #64748B;
+  margin-bottom: 4px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.arl-history-review-box {
+  margin-top: 4px;
+  font-size: 12px;
+  padding: 6px 10px;
+  background: #FFFFFF;
+  border-radius: 6px;
+  border: 1px solid #E2E8F0;
+  color: #334155;
+}
+
+.emp-modal-footer.arl-history-footer {
+  padding: 12px 20px;
+  border-top: 1px solid #E2E8F0;
+  background: #F8FAFC;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.emp-btn.emp-btn-secondary.arl-history-close-btn {
+  font-size: 13px;
+  height: 36px;
+  padding: 0 18px;
+}
+
+/* ==========================================================================
+   Responsive Breakpoints (<=1024px, <=768px, <=480px)
+   ========================================================================== */
+
+.emp-table-container.arl-table-container {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.arl-tabs-bar {
+  -webkit-overflow-scrolling: touch;
+}
+
+.arl-tab-btn {
+  flex-shrink: 0;
+}
+
+@media (max-width: 1024px) {
+  .emp-search-box.arl-search-box {
+    flex: 1 1 240px;
+    width: auto;
+    min-width: 200px;
+  }
+
+  .arl-select-type-wrap,
+  .arl-select-status-wrap {
+    flex: 1 1 150px;
+  }
+
+  .emp-form-select.arl-filter-select {
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .emp-table-container.arl-table-container .emp-table {
+    min-width: 860px;
+  }
+
+  .emp-table th.arl-col-code,
+  .arl-table-row td:first-child {
+    position: sticky;
+    left: 0;
+    box-shadow: 2px 0 6px -2px rgba(15, 23, 42, 0.08);
+  }
+
+  .emp-table th.arl-col-code {
+    z-index: 3;
+    background: #F8FAFC;
+  }
+
+  .arl-table-row td:first-child {
+    z-index: 2;
+    background: #FFFFFF;
+  }
+}
+
+@media (max-width: 768px) {
+  .arl-topbar {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .arl-filter-bar {
+    padding: 12px;
+    gap: 10px;
+  }
+
+  .arl-filter-group {
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .emp-search-box.arl-search-box {
+    width: 100%;
+    min-width: 0;
+    flex: 1 1 100%;
+  }
+
+  .arl-branch-chip {
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .arl-select-type-wrap,
+  .arl-select-status-wrap {
+    width: 100%;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .arl-reset-btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .arl-error-banner {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px 12px;
+  }
+
+  .emp-table-container.arl-table-container .emp-table {
+    min-width: 780px;
+  }
+
+  .emp-table th.arl-col-code {
+    width: 88px;
+  }
+
+  .arl-card-head {
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .arl-card-meta-row {
+    flex-wrap: wrap;
+  }
+
+  .arl-card-actions {
+    width: 100%;
+  }
+
+  .arl-card-reject-btn,
+  .arl-card-approve-btn {
+    flex: 1 1 0;
+    min-height: 36px;
+    text-align: center;
+  }
+
+  .emp-modal-overlay.arl-modal-overlay,
+  .emp-modal-overlay.arl-history-overlay {
+    padding: 12px;
+    box-sizing: border-box;
+  }
+
+  .emp-modal-box.arl-modal-box,
+  .emp-modal-box.arl-history-box {
+    width: calc(100vw - 24px);
+    max-width: calc(100vw - 24px);
+    max-height: calc(100dvh - 24px);
+    border-radius: 12px;
+  }
+
+  .arl-tabs-bar {
+    padding: 0 12px;
+    scrollbar-width: none;
+  }
+
+  .arl-tabs-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .arl-history-item-head {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .arl-history-item-left,
+  .arl-history-item-right {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 480px) {
+  .arl-topbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .emp-btn.emp-btn-secondary.arl-refresh-btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .emp-table th.arl-col-code {
+    width: 78px;
+  }
+
+  .arl-inline-actions {
+    gap: 6px;
+    font-size: 12.5px;
+  }
+
+  .emp-modal-overlay.arl-modal-overlay,
+  .emp-modal-overlay.arl-history-overlay {
+    padding: 8px;
+  }
+
+  .emp-modal-box.arl-modal-box,
+  .emp-modal-box.arl-history-box {
+    width: calc(100vw - 16px);
+    max-width: calc(100vw - 16px);
+    max-height: calc(100dvh - 16px);
+  }
+
+  .emp-modal-header.arl-modal-header,
+  .emp-modal-header.arl-history-header,
+  .emp-modal-body.arl-modal-body,
+  .emp-modal-footer.arl-modal-footer,
+  .emp-modal-footer.arl-history-footer {
+    padding: 12px 14px;
+  }
+
+  .arl-card {
+    padding: 10px 12px;
+  }
+
+  .arl-history-item {
+    padding: 10px 12px;
+  }
+
+  .emp-btn.emp-btn-secondary.arl-history-close-btn,
+  .emp-btn.arl-modal-close-text-btn {
+    width: 100%;
+    min-height: 40px;
+    justify-content: center;
+  }
+}

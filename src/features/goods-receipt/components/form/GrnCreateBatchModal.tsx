@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import type { FC, FormEvent } from 'react';
 import { Layers, X } from 'lucide-react';
+import { formatDateVi } from '../../lib/grnDisplayUtils';
 
 interface GrnCreateBatchModalProps {
   isOpen: boolean;
   productCode: string;
   productName: string;
   existingCount: number;
+  minExpiryDate?: string;
   onClose: () => void;
   onSubmit: (batch: {
     batchCode: string;
@@ -17,8 +19,17 @@ interface GrnCreateBatchModalProps {
 const getTodayVn = (): string =>
   new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
-const suggestBatchCode = (productCode: string, existingCount: number): string => {
-  const ymd = getTodayVn().replace(/-/g, '');
+const resolveStartDate = (minExpiryDate?: string): string => {
+  const candidate = String(minExpiryDate || '').slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(candidate) ? candidate : getTodayVn();
+};
+
+const suggestBatchCode = (
+  productCode: string,
+  existingCount: number,
+  dateIso: string
+): string => {
+  const ymd = dateIso.replace(/-/g, '');
   const sku = (productCode || 'SKU').replace(/\s+/g, '').slice(0, 12).toUpperCase() || 'SKU';
   return existingCount > 0 ? `BAT-${sku}-${ymd}-${existingCount + 1}` : `BAT-${sku}-${ymd}`;
 };
@@ -28,6 +39,7 @@ export const GrnCreateBatchModal: FC<GrnCreateBatchModalProps> = ({
   productCode,
   productName,
   existingCount,
+  minExpiryDate,
   onClose,
   onSubmit,
 }) => {
@@ -35,12 +47,14 @@ export const GrnCreateBatchModal: FC<GrnCreateBatchModalProps> = ({
   const [expiryDate, setExpiryDate] = useState('');
   const [error, setError] = useState<string | null>(null);
 
+  const startDate = resolveStartDate(minExpiryDate);
+
   useEffect(() => {
     if (!isOpen) return;
-    setBatchCode(suggestBatchCode(productCode, existingCount));
-    setExpiryDate('');
+    setBatchCode(suggestBatchCode(productCode, existingCount, startDate));
+    setExpiryDate(startDate);
     setError(null);
-  }, [isOpen, productCode, existingCount]);
+  }, [isOpen, productCode, existingCount, startDate]);
 
   if (!isOpen) return null;
 
@@ -53,6 +67,10 @@ export const GrnCreateBatchModal: FC<GrnCreateBatchModalProps> = ({
     }
     if (!expiryDate) {
       setError('Vui lòng chọn hạn sử dụng.');
+      return;
+    }
+    if (expiryDate < startDate) {
+      setError(`Hạn sử dụng không được nhỏ hơn ngày nhập (${formatDateVi(startDate)}).`);
       return;
     }
 
@@ -199,8 +217,12 @@ export const GrnCreateBatchModal: FC<GrnCreateBatchModalProps> = ({
             </label>
             <input
               type="date"
+              min={startDate}
               value={expiryDate}
-              onChange={(e) => setExpiryDate(e.target.value)}
+              onChange={(e) => {
+                setExpiryDate(e.target.value);
+                if (error) setError(null);
+              }}
               style={{
                 width: '100%',
                 height: 38,

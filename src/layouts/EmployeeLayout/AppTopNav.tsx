@@ -16,9 +16,11 @@ import {
   ArrowLeftRight,
 } from 'lucide-react';
 import { useAuthStore } from '../../stores/useAuthStore';
-import { ApprovalRequestsModal } from '../../features/employee/components/approval-requests/ApprovalRequestsModal';
+import {
+  ApprovalRequestsModal,
+  CreateScheduleRequestModal,
+} from '../../features/employee/components/approval-requests';
 import { NotificationBell } from '../../features/notifications/components/NotificationBell';
-import { CreateScheduleRequestModal } from '../../features/employee/components/approval-requests/CreateScheduleRequestModal';
 import { scheduleApprovalApi } from '../../features/employee/api/scheduleApprovalApi';
 
 /* ─── Brand Logo SVG ─── */
@@ -57,11 +59,14 @@ export const AppTopNav: FC = () => {
   const { user, logout } = useAuthStore();
 
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [hrMenuOpen, setHrMenuOpen] = useState(false);
   const [goodsMenuOpen, setGoodsMenuOpen] = useState(false);
   const [showApprovalRequestsModal, setShowApprovalRequestsModal] = useState(false);
   const [showCreateRequestModal, setShowCreateRequestModal] = useState(false);
   const [pendingApprovalCount, setPendingApprovalCount] = useState(0);
   const accountMenuRef = useRef<HTMLDivElement | null>(null);
+  const hrMenuRef = useRef<HTMLDivElement | null>(null);
+  const hrCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const goodsMenuRef = useRef<HTMLDivElement | null>(null);
   const goodsCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -107,6 +112,27 @@ export const AppTopNav: FC = () => {
   }, [accountMenuOpen]);
 
   useEffect(() => {
+    if (!hrMenuOpen) return;
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        hrMenuRef.current &&
+        !hrMenuRef.current.contains(event.target as Node)
+      ) {
+        setHrMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setHrMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [hrMenuOpen]);
+
+  useEffect(() => {
     if (!goodsMenuOpen) return;
     const handleClickOutside = (event: MouseEvent) => {
       if (
@@ -128,14 +154,26 @@ export const AppTopNav: FC = () => {
   }, [goodsMenuOpen]);
 
   useEffect(() => {
+    setHrMenuOpen(false);
     setGoodsMenuOpen(false);
   }, [location.pathname]);
 
   useEffect(() => {
     return () => {
+      if (hrCloseTimer.current) clearTimeout(hrCloseTimer.current);
       if (goodsCloseTimer.current) clearTimeout(goodsCloseTimer.current);
     };
   }, []);
+
+  const openHrMenu = () => {
+    if (hrCloseTimer.current) clearTimeout(hrCloseTimer.current);
+    setHrMenuOpen(true);
+  };
+
+  const scheduleCloseHrMenu = () => {
+    if (hrCloseTimer.current) clearTimeout(hrCloseTimer.current);
+    hrCloseTimer.current = setTimeout(() => setHrMenuOpen(false), 160);
+  };
 
   const openGoodsMenu = () => {
     if (goodsCloseTimer.current) clearTimeout(goodsCloseTimer.current);
@@ -162,10 +200,17 @@ export const AppTopNav: FC = () => {
     location.pathname === '/employees/payroll' ||
     location.pathname.startsWith('/employee/payroll');
 
+  const isHrActive =
+    isAttendanceActive || isPayrollActive || showCreateRequestModal;
+
   const isGoodsActive =
     location.pathname.startsWith('/employee/inventory') ||
     location.pathname.startsWith('/employee/stocktakes') ||
     location.pathname.startsWith('/employee/transfers');
+
+  const isPosActive =
+    location.pathname === '/employee/pos' ||
+    location.pathname.startsWith('/employee/pos/');
 
   const goodsItems = [
     {
@@ -270,77 +315,188 @@ export const AppTopNav: FC = () => {
               flex: 1,
             }}
           >
-            {/* 1. Bảng chấm công & điểm danh */}
-            <NavLink
-              to="/employee/attendance"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 8,
-                padding: '0 16px',
-                height: '100%',
-                textDecoration: 'none',
-                fontSize: 13.5,
-                fontWeight: isAttendanceActive ? 700 : 500,
-                color: '#ffffff',
-                backgroundColor: isAttendanceActive
-                  ? 'rgba(0, 0, 0, 0.2)'
-                  : 'transparent',
-                borderBottom: isAttendanceActive
-                  ? '3px solid #FCD34D'
-                  : '3px solid transparent',
-                transition: 'all 0.15s ease',
-                whiteSpace: 'nowrap',
-                boxSizing: 'border-box',
-              }}
-              onMouseEnter={(e) => {
-                if (!isAttendanceActive)
-                  e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.12)';
-              }}
-              onMouseLeave={(e) => {
-                if (!isAttendanceActive)
-                  e.currentTarget.style.backgroundColor = 'transparent';
-              }}
+            {/* 1. Chấm công & Lương (Bảng chấm công, Phiếu lương của tôi, Làm đơn) */}
+            <div
+              ref={hrMenuRef}
+              style={{ position: 'relative', height: '100%' }}
+              onMouseEnter={openHrMenu}
+              onMouseLeave={scheduleCloseHrMenu}
             >
-              <Clock size={17} color="currentColor" />
-              <span>Bảng chấm công</span>
-            </NavLink>
+              <button
+                type="button"
+                aria-haspopup="menu"
+                aria-expanded={hrMenuOpen}
+                onClick={() => setHrMenuOpen((v) => !v)}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  padding: '0 16px',
+                  height: '100%',
+                  border: 'none',
+                  cursor: 'pointer',
+                  fontSize: 13.5,
+                  fontWeight: isHrActive || hrMenuOpen ? 700 : 500,
+                  color: '#ffffff',
+                  backgroundColor:
+                    isHrActive || hrMenuOpen
+                      ? 'rgba(0, 0, 0, 0.2)'
+                      : 'transparent',
+                  borderBottom:
+                    isHrActive || hrMenuOpen
+                      ? '3px solid #FCD34D'
+                      : '3px solid transparent',
+                  transition: 'all 0.15s ease',
+                  whiteSpace: 'nowrap',
+                  boxSizing: 'border-box',
+                }}
+              >
+                <Clock size={17} color="currentColor" />
+                <span>Chấm công &amp; Lương</span>
+                <ChevronDown
+                  size={14}
+                  color="currentColor"
+                  style={{
+                    opacity: 0.85,
+                    transform: hrMenuOpen ? 'rotate(180deg)' : 'none',
+                    transition: 'transform 0.15s ease',
+                  }}
+                />
+              </button>
 
-            {/* 3. Phiếu lương của tôi */}
-            <NavLink
-              to="/employee/payroll"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 8,
-                padding: '0 16px',
-                height: '100%',
-                textDecoration: 'none',
-                fontSize: 13.5,
-                fontWeight: isPayrollActive ? 700 : 500,
-                color: '#ffffff',
-                backgroundColor: isPayrollActive
-                  ? 'rgba(0, 0, 0, 0.2)'
-                  : 'transparent',
-                borderBottom: isPayrollActive
-                  ? '3px solid #FCD34D'
-                  : '3px solid transparent',
-                transition: 'all 0.15s ease',
-                whiteSpace: 'nowrap',
-                boxSizing: 'border-box',
-              }}
-              onMouseEnter={(e) => {
-                if (!isPayrollActive)
-                  e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.12)';
-              }}
-              onMouseLeave={(e) => {
-                if (!isPayrollActive)
-                  e.currentTarget.style.backgroundColor = 'transparent';
-              }}
-            >
-              <FileText size={17} color="currentColor" />
-              <span>Phiếu lương của tôi</span>
-            </NavLink>
+              {hrMenuOpen && (
+                <div
+                  role="menu"
+                  style={{
+                    position: 'absolute',
+                    top: 'calc(100% - 2px)',
+                    left: 0,
+                    zIndex: 300,
+                    minWidth: 260,
+                    paddingTop: 6,
+                  }}
+                  onMouseEnter={openHrMenu}
+                  onMouseLeave={scheduleCloseHrMenu}
+                >
+                  <div
+                    style={{
+                      backgroundColor: '#ffffff',
+                      borderRadius: 12,
+                      boxShadow:
+                        '0 12px 36px rgba(0, 30, 90, 0.15), 0 2px 8px rgba(0, 30, 90, 0.06)',
+                      border: '1px solid #E2E8F0',
+                      padding: '14px 12px',
+                    }}
+                  >
+                    <div
+                      style={{
+                        fontSize: 12.5,
+                        fontWeight: 600,
+                        color: '#64748B',
+                        padding: '2px 10px 10px',
+                        userSelect: 'none',
+                      }}
+                    >
+                      Nhân sự cá nhân
+                    </div>
+
+                    <Link
+                      to="/employee/attendance"
+                      role="menuitem"
+                      onClick={() => setHrMenuOpen(false)}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 10,
+                        padding: '9px 10px',
+                        borderRadius: 8,
+                        textDecoration: 'none',
+                        fontSize: 13.5,
+                        fontWeight: isAttendanceActive ? 600 : 500,
+                        color: isAttendanceActive ? '#0F766E' : '#0F172A',
+                        backgroundColor: isAttendanceActive ? '#F0FDFA' : 'transparent',
+                      }}
+                      onMouseEnter={(e) => {
+                        if (!isAttendanceActive)
+                          e.currentTarget.style.backgroundColor = '#F8FAFC';
+                      }}
+                      onMouseLeave={(e) => {
+                        if (!isAttendanceActive)
+                          e.currentTarget.style.backgroundColor = 'transparent';
+                      }}
+                    >
+                      <Clock size={16} color={isAttendanceActive ? '#0F766E' : '#64748B'} />
+                      <span>Bảng chấm công</span>
+                    </Link>
+
+                    <Link
+                      to="/employee/payroll"
+                      role="menuitem"
+                      onClick={() => setHrMenuOpen(false)}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 10,
+                        padding: '9px 10px',
+                        borderRadius: 8,
+                        textDecoration: 'none',
+                        fontSize: 13.5,
+                        fontWeight: isPayrollActive ? 600 : 500,
+                        color: isPayrollActive ? '#0F766E' : '#0F172A',
+                        backgroundColor: isPayrollActive ? '#F0FDFA' : 'transparent',
+                      }}
+                      onMouseEnter={(e) => {
+                        if (!isPayrollActive)
+                          e.currentTarget.style.backgroundColor = '#F8FAFC';
+                      }}
+                      onMouseLeave={(e) => {
+                        if (!isPayrollActive)
+                          e.currentTarget.style.backgroundColor = 'transparent';
+                      }}
+                    >
+                      <FileText size={16} color={isPayrollActive ? '#0F766E' : '#64748B'} />
+                      <span>Phiếu lương của tôi</span>
+                    </Link>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setHrMenuOpen(false);
+                        setShowCreateRequestModal(true);
+                      }}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 10,
+                        width: '100%',
+                        padding: '9px 10px',
+                        border: 'none',
+                        borderRadius: 8,
+                        cursor: 'pointer',
+                        textAlign: 'left',
+                        fontSize: 13.5,
+                        fontWeight: showCreateRequestModal ? 600 : 500,
+                        color: showCreateRequestModal ? '#0F766E' : '#0F172A',
+                        backgroundColor: showCreateRequestModal ? '#F0FDFA' : 'transparent',
+                      }}
+                      onMouseEnter={(e) => {
+                        if (!showCreateRequestModal)
+                          e.currentTarget.style.backgroundColor = '#F8FAFC';
+                      }}
+                      onMouseLeave={(e) => {
+                        if (!showCreateRequestModal)
+                          e.currentTarget.style.backgroundColor = 'transparent';
+                      }}
+                      title="Gửi phiếu yêu cầu (Xin nghỉ phép, Đổi ca, Yêu cầu chấm công, Làm thêm giờ OT)"
+                    >
+                      <FilePlus size={16} color={showCreateRequestModal ? '#0F766E' : '#64748B'} />
+                      <span>Làm đơn</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
 
             {/* Hàng hóa — Kho & Hạn dùng, khóa theo chi nhánh được assign */}
             <div
@@ -468,10 +624,9 @@ export const AppTopNav: FC = () => {
               )}
             </div>
 
-            {/* 4. Làm đơn (Xin nghỉ, Đổi ca, Sự cố FaceID, Làm thêm OT) */}
-            <button
-              type="button"
-              onClick={() => setShowCreateRequestModal(true)}
+            {/* 3. Màn hình POS */}
+            <NavLink
+              to="/employee/pos"
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -480,33 +635,31 @@ export const AppTopNav: FC = () => {
                 height: '100%',
                 textDecoration: 'none',
                 fontSize: 13.5,
-                fontWeight: showCreateRequestModal ? 700 : 500,
+                fontWeight: isPosActive ? 700 : 500,
                 color: '#ffffff',
-                backgroundColor: showCreateRequestModal
+                backgroundColor: isPosActive
                   ? 'rgba(0, 0, 0, 0.2)'
                   : 'transparent',
-                border: 'none',
-                borderBottom: showCreateRequestModal
+                borderBottom: isPosActive
                   ? '3px solid #FCD34D'
                   : '3px solid transparent',
                 transition: 'all 0.15s ease',
                 whiteSpace: 'nowrap',
                 boxSizing: 'border-box',
-                cursor: 'pointer',
               }}
               onMouseEnter={(e) => {
-                if (!showCreateRequestModal)
+                if (!isPosActive)
                   e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.12)';
               }}
               onMouseLeave={(e) => {
-                if (!showCreateRequestModal)
+                if (!isPosActive)
                   e.currentTarget.style.backgroundColor = 'transparent';
               }}
-              title="Gửi phiếu yêu cầu (Xin nghỉ phép, Đổi ca, Sự cố FaceID, Làm thêm giờ OT)"
+              title="Vào màn hình bán hàng POS"
             >
-              <FilePlus size={17} color="currentColor" />
-              <span>Làm đơn</span>
-            </button>
+              <Store size={17} color="currentColor" />
+              <span>Màn hình POS</span>
+            </NavLink>
           </div>
 
           {/* Right Section */}
@@ -804,7 +957,7 @@ export const AppTopNav: FC = () => {
         onSuccess={fetchPendingCount}
       />
 
-      {/* Modal Làm đơn cho nhân viên (Nghỉ phép, Đổi ca, Sự cố FaceID, Làm thêm OT) */}
+      {/* Modal Làm đơn cho nhân viên (Nghỉ phép, Đổi ca, Sự cố chấm công, Làm thêm OT) */}
       <CreateScheduleRequestModal
         isOpen={showCreateRequestModal}
         onClose={() => setShowCreateRequestModal(false)}

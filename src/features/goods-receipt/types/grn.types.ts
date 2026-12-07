@@ -1,12 +1,14 @@
-export type GrnStatus = 'DRAFT' | 'COMPLETED' | 'TODAY' | 'CONFIRMED';
+export type GrnStatus = 'DRAFT' | 'COMPLETED' | 'CANCELLED' | 'TODAY' | 'CONFIRMED';
 
 export type GrnType = 'FROM_PO' | 'TODAY_DELIVERY';
 
 export interface GrnBatchDetail {
   id: string;
+  branchStockId?: string;
   batchCode: string;
   expiryDate: string;
   acceptedQty: number;
+  availableBaseQty?: number;
   daysLeft?: number;
   isNearExpiry?: boolean;
 }
@@ -24,6 +26,8 @@ export interface GrnItemDetail {
   acceptedQty?: number;
   differenceQty: number;
   hasBatches?: boolean; // Gợi ý từ Product catalog
+  /** Cho phép nhập số lượng thập phân (kế thừa cờ SellRawByWeight từ Master sản phẩm) */
+  sellRawByWeight?: boolean;
   /** User tick trên phiếu: bật thì bắt buộc MFG + EXP */
   manageBatch?: boolean;
   /** Dòng tách lô từ dòng PO gốc — có thể xóa */
@@ -34,6 +38,8 @@ export interface GrnItemDetail {
   lineTotal: number;
   batchCode?: string;
   expiryDate?: string;
+  branchStockId?: string;
+  availableBaseQty?: number;
   note?: string;
 }
 

@@ -3,12 +3,10 @@ import type { FC, CSSProperties } from 'react';
 import {
   ArrowUpDown,
   PackageOpen,
-  ArrowRightCircle,
-  FileCheck2,
-  FileEdit,
-  Layers,
+  Eye,
 } from 'lucide-react';
 import type { GoodsReceiptListItem, GrnStatus } from '../types/grn.types';
+import { getGrnStatusBadgeMeta } from '../lib/grnDisplayUtils';
 import { TablePagination } from '../../../components/common';
 
 interface GrnTableProps {
@@ -130,12 +128,12 @@ export const GrnTable: FC<GrnTableProps> = ({
   const tableColGroup = (
     <colgroup>
       <col style={{ width: '16%' }} />
-      <col style={{ width: '12%' }} />
-      <col style={{ width: '24%' }} />
-      <col style={{ width: '14%' }} />
+      <col style={{ width: '11%' }} />
+      <col style={{ width: '23%' }} />
       <col style={{ width: '13%' }} />
-      <col style={{ width: '12%' }} />
-      <col style={{ width: '9%' }} />
+      <col style={{ width: '13%' }} />
+      <col style={{ width: '13%' }} />
+      <col style={{ width: '11%' }} />
     </colgroup>
   );
 
@@ -172,13 +170,7 @@ export const GrnTable: FC<GrnTableProps> = ({
   };
 
   const renderStatusBadge = (status: GrnStatus) => {
-    const styles: Record<string, { bg: string; color: string; border: string; label: string }> = {
-      TODAY: { bg: '#f0f9ff', color: '#0369a1', border: '#bae6fd', label: 'Lịch nhận hôm nay' },
-      DRAFT: { bg: '#fffbeb', color: '#b45309', border: '#fde68a', label: 'Bản nháp' },
-      CONFIRMED: { bg: '#f0fdf4', color: '#15803d', border: '#bbf7d0', label: 'Đã nhập kho' },
-      COMPLETED: { bg: '#f0fdf4', color: '#15803d', border: '#bbf7d0', label: 'Đã nhập kho' },
-    };
-    const st = styles[status] || { bg: '#f8fafc', color: '#334155', border: '#e2e8f0', label: status };
+    const st = getGrnStatusBadgeMeta(status);
 
     return (
       <span
@@ -202,15 +194,17 @@ export const GrnTable: FC<GrnTableProps> = ({
   };
 
   const actionBtnBase: CSSProperties = {
-    height: 26,
-    padding: '0 8px',
-    fontSize: 11,
+    height: 28,
+    padding: '0 10px',
+    fontSize: 12,
     fontWeight: 600,
-    borderRadius: 4,
+    borderRadius: 6,
     cursor: 'pointer',
     display: 'inline-flex',
     alignItems: 'center',
-    gap: 3,
+    justifyContent: 'center',
+    gap: 5,
+    whiteSpace: 'nowrap',
   };
 
   return (
@@ -374,68 +368,22 @@ export const GrnTable: FC<GrnTableProps> = ({
                     </td>
 
                     <td style={{ textAlign: 'center', overflow: 'visible' }}>
-                      <div className="so-list-actions" style={{ justifyContent: 'center', flexWrap: 'nowrap', gap: 4 }}>
-                        {row.status === 'TODAY' && (
-                          <button
-                            type="button"
-                            className="so-list-action-btn"
-                            onClick={() => onActionClick('RECEIVE_NOW', row)}
-                            style={{
-                              ...actionBtnBase,
-                              height: 26,
-                              padding: '0 8px',
-                              fontWeight: 700,
-                              border: 'none',
-                              backgroundColor: 'var(--blue-primary, #0f766e)',
-                              color: '#ffffff',
-                            }}
-                            title="Bắt đầu kiểm đếm và nhận hàng ngay"
-                          >
-                            <ArrowRightCircle size={13} />
-                          </button>
-                        )}
-
-                        {row.status === 'DRAFT' && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => onActionClick('APPROVE_DRAFT', row)}
-                              style={{
-                                ...actionBtnBase,
-                                fontWeight: 700,
-                                border: 'none',
-                                backgroundColor: '#d97706',
-                                color: '#ffffff',
-                              }}
-                              title="Duyệt hoàn tất phiếu nhập kho"
-                            >
-                              <FileCheck2 size={12} />
-                            </button>
-                            <button
-                              type="button"
-                              className="so-list-action-btn"
-                              onClick={() => onActionClick('EDIT_DRAFT', row)}
-                              style={actionBtnBase}
-                              title="Sửa chi tiết phiếu kiểm đếm"
-                            >
-                              <FileEdit size={12} />
-                            </button>
-                          </>
-                        )}
-
-                        {(row.status === 'CONFIRMED' || row.status === 'COMPLETED') && (
-                          <>
-                            <button
-                              type="button"
-                              className="so-list-action-btn"
-                              onClick={() => onActionClick('VIEW_BATCH', row)}
-                              style={{ ...actionBtnBase, color: '#0d9488' }}
-                              title="Xem lô FEFO"
-                            >
-                              <Layers size={12} />
-                            </button>
-                          </>
-                        )}
+                      <div className="so-list-actions" style={{ justifyContent: 'center', flexWrap: 'nowrap' }}>
+                        <button
+                          type="button"
+                          className="so-list-action-btn"
+                          onClick={() => onActionClick('VIEW_DETAIL', row)}
+                          style={{
+                            ...actionBtnBase,
+                            color: '#0f766e',
+                            borderColor: '#cbd5e1',
+                            backgroundColor: '#ffffff',
+                          }}
+                          title={`Xem chi tiết phiếu ${row.code}`}
+                        >
+                          <Eye size={13} />
+                          <span>Chi tiết</span>
+                        </button>
                       </div>
                     </td>
                   </tr>
