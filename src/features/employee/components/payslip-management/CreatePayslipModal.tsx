@@ -7,7 +7,7 @@ import { scheduleApi } from '../../api/scheduleApi';
 import { attendancePolicyApi } from '../../api/attendancePolicyApi';
 import { getVietnamCurrentMonthIso } from '../../lib/vietnamTime';
 import { NotificationModal } from '../../../../components/common';
-import './CreatePayslipModal.css';
+import '../../css/components/CreatePayslipModal.css';
 
 interface CreatePayslipModalProps {
   isOpen: boolean;

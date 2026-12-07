@@ -1,6 +1,17 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AlertTriangle, RotateCw } from 'lucide-react';
+import {
+  AlertTriangle,
+  RotateCw,
+  Search,
+  Plus,
+  ClipboardCheck,
+  MoreHorizontal,
+  Download,
+  Clock,
+  User,
+  Trash2,
+} from 'lucide-react';
 import type { Employee, Branch, EmployeeStatus } from '../types';
 import { employeeApi } from '../api/employeeApi';
 import { scheduleApprovalApi } from '../api/scheduleApprovalApi';
@@ -8,14 +19,18 @@ import { matchesAnyVietnameseSearch } from '../lib/vietnamTime';
 import { exportEmployeesToExcel } from '../lib/employeeExcelExporter';
 import { useActiveBranchStore } from '../../../stores/useActiveBranchStore';
 import {
-  EmployeeListToolbar,
-  EmployeeListTable,
   EmployeeFormModal,
   EmployeeDetailModal,
 } from '../components/employee-list';
 import { ApprovalRequestsModal } from '../components/approval-requests';
-import { NotificationModal, ConfirmModal } from '../../../components/common';
-import '../employee.css';
+import { NotificationModal, ConfirmModal, TablePagination } from '../../../components/common';
+import '../css/employee.css';
+import '../css/pages/EmployeeListPage.css';
+
+const formatVND = (num?: number) => {
+  if (num === undefined || num === null) return '0';
+  return num.toLocaleString('vi-VN');
+};
 
 export interface EmployeeNotificationState {
   isOpen: boolean;
@@ -471,6 +486,8 @@ export const EmployeeListPage: React.FC = () => {
     setPage(1);
   };
 
+  const hasActiveFilters = Boolean(searchTerm.trim()) || statusFilter !== 'all';
+
   return (
     <div className="emp-page-container">
       {/* ─── TITLE BAR ─── */}
@@ -481,27 +498,118 @@ export const EmployeeListPage: React.FC = () => {
       </div>
 
       {/* ─── TOP FILTER BAR ─── */}
-      <EmployeeListToolbar
-        searchTerm={searchTerm}
-        onSearchTermChange={setSearchTerm}
-        onSearchEnter={handleSearchEnter}
-        onClearSearch={handleClearSearch}
-        activeBranch={activeBranch}
-        statusFilter={statusFilter}
-        onStatusFilterChange={handleStatusFilterChange}
-        onResetFilters={handleResetFilters}
-        onCreateNew={handleCreateNew}
-        onOpenApprovalModal={() => setShowApprovalModal(true)}
-        pendingRequestCount={pendingRequestCount}
-        showActionDropdown={showActionDropdown}
-        onToggleActionDropdown={() => setShowActionDropdown(!showActionDropdown)}
-        actionDropdownRef={actionDropdownRef}
-        onExportExcel={handleExportExcel}
-        onNavigateShiftConfig={() => {
-          navigate('/store-owner/employees/shifts');
-          setShowActionDropdown(false);
-        }}
-      />
+      <div className="elv-toolbar">
+        <div className="elv-filter-row">
+          {/* 1. Thanh tìm kiếm */}
+          <div className="emp-search-box elv-search-box">
+            <span className="emp-search-icon">
+              <Search size={16} />
+            </span>
+            <input
+              type="text"
+              placeholder="Tìm theo mã, tên, SĐT nhân viên..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  handleSearchEnter();
+                }
+              }}
+              className={searchTerm ? 'elv-search-input elv-search-input--has-clear' : 'elv-search-input'}
+            />
+            {searchTerm && (
+              <button
+                type="button"
+                onClick={handleClearSearch}
+                className="elv-search-clear-btn"
+                title="Xóa tìm kiếm"
+              >
+                &times;
+              </button>
+            )}
+          </div>
+
+          {/* 2. Lọc Trạng thái (Dropdown) */}
+          <div className="elv-status-filter">
+            <select
+              className="emp-form-select elv-status-select"
+              value={statusFilter}
+              onChange={(e) => handleStatusFilterChange(e.target.value as 'all' | 'active' | 'inactive')}
+            >
+              <option value="all">Tất cả trạng thái</option>
+              <option value="active">Đang làm việc</option>
+              <option value="inactive">Đã nghỉ</option>
+            </select>
+          </div>
+
+          {/* 3. Nút Đặt lại bộ lọc */}
+          <button
+            type="button"
+            disabled={!hasActiveFilters}
+            onClick={handleResetFilters}
+            className={`elv-reset-btn ${hasActiveFilters ? 'elv-reset-btn--active' : 'elv-reset-btn--disabled'}`}
+            title="Xóa toàn bộ bộ lọc và từ khóa"
+          >
+            <RotateCw size={13} />
+            <span>Đặt lại bộ lọc</span>
+          </button>
+        </div>
+
+        {/* Nhóm nút thao tác chính và menu mở rộng */}
+        <div className="emp-header-actions">
+          <button type="button" className="emp-btn emp-btn-primary" onClick={handleCreateNew}>
+            <Plus size={16} />
+            <span>Nhân viên</span>
+          </button>
+
+          <button
+            type="button"
+            className="emp-btn emp-btn-secondary emp-approval-btn"
+            onClick={() => setShowApprovalModal(true)}
+          >
+            <ClipboardCheck size={16} />
+            <span>Duyệt yêu cầu</span>
+            {pendingRequestCount > 0 && (
+              <span className="emp-pending-badge">{pendingRequestCount}</span>
+            )}
+          </button>
+
+          {/* Menu thao tác mở rộng (Xuất Excel, Cấu hình ca) */}
+          <div ref={actionDropdownRef} className="elv-action-dropdown">
+            <button
+              type="button"
+              className="emp-btn emp-btn-secondary elv-more-btn"
+              onClick={() => setShowActionDropdown(!showActionDropdown)}
+            >
+              <MoreHorizontal size={18} />
+            </button>
+
+            {showActionDropdown && (
+              <div className="elv-action-menu">
+                <button
+                  type="button"
+                  className="elv-action-menu-item"
+                  onClick={handleExportExcel}
+                >
+                  <Download size={15} />
+                  <span>Xuất file Excel</span>
+                </button>
+                <button
+                  type="button"
+                  className="elv-action-menu-item elv-action-menu-item--divided"
+                  onClick={() => {
+                    navigate('/store-owner/employees/shifts');
+                    setShowActionDropdown(false);
+                  }}
+                >
+                  <Clock size={15} color="#0F766E" />
+                  <span>Cấu hình ca</span>
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
 
       {/* Error Alert Banner if fetch fails */}
       {errorMessage && (
@@ -546,23 +654,148 @@ export const EmployeeListPage: React.FC = () => {
       )}
 
       {/* ─── FULL-WIDTH TABLE CONTAINER ─── */}
-      <EmployeeListTable
-        employees={employees}
-        isLoading={isLoading}
-        selectedIds={selectedIds}
-        onSelectAll={handleSelectAll}
-        onToggleSelect={handleToggleSelect}
-        onRowClick={(emp) => setSelectedDetailEmployee(emp)}
-        onDeleteClick={(emp) => setEmployeeToDelete(emp)}
-        page={page}
-        pageSize={pageSize}
-        totalItems={totalItems}
-        onPageChange={(newPage) => setPage(newPage)}
-        onPageSizeChange={(newSize) => {
-          setPageSize(newSize);
-          setPage(1);
-        }}
-      />
+      <div className="emp-table-container elv-table-container">
+        <div className="emp-table-scroll supplier-table-scroll-container">
+          <table className="emp-table elv-table">
+            <colgroup>
+              <col className="elv-col-checkbox" />
+              <col className="elv-col-avatar" />
+              <col className="elv-col-code" />
+              <col className="elv-col-name" />
+              <col className="elv-col-branch" />
+              <col className="elv-col-phone" />
+              <col className="elv-col-debt" />
+              <col className="elv-col-status" />
+              <col className="elv-col-action" />
+            </colgroup>
+            <thead>
+              <tr>
+                <th className="elv-cell-center">
+                  <input
+                    type="checkbox"
+                    onChange={handleSelectAll}
+                    checked={employees.length > 0 && selectedIds.length === employees.length}
+                    className="elv-checkbox"
+                  />
+                </th>
+                <th className="elv-cell-center"></th>
+                <th>Mã NV</th>
+                <th>Tên nhân viên</th>
+                <th>Chi nhánh</th>
+                <th>Số điện thoại</th>
+                <th className="align-right">Tạm ứng</th>
+                <th>Trạng thái</th>
+                <th className="elv-cell-center">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody>
+              {isLoading ? (
+                <tr>
+                  <td colSpan={9} className="elv-state-cell elv-state-cell--loading">
+                    <div className="elv-loading-inline">
+                      <RotateCw className="emp-spin-icon" size={18} />
+                      <span>Đang tải danh sách nhân viên từ máy chủ...</span>
+                    </div>
+                  </td>
+                </tr>
+              ) : employees.length ? (
+                employees.map((emp) => (
+                  <tr
+                    key={emp.id}
+                    onClick={() => setSelectedDetailEmployee(emp)}
+                    title="Nhấn để xem chi tiết nhân viên 360 độ"
+                  >
+                    <td
+                      className="elv-cell-center"
+                      onClick={(e) => handleToggleSelect(emp.id, e)}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.includes(emp.id)}
+                        onChange={() => { }}
+                        className="elv-checkbox"
+                      />
+                    </td>
+                    <td className="elv-cell-center">
+                      <div className="emp-avatar-cell">
+                        {emp.avatarUrl ? (
+                          <img src={emp.avatarUrl} alt={emp.fullName} />
+                        ) : (
+                          <User size={18} color="#64748B" />
+                        )}
+                      </div>
+                    </td>
+                    <td className="elv-code-cell">{emp.employeeCode}</td>
+                    <td>
+                      <div className="emp-name-badge">
+                        <span>{emp.fullName}</span>
+                        {emp.hasWarning && (
+                          <span className="emp-warning-icon" title="Có cảnh báo">
+                            <AlertTriangle size={14} color="#F59E0B" />
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                    <td className="elv-branch-cell">{emp.salaryBranchName || 'Chưa gán'}</td>
+                    <td className="elv-phone-cell">{emp.phone}</td>
+                    <td className="align-right">
+                      <span className={`emp-debt-value ${emp.debtAmount === 0 ? 'zero' : ''}`}>
+                        {formatVND(emp.debtAmount)}
+                      </span>
+                    </td>
+                    <td>
+                      <span
+                        className={`emp-status-pill ${emp.status === 'active' ? 'active' : 'inactive'}`}
+                      >
+                        {emp.status === 'active' ? 'Đang làm việc' : 'Đã nghỉ'}
+                      </span>
+                    </td>
+                    <td
+                      className="elv-cell-center"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <button
+                        type="button"
+                        className="elv-delete-btn"
+                        title={`Xóa nhân viên ${emp.fullName}`}
+                        onClick={() => setEmployeeToDelete(emp)}
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              ) : (
+                <tr>
+                  <td colSpan={9} className="elv-state-cell elv-state-cell--empty">
+                    <p className="elv-empty-title">
+                      Không tìm thấy nhân viên nào phù hợp với bộ lọc hiện tại
+                    </p>
+                    <p className="elv-empty-subtitle">
+                      Thử thay đổi từ khóa tìm kiếm hoặc đặt lại bộ lọc chi nhánh / trạng thái.
+                    </p>
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Thanh phân trang chuẩn dùng chung của hệ thống */}
+        <TablePagination
+          currentPage={page}
+          pageSize={pageSize}
+          totalItems={totalItems}
+          pageSizeOptions={[10, 20, 50]}
+          onPageChange={(newPage) => setPage(newPage)}
+          onPageSizeChange={(newSize) => {
+            setPageSize(newSize);
+            setPage(1);
+          }}
+          itemLabel="nhân viên"
+          isLoading={isLoading}
+        />
+      </div>
 
       {/* ─── MODALS ─── */}
       <EmployeeFormModal

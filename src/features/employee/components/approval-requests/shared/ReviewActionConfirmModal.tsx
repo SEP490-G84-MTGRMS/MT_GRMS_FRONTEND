@@ -9,7 +9,7 @@ import {
   ScheduleRequestTypeLabels,
   type ScheduleApprovalRequestDto,
 } from '../../../types/scheduleApprovalTypes';
-import './ReviewActionConfirmModal.css';
+import '../../../css/components/ReviewActionConfirmModal.css';
 
 export interface ReviewActionConfirmModalProps {
   isOpen: boolean;

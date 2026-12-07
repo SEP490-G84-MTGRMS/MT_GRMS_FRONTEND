@@ -3,7 +3,7 @@
  */
 import React from 'react';
 import { X } from 'lucide-react';
-import './EvidenceLightboxModal.css';
+import '../../../css/components/EvidenceLightboxModal.css';
 
 export interface EvidenceLightboxModalProps {
   isOpen: boolean;

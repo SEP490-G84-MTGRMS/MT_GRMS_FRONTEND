@@ -34,7 +34,7 @@ import {
   type ActiveDayItem,
   type DayOfWeekKey,
 } from './scheduleConflictUtils';
-import './AddScheduleModal.css';
+import '../../../css/components/AddScheduleModal.css';
 
 /** Props đầu vào của modal phân ca / chỉnh sửa ca làm việc `AddScheduleModal`. */
 export interface AddScheduleModalProps {

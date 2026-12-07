@@ -44,7 +44,7 @@ import {
   validateBankAccountNumber,
   validateBankAccountHolder,
 } from './employeeFormValidators';
-import './EmployeeFormModal.css';
+import '../../../css/components/EmployeeFormModal.css';
 
 interface EmployeeFormModalProps {
   isOpen: boolean;

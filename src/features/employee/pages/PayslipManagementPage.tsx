@@ -5,6 +5,18 @@
  */
 import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import { useLocation } from 'react-router-dom';
+import {
+  Search,
+  Plus,
+  MoreHorizontal,
+  Download,
+  RefreshCw,
+  RotateCw,
+  Building2,
+  Inbox,
+  AlertCircle,
+  Loader2,
+} from 'lucide-react';
 import type { PayslipDetailedRecord, Branch } from '../types';
 import { employeeApi } from '../api/employeeApi';
 import { scheduleApi } from '../api/scheduleApi';
@@ -22,10 +34,36 @@ import {
   CreatePayslipModal,
   PayslipDetailModal,
   PayslipPaymentModal,
-  PayslipToolbar,
-  PayslipTable,
 } from '../components/payslip-management';
-import '../employee.css';
+import '../css/employee.css';
+import '../css/pages/PayslipManagementPage.css';
+
+/**
+ * Định dạng số tiền sang chuẩn tiền tệ Việt Nam kèm ký hiệu đồng (vd: `12.500.000 ₫`).
+ *
+ * @param num Giá trị số tiền cần định dạng.
+ * @returns Chuỗi tiền tệ VND đã làm tròn, hoặc `'0 ₫'` nếu rỗng.
+ */
+const formatVND = (num?: number) => {
+  if (num === undefined || num === null) return '0\u00A0₫';
+  return `${Math.round(num).toLocaleString('vi-VN')}\u00A0₫`;
+};
+
+/**
+ * Chuyển đổi chuỗi ngày thanh toán (`YYYY-MM-DD` hoặc `YYYY-MM-DD HH:mm:ss`) sang định dạng `DD/MM/YYYY`.
+ *
+ * @param dateStr Chuỗi ngày từ API phiếu lương.
+ * @returns Chuỗi ngày `DD/MM/YYYY`, chuỗi gốc nếu không đủ 3 phần, hoặc `'—'` nếu chưa có.
+ */
+const formatDate = (dateStr?: string) => {
+  if (!dateStr) return '—';
+  const cleanDate = dateStr.split(' ')[0];
+  const parts = cleanDate.split('-');
+  if (parts.length === 3) {
+    return `${parts[2]}/${parts[1]}/${parts[0]}`;
+  }
+  return cleanDate;
+};
 
 export interface PayslipNotificationState {
   isOpen: boolean;
@@ -398,47 +436,347 @@ export const PayslipManagementPage: React.FC = () => {
     setStatusFilter('ALL');
   };
 
+  /** Cờ xác định người dùng đang áp dụng ít nhất 1 bộ lọc khác mặc định để kích hoạt nút "Đặt lại bộ lọc" */
+  const hasActiveFilters =
+    Boolean(keyword.trim()) || statusFilter !== 'ALL' || periodMonth !== currentMonthIso;
+
   return (
     <div className="emp-page-container">
-      <PayslipToolbar
-        isOwnerOrAdmin={isOwnerOrAdmin}
-        isLoading={isLoading}
-        isRecalculating={isRecalculating}
-        activeBranch={activeBranch}
-        keyword={keyword}
-        onKeywordChange={setKeyword}
-        periodMonth={periodMonth}
-        currentMonthIso={currentMonthIso}
-        monthLabel={monthLabel}
-        onPrevMonth={handlePrevMonth}
-        onNextMonth={handleNextMonth}
-        onCurrentMonth={handleCurrentMonth}
-        statusFilter={statusFilter}
-        onStatusFilterChange={setStatusFilter}
-        onResetFilters={handleResetFilters}
-        onRefresh={fetchPayslips}
-        onOpenCreate={() => setIsCreateOpen(true)}
-        showActionDropdown={showActionDropdown}
-        onToggleActionDropdown={() => setShowActionDropdown((prev) => !prev)}
-        actionDropdownRef={actionDropdownRef}
-        onRecalculateUnpaid={handleRecalculateUnpaid}
-        onExportExcel={handleExportExcel}
-      />
+      {/* Header bar: Tiêu đề trang, nút Tải lại và nút Khởi tạo bảng lương */}
+      <div className="psl-top-header">
+        <h2 className="emp-header-title">
+          <span>{isOwnerOrAdmin ? 'Bảng tính lương' : 'Phiếu lương của tôi'}</span>
+        </h2>
 
-      <PayslipTable
-        isOwnerOrAdmin={isOwnerOrAdmin}
-        isLoading={isLoading}
-        errorMessage={errorMessage}
-        payslips={filteredPayslips}
-        periodMonth={periodMonth}
-        currentMonthIso={currentMonthIso}
-        monthLabel={monthLabel}
-        onRetry={fetchPayslips}
-        onViewDetail={setViewingPayslipId}
-        onPayRow={setPayingPayslip}
-        onResetToCurrentMonth={handleCurrentMonth}
-        onOpenCreate={() => setIsCreateOpen(true)}
-      />
+        <div className="psl-top-actions">
+          <button
+            type="button"
+            className="emp-btn emp-btn-secondary psl-btn-inline"
+            onClick={fetchPayslips}
+            disabled={isLoading}
+            title="Tải lại dữ liệu"
+          >
+            <RefreshCw size={15} className={isLoading ? 'animate-spin' : ''} />
+            <span>Tải lại</span>
+          </button>
+
+          {isOwnerOrAdmin && (
+            <button
+              type="button"
+              className="emp-btn emp-btn-primary psl-btn-inline"
+              onClick={() => setIsCreateOpen(true)}
+            >
+              <Plus size={16} />
+              <span>Khởi tạo bảng lương</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Filter & toolbar: tìm kiếm, chi nhánh đồng bộ, điều hướng kỳ tháng, lọc trạng thái và nút hành động */}
+      <div className="emp-header-bar">
+        <div className="psl-filter-group">
+          {isOwnerOrAdmin && (
+            <div className="emp-search-box psl-search-box">
+              <span className="emp-search-icon">
+                <Search size={16} />
+              </span>
+              <input
+                type="text"
+                placeholder="Tìm theo mã, tên NV, ghi chú..."
+                value={keyword}
+                onChange={(e) => setKeyword(e.target.value)}
+                className={`psl-search-input${keyword ? ' psl-search-input--has-value' : ''}`}
+              />
+              {keyword && (
+                <button
+                  type="button"
+                  onClick={() => setKeyword('')}
+                  className="psl-search-clear-btn"
+                  title="Xóa tìm kiếm"
+                >
+                  ×
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* Điều hướng kỳ tháng */}
+          <div className="emp-date-navigator">
+            <button
+              type="button"
+              className="emp-date-navigator-btn"
+              onClick={handlePrevMonth}
+              title="Tháng trước"
+            >
+              &lt;
+            </button>
+            <span
+              className="emp-date-navigator-label psl-date-label"
+              onClick={handleCurrentMonth}
+              title="Nhấn để về tháng hiện tại"
+            >
+              {monthLabel}
+            </span>
+            <button
+              type="button"
+              className="emp-date-navigator-btn"
+              onClick={handleNextMonth}
+              title="Tháng sau"
+            >
+              &gt;
+            </button>
+          </div>
+
+          <button
+            type="button"
+            className={`emp-btn emp-btn-secondary psl-current-month-btn${periodMonth === currentMonthIso ? ' psl-current-month-btn--active' : ''}`}
+            onClick={handleCurrentMonth}
+            title="Quay về tháng hiện tại"
+          >
+            Tháng này
+          </button>
+
+          {isOwnerOrAdmin && (
+            <select
+              className="emp-filter-select psl-status-select"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as 'ALL' | 'UNPAID' | 'PAID')}
+            >
+              <option value="ALL">Tất cả trạng thái</option>
+              <option value="UNPAID">Chưa thanh toán</option>
+              <option value="PAID">Đã thanh toán</option>
+            </select>
+          )}
+
+          {isOwnerOrAdmin && (
+            <button
+              type="button"
+              disabled={!hasActiveFilters}
+              onClick={handleResetFilters}
+              title="Xóa toàn bộ bộ lọc và từ khóa"
+              className={`psl-reset-btn${hasActiveFilters ? ' psl-reset-btn--active' : ''}`}
+            >
+              <RotateCw size={13} />
+              <span>Đặt lại bộ lọc</span>
+            </button>
+          )}
+        </div>
+
+        {/* Dropdown Tính lại lương / Xuất Excel */}
+        <div className="emp-header-actions">
+          <div ref={actionDropdownRef} className="psl-dropdown-wrapper">
+            <button
+              type="button"
+              className="emp-btn emp-btn-secondary psl-dropdown-trigger"
+              onClick={() => setShowActionDropdown((prev) => !prev)}
+            >
+              <MoreHorizontal size={18} />
+            </button>
+
+            {showActionDropdown && (
+              <div className="psl-dropdown-menu">
+                {isOwnerOrAdmin && (
+                  <button
+                    type="button"
+                    className={`psl-dropdown-item psl-dropdown-item--recalc${isRecalculating ? ' psl-dropdown-item--disabled' : ''}`}
+                    onClick={handleRecalculateUnpaid}
+                    disabled={isRecalculating}
+                  >
+                    <RefreshCw size={14} className={isRecalculating ? 'animate-spin' : ''} />
+                    <span>
+                      {isRecalculating ? 'Đang tính lại...' : `Tính lại lương kỳ ${monthLabel}`}
+                    </span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="psl-dropdown-item"
+                  onClick={handleExportExcel}
+                >
+                  <Download size={14} />
+                  <span>Xuất file Excel</span>
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Banner báo lỗi khi tải danh sách phiếu lương thất bại */}
+      {errorMessage && (
+        <div className="psl-error-banner">
+          <div className="psl-error-content">
+            <AlertCircle size={18} color="#DC2626" />
+            <span>{errorMessage}</span>
+          </div>
+          <button
+            type="button"
+            onClick={fetchPayslips}
+            className="psl-retry-btn"
+          >
+            Thử lại
+          </button>
+        </div>
+      )}
+
+      {/* Khung bảng danh sách phiếu lương kèm overlay loading */}
+      <div className="emp-table-container psl-table-container">
+        {isLoading && (
+          <div className="psl-loading-overlay">
+            <Loader2 size={32} className="animate-spin" color="#0F766E" />
+            <span className="psl-loading-text">
+              Đang tải danh sách bảng lương...
+            </span>
+          </div>
+        )}
+
+        <table className="emp-table psl-table">
+          <thead>
+            <tr>
+              <th className="psl-col-code">Mã Payslip</th>
+              <th className="psl-col-employee">Nhân viên</th>
+              <th className="psl-col-period">Kỳ lương</th>
+              <th className="psl-col-work">Công / Giờ</th>
+              <th className="psl-col-earnings">Tổng thu nhập</th>
+              <th className="psl-col-net">
+                Thực nhận (Net)
+              </th>
+              <th className="psl-col-status">Trạng thái</th>
+              <th className="psl-col-paid-at">Ngày trả</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filteredPayslips.length === 0 && !isLoading ? (
+              <tr>
+                <td
+                  colSpan={8}
+                  className="psl-empty-cell"
+                >
+                  <div className="psl-empty-icon">
+                    <Inbox size={36} color="#94A3B8" />
+                  </div>
+                  <div className="psl-empty-title">
+                    Chưa có phiếu lương nào cho kỳ {monthLabel}
+                  </div>
+                  <div className="psl-empty-subtitle">
+                    Hệ thống chưa tìm thấy phiếu lương đã tính trong kỳ này.
+                  </div>
+                  <div className="psl-empty-actions">
+                    {periodMonth !== currentMonthIso && (
+                      <button
+                        type="button"
+                        className="emp-btn emp-btn-secondary psl-empty-btn"
+                        onClick={handleCurrentMonth}
+                      >
+                        Chuyển về tháng hiện tại
+                      </button>
+                    )}
+                    {isOwnerOrAdmin && (
+                      <button
+                        type="button"
+                        className="emp-btn emp-btn-primary psl-empty-btn"
+                        onClick={() => setIsCreateOpen(true)}
+                      >
+                        + Khởi tạo bảng lương {monthLabel}
+                      </button>
+                    )}
+                  </div>
+                </td>
+              </tr>
+            ) : (
+              filteredPayslips.map((item) => {
+                const isPaid = item.status === 'PAID';
+                const initials = item.employeeName.split(' ').pop()?.charAt(0).toUpperCase() || 'E';
+
+                return (
+                  <tr
+                    key={item.id}
+                    onClick={() => setViewingPayslipId(item.id)}
+                    title="Nhấn để xem chi tiết phiếu lương"
+                    className="psl-row"
+                  >
+                    <td className="psl-cell-code">
+                      {item.payslipCode || `#${item.id.substring(0, 8)}`}
+                    </td>
+                    <td>
+                      <div className="psl-emp-cell">
+                        <div className="emp-avatar-cell psl-emp-avatar">
+                          {initials}
+                        </div>
+                        <div className="psl-emp-info">
+                          <div className="psl-emp-name">
+                            {item.employeeName}
+                          </div>
+                          <div
+                            className="psl-emp-branch"
+                            title={item.branchName}
+                          >
+                            <Building2 size={12} color="#94A3B8" className="psl-icon-shrink" />
+                            <span className="psl-emp-branch-text">
+                              {item.branchName}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="psl-cell-center">
+                      <span className="psl-period-badge">
+                        {item.periodMonth.split('-').length === 2
+                          ? `Tháng ${item.periodMonth.split('-')[1]}/${item.periodMonth.split('-')[0]}`
+                          : item.periodMonth}
+                      </span>
+                    </td>
+                    <td className="psl-cell-work">
+                      {item.salaryType === 'HOURLY' ? (
+                        <span>
+                          <strong>{item.totalWorkHours}</strong> giờ
+                        </span>
+                      ) : (
+                        <span>
+                          <strong>{item.workedDays}</strong> công
+                        </span>
+                      )}
+                    </td>
+                    <td className="psl-cell-earnings">
+                      {formatVND(item.totalEarnings)}
+                    </td>
+                    <td className="psl-cell-net">
+                      {formatVND(item.netSalary)}
+                    </td>
+                    <td className="psl-cell-center">
+                      {isPaid ? (
+                        <span className="psl-status-paid">
+                          Đã thanh toán
+                        </span>
+                      ) : isOwnerOrAdmin ? (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setPayingPayslip(item);
+                          }}
+                          className="psl-status-unpaid-btn"
+                          title="Chưa thanh toán — Nhấn để chi trả phiếu lương này"
+                        >
+                          Chưa thanh toán
+                        </button>
+                      ) : (
+                        <span className="psl-status-unpaid">
+                          Chưa thanh toán
+                        </span>
+                      )}
+                    </td>
+                    <td className="psl-cell-paid-at">
+                      {formatDate(item.paidAt)}
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </div>
 
       {/* Modal Khởi tạo bảng lương */}
       <CreatePayslipModal

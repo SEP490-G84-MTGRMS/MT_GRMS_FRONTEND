@@ -6,7 +6,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { ChevronDown, Check } from 'lucide-react';
 import type { Branch } from '../../../types';
 import { matchesAnyVietnameseSearch } from '../../../lib/vietnamTime';
-import './BranchMultiSelectDropdown.css';
+import '../../../css/components/BranchMultiSelectDropdown.css';
 
 interface BranchMultiSelectDropdownProps {
   branches: Branch[];

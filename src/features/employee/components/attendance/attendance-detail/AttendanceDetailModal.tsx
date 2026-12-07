@@ -53,7 +53,7 @@ import {
   BONUS_PRESET_OPTIONS,
   type AttendanceModeType,
 } from './attendanceDetailUtils';
-import './AttendanceDetailModal.css';
+import '../../../css/components/AttendanceDetailModal.css';
 
 /**
  * Props đầu vào của `AttendanceDetailModal`.

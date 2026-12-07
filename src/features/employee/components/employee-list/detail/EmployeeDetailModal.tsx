@@ -3,7 +3,7 @@ import { Pencil, Loader2 } from 'lucide-react';
 import type { Employee } from '../../../types';
 import { employeeApi } from '../../../api/employeeApi';
 import { CreateUserModal } from '../identity-account/CreateUserModal';
-import './EmployeeDetailModal.css';
+import '../../../css/components/EmployeeDetailModal.css';
 
 interface EmployeeDetailModalProps {
   isOpen: boolean;

@@ -18,7 +18,7 @@ import type { ScheduleResponse } from '../../../api/scheduleApi';
 import { cashbookService } from '../../../../cashbook/services/cashbookService';
 import type { LedgerTransaction } from '../../../../cashbook/types/cashbook.types';
 import { printPayslipForm } from '../printPayslipForm';
-import './PayslipDetailModal.css';
+import '../../../css/components/PayslipDetailModal.css';
 
 /**
  * Props đầu vào cho modal xem chi tiết phiếu lương cá nhân (`PayslipDetailModal`).

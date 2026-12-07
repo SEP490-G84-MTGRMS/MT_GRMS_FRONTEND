@@ -4,7 +4,7 @@ import { employeeApi } from '../../api/employeeApi';
 import { scheduleApi } from '../../api/scheduleApi';
 import type { Employee } from '../../types/employeeTypes';
 import type { ScheduleAssignment, SwapScheduleResponse } from '../../types/scheduleTypes';
-import './SwapScheduleModal.css';
+import '../../css/components/SwapScheduleModal.css';
 
 export interface SwapScheduleInitialData {
   scheduleId: string;

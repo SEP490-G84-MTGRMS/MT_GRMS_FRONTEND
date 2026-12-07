@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { FC } from 'react';
 import { QrCode, Download, Copy, Check, Eye, AlertCircle } from 'lucide-react';
 import { getVietQrUrl } from '../../../supplier/lib/vietQrHelper';
-import './EmployeeVietQrCard.css';
+import '../../css/components/EmployeeVietQrCard.css';
 
 interface EmployeeVietQrCardProps {
   bankName?: string;

@@ -5,24 +5,38 @@
  */
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
+  Loader2,
+  Search,
+  RotateCw,
+  FileCheck2,
+  AlertTriangle,
+  Paperclip,
+} from 'lucide-react';
+import {
   ScheduleRequestType,
+  ScheduleRequestTypeLabels,
+  ScheduleApprovalStatus,
+  LeaveTypeLabels,
   type ScheduleApprovalRequestDto,
-  type ScheduleApprovalStatus,
   type ReviewScheduleApprovalRequestDto,
 } from '../types/scheduleApprovalTypes';
+import type { ActiveBranch } from '../types';
 import { scheduleApprovalApi } from '../api/scheduleApprovalApi';
 import { matchesAnyVietnameseSearch } from '../lib/vietnamTime';
-import { validateReviewInput } from '../components/approval-requests/shared/approvalRequestMeta';
+import {
+  getApprovalStatusMeta,
+  safeFormatTime,
+  validateReviewInput,
+} from '../components/approval-requests/shared/approvalRequestMeta';
 import { useActiveBranchStore } from '../../../stores/useActiveBranchStore';
-import { NotificationModal } from '../../../components/common';
+import { NotificationModal, TablePagination } from '../../../components/common';
 import {
   ApprovalRequestsModal,
-  ApprovalRequestsToolbar,
-  ApprovalRequestsTable,
   ReviewActionConfirmModal,
   EvidenceLightboxModal,
 } from '../components/approval-requests';
-import '../employee.css';
+import '../css/employee.css';
+import '../css/pages/ApprovalRequestsPage.css';
 
 export interface ApprovalNotificationState {
   isOpen: boolean;
@@ -30,6 +44,382 @@ export interface ApprovalNotificationState {
   title: string;
   message: string;
 }
+
+/* ============================================================================
+ * ApprovalRequestsToolbar — Thanh tiêu đề và bộ lọc trang Duyệt đơn yêu cầu
+ * ============================================================================ */
+
+interface ApprovalRequestsToolbarProps {
+  /** Trạng thái đang tải dữ liệu để hiển thị hiệu ứng xoay trên nút Làm mới */
+  isLoading: boolean;
+  /** Từ khóa tìm kiếm hiện tại (mã NV, tên nhân viên, lý do) */
+  searchTerm: string;
+  /** Chi nhánh đang được chọn đồng bộ từ layout tổng */
+  activeBranch: ActiveBranch | null;
+  /** Loại đơn đang lọc (`'ALL'` hoặc giá trị `ScheduleRequestType`) */
+  selectedType: string;
+  /** Trạng thái duyệt đang lọc (`'ALL'` hoặc giá trị `ScheduleApprovalStatus`) */
+  selectedStatus: string;
+  /** Cờ xác định có bộ lọc hoặc từ khóa đang được áp dụng hay không */
+  hasActiveFilters: boolean;
+  /** Callback tải lại danh sách đơn yêu cầu */
+  onRefresh: () => void;
+  /** Callback cập nhật từ khóa tìm kiếm */
+  onSearchChange: (value: string) => void;
+  /** Callback thay đổi bộ lọc loại đơn */
+  onTypeChange: (value: string) => void;
+  /** Callback thay đổi bộ lọc trạng thái duyệt */
+  onStatusChange: (value: string) => void;
+  /** Callback xóa toàn bộ bộ lọc và từ khóa tìm kiếm */
+  onResetFilters: () => void;
+}
+
+const ApprovalRequestsToolbar: React.FC<ApprovalRequestsToolbarProps> = ({
+  isLoading,
+  searchTerm,
+  selectedType,
+  selectedStatus,
+  hasActiveFilters,
+  onRefresh,
+  onSearchChange,
+  onTypeChange,
+  onStatusChange,
+  onResetFilters,
+}) => {
+  return (
+    <>
+      {/* Thanh tiêu đề trang và nút Làm mới */}
+      <div className="arl-topbar">
+        <h2 className="emp-header-title arl-header-title">
+          <span>Duyệt đơn yêu cầu</span>
+        </h2>
+
+        <button
+          type="button"
+          onClick={onRefresh}
+          className="emp-btn emp-btn-secondary arl-refresh-btn"
+          title="Tải lại dữ liệu"
+        >
+          <RotateCw size={15} className={isLoading ? 'animate-spin' : ''} />
+          <span>Làm mới</span>
+        </button>
+      </div>
+
+      {/* Thanh bộ lọc tìm kiếm, chi nhánh, loại đơn và trạng thái */}
+      <div className="arl-filter-bar">
+        <div className="arl-filter-group">
+          {/* Ô tìm kiếm */}
+          <div className="emp-search-box arl-search-box">
+            <span className="emp-search-icon">
+              <Search size={16} />
+            </span>
+            <input
+              type="text"
+              placeholder="Tìm theo mã NV, tên, lý do..."
+              value={searchTerm}
+              onChange={(e) => onSearchChange(e.target.value)}
+              className={`arl-search-input ${searchTerm ? 'arl-search-input--has-value' : ''}`}
+            />
+            {searchTerm && (
+              <button
+                type="button"
+                onClick={() => onSearchChange('')}
+                className="arl-search-clear-btn"
+                title="Xóa tìm kiếm"
+              >
+                &times;
+              </button>
+            )}
+          </div>
+
+          {/* Lọc Loại đơn */}
+          <div className="arl-select-type-wrap">
+            <select
+              className="emp-form-select arl-filter-select"
+              value={selectedType}
+              onChange={(e) => onTypeChange(e.target.value)}
+            >
+              <option value="ALL">Tất cả loại đơn</option>
+              <option value={ScheduleRequestType.Overtime}>Làm thêm giờ (OT)</option>
+              <option value={ScheduleRequestType.CheckInIncident}>Yêu cầu Check-in (Vào ca)</option>
+              <option value={ScheduleRequestType.CheckOutIncident}>Yêu cầu Check-out (Ra ca)</option>
+              <option value={ScheduleRequestType.ShiftSwap}>Đổi ca làm việc</option>
+              <option value={ScheduleRequestType.LeaveRequest}>Xin nghỉ ca</option>
+            </select>
+          </div>
+
+          {/* Lọc Trạng thái duyệt */}
+          <div className="arl-select-status-wrap">
+            <select
+              className="emp-form-select arl-filter-select"
+              value={selectedStatus}
+              onChange={(e) => onStatusChange(e.target.value)}
+            >
+              <option value="ALL">Tất cả trạng thái</option>
+              <option value={ScheduleApprovalStatus.Pending}>Chờ duyệt</option>
+              <option value={ScheduleApprovalStatus.Approved}>Đã duyệt</option>
+              <option value={ScheduleApprovalStatus.Rejected}>Đã từ chối</option>
+            </select>
+          </div>
+
+          {/* Nút Đặt lại bộ lọc */}
+          <button
+            type="button"
+            onClick={onResetFilters}
+            disabled={!hasActiveFilters}
+            className={`arl-reset-btn ${hasActiveFilters ? 'arl-reset-btn--active' : ''}`}
+            title="Xóa toàn bộ bộ lọc và từ khóa"
+          >
+            <RotateCw size={13} />
+            <span>Đặt lại bộ lọc</span>
+          </button>
+        </div>
+      </div>
+    </>
+  );
+};
+
+/* ============================================================================
+ * ApprovalRequestsTable — Bảng danh sách phiếu yêu cầu kèm phân trang
+ * ============================================================================ */
+
+interface ApprovalRequestsTableProps {
+  /** Trạng thái đang tải dữ liệu bảng */
+  isLoading: boolean;
+  /** Thông báo lỗi tải danh sách (nếu có) */
+  errorMessage: string | null;
+  /** Danh sách phiếu yêu cầu thuộc trang hiện tại */
+  paginatedRequests: ScheduleApprovalRequestDto[];
+  /** Tổng số phiếu khớp điều kiện lọc để tính phân trang */
+  totalItems: number;
+  /** Trang hiện tại (bắt đầu từ 1) */
+  page: number;
+  /** Số bản ghi mỗi trang */
+  pageSize: number;
+  /** Cờ cho biết đang bật bộ lọc để hiển thị nút xóa nhanh khi rỗng */
+  hasActiveFilters: boolean;
+  /** Callback thử tải lại dữ liệu khi có lỗi */
+  onRetry: () => void;
+  /** Callback đặt lại toàn bộ bộ lọc */
+  onResetFilters: () => void;
+  /** Callback chuyển trang */
+  onPageChange: (page: number) => void;
+  /** Callback thay đổi số dòng hiển thị trên mỗi trang */
+  onPageSizeChange: (pageSize: number) => void;
+  /** Callback khi nhấn vào một dòng để mở chi tiết phiếu */
+  onRowClick: (req: ScheduleApprovalRequestDto) => void;
+  /** Callback duyệt (`true`) hoặc từ chối (`false`) (tùy chọn) */
+  onAction?: (req: ScheduleApprovalRequestDto, approve: boolean) => void;
+  /** Callback mở lightbox xem ảnh minh chứng của phiếu */
+  onOpenLightbox: (images: string[], index?: number) => void;
+}
+
+/**
+ * Render nhãn trạng thái dạng pill cho cột Trạng thái trong bảng danh sách phiếu yêu cầu,
+ * lấy cấu hình màu sắc & nhãn hiển thị từ `getApprovalStatusMeta`.
+ */
+const renderStatusPill = (status: ScheduleApprovalStatus) => {
+  const meta = getApprovalStatusMeta(status);
+  const className = meta.pillClass ? `emp-status-pill ${meta.pillClass}` : 'emp-status-pill';
+  return <span className={className}>{meta.label}</span>;
+};
+
+const ApprovalRequestsTable: React.FC<ApprovalRequestsTableProps> = ({
+  isLoading,
+  errorMessage,
+  paginatedRequests,
+  totalItems,
+  page,
+  pageSize,
+  hasActiveFilters,
+  onRetry,
+  onResetFilters,
+  onPageChange,
+  onPageSizeChange,
+  onRowClick,
+  onOpenLightbox,
+}) => {
+  return (
+    <>
+      {/* Banner thông báo lỗi tải dữ liệu kèm nút Thử lại */}
+      {errorMessage && (
+        <div className="arl-error-banner">
+          <div className="arl-error-banner-left">
+            <AlertTriangle size={18} />
+            <span>{errorMessage}</span>
+          </div>
+          <button type="button" onClick={onRetry} className="arl-retry-btn">
+            <RotateCw size={12} />
+            Thử lại
+          </button>
+        </div>
+      )}
+
+      {/* Bảng dữ liệu chính và chân trang phân trang */}
+      <div className="emp-table-container arl-table-container">
+        <table className="emp-table">
+          <thead>
+            <tr>
+              <th className="arl-col-code">Mã NV</th>
+              <th>Nhân viên</th>
+              <th>Chi nhánh</th>
+              <th>Ngày & Ca làm</th>
+              <th>Loại đơn</th>
+              <th>Nội dung / Chi tiết</th>
+              <th className="arl-col-status">Trạng thái</th>
+              <th>Ghi chú</th>
+            </tr>
+          </thead>
+          <tbody>
+            {isLoading ? (
+              <tr>
+                <td colSpan={8} className="arl-state-cell">
+                  <div className="arl-state-box">
+                    <Loader2 size={28} className="animate-spin text-teal-600" />
+                    <span className="arl-loading-text">
+                      Đang tải danh sách đơn yêu cầu...
+                    </span>
+                  </div>
+                </td>
+              </tr>
+            ) : paginatedRequests.length === 0 ? (
+              <tr>
+                <td colSpan={8} className="arl-state-cell--empty">
+                  <div className="arl-state-box arl-state-box--empty">
+                    <FileCheck2 size={40} color="#94A3B8" />
+                    <span className="arl-empty-text">
+                      Không tìm thấy đơn yêu cầu nào phù hợp
+                    </span>
+                    {hasActiveFilters && (
+                      <button
+                        type="button"
+                        onClick={onResetFilters}
+                        className="arl-empty-reset-btn"
+                      >
+                        Xóa bộ lọc để xem tất cả
+                      </button>
+                    )}
+                  </div>
+                </td>
+              </tr>
+            ) : (
+              paginatedRequests.map((req) => {
+                const images =
+                  req.evidenceImageUrls && req.evidenceImageUrls.length > 0
+                    ? req.evidenceImageUrls
+                    : [];
+
+                return (
+                  <tr
+                    key={req.id}
+                    onClick={() => onRowClick(req)}
+                    className="arl-table-row"
+                    title="Bấm để xem chi tiết đơn"
+                  >
+                    <td className="arl-cell-emp-code">
+                      {req.employeeCode || '—'}
+                    </td>
+                    <td>
+                      <div className="arl-cell-emp-name">{req.employeeName}</div>
+                    </td>
+                    <td>
+                      <span className="arl-cell-branch">
+                        {req.branchName || '—'}
+                      </span>
+                    </td>
+                    <td>
+                      <div className="arl-cell-date">
+                        {new Date(req.workDate).toLocaleDateString('vi-VN')}
+                      </div>
+                      <div className="arl-cell-shift-sub">
+                        {req.shiftName} ({safeFormatTime(req.plannedStartTime)} -{' '}
+                        {safeFormatTime(req.plannedEndTime)})
+                      </div>
+                    </td>
+                    <td>
+                      <span className="arl-cell-type">
+                        {ScheduleRequestTypeLabels[req.requestType] || req.requestType}
+                      </span>
+                    </td>
+                    <td>
+                      <div className="arl-cell-detail-box">
+                        <div>{req.reason}</div>
+
+                        {req.requestType === ScheduleRequestType.LeaveRequest && (
+                          <div className="arl-cell-sub-note">
+                            Loại nghỉ: {req.leaveType ? LeaveTypeLabels[req.leaveType] : 'Xin nghỉ'}
+                            {req.isPaidLeave && ' (Có lương)'}
+                          </div>
+                        )}
+
+                        {req.requestType === ScheduleRequestType.Overtime && (
+                          <div className="arl-cell-sub-note">
+                            Thời gian tăng ca:{' '}
+                            <strong>{req.requestedOvertimeMinutes || 0} phút</strong>
+                          </div>
+                        )}
+
+                        {req.requestType === ScheduleRequestType.CheckOutIncident && (
+                          <div className="arl-cell-sub-note">
+                            {req.requestedCheckOutTime && (
+                              <span>
+                                Ra đề xuất:{' '}
+                                {new Date(req.requestedCheckOutTime).toLocaleTimeString('vi-VN', {
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })}
+                              </span>
+                            )}
+                          </div>
+                        )}
+
+                        {images.length > 0 && (
+                          <div className="arl-cell-evidence-row">
+                            <span
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onOpenLightbox(images, 0);
+                              }}
+                              className="arl-cell-evidence-trigger"
+                              title="Xem ảnh minh chứng đính kèm"
+                            >
+                              <Paperclip size={12} />
+                              <span>Minh chứng ({images.length} tệp)</span>
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    </td>
+                    <td>{renderStatusPill(req.status)}</td>
+                    <td>
+                      {req.reviewNote ? (
+                        <div className="arl-cell-review-box">
+                          <div>{req.reviewNote}</div>
+                        </div>
+                      ) : (
+                        <span className="arl-cell-dash">—</span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+
+        <div className="emp-table-footer">
+          <TablePagination
+            currentPage={page}
+            pageSize={pageSize}
+            totalItems={totalItems}
+            onPageChange={onPageChange}
+            onPageSizeChange={onPageSizeChange}
+          />
+        </div>
+      </div>
+    </>
+  );
+};
 
 export const ApprovalRequestsPage: React.FC = () => {
   const [page, setPage] = useState<number>(1);

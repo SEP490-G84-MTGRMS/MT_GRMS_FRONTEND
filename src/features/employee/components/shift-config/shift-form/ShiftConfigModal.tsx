@@ -24,8 +24,8 @@ import {
   getFirstShiftConfigError,
   validateShiftConfigForm,
 } from './shiftConfigValidators';
-import '../../../employee.css';
-import './ShiftConfigModal.css';
+import '../../../css/employee.css';
+import '../../../css/components/ShiftConfigModal.css';
 
 /**
  * Props đầu vào của `ShiftConfigModal`.
