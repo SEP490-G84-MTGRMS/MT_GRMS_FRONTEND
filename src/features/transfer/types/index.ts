@@ -1,7 +1,4 @@
-export type TransferStatus = 'Draft' | 'Pending' | 'InTransit' | 'Completed' | 'Cancelled';
-export type TransferCompletionResult = 'Received' | 'ReceivedWithDiscrepancy' | 'Returned' | 'Partial';
-export type TransferOrigin = 'OwnerAllocation' | 'StaffUrgentRequest';
-export type TransferPriority = 'Normal' | 'Urgent';
+export type TransferStatus = 'Pending' | 'InTransit' | 'Completed' | 'Cancelled' | 'Returned';
 
 export interface Branch {
   id: string;
@@ -13,14 +10,19 @@ export interface Branch {
 
 export interface BatchItem {
   id: string;
+  branchStockId: string;
+  productId?: string;
   batchNumber: string;
-  expiryDate: string; // YYYY-MM-DD or DD/MM/YYYY
+  expiryDate: string;
   onHand: number;
+  sellRawByWeight?: boolean;
   isExpired?: boolean;
 }
 
 export interface TransferItem {
   id: string;
+  sourceBranchStockId: string;
+  destinationBranchStockId?: string;
   productId: string;
   productCode: string;
   productName: string;
@@ -29,41 +31,40 @@ export interface TransferItem {
   onHandReceiver: number;
   sentQty: number;
   receivedQty?: number;
-  damagedQty?: number;
   unitPrice: number;
   amount: number;
   batchNumber?: string;
   expiryDate?: string;
   note?: string;
   hasBatchManagement?: boolean;
+  sellRawByWeight?: boolean;
   batches?: BatchItem[];
 }
 
 export interface TransferOrder {
   id: string;
-  transferCode: string; // TRFxxxxxx
+  transferCode: string;
   fromBranchId: string;
   fromBranchName: string;
   toBranchId: string;
   toBranchName: string;
   createdBy: string;
-  transferDate: string; // DD/MM/YYYY HH:mm
+  createdById?: string;
+  dispatchedById?: string;
+  dispatchedByName?: string;
+  receivedById?: string;
+  receivedByName?: string;
+  transferDate: string;
+  createdAt: string;
   dispatchedAt?: string;
+  completedAt?: string;
   receiveDate?: string;
-  expectedDeliveryDate?: string;
   status: TransferStatus;
-  completionResult?: TransferCompletionResult;
-  origin?: TransferOrigin;
-  priority?: TransferPriority;
-  submittedAt?: string;
-  hasDiscrepancy?: boolean;
+  hasDiscrepancy: boolean;
+  rowVersion: number;
   totalAmount: number;
   note?: string;
-  discrepancyNote?: string;
-  cancelReason?: string;
-  isFavorite?: boolean;
   items: TransferItem[];
-  history?: Array<{ id: string; fromStatus?: string; toStatus: string; action: string; actorUserId: string; actorName?: string | null; actorBranchId?: string; actorRole: string; reason?: string; createdAt: string }>;
 }
 
 export interface TransferFilterState {

@@ -12,7 +12,7 @@ import {
   RotateCcw,
   Loader2,
 } from 'lucide-react';
-import type { Branch, TransferCompletionResult, TransferOrder, TransferStatus } from '../types';
+import type { Branch, TransferOrder, TransferStatus } from '../types';
 import { getTransferErrorMessage, transferService } from '../services/transferService';
 import { TransferDetailModal } from '../components/TransferDetailModal';
 import { TablePagination } from '../../../components/common';
@@ -21,23 +21,21 @@ import '../../../styles/so-list-page.css';
 import '../../purchase-order/purchase-order.css';
 import '../transfer.css';
 
+const ALL_TRANSFER_STATUSES: TransferStatus[] = ['Pending', 'InTransit', 'Completed', 'Cancelled', 'Returned'];
+
 const getStatusDisplayLabel = (t: TransferOrder): string => {
   if (t.status === 'Completed') {
-    if (t.completionResult === 'Returned') return 'Đã hoàn trả kho nguồn';
-    if (t.completionResult === 'ReceivedWithDiscrepancy' || t.hasDiscrepancy) {
-      return 'Hoàn tất có chênh lệch';
-    }
-    return 'Hoàn tất';
+    return t.hasDiscrepancy ? 'Hoàn tất có chênh lệch' : 'Hoàn tất';
   }
   switch (t.status) {
-    case 'Draft':
-      return 'Phiếu tạm';
     case 'Pending':
-      return 'Chờ xử lý';
+      return 'Chờ xuất kho';
     case 'InTransit':
       return 'Đang chuyển';
     case 'Cancelled':
       return 'Đã hủy';
+    case 'Returned':
+      return 'Đã hoàn trả kho nguồn';
   }
 };
 
@@ -69,26 +67,23 @@ export const TransferListPage: React.FC = () => {
   const [fromBranchId, setFromBranchId] = useState<string>(() => queryFromBranch);
   const [toBranchId, setToBranchId] = useState<string>(() => queryToBranch);
   const [selectedStatuses, setSelectedStatuses] = useState<TransferStatus[]>(() => {
-    if (queryStatus === 'Draft' || queryStatus === 'Pending' || queryStatus === 'Cancelled') {
+    if (queryStatus === 'Pending' || queryStatus === 'InTransit' || queryStatus === 'Cancelled' || queryStatus === 'Returned') {
       return [queryStatus];
     }
-    if (queryStatus === 'InTransit') {
-      return ['InTransit'];
-    }
-    if (queryStatus === 'Completed' || queryStatus === 'Completed_Discrepancy' || queryStatus === 'Completed_Returned') {
+    if (queryStatus === 'Completed' || queryStatus === 'Completed_Discrepancy') {
       return ['Completed'];
     }
-    return ['Draft', 'Pending', 'InTransit', 'Completed', 'Cancelled'];
+    if (queryStatus === 'Completed_Returned') {
+      return ['Returned'];
+    }
+    return [...ALL_TRANSFER_STATUSES];
   });
-  const [completionResultFilter, setCompletionResultFilter] = useState<TransferCompletionResult | undefined>(() => {
-    if (queryStatus === 'Completed_Discrepancy') return 'ReceivedWithDiscrepancy';
-    if (queryStatus === 'Completed_Returned') return 'Returned';
-    return undefined;
-  });
-  const [statusDropdown, setStatusDropdown] = useState<string>(() => queryStatus);
+  const [statusDropdown, setStatusDropdown] = useState<string>(() => (queryStatus === 'Completed_Returned' ? 'Returned' : queryStatus));
   const [timeRange, setTimeRange] = useState<'all' | 'this_month' | 'custom'>('this_month');
   const [customDate, setCustomDate] = useState<string>('');
-  const [recvStatus, setRecvStatus] = useState<'all' | 'match' | 'mismatch'>('all');
+  const [recvStatus, setRecvStatus] = useState<'all' | 'match' | 'mismatch'>(() =>
+    queryStatus === 'Completed_Discrepancy' ? 'mismatch' : 'all'
+  );
   const [dateField, setDateField] = useState<'transfer' | 'receive'>('transfer');
 
   // Modals & Pagination
@@ -161,7 +156,6 @@ export const TransferListPage: React.FC = () => {
         fromBranchId: fromBranchId || undefined,
         toBranchId: toBranchId || undefined,
         statuses: activeStatuses.length ? activeStatuses : undefined,
-        completionResult: completionResultFilter,
         receiveStatus: recvStatus,
         fromDate: date,
         toDate: timeRange === 'custom' && customDate ? customDate : undefined,
@@ -188,7 +182,6 @@ export const TransferListPage: React.FC = () => {
     fromBranchId,
     toBranchId,
     selectedStatuses,
-    completionResultFilter,
     timeRange,
     customDate,
     dateField,
@@ -217,7 +210,6 @@ export const TransferListPage: React.FC = () => {
     fromBranchId,
     toBranchId,
     selectedStatuses,
-    completionResultFilter,
     timeRange,
     customDate,
     recvStatus,
@@ -227,17 +219,14 @@ export const TransferListPage: React.FC = () => {
   const handleStatusDropdownChange = (value: string) => {
     setStatusDropdown(value);
     if (value === 'ALL') {
-      setSelectedStatuses(['Draft', 'Pending', 'InTransit', 'Completed', 'Cancelled']);
-      setCompletionResultFilter(undefined);
+      setSelectedStatuses([...ALL_TRANSFER_STATUSES]);
+      setRecvStatus('all');
     } else if (value === 'Completed_Discrepancy') {
       setSelectedStatuses(['Completed']);
-      setCompletionResultFilter('ReceivedWithDiscrepancy');
-    } else if (value === 'Completed_Returned') {
-      setSelectedStatuses(['Completed']);
-      setCompletionResultFilter('Returned');
+      setRecvStatus('mismatch');
     } else {
       setSelectedStatuses([value as TransferStatus]);
-      setCompletionResultFilter(undefined);
+      if (value !== 'Completed') setRecvStatus('all');
     }
   };
 
@@ -247,8 +236,7 @@ export const TransferListPage: React.FC = () => {
     setFromBranchId('');
     setToBranchId('');
     setStatusDropdown('ALL');
-    setSelectedStatuses(['Draft', 'Pending', 'InTransit', 'Completed', 'Cancelled']);
-    setCompletionResultFilter(undefined);
+    setSelectedStatuses([...ALL_TRANSFER_STATUSES]);
     setTimeRange('this_month');
     setCustomDate('');
     setRecvStatus('all');
@@ -273,16 +261,13 @@ export const TransferListPage: React.FC = () => {
       // Status
       if (!selectedStatuses.includes(t.status)) return false;
 
-      // Completion result
-      if (completionResultFilter && t.completionResult !== completionResultFilter) return false;
-
       // Recv status
       if (recvStatus === 'match') {
-        const isAllMatch = t.items.every((it) => it.receivedQty === it.sentQty && (it.damagedQty ?? 0) === 0);
-        if (!isAllMatch || t.status !== 'Completed' || t.completionResult === 'Returned') return false;
+        const isAllMatch = t.items.every((it) => it.receivedQty === it.sentQty);
+        if (!isAllMatch || t.status !== 'Completed') return false;
       } else if (recvStatus === 'mismatch') {
-        const hasMismatch = t.items.some((it) => (it.damagedQty ?? 0) > 0 || (it.receivedQty ?? it.sentQty) < it.sentQty);
-        if (!hasMismatch || t.status !== 'Completed' || t.completionResult === 'Returned') return false;
+        const hasMismatch = t.items.some((it) => (it.receivedQty ?? it.sentQty) < it.sentQty);
+        if (!hasMismatch || t.status !== 'Completed') return false;
       }
 
       return true;
@@ -294,7 +279,6 @@ export const TransferListPage: React.FC = () => {
     fromBranchId,
     toBranchId,
     selectedStatuses,
-    completionResultFilter,
     recvStatus,
   ]);
 
@@ -310,9 +294,9 @@ export const TransferListPage: React.FC = () => {
     return () => window.removeEventListener('resize', updateScrollState);
   }, [filteredTransfers]);
 
-  // BUG-044: Exclude both Cancelled and Returned transfers from totalTransferValue
+  // Exclude both Cancelled and Returned transfers from totalTransferValue
   const totalTransferValue = filteredTransfers
-    .filter((t) => t.status !== 'Cancelled' && t.completionResult !== 'Returned')
+    .filter((t) => t.status !== 'Cancelled' && t.status !== 'Returned')
     .reduce((sum, t) => sum + t.totalAmount, 0);
 
   const exportExcel = async () => {
@@ -337,7 +321,7 @@ export const TransferListPage: React.FC = () => {
         sheet.addRow([
           transfer.transferCode,
           transfer.transferDate,
-          transfer.completionResult === 'Returned'
+          transfer.status === 'Returned'
             ? '(Hoàn trả kho nguồn)'
             : transfer.receiveDate || '',
           transfer.fromBranchName,
@@ -370,29 +354,29 @@ export const TransferListPage: React.FC = () => {
   };
 
   const renderStatus = (transfer: TransferOrder) => {
+    if (transfer.status === 'Returned') {
+      return (
+        <span
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '3px 10px',
+            borderRadius: 9999,
+            fontSize: 11.5,
+            fontWeight: 600,
+            backgroundColor: '#f5f3ff',
+            color: '#6d28d9',
+            border: '1px solid #ddd6fe',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          Đã hoàn trả kho nguồn
+        </span>
+      );
+    }
     if (transfer.status === 'Completed') {
-      if (transfer.completionResult === 'Returned') {
-        return (
-          <span
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              padding: '3px 10px',
-              borderRadius: 9999,
-              fontSize: 11.5,
-              fontWeight: 600,
-              backgroundColor: '#f5f3ff',
-              color: '#6d28d9',
-              border: '1px solid #ddd6fe',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            Đã hoàn trả kho nguồn
-          </span>
-        );
-      }
-      if (transfer.completionResult === 'ReceivedWithDiscrepancy' || transfer.hasDiscrepancy) {
+      if (transfer.hasDiscrepancy) {
         return (
           <span
             style={{
@@ -435,29 +419,9 @@ export const TransferListPage: React.FC = () => {
     }
 
     switch (transfer.status) {
-      case 'Draft':
-        return (
-          <span
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              padding: '3px 10px',
-              borderRadius: 9999,
-              fontSize: 11.5,
-              fontWeight: 600,
-              backgroundColor: '#f8fafc',
-              color: '#64748b',
-              border: '1px solid #e2e8f0',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            Phiếu tạm
-          </span>
-        );
       case 'Pending':
         return (
-          <span className="transfer-status transfer-status--pending">Chờ xử lý</span>
+          <span className="transfer-status transfer-status--pending">Chờ xuất kho</span>
         );
       case 'InTransit':
         return (
@@ -479,7 +443,7 @@ export const TransferListPage: React.FC = () => {
             Đang chuyển
           </span>
         );
-      case 'Cancelled':
+      default:
         return (
           <span
             style={{
@@ -579,15 +543,17 @@ export const TransferListPage: React.FC = () => {
             {isExporting ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
             <span>Xuất Excel</span>
           </button>
-          <button
-            type="button"
-            className="po-btn po-btn-primary"
-            onClick={() => navigate(isStoreOwner ? `${transferBasePath}/create` : `${transferBasePath}/request`)}
-            title="Tạo phiếu chuyển kho mới"
-          >
-            <Plus size={15} />
-            <span>Tạo phiếu chuyển kho</span>
-          </button>
+          {isStoreOwner && (
+            <button
+              type="button"
+              className="po-btn po-btn-primary"
+              onClick={() => navigate(`${transferBasePath}/create`)}
+              title="Tạo phiếu chuyển kho mới"
+            >
+              <Plus size={15} />
+              <span>Tạo phiếu chuyển kho</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -685,12 +651,11 @@ export const TransferListPage: React.FC = () => {
               onChange={(e) => handleStatusDropdownChange(e.target.value)}
             >
               <option value="ALL">Tất cả trạng thái</option>
-              <option value="Draft">Phiếu tạm</option>
-              <option value="Pending">Chờ xử lý</option>
+              <option value="Pending">Chờ xuất kho</option>
               <option value="InTransit">Đang chuyển</option>
               <option value="Completed">Hoàn tất</option>
               <option value="Completed_Discrepancy">Hoàn tất có chênh lệch</option>
-              <option value="Completed_Returned">Đã hoàn trả kho nguồn</option>
+              <option value="Returned">Đã hoàn trả kho nguồn</option>
               <option value="Cancelled">Đã hủy</option>
             </select>
           </div>
@@ -833,7 +798,7 @@ export const TransferListPage: React.FC = () => {
             <tbody>
               {filteredTransfers.map((t) => {
                 const isReceiving = t.status === 'InTransit';
-                const isReturned = t.status === 'Completed' && t.completionResult === 'Returned';
+                const isReturned = t.status === 'Returned';
 
                 return (
                   <tr
@@ -884,8 +849,6 @@ export const TransferListPage: React.FC = () => {
                         )
                       ) : t.status === 'Pending' ? (
                         <span style={{ fontStyle: 'italic', color: '#d97706' }}>(Chờ xuất kho)</span>
-                      ) : t.status === 'Draft' ? (
-                        <span style={{ fontStyle: 'italic', color: '#64748b' }}>(Chưa gửi)</span>
                       ) : (
                         <span style={{ fontStyle: 'italic', color: '#dc2626' }}>(Đã hủy)</span>
                       )}

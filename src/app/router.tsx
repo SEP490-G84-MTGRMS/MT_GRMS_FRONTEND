@@ -48,7 +48,6 @@ import {
   CreateTransferPage,
   ReceiveTransferPage,
   TransferDetailPage,
-  CreateUrgentTransferRequestPage,
 } from '../features/transfer';
 
 // 7. Employee Management Feature
@@ -315,10 +314,6 @@ export const router = createBrowserRouter([
       {
         path: 'transfers/create',
         element: <CreateTransferPage />,
-      },
-      {
-        path: 'transfers/request',
-        element: <CreateUrgentTransferRequestPage />,
       },
       {
         path: 'transfers/:id',
@@ -605,10 +600,6 @@ export const router = createBrowserRouter([
         element: <CreateTransferPage />,
       },
       {
-        path: 'transfers/request',
-        element: <CreateUrgentTransferRequestPage />,
-      },
-      {
         path: 'transfers/:id',
         element: <TransferDetailPage />,
       },
@@ -808,10 +799,6 @@ export const router = createBrowserRouter([
         element: <TransferListPage />,
       },
       {
-        path: 'transfers/request',
-        element: <CreateUrgentTransferRequestPage />,
-      },
-      {
         path: 'transfers/:id',
         element: <TransferDetailPage />,
       },
@@ -889,19 +876,15 @@ export const router = createBrowserRouter([
       },
       {
         path: 'transfers',
-        element: <ProtectedRoute allowedRoles={['STAFF', 'Staff', 'STORE_OWNER', 'StoreOwner']}><TransferListPage /></ProtectedRoute>,
-      },
-      {
-        path: 'transfers/request',
-        element: <ProtectedRoute allowedRoles={['STAFF', 'Staff', 'STORE_OWNER', 'StoreOwner']}><CreateUrgentTransferRequestPage /></ProtectedRoute>,
+        element: <ProtectedRoute allowedRoles={['STAFF', 'Staff', 'EMPLOYEE', 'Employee', 'STORE_OWNER', 'StoreOwner']}><TransferListPage /></ProtectedRoute>,
       },
       {
         path: 'transfers/:id',
-        element: <ProtectedRoute allowedRoles={['STAFF', 'Staff', 'STORE_OWNER', 'StoreOwner']}><TransferDetailPage /></ProtectedRoute>,
+        element: <ProtectedRoute allowedRoles={['STAFF', 'Staff', 'EMPLOYEE', 'Employee', 'STORE_OWNER', 'StoreOwner']}><TransferDetailPage /></ProtectedRoute>,
       },
       {
         path: 'transfers/:id/receive',
-        element: <ProtectedRoute allowedRoles={['STAFF', 'Staff', 'STORE_OWNER', 'StoreOwner']}><ReceiveTransferPage /></ProtectedRoute>,
+        element: <ProtectedRoute allowedRoles={['STAFF', 'Staff', 'EMPLOYEE', 'Employee', 'STORE_OWNER', 'StoreOwner']}><ReceiveTransferPage /></ProtectedRoute>,
       },
       {
         path: 'purchase-orders/*',

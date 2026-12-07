@@ -39,11 +39,11 @@ export const TransferFilterSidebar: React.FC<TransferFilterSidebarProps> = ({
   onResetFilters,
 }) => {
   const ALL_STATUSES: { key: TransferStatus; label: string }[] = [
-    { key: 'Draft', label: 'Phiếu tạm' },
-    { key: 'Pending', label: 'Chờ xử lý' },
+    { key: 'Pending', label: 'Chờ xuất kho' },
     { key: 'InTransit', label: 'Đang chuyển' },
     { key: 'Completed', label: 'Hoàn tất' },
     { key: 'Cancelled', label: 'Đã hủy' },
+    { key: 'Returned', label: 'Đã hoàn trả' },
   ];
 
 

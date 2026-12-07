@@ -1,6 +1,7 @@
 import { financeHttpClient } from '../../../api/financeHttpClient';
 
 export type FinanceAccountType = 'Bank' | 'Till' | 'Safe';
+export type FinanceAccountScope = 'Branch' | 'Shared';
 export type SepayConnectionStatus = 'NotConfigured' | 'Connected' | 'Paused' | 'Error';
 
 export interface FinanceAccountItem {
@@ -20,9 +21,13 @@ export interface FinanceAccountItem {
   sepayLastVerifiedAtUtc?: string | null;
   sepayLastError?: string | null;
   accountNumber?: string | null;
-  hasTransactions?: boolean;
-  canEditIdentity?: boolean;
-  canDelete?: boolean;
+  hasTransactions: boolean;
+  canEditIdentity: boolean;
+  canDelete: boolean;
+  scope: FinanceAccountScope;
+  canRename: boolean;
+  canToggleStatus: boolean;
+  toggleStatusBlockedReason?: string | null;
 }
 
 export interface SaveFinanceAccountPayload {
@@ -35,6 +40,12 @@ export interface SaveFinanceAccountPayload {
   accountHolderName?: string;
   isDefaultForVietQr: boolean;
   isActive: boolean;
+}
+
+export interface EnsureBranchFundsResult {
+  branchId: string;
+  createdCount: number;
+  funds: FinanceAccountItem[];
 }
 
 interface ApiResponse<T> {
@@ -76,6 +87,7 @@ export interface SepayTransaction {
 export interface SepayTransactionFilterParams {
   branchId?: string;
   financeAccountId?: string;
+  keyword?: string;
   page?: number;
   pageSize?: number;
 }
@@ -88,7 +100,7 @@ export interface SepayTransactionPage {
 }
 
 /**
- * Client gọi API quản lý Tài khoản ngân hàng, Két sắt, Két quầy & SePay.
+ * Client gọi API quản lý Tài khoản ngân hàng, Két sắt, Két quầy và đối soát SePay.
  */
 export const financeAccountsApi = {
   async list(): Promise<FinanceAccountItem[]> {
@@ -96,19 +108,16 @@ export const financeAccountsApi = {
     return response.data.data ?? [];
   },
 
-  async getSepayTransactions(
-    params?: SepayTransactionFilterParams,
-    page = 1,
-    pageSize = 9
-  ): Promise<SepayTransactionPage> {
+  async getSepayTransactions(params?: SepayTransactionFilterParams): Promise<SepayTransactionPage> {
     const response = await financeHttpClient.get<ApiResponse<SepayTransactionPage>>(
       '/finance-accounts/sepay/transactions',
       {
         params: {
           branchId: params?.branchId || undefined,
           financeAccountId: params?.financeAccountId || undefined,
-          page: params?.page ?? page,
-          pageSize: params?.pageSize ?? pageSize,
+          keyword: params?.keyword?.trim() || undefined,
+          page: params?.page ?? 1,
+          pageSize: params?.pageSize ?? 9,
         },
       }
     );
@@ -123,6 +132,13 @@ export const financeAccountsApi = {
     return response.data.data;
   },
 
+  async ensureBranchFunds(branchId: string): Promise<EnsureBranchFundsResult> {
+    const response = await financeHttpClient.post<ApiResponse<EnsureBranchFundsResult>>(
+      `/finance-accounts/branches/${branchId}/ensure-funds`
+    );
+    return response.data.data;
+  },
+
   async update(id: string, payload: SaveFinanceAccountPayload): Promise<FinanceAccountItem> {
     const response = await financeHttpClient.put<ApiResponse<FinanceAccountItem>>(
       `/finance-accounts/${id}`,
@@ -131,12 +147,24 @@ export const financeAccountsApi = {
     return response.data.data;
   },
 
+  async rename(id: string, accountName: string): Promise<FinanceAccountItem> {
+    const response = await financeHttpClient.patch<ApiResponse<FinanceAccountItem>>(
+      `/finance-accounts/${id}/rename`,
+      { accountName }
+    );
+    return response.data.data;
+  },
+
   async remove(id: string): Promise<void> {
     await financeHttpClient.delete(`/finance-accounts/${id}`);
   },
 
-  async setStatus(id: string, isActive: boolean): Promise<void> {
-    await financeHttpClient.patch(`/finance-accounts/${id}/status`, { isActive });
+  async setStatus(id: string, isActive: boolean): Promise<string> {
+    const response = await financeHttpClient.patch<ApiResponse<boolean>>(
+      `/finance-accounts/${id}/status`,
+      { isActive }
+    );
+    return response.data.message || (isActive ? 'Đã kích hoạt tài khoản.' : 'Đã tạm ngưng hoạt động.');
   },
 
   async connectSepay(id: string, apiToken: string): Promise<SepayConnectionResult> {
