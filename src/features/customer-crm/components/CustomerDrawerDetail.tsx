@@ -327,7 +327,7 @@ export const CustomerDrawerDetail: FC<CustomerDrawerDetailProps> = ({
                       <div style={{ fontSize: '0.74rem', color: '#94a3b8', display: 'flex', alignItems: 'center', gap: '6px' }}>
                         <span>{p.date}</span>
                         <span>•</span>
-                        <span>{p.staffName || 'Thu ngân'}</span>
+                        <span>{p.staffName || '—'}</span>
                       </div>
                     </div>
                     <div style={{ textAlign: 'right' }}>

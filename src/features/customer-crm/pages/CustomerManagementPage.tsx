@@ -9,11 +9,10 @@ import { CustomerFilterBar } from '../components/CustomerFilterBar';
 import { CustomerTable } from '../components/CustomerTable';
 import { CustomerDrawerDetail } from '../components/CustomerDrawerDetail';
 import { CustomerFormModal } from '../components/CustomerFormModal';
-import { DebtCollectionModal } from '../components/DebtCollectionModal';
+import { DebtCollectionModal, type DebtSepaySettledEvent } from '../components/DebtCollectionModal';
 import { CustomerDebtLedgerDrawer } from '../components/CustomerDebtLedgerDrawer';
 import { exportCustomersExcel } from '../utils/exportCustomersExcel';
-import type { CollectDebtInput, CreateCustomerInput, UpdateCustomerInput, DebtFilterStatus } from '../types/customer.types';
-import '../../purchase-order/purchase-order.css';
+import type { CollectDebtInput, CreateCustomerInput, CustomerDto, UpdateCustomerInput, DebtFilterStatus } from '../types/customer.types';
 import '../../../styles/so-list-page.css';
 import '../customer-crm.css';
 
@@ -25,6 +24,7 @@ export const CustomerManagementPage: FC = () => {
     customers,
     kpiSummary,
     isLoading,
+    error,
     refetch,
 
     searchTerm,
@@ -55,6 +55,7 @@ export const CustomerManagementPage: FC = () => {
     createMutation,
     updateMutation,
     collectDebtMutation,
+    syncDebtFromRealtime,
   } = useCustomerCrm();
 
   const [sortOrder, setSortOrder] = useState<string>('name_asc');
@@ -92,7 +93,7 @@ export const CustomerManagementPage: FC = () => {
     [setSearchTerm, setCurrentPage, setSearchParams]
   );
 
-  const [ledgerCustomer, setLedgerCustomer] = useState<any>(null);
+  const [ledgerCustomer, setLedgerCustomer] = useState<CustomerDto | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -126,7 +127,12 @@ export const CustomerManagementPage: FC = () => {
 
   const handleCollectDebtConfirm = async (data: CollectDebtInput) => {
     try {
-      await collectDebtMutation.mutateAsync(data);
+      const receipt = await collectDebtMutation.mutateAsync(data);
+      setLedgerCustomer((current) =>
+        current?.id === data.customerId
+          ? { ...current, currentDebtAR: receipt.remainingDebt }
+          : current
+      );
       showToast(
         `Đã lập phiếu thu nợ ${data.amount.toLocaleString('vi-VN')} đ qua ${
           data.method === 'VietQR' ? 'VietQR' : 'Tiền mặt'
@@ -135,6 +141,23 @@ export const CustomerManagementPage: FC = () => {
     } catch (err: unknown) {
       showToast(err instanceof Error ? err.message : 'Lỗi khi thu nợ', 'error');
     }
+  };
+
+  const handleSepayDebtSettled = (event: DebtSepaySettledEvent) => {
+    syncDebtFromRealtime(event.customerId, event.remainingDebt);
+    setLedgerCustomer((current) =>
+      current?.id === event.customerId
+        ? { ...current, currentDebtAR: event.remainingDebt }
+        : current
+    );
+    const overpaidNote = event.overpaidAmount && event.overpaidAmount > 0
+      ? ` (chuyển thừa ${event.overpaidAmount.toLocaleString('vi-VN')} đ đã ghi nhận vào Sổ quỹ)`
+      : '';
+    showToast(
+      `SePay đã tự động gạch nợ ${event.appliedAmount.toLocaleString('vi-VN')} đ cho khách hàng ${
+        event.customerName || event.customerCode || ''
+      }${overpaidNote}!`
+    );
   };
 
   // Filter handlers with page reset
@@ -255,7 +278,7 @@ export const CustomerManagementPage: FC = () => {
 
   return (
     <div
-      className="po-matrix-container"
+      className="crm-page-shell"
       style={{
         width: '100%',
         height: '100%',
@@ -296,7 +319,7 @@ export const CustomerManagementPage: FC = () => {
           {totalDebtAR > 0 && (
             <button
               type="button"
-              className="po-btn po-btn-secondary"
+              className="crm-header-btn crm-header-btn--secondary"
               onClick={handleToggleDebtOnly}
               style={
                 selectedDebtStatus === 'DEBT'
@@ -311,7 +334,7 @@ export const CustomerManagementPage: FC = () => {
 
           <button
             type="button"
-            className="po-btn po-btn-secondary"
+            className="crm-header-btn crm-header-btn--secondary"
             onClick={handleExportExcel}
             disabled={isExporting}
             title="Xuất danh sách khách hàng ra tệp Excel (.xlsx)"
@@ -322,7 +345,7 @@ export const CustomerManagementPage: FC = () => {
 
           <button
             type="button"
-            className="po-btn po-btn-primary"
+            className="crm-header-btn crm-header-btn--primary"
             onClick={handleOpenCreateModal}
             title="Thêm mới khách hàng"
           >
@@ -348,6 +371,19 @@ export const CustomerManagementPage: FC = () => {
         isRefreshing={isLoading}
         onResetFilters={handleResetAllFilters}
       />
+
+      {error && (
+        <div role="alert" className="crm-load-error-banner">
+          <span>{error instanceof Error ? error.message : 'Không thể tải danh sách khách hàng.'}</span>
+          <button
+            type="button"
+            className="crm-header-btn crm-header-btn--secondary"
+            onClick={() => void refetch()}
+          >
+            Thử lại
+          </button>
+        </div>
+      )}
 
       {/* ── 3. Standardized Customer Table (.so-list-table-card with pinned pagination) ── */}
       <CustomerTable
@@ -388,6 +424,7 @@ export const CustomerManagementPage: FC = () => {
         onClose={() => setCollectingCustomer(null)}
         customer={collectingCustomer}
         onConfirm={handleCollectDebtConfirm}
+        onSepaySettled={handleSepayDebtSettled}
         isSubmitting={collectDebtMutation.isPending}
       />
 

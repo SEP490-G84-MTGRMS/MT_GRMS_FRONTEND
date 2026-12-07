@@ -28,6 +28,7 @@ type BackendLoginUser = {
   role?: string;
   branchId?: string | null;
   tenantId?: string;
+  tenantName?: string;
   phone?: string;
   isAdmin?: boolean;
   isTwoFactorEnabled?: boolean;
@@ -53,6 +54,7 @@ function mapLoginUser(user: BackendLoginUser): UserProfile {
     role: resolvedRole,
     userRole: resolvedRole as UserRoleType,
     tenantId: user.tenantId || SEED_TENANT_ID,
+    tenantName: user.tenantName,
     branchId: user.branchId || undefined,
     phone: user.phone,
     isAdmin: isUserAdmin,

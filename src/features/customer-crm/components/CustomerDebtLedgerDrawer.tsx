@@ -42,22 +42,29 @@ export const CustomerDebtLedgerDrawer: FC<CustomerDebtLedgerDrawerProps> = ({
 
   const [ledgers, setLedgers] = useState<CustomerDebtLedgerDto[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadToken, setReloadToken] = useState(0);
 
   useEffect(() => {
     if (!isOpen || !customer) {
       setLedgers([]);
       setIsLoading(false);
+      setLoadError(null);
       return;
     }
     let isMounted = true;
     setIsLoading(true);
+    setLoadError(null);
     customerApi
       .getCustomerDebtLedger(customer.id)
       .then((data) => {
         if (isMounted) setLedgers(data);
       })
-      .catch(() => {
-        if (isMounted) setLedgers([]);
+      .catch((err: unknown) => {
+        if (isMounted) {
+          setLedgers([]);
+          setLoadError(err instanceof Error ? err.message : 'Không thể tải lịch sử biến động công nợ.');
+        }
       })
       .finally(() => {
         if (isMounted) setIsLoading(false);
@@ -65,7 +72,7 @@ export const CustomerDebtLedgerDrawer: FC<CustomerDebtLedgerDrawerProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [customer?.id, customer?.currentDebtAR, isOpen]);
+  }, [customer?.id, customer?.currentDebtAR, isOpen, reloadToken]);
 
   if (!isOpen || !customer) return null;
 
@@ -305,6 +312,20 @@ export const CustomerDebtLedgerDrawer: FC<CustomerDebtLedgerDrawerProps> = ({
               <div style={{ fontSize: '0.9rem', fontWeight: 600 }}>
                 Đang tải lịch sử biến động công nợ...
               </div>
+            </div>
+          ) : loadError ? (
+            <div role="alert" style={{ textAlign: 'center', padding: '36px 16px', color: '#b91c1c' }}>
+              <div style={{ fontSize: '0.92rem', fontWeight: 700, marginBottom: '8px' }}>
+                {loadError}
+              </div>
+              <button
+                type="button"
+                onClick={() => setReloadToken((n) => n + 1)}
+                className="btn-secondary-pill"
+                style={{ margin: '0 auto' }}
+              >
+                Thử lại
+              </button>
             </div>
           ) : filteredLedgers.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '48px 0', color: '#94a3b8' }}>

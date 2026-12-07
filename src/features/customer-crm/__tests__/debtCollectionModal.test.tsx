@@ -8,6 +8,7 @@ import type { CashAccount } from '../../cashbook/types/cashbook.types';
 const mockCustomer: CustomerDto = {
   id: 'cust-123',
   tenantId: 'tenant-1',
+  customerCode: 'KH001',
   fullName: 'Nguyễn Văn Test',
   phoneNumber: '0987654321',
   currentDebtAR: 5000000,
@@ -20,20 +21,22 @@ const mockCustomer: CustomerDto = {
 
 const mockAccounts: CashAccount[] = [
   {
-    id: 'acc-cash-1',
+    id: 'acc-cash-till',
     branchId: 'b-1',
     branchName: 'Chi nhánh 1',
     accountName: 'Két tiền quầy thu ngân',
     accountType: 'CASH',
+    isSafeDeposit: false,
     currentBalance: 5000000,
     isActive: true,
   },
   {
-    id: 'acc-cash-2',
+    id: 'acc-cash-safe',
     branchId: 'b-1',
     branchName: 'Chi nhánh 1',
     accountName: 'Két sắt chủ tiệm',
     accountType: 'CASH',
+    isSafeDeposit: true,
     currentBalance: 20000000,
     isActive: true,
   },
@@ -50,6 +53,8 @@ const mockAccounts: CashAccount[] = [
     currentBalance: 80000000,
     isActive: true,
     isDefault: true,
+    sepayConnectionStatus: 'NotConfigured',
+    tenantPrefix: 'AN02',
   },
   {
     id: 'acc-bank-2',
@@ -63,11 +68,42 @@ const mockAccounts: CashAccount[] = [
     accountType: 'BANK',
     currentBalance: 30000000,
     isActive: true,
+    sepayConnectionStatus: 'NotConfigured',
+    tenantPrefix: 'AN02',
+  },
+  {
+    id: 'acc-bank-sepay',
+    branchId: 'b-1',
+    branchName: 'Chi nhánh 1',
+    accountName: 'ACB SePay Tự Động',
+    accountNumber: '1122334455',
+    bankName: 'ACB',
+    bankCode: 'ACB',
+    accountHolderName: 'CUA HANG TEST',
+    accountType: 'BANK',
+    currentBalance: 45000000,
+    isActive: true,
+    sepayConnectionStatus: 'Connected',
+    tenantPrefix: 'AN02',
   },
 ];
 
-describe('DebtCollectionModal - LG-07 Account Selection', () => {
-  const openModal = () => render(<DebtCollectionModal isOpen onClose={vi.fn()} customer={mockCustomer} onConfirm={vi.fn()} isSubmitting={false} />);
+describe('DebtCollectionModal - Two-Drawer Rule & SePay Auto Reconciliation', () => {
+  const openModal = () =>
+    render(
+      <DebtCollectionModal
+        isOpen
+        onClose={vi.fn()}
+        customer={mockCustomer}
+        onConfirm={vi.fn()}
+        isSubmitting={false}
+      />
+    );
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.spyOn(cashbookService, 'getCashAccounts').mockResolvedValue(mockAccounts);
+  });
 
   it('waits for a positive amount, then uses the selected real account and encoded payment details', async () => {
     openModal();
@@ -90,7 +126,7 @@ describe('DebtCollectionModal - LG-07 Account Selection', () => {
   });
 
   it('never substitutes a demo account when bank configuration is missing', async () => {
-    vi.mocked(cashbookService.getCashAccounts).mockResolvedValue(mockAccounts.map(a => ({ ...a, bankCode: undefined })));
+    vi.mocked(cashbookService.getCashAccounts).mockResolvedValue(mockAccounts.map((a) => ({ ...a, bankCode: undefined })));
     openModal();
     await waitFor(() => expect(screen.getByLabelText(/Tài khoản ngân hàng nhận tiền/)).toHaveProperty('value', 'acc-bank-1'));
     fireEvent.click(screen.getByRole('button', { name: /Thu hết/ }));
@@ -99,66 +135,38 @@ describe('DebtCollectionModal - LG-07 Account Selection', () => {
     expect((screen.getByRole('button', { name: /Thu 5.000.000/ }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  beforeEach(() => {
-    vi.clearAllMocks();
-    vi.spyOn(cashbookService, 'getCashAccounts').mockResolvedValue(mockAccounts);
-  });
-
-  it('loads cash accounts and renders bank accounts for VietQR mode by default', async () => {
-    render(
-      <DebtCollectionModal
-        isOpen={true}
-        onClose={vi.fn()}
-        customer={mockCustomer}
-        onConfirm={vi.fn()}
-        isSubmitting={false}
-      />
-    );
-
+  it('excludes Till (Két quầy) and only lists Safe (Két sắt) when user chooses Tiền mặt', async () => {
+    openModal();
     await waitFor(() => {
       expect(cashbookService.getCashAccounts).toHaveBeenCalled();
     });
 
-    const select = screen.getByLabelText(/Tài khoản ngân hàng nhận tiền/i) as HTMLSelectElement;
-    expect(select).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: /Tiền mặt/i }));
 
-    // Default VietQR: options should only contain BANK accounts
+    const select = screen.getByLabelText(/Két sắt chi nhánh nhận tiền/i) as HTMLSelectElement;
     const options = Array.from(select.querySelectorAll('option'));
-    expect(options.length).toBe(2);
-    expect(options[0].textContent).toContain('Vietcombank Doanh Nghiệp');
-    expect(options[1].textContent).toContain('MBBank Số Đẹp');
-    expect(select.value).toBe('acc-bank-1'); // isDefault
+    expect(options.length).toBe(1);
+    expect(options[0].textContent).toContain('Két sắt chủ tiệm');
+    expect(options[0].textContent).not.toContain('Két tiền quầy');
+    expect(select.value).toBe('acc-cash-safe');
   });
 
-  it('switches to cash accounts dropdown when user chooses Tiền mặt tại quầy', async () => {
-    render(
-      <DebtCollectionModal
-        isOpen={true}
-        onClose={vi.fn()}
-        customer={mockCustomer}
-        onConfirm={vi.fn()}
-        isSubmitting={false}
-      />
-    );
+  it('uses THUNO customerCode QR content and disables manual submit when SePay Connected bank is selected', async () => {
+    openModal();
+    await waitFor(() => expect(screen.getByLabelText(/Tài khoản ngân hàng nhận tiền/)).toHaveProperty('value', 'acc-bank-1'));
 
-    await waitFor(() => {
-      expect(cashbookService.getCashAccounts).toHaveBeenCalled();
-    });
+    fireEvent.click(screen.getByRole('button', { name: /Thu hết/ }));
+    fireEvent.change(screen.getByLabelText(/Tài khoản ngân hàng nhận tiền/), { target: { value: 'acc-bank-sepay' } });
 
-    const cashButton = screen.getByRole('button', { name: /Tiền mặt tại quầy/i });
-    fireEvent.click(cashButton);
-
-    const select = screen.getByLabelText(/Két quầy nhận tiền/i) as HTMLSelectElement;
-    expect(select).toBeDefined();
-
-    const options = Array.from(select.querySelectorAll('option'));
-    expect(options.length).toBe(2);
-    expect(options[0].textContent).toContain('Két tiền quầy thu ngân');
-    expect(options[1].textContent).toContain('Két sắt chủ tiệm');
-    expect(select.value).toBe('acc-cash-1');
+    const img = screen.getByRole('img') as HTMLImageElement;
+    const url = new URL(img.src);
+    expect(url.searchParams.get('addInfo')).toBe('AN02 THUNO KH001');
+    expect(screen.getByText(/Đối soát tự động SePay đang hoạt động/i)).toBeDefined();
+    expect(screen.queryByRole('checkbox', { name: /đã kiểm tra tiền vào tài khoản/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Thu 5.000.000/ })).toBeNull();
   });
 
-  it('submits selected account when confirming debt collection', async () => {
+  it('submits selected Safe account when confirming cash debt collection', async () => {
     const handleConfirm = vi.fn().mockResolvedValue(undefined);
 
     render(
@@ -175,19 +183,9 @@ describe('DebtCollectionModal - LG-07 Account Selection', () => {
       expect(cashbookService.getCashAccounts).toHaveBeenCalled();
     });
 
-    // Switch to cash
-    fireEvent.click(screen.getByRole('button', { name: /Tiền mặt tại quầy/i }));
-
-    // Select second cash account (Két sắt chủ tiệm)
-    const select = screen.getByLabelText(/Két quầy nhận tiền/i);
-    fireEvent.change(select, { target: { value: 'acc-cash-2' } });
-
-    // Quick select full debt amount
+    fireEvent.click(screen.getByRole('button', { name: /Tiền mặt/i }));
     fireEvent.click(screen.getByRole('button', { name: /Thu hết/i }));
-
-    // Submit
-    const submitBtn = screen.getByRole('button', { name: /Thu 5.000.000/i });
-    fireEvent.click(submitBtn);
+    fireEvent.click(screen.getByRole('button', { name: /Thu 5.000.000/i }));
 
     await waitFor(() => {
       expect(handleConfirm).toHaveBeenCalledWith(
@@ -195,13 +193,13 @@ describe('DebtCollectionModal - LG-07 Account Selection', () => {
           customerId: 'cust-123',
           amount: 5000000,
           method: 'Cash',
-          targetAccountId: 'acc-cash-2',
+          targetAccountId: 'acc-cash-safe',
         })
       );
     });
   });
 
-  it('requires manual bank confirmation and clears it when the amount changes', async () => {
+  it('requires manual bank confirmation and clears it when the amount changes for manual VietQR bank', async () => {
     openModal();
     await waitFor(() => expect((screen.getByLabelText(/Tài khoản ngân hàng nhận tiền/i) as HTMLSelectElement).value).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: /Thu hết/i }));

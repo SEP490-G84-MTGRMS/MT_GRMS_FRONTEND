@@ -39,6 +39,10 @@ export const StoreInfoTab: FC<StoreInfoTabProps> = ({ storeInfo, onUpdateStoreIn
     if (formData.hotline.trim() && !/^\+?[0-9]{9,12}$/.test(formData.hotline.trim())) {
       errors.hotline = 'Số điện thoại phải có 9–12 chữ số, có thể bắt đầu bằng +.';
     }
+    const trimmedTaxCode = formData.taxCode.trim();
+    if (!errors.taxCode && trimmedTaxCode && !/^(\d{10}(-\d{3})?|\d{12}|\d{13})$/.test(trimmedTaxCode)) {
+      errors.taxCode = 'Mã số thuế phải gồm 10, 12 (CCCD) hoặc 13 chữ số (có thể kèm hậu tố -001).';
+    }
     setFieldErrors(errors);
     if (Object.keys(errors).length) return;
 
