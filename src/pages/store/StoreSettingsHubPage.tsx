@@ -23,6 +23,7 @@ import { WalletLedgerTab } from "./components/WalletLedgerTab";
 import { BranchManagementTab } from "./components/BranchManagementTab";
 import { storeApi, mapBackendStoreToFrontend, type TrialStatus } from "./api/storeApi";
 import { useAuthStore } from "../../stores/useAuthStore";
+import { useActiveBranchStore } from "../../stores/useActiveBranchStore";
 import { BranchAddonModal } from "./components/BranchAddonModal";
 import { StaffAddonModal } from "./components/StaffAddonModal";
 import { TrialStatusBanner } from "./components/TrialStatusBanner";
@@ -185,6 +186,7 @@ export const StoreSettingsHubPage: FC = () => {
     setWalletRefreshKey((k) => k + 1);
     setSelectedPlanForCheckout(null);
     refreshStoreAndTrialStatus();
+    void useActiveBranchStore.getState().fetchBranches();
   };
 
   const trialPlanItem =

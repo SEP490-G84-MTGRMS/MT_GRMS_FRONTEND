@@ -2,7 +2,7 @@
 import '@testing-library/jest-dom';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import { HomePage } from '../HomePage/HomePage';
 import { RegisterPage } from './RegisterPage';
 import { ProtectedRoute } from '../../components/auth/ProtectedRoute';
@@ -11,7 +11,9 @@ import { TrialStatusBanner } from '../store/components/TrialStatusBanner';
 import { INITIAL_STORE_INFO, SUBSCRIPTION_PLANS } from '../store/storeData';
 import { authService } from '../../features/auth/authService';
 import { storeApi } from '../store/api/storeApi';
+import { branchManagementApi } from '../store/api/branchManagementApi';
 import { useAuthStore } from '../../stores/useAuthStore';
+import { useActiveBranchStore } from '../../stores/useActiveBranchStore';
 
 describe('homepage trial onboarding UI & flows', () => {
   beforeEach(() => {
@@ -459,5 +461,117 @@ describe('homepage trial onboarding UI & flows', () => {
       expect(screen.getByTestId('subscription-lock-overlay')).toBeInTheDocument();
     });
     expect(screen.getByText(/Gói dịch vụ đã hết hạn sử dụng/i)).toBeInTheDocument();
+  });
+
+  it('ProtectedRoute gỡ runtimeLock và tự tải lại chi nhánh khi quay lại /store-owner/inventory sau khi kích hoạt gói dùng thử', async () => {
+    useAuthStore.setState({
+      isAuthenticated: true,
+      user: {
+        id: 'usr-owner-trial-recover',
+        fullName: 'Owner Recover',
+        email: 'recover@test.vn',
+        role: 'STORE_OWNER',
+        tenantId: 't-recover-1',
+        isAdmin: false,
+      },
+    });
+    useActiveBranchStore.getState().reset();
+    useActiveBranchStore.setState({
+      isReady: true,
+      hasLoadError: true,
+    });
+    const getBranchesSpy = vi.spyOn(branchManagementApi, 'getBranches').mockResolvedValueOnce({
+      success: true,
+      message: '',
+      data: {
+        items: [
+          {
+            id: 'branch-trial-1',
+            code: 'BR-01',
+            name: 'Cơ sở 1',
+            address: '',
+            phone: '0900000001',
+            isHeadquarter: true,
+            isActive: true,
+            createdAt: new Date().toISOString(),
+          },
+        ],
+        page: 1,
+        pageSize: 50,
+        totalItems: 1,
+      },
+    });
+
+    const getTrialStatusSpy = vi
+      .spyOn(storeApi, 'getTrialStatus')
+      .mockResolvedValueOnce({
+        success: true,
+        message: '',
+        data: { state: 'ELIGIBLE', isNoPlan: true, isExpired: false, destination: 'CONFIRM' },
+      })
+      .mockResolvedValueOnce({
+        success: true,
+        message: '',
+        data: { state: 'ACTIVE', planCode: 'TRIAL', isNoPlan: false, isExpired: false, destination: 'DASHBOARD' },
+      });
+
+    const SubscriptionsStub = () => {
+      const navigate = useNavigate();
+      return (
+        <div data-testid="subs-stub">
+          <button type="button" onClick={() => navigate('/store-owner/inventory')}>
+            Quay lại tồn kho
+          </button>
+        </div>
+      );
+    };
+
+    const PersistentLayout = () => (
+      <ProtectedRoute allowedRoles={['STORE_OWNER']}>
+        <Routes>
+          <Route path="/store-owner/inventory" element={<div data-testid="inventory-content">Tồn kho</div>} />
+          <Route path="/store-owner/subscriptions" element={<SubscriptionsStub />} />
+        </Routes>
+      </ProtectedRoute>
+    );
+
+    render(
+      <MemoryRouter initialEntries={['/store-owner/inventory']}>
+        <PersistentLayout />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('subscription-lock-overlay')).toBeInTheDocument();
+    });
+
+    // Giả lập có thêm runtimeLock từ API 403 SUBSCRIPTION_REQUIRED trước khi kích hoạt dùng thử
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent('subscription-required', {
+          detail: { message: 'Vui lòng bắt đầu dùng thử hoặc mua gói dịch vụ.' },
+        }),
+      );
+    });
+
+    // Đi tới trang chọn gói
+    fireEvent.click(screen.getByRole('button', { name: /Mua gói dịch vụ/i }));
+    await waitFor(() => {
+      expect(screen.getByTestId('subs-stub')).toBeInTheDocument();
+    });
+
+    // Quay lại trang Tồn kho sau khi kích hoạt gói dùng thử thành công
+    fireEvent.click(screen.getByRole('button', { name: /Quay lại tồn kho/i }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('inventory-content')).toBeInTheDocument();
+      expect(getTrialStatusSpy).toHaveBeenCalledTimes(2);
+      expect(getBranchesSpy).toHaveBeenCalledTimes(1);
+    });
+    expect(screen.queryByTestId('subscription-lock-overlay')).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(useActiveBranchStore.getState().activeBranch?.id).toBe('branch-trial-1');
+      expect(useActiveBranchStore.getState().hasLoadError).toBe(false);
+    });
   });
 });
