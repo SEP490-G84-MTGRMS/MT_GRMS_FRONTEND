@@ -17,11 +17,10 @@ import { useBranchScope } from '../../../hooks/useBranchScope';
 import { AdminToast, type ToastState } from '../../admin/components';
 import { TablePagination } from '../../../components/common';
 import { stocktakeApi } from '../api/stocktakeApi';
-import {
-  SCOPE_TYPE_LABELS,
-  type StocktakeListItem,
-  type StocktakeFilterState,
-  type StocktakeStatus,
+import type {
+  StocktakeListItem,
+  StocktakeFilterState,
+  StocktakeStatus,
 } from '../types/stocktake.types';
 import '../../purchase-order/purchase-order.css';
 import '../../supplier/supplier.css';
@@ -245,17 +244,16 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
   const tableColGroup = (
     <colgroup>
       <col style={{ width: '4%' }} />
-      <col style={{ width: '12%' }} />
+      <col style={{ width: '14%' }} />
+      <col style={{ width: '17%' }} />
       <col style={{ width: '13%' }} />
-      <col style={{ width: '11%' }} />
-      <col style={{ width: '11%' }} />
+      <col style={{ width: '12%' }} />
+      <col style={{ width: '7%' }} />
+      <col style={{ width: '7%' }} />
+      <col style={{ width: '8%' }} />
       <col style={{ width: '10%' }} />
-      <col style={{ width: '6%' }} />
-      <col style={{ width: '6%' }} />
-      <col style={{ width: '7%' }} />
-      <col style={{ width: '9%' }} />
-      <col style={{ width: '9%' }} />
-      <col style={{ width: '7%' }} />
+      <col style={{ width: '10%' }} />
+      <col style={{ width: '8%' }} />
     </colgroup>
   );
 
@@ -530,7 +528,6 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
                     {sortIcon('branchName')}
                   </div>
                 </th>
-                <th style={thStyle}>Phạm vi</th>
                 <th
                   style={{ ...thStyle, cursor: 'pointer' }}
                   onClick={() => handleSort('createdAt')}
@@ -687,20 +684,6 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
                           title={item.branchName}
                         >
                           {item.branchName}
-                        </span>
-                      </td>
-                      <td style={tdStyle}>
-                        <span
-                          style={{
-                            fontSize: 12,
-                            color: '#475569',
-                            display: 'block',
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap',
-                          }}
-                        >
-                          {SCOPE_TYPE_LABELS[item.scopeType] || item.scopeType}
                         </span>
                       </td>
                       <td style={{ ...tdStyle, fontSize: 12, color: '#475569', whiteSpace: 'nowrap' }}>

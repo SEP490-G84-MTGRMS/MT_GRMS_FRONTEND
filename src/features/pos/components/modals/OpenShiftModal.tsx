@@ -1,5 +1,4 @@
-import React, { useState, useEffect } from 'react';
-import type { FC } from 'react';
+import { useState, useEffect, type FC, type FormEvent } from 'react';
 import { DoorOpen, AlertCircle, CheckCircle2, Banknote, X } from 'lucide-react';
 import { posShiftApi } from '../../api/posShiftApi';
 import type { ShiftDetailResponse, CashierShiftInfo } from '../../types/posShift.types';
@@ -17,10 +16,16 @@ interface Props {
   canCancel?: boolean;
 }
 
+/** Kiểm tra ca trong lịch sử có phải ca đã chốt hay không (khớp ShiftState.Closed ở BE). */
+const isClosedShift = (shift: ShiftDetailResponse): boolean =>
+  shift.status === 'Closed' || shift.status === 2;
+
+const QUICK_FLOAT_OPTIONS = [500000, 1000000, 1500000, 2000000, 3000000];
+
 export const OpenShiftModal: FC<Props> = ({
   isOpen,
   branchId,
-  branchName = 'Chi nhánh Ba Đình',
+  branchName = '',
   tillId = 'cd5e8d1b-b08b-448d-beff-b85ea5873d52',
   activeSchedule,
   onShiftOpened,
@@ -28,8 +33,10 @@ export const OpenShiftModal: FC<Props> = ({
   canCancel = false,
 }) => {
   const { user } = useAuthStore();
-  const [openingFloat, setOpeningFloat] = useState<number>(1500000);
-  const [openingFloatExpected, setOpeningFloatExpected] = useState<number>(1500000);
+  const [openingFloat, setOpeningFloat] = useState<number>(0);
+  /** Ca đã chốt liền trước (null nếu đây là ca đầu tiên của chi nhánh/quầy). */
+  const [prevClosedShift, setPrevClosedShift] = useState<ShiftDetailResponse | null>(null);
+  const [isLoadingHistory, setIsLoadingHistory] = useState(false);
   const [shiftName, setShiftName] = useState<string>('');
   /** Nhãn giờ mở ca thực tế hiển thị chỉ đọc ở tiêu đề modal. */
   const [openedTimeLabel, setOpenedTimeLabel] = useState<string>('');
@@ -39,6 +46,7 @@ export const OpenShiftModal: FC<Props> = ({
 
   useEffect(() => {
     if (!isOpen) return;
+    let cancelled = false;
 
     const now = new Date();
     const hour = now.getHours();
@@ -53,30 +61,88 @@ export const OpenShiftModal: FC<Props> = ({
     const timeStr = now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
     setShiftName(`${sessionName} - ${dateStr}`);
     setOpenedTimeLabel(`${timeStr} · ${dateStr}`);
+    setErrorMsg(null);
+    setNotes('');
+    setPrevClosedShift(null);
+    setOpeningFloat(0);
 
+    // Tải lịch sử ca đã đóng của chi nhánh để lấy tiền bàn giao ca trước (nếu chưa có ca nào -> ca đầu tiên = 0 đ)
     const fetchPreviousShiftFloat = async () => {
+      if (!branchId.trim()) return;
+      setIsLoadingHistory(true);
       try {
         const history = await posShiftApi.getShiftHistory(branchId);
-        if (history && history.length > 0) {
-          const lastClosed = history[0];
-          const expected = lastClosed.retainedFloatAmount ?? lastClosed.openingFloat ?? 1500000;
-          setOpeningFloatExpected(expected);
+        if (cancelled) return;
+
+        const closedShifts = (history ?? []).filter(isClosedShift);
+        const lastClosed =
+          closedShifts.find((s) => !tillId || s.tillId.toLowerCase() === tillId.toLowerCase()) ??
+          closedShifts[0] ??
+          null;
+
+        if (lastClosed) {
+          const expected = Math.max(0, Math.round(Number(lastClosed.retainedFloatAmount ?? 0)));
+          setPrevClosedShift(lastClosed);
           setOpeningFloat(expected);
+        } else {
+          setPrevClosedShift(null);
+          setOpeningFloat(0);
         }
       } catch {
-        setOpeningFloatExpected(1500000);
-        setOpeningFloat(1500000);
+        if (!cancelled) {
+          setPrevClosedShift(null);
+          setOpeningFloat(0);
+        }
+      } finally {
+        if (!cancelled) {
+          setIsLoadingHistory(false);
+        }
       }
     };
 
-    fetchPreviousShiftFloat();
-  }, [isOpen, branchId, activeSchedule?.shiftName]);
+    void fetchPreviousShiftFloat();
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, branchId, tillId, activeSchedule?.shiftName]);
 
   if (!isOpen) return null;
 
-  const discrepancy = openingFloat - openingFloatExpected;
+  const hasPrevShift = prevClosedShift !== null;
+  const openingFloatExpected = hasPrevShift
+    ? Math.max(0, Math.round(Number(prevClosedShift.retainedFloatAmount ?? 0)))
+    : 0;
+  // Khớp với BE (ShiftService.OpenShiftAsync): ca đầu tiên không có ca bàn giao nên chênh lệch luôn = 0
+  const discrepancy = hasPrevShift ? openingFloat - openingFloatExpected : 0;
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  let handoverBadgeText = 'Ca đầu tiên (Chưa có ca bàn giao)';
+  if (isLoadingHistory) {
+    handoverBadgeText = 'Đang kiểm tra...';
+  } else if (hasPrevShift) {
+    handoverBadgeText = `${openingFloatExpected.toLocaleString('vi-VN')} đ`;
+  }
+
+  let discrepancyBadgeText = 'Khớp 100% (0 đ)';
+  let discrepancyBadgeColor = '#0f766e';
+  let discrepancyBadgeBg = '#ffffff';
+  let discrepancyBadgeBorder = '1px solid #cbd5e1';
+
+  if (!hasPrevShift) {
+    discrepancyBadgeText = 'Ca đầu tiên · Không đối chiếu ca trước';
+    discrepancyBadgeColor = '#0f766e';
+    discrepancyBadgeBg = '#f0fdfa';
+    discrepancyBadgeBorder = '1px solid #99f6e4';
+  } else if (discrepancy > 0) {
+    discrepancyBadgeText = `+${discrepancy.toLocaleString('vi-VN')} đ (Thừa tiền)`;
+    discrepancyBadgeColor = '#1d4ed8';
+  } else if (discrepancy < 0) {
+    discrepancyBadgeText = `${discrepancy.toLocaleString('vi-VN')} đ (Thiếu tiền)`;
+    discrepancyBadgeColor = '#b91c1c';
+    discrepancyBadgeBg = '#fef2f2';
+    discrepancyBadgeBorder = '1px solid #fecaca';
+  }
+
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
 
@@ -110,8 +176,9 @@ export const OpenShiftModal: FC<Props> = ({
       });
 
       onShiftOpened(shift);
-    } catch (err: any) {
-      const msg = err.response?.data?.message || err.message || 'Không thể mở ca làm việc. Vui lòng thử lại!';
+    } catch (err: unknown) {
+      const errObj = err as { response?: { data?: { message?: string } }; message?: string };
+      const msg = errObj.response?.data?.message || errObj.message || 'Không thể mở ca làm việc. Vui lòng thử lại!';
       setErrorMsg(msg);
     } finally {
       setIsLoading(false);
@@ -180,7 +247,11 @@ export const OpenShiftModal: FC<Props> = ({
                 Mở ca làm việc
               </h2>
               <p style={{ margin: '3px 0 0', fontSize: 12.5, color: '#64748b' }}>
-                <span style={{ fontWeight: 600, color: '#0f766e' }}>{branchName}</span> ·{' '}
+                {branchName && (
+                  <>
+                    <span style={{ fontWeight: 600, color: '#0f766e' }}>{branchName}</span> ·{' '}
+                  </>
+                )}
                 <b style={{ color: '#1e293b' }}>{user?.fullName || 'Thu ngân'}</b>
                 {openedTimeLabel ? ` · ${openedTimeLabel}` : ''}
               </p>
@@ -249,7 +320,7 @@ export const OpenShiftModal: FC<Props> = ({
                 </div>
                 <button
                   type="button"
-                  onClick={() => setErrorMsg('')}
+                  onClick={() => setErrorMsg(null)}
                   style={{
                     background: 'none',
                     border: 'none',
@@ -323,25 +394,29 @@ export const OpenShiftModal: FC<Props> = ({
                 gap: 14,
               }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#334155', fontSize: 13, fontWeight: 700 }}>
                   <Banknote size={17} color="#0f766e" />
-                  <span>Tiền bàn giao ca trước</span>
+                  <span>
+                    {hasPrevShift && prevClosedShift?.shiftCode
+                      ? `Tiền bàn giao ca trước (${prevClosedShift.shiftCode})`
+                      : 'Tiền bàn giao ca trước'}
+                  </span>
                 </div>
                 <div
                   style={{
                     padding: '3px 10px',
                     borderRadius: 6,
-                    backgroundColor: '#ffffff',
-                    border: '1px solid #cbd5e1',
+                    backgroundColor: hasPrevShift ? '#ffffff' : '#f0fdfa',
+                    border: hasPrevShift ? '1px solid #cbd5e1' : '1px solid #99f6e4',
                     fontFamily: 'inherit',
                     fontVariantNumeric: 'tabular-nums',
                     fontWeight: 700,
-                    fontSize: 14,
-                    color: '#0f172a',
+                    fontSize: hasPrevShift ? 14 : 12.5,
+                    color: hasPrevShift ? '#0f172a' : '#0f766e',
                   }}
                 >
-                  {openingFloatExpected.toLocaleString('vi-VN')} đ
+                  {handoverBadgeText}
                 </div>
               </div>
 
@@ -389,7 +464,6 @@ export const OpenShiftModal: FC<Props> = ({
                     onBlur={(e) => {
                       e.target.style.boxShadow = '0 1px 2px rgba(15, 23, 42, 0.06)';
                     }}
-                    required
                   />
                   <span
                     style={{
@@ -408,7 +482,7 @@ export const OpenShiftModal: FC<Props> = ({
 
               {/* Nút bấm chọn số tiền nhanh */}
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                {[500000, 1000000, 1500000, 2000000, 3000000].map((val) => {
+                {QUICK_FLOAT_OPTIONS.map((val) => {
                   const isSelected = openingFloat === val;
                   return (
                     <button
@@ -454,18 +528,12 @@ export const OpenShiftModal: FC<Props> = ({
                     fontWeight: 700,
                     fontFamily: 'inherit',
                     fontVariantNumeric: 'tabular-nums',
-                    backgroundColor: discrepancy === 0 ? '#ffffff' : discrepancy > 0 ? '#ffffff' : '#fef2f2',
-                    color: discrepancy === 0 ? '#0f766e' : discrepancy > 0 ? '#1d4ed8' : '#b91c1c',
-                    border: discrepancy === 0 ? '1px solid #cbd5e1' : discrepancy > 0 ? '1px solid #cbd5e1' : '1px solid #fecaca',
+                    backgroundColor: discrepancyBadgeBg,
+                    color: discrepancyBadgeColor,
+                    border: discrepancyBadgeBorder,
                   }}
                 >
-                  {discrepancy === 0 ? (
-                    'Khớp 100% (0 đ)'
-                  ) : discrepancy > 0 ? (
-                    `+${discrepancy.toLocaleString('vi-VN')} đ (Thừa tiền)`
-                  ) : (
-                    `${discrepancy.toLocaleString('vi-VN')} đ (Thiếu tiền)`
-                  )}
+                  {discrepancyBadgeText}
                 </span>
               </div>
             </div>

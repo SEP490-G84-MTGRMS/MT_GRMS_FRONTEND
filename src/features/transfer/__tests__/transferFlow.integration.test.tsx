@@ -56,6 +56,7 @@ describe('INTEGRATION TEST SUITE – Transfer Management (FE-15 Single Flow)', (
       toBranchName: 'Chi nhánh Quận 1',
       createdBy: 'Nguyễn Quản Lý',
       dispatchedByName: 'Thủ kho A',
+      createdAt: '2026-11-14T08:30:00Z',
       transferDate: '14/11/2026 08:30:00',
       status: 'InTransit',
       hasDiscrepancy: false,
@@ -89,6 +90,7 @@ describe('INTEGRATION TEST SUITE – Transfer Management (FE-15 Single Flow)', (
       toBranchId: 'branch-02',
       toBranchName: 'Chi nhánh Quận 1',
       createdBy: 'Nguyễn Quản Lý',
+      createdAt: '2026-11-14T09:00:00Z',
       transferDate: '14/11/2026 09:00:00',
       status: 'Pending',
       hasDiscrepancy: false,
@@ -249,6 +251,7 @@ describe('INTEGRATION TEST SUITE – Transfer Management (FE-15 Single Flow)', (
           unitPrice: 18000,
           amount: 18000,
           hasBatchManagement: true,
+          sellRawByWeight: false,
           batches: [
             {
               id: 'bs-01',

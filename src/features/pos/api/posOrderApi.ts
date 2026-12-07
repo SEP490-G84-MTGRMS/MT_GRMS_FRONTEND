@@ -2,7 +2,7 @@ import { httpClient } from '../../../api/httpClient';
 import { queryClient } from '../../../api/queryClient';
 import { mapProblemDetailsToVietnamese } from '../../../api/problemDetailsMapper';
 import { generateUuidV7 } from '../../../utils/uuid';
-import type { Product, Customer, ReceiptData } from '../types/pos.types';
+import type { Product, Customer } from '../types/pos.types';
 import type { InvoiceDTO, InvoiceItemDTO } from '../types/inventory.types';
 
 /**
@@ -191,6 +191,9 @@ export interface OrderResponse {
   branchName?: string;
   customerId?: string;
   customerName?: string;
+  customerPhone?: string;
+  customerAddress?: string | null;
+  customerLoyaltyPoints?: number;
   orderDate: string;
   totalAmount: number;
   discountAmount: number;
@@ -350,6 +353,32 @@ export interface OrderCreateRequest {
   voucherDiscountAmount?: number | null;
   pointsDiscountAmount?: number | null;
   isPendingPayment?: boolean;
+  holdOrderId?: string | null;
+}
+
+export interface SavePosHoldOrderRequest {
+  holdOrderId?: string | null;
+  branchId: string;
+  tabName?: string | null;
+  customerId?: string | null;
+  paymentMethod?: string | null;
+  couponCode?: string | null;
+  note?: string | null;
+  items: OrderItemCreateDto[];
+}
+
+export interface PosHoldOrderResponse {
+  id: string;
+  orderCode: string;
+  branchId: string;
+  tabName: string;
+  customerId?: string | null;
+  customerName?: string | null;
+  paymentMethod: string;
+  appliedVoucherCode?: string | null;
+  note?: string | null;
+  updatedAt: string;
+  items: OrderItemResponse[];
 }
 
 export interface CancelOrderRequest {
@@ -396,11 +425,6 @@ export interface OrderListQueryParams {
 }
 
 
-export interface PrintOrderResponse {
-  success: boolean;
-  message: string;
-}
-
 export interface BarcodeProductResponse extends RawBranchProductDto {
   stockQuantity?: number;
   matchedUnitId?: string | null;
@@ -408,10 +432,6 @@ export interface BarcodeProductResponse extends RawBranchProductDto {
   nearestExpiryDate?: string | null;
   nearestBatchCode?: string | null;
   units?: Array<RawBranchProductUnitDto & { conversionFactor?: number | string }>;
-}
-
-export interface ReceiptPrintPayload extends Partial<ReceiptData> {
-  orderId?: string;
 }
 
 const mapBranchProductToPos = (p: RawBranchProductDto): Product => {
@@ -581,83 +601,32 @@ export const posOrderApi = {
     return (body?.data ?? body) as OrderResponse;
   },
 
-  /**
-   * In hóa đơn nhiệt POS-58 1-Click trực tiếp qua Local Print Server (port 3300)
-   * hoặc fallback sang Backend Windows Spooler.
-   */
-  printDirect: async (receiptData: ReceiptPrintPayload): Promise<PrintOrderResponse> => {
-    const payload = {
-      storeName: receiptData.storeName || 'SIÊU THỊ MINI MT-GROCERY',
-      address: receiptData.storeAddress || '123 Xuân Thủy, Cầu Giấy, Hà Nội',
-      phone: receiptData.storePhone || '0987.654.321',
-      invoiceNo: receiptData.orderCode || 'HD0001',
-      tableNo: 'Quầy #01',
-      cashier: receiptData.cashierName || 'Thu ngân',
-      customer: receiptData.customer?.name || 'Khách lẻ',
-      printTime: receiptData.createdAt || new Date().toLocaleString('vi-VN'),
-      items: (receiptData.items || []).map((it) => ({
-        name: it.isGift ? `[Quà KM] ${it.name}` : it.name,
-        qty: it.quantity,
-        price: it.isGift ? 0 : it.unitPrice,
-      })),
-      subtotal: receiptData.totalItemAmount || 0,
-      discountPercent: 0,
-      discountAmount:
-        (receiptData.orderDiscountAmount || 0) +
-        (receiptData.voucherDiscountAmount || 0) +
-        (receiptData.pointsDiscountAmount || 0),
-      vatPercent: 0,
-      vatAmount: 0,
-      finalTotal: receiptData.finalAmount || 0,
-      cashReceived: receiptData.cashTendered || receiptData.finalAmount || 0,
-      cashChange: Math.max(0, (receiptData.cashTendered || 0) - (receiptData.finalAmount || 0)),
-      printerName: 'POS-58',
-    };
+  /** Lấy danh sách tab đang giữ hàng (Status=Draft) của thu ngân tại chi nhánh để đồng bộ đa máy. */
+  getHoldOrders: async (branchId: string, signal?: AbortSignal): Promise<PosHoldOrderResponse[]> => {
+    const res = await httpClient.get<{ data?: PosHoldOrderResponse[] } | PosHoldOrderResponse[]>(
+      '/v1/pos/hold-orders',
+      { params: { branchId }, signal }
+    );
+    const body = res.data as { data?: PosHoldOrderResponse[] } | PosHoldOrderResponse[];
+    if (Array.isArray(body)) return body;
+    return Array.isArray(body?.data) ? body.data : [];
+  },
 
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 1500);
-    try {
-      const res3300 = await fetch('http://localhost:3300/api/print-direct', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-        signal: controller.signal,
-      });
-      if (res3300.ok) {
-        const data = (await res3300.json()) as { success?: boolean };
-        if (data.success) {
-          return { success: true, message: 'Đã in trực tiếp ra máy in POS-58 thành công (1-Click, không popup)!' };
-        }
-      }
-    } catch {
-      // Local server port 3300 chưa bật hoặc hết thời gian chờ
-    } finally {
-      window.clearTimeout(timer);
-    }
+  /** Tạo hoặc cập nhật tab giữ tồn kho (Status=Draft) và trừ kho FEFO ngay trên BE. */
+  saveHoldOrder: async (data: SavePosHoldOrderRequest): Promise<PosHoldOrderResponse | null> => {
+    const res = await httpClient.put<{ data?: PosHoldOrderResponse | null } | PosHoldOrderResponse | null>(
+      '/v1/pos/hold-orders',
+      data
+    );
+    const body = res.data as { data?: PosHoldOrderResponse | null } & Partial<PosHoldOrderResponse>;
+    if (!body) return null;
+    if ('data' in body) return body.data ?? null;
+    return body.id ? (body as PosHoldOrderResponse) : null;
+  },
 
-    if (receiptData.orderId) {
-      try {
-        const backendRes = await httpClient.post<{ data?: PrintOrderResponse } & Partial<PrintOrderResponse>>(
-          `/v1/pos/orders/${receiptData.orderId}/print`,
-          {
-            printerName: 'POS-58',
-            cashTendered: receiptData.cashTendered,
-            cashierName: receiptData.cashierName,
-          }
-        );
-        const printBody = (backendRes.data?.data ?? backendRes.data) as PrintOrderResponse | undefined;
-        if (printBody?.success) {
-          return printBody;
-        }
-      } catch (err: unknown) {
-        console.warn('Backend order print error:', err);
-      }
-    }
-
-    return {
-      success: false,
-      message: 'Chưa kết nối được máy in trực tiếp POS-58.',
-    };
+  /** Giải phóng tab giữ hàng và hoàn trả 100% tồn kho về BranchStocks. */
+  releaseHoldOrder: async (holdOrderId: string): Promise<void> => {
+    await httpClient.delete(`/v1/pos/hold-orders/${encodeURIComponent(holdOrderId)}`);
   },
 
   /** Tra cứu sản phẩm theo mã vạch Barcode hoặc SKU qua API v1 POS. */
@@ -1257,6 +1226,8 @@ export const mapBackendOrderToInvoice = (o: RawOrderDto): InvoiceDTO => {
     customerId: o.customerId,
     customerName: o.customerName || 'Khách lẻ',
     customerPhone: o.customerPhone || '',
+    customerAddress: o.customerAddress || '',
+    customerLoyaltyPoints: Number(o.customerLoyaltyPoints || 0),
     note: o.note || '',
     paymentMethod: (o.paymentMethod || 'CASH') as InvoiceDTO['paymentMethod'],
     paymentMethodLabel: resolveInvoicePaymentLabel(o.paymentMethod),
@@ -1267,6 +1238,8 @@ export const mapBackendOrderToInvoice = (o: RawOrderDto): InvoiceDTO => {
     totalMerchandiseAmount: o.totalAmount || 0,
     totalDiscount: o.discountAmount || 0,
     finalPaidAmount,
+    cashTendered: Number(o.cashTendered || 0),
+    changeAmount: Number(o.changeAmount || 0),
     appliedPromotionId: o.appliedPromotionId || null,
     appliedPromotionSummary: o.appliedPromotionSummary || null,
     promotionDiscountAmount: o.promotionDiscountAmount || 0,

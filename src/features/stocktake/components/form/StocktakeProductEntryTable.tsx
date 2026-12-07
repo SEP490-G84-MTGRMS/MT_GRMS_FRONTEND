@@ -3,7 +3,10 @@ import type { CSSProperties, FC, KeyboardEvent, ReactNode } from 'react';
 import { AlertTriangle, Boxes, Search, Trash2, Loader2, Plus, RefreshCw } from 'lucide-react';
 import type { UpsertStocktakeLineInput } from '../../types/stocktake.types';
 import { formatCountQty, toBaseQty, toCountQty } from '../../utils/stocktakeCountUnit';
-import type { StocktakeCatalogProduct } from '../../utils/stocktakeLotExpand';
+import {
+  formatStocktakeBatchCode,
+  type StocktakeCatalogProduct,
+} from '../../utils/stocktakeLotExpand';
 
 export interface StocktakeCountPatch {
   actualQty?: number;
@@ -714,7 +717,7 @@ export const StocktakeProductEntryTable: FC<StocktakeProductEntryTableProps> = (
                             color: '#334155',
                           }}
                         >
-                          {line.batchCode || '—'}
+                          {formatStocktakeBatchCode(line.batchCode, line.expiryDate)}
                         </td>
                         <td style={{ padding: '8px 10px', textAlign: 'center', color: '#475569' }}>
                           {formatExpiry(line.expiryDate)}

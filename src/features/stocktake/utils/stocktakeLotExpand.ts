@@ -196,6 +196,24 @@ export async function fetchLatestOnHandForLines(
   return result;
 }
 
+const INTERNAL_UID_HEX_REGEX = /^[0-9a-f]{32}$/i;
+
+/**
+ * Hiển thị mã lô thân thiện:
+ * - Sản phẩm không theo lô (HasBatches = false / ExpiryDate = null và BatchCode là chuỗi UID 32 ký tự hex) → hiển thị "—".
+ */
+export function formatStocktakeBatchCode(
+  batchCode?: string | null,
+  expiryDate?: string | null,
+  hasBatches?: boolean
+): string {
+  if (hasBatches === false) return '—';
+  const trimmed = (batchCode || '').trim();
+  if (!trimmed || trimmed === '—') return '—';
+  if (!expiryDate && INTERNAL_UID_HEX_REGEX.test(trimmed)) return '—';
+  return trimmed;
+}
+
 /** Gom batch list theo productId (giữ thứ tự xuất hiện). */
 export function groupBatchesByProduct(items: BatchItem[]): Map<string, BatchItem[]> {
   const map = new Map<string, BatchItem[]>();

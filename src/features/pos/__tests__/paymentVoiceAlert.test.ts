@@ -8,6 +8,7 @@ import {
   resetVoiceAnnouncementDedupe,
   resolveUnannouncedTransferAmount,
   setPaymentVoiceEnabled,
+  stopCurrentVoicePlayback,
   tokensToVietnameseText,
 } from '../lib/paymentVoiceAlert';
 
@@ -166,6 +167,57 @@ describe('paymentVoiceAlert', () => {
       expect(didPlay).toBe(false);
       expect(spy).not.toHaveBeenCalled();
       spy.mockRestore();
+    });
+
+    it('falls back to HTMLAudio when muted/stopped mid-playback without deadlocking next announcement', async () => {
+      const playedSrcs: string[] = [];
+      let pauseCalled = 0;
+      class FakeAudio {
+        src: string;
+        onended: (() => void) | null = null;
+        onerror: (() => void) | null = null;
+        constructor(src: string) {
+          this.src = src;
+        }
+        play() {
+          playedSrcs.push(this.src);
+          return Promise.resolve();
+        }
+        pause() {
+          pauseCalled++;
+        }
+      }
+      const origAudio = globalThis.Audio;
+      (globalThis as unknown as { Audio: typeof FakeAudio }).Audio = FakeAudio;
+      try {
+        const firstPlayed = announcePaymentReceived({
+          orderCode: 'HD4001',
+          amountReceived: 50_000,
+          totalPaid: 50_000,
+          isFullPayment: true,
+        });
+        expect(firstPlayed).toBe(true);
+        await new Promise((r) => setTimeout(r, 10));
+        expect(playedSrcs.length).toBeGreaterThanOrEqual(1);
+
+        // Dừng giữa chừng khi Audio chưa bắn onended -> phải giải phóng Promise hàng đợi
+        stopCurrentVoicePlayback();
+        expect(pauseCalled).toBe(1);
+
+        const countBeforeSecond = playedSrcs.length;
+        const secondPlayed = announcePaymentReceived({
+          orderCode: 'HD4002',
+          amountReceived: 20_000,
+          totalPaid: 20_000,
+          isFullPayment: true,
+        });
+        expect(secondPlayed).toBe(true);
+        await new Promise((r) => setTimeout(r, 20));
+        expect(playedSrcs.length).toBeGreaterThan(countBeforeSecond);
+        stopCurrentVoicePlayback();
+      } finally {
+        (globalThis as unknown as { Audio: typeof Audio }).Audio = origAudio;
+      }
     });
   });
 });

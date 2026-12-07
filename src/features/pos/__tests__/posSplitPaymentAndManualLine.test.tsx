@@ -164,7 +164,6 @@ describe('PosCartTable — Manual Item Batch Expiry Field', () => {
 
 describe('PosReceiptModal — Partial Credit Prepayment & Customer Spacing (R18-BUG-02)', () => {
   const baseReceipt: ReceiptData = {
-    orderId: 'ord-1',
     orderCode: 'HD261206175957698',
     createdAt: '07/12/2026 01:00',
     storeName: 'SIÊU THỊ THỰC PHẨM AN NHIÊN',
@@ -172,20 +171,16 @@ describe('PosReceiptModal — Partial Credit Prepayment & Customer Spacing (R18-
     storeAddress: '123 Xuân Thủy, Cầu Giấy',
     storePhone: '02438229988',
     hotline: '02438229988',
-    posMachine: 'Quầy #01',
     cashierName: 'Thu ngân An',
     customer: { name: 'Chị Thu Hà', phone: '0976543210', address: '28 Ngọc Hà', loyaltyPoints: 50 },
-    items: [{ stt: 1, name: 'Gạo ST25', quantity: 1, unitPrice: 8950, totalAmount: 8950 }],
+    items: [{ name: 'Gạo ST25', quantity: 1, unitPrice: 8950, totalAmount: 8950 }],
     totalItemAmount: 8950,
     orderDiscountAmount: 0,
     pointsDiscountAmount: 0,
-    vatAmount: 0,
     finalAmount: 8950,
-    finalAmountInWords: '',
     paymentMethodText: 'Ghi nợ · Trả trước một phần',
     cashTendered: 2000,
     debtAmount: 6950,
-    earnedPoints: 0,
   };
 
   it('shows prepaid cash line and non-stuck customer spacing for partial-credit receipt', () => {
@@ -212,5 +207,33 @@ describe('PosReceiptModal — Partial Credit Prepayment & Customer Spacing (R18-
     );
 
     expect(screen.queryByText('Đã trả trước (Tiền mặt):')).not.toBeInTheDocument();
+  });
+
+  it('renders 58mm thermal 2-line layout and prints via browser without calling localhost:3300', () => {
+    const fetchSpy = vi.spyOn(window, 'fetch');
+    const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {});
+
+    const { container } = render(
+      <PosReceiptModal
+        isOpen={true}
+        receiptData={baseReceipt}
+        onClose={vi.fn()}
+      />
+    );
+
+    expect(container.textContent).toContain('HÓA ĐƠN BÁN LẺ');
+    expect(container.textContent).toContain('Đơn giá / Số lượng');
+    expect(container.textContent).toContain('1. Gạo ST25');
+    expect(container.textContent).toContain('1 x 8.950');
+    expect(container.textContent).toContain('CẢM ƠN QUÝ KHÁCH & HẸN GẶP LẠI!');
+    expect(screen.queryByText('Tự động in bill sau khi thanh toán')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /In bill/i }));
+
+    expect(printSpy).toHaveBeenCalledTimes(1);
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    printSpy.mockRestore();
+    fetchSpy.mockRestore();
   });
 });

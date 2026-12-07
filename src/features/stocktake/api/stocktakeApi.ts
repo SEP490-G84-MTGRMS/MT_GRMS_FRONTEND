@@ -45,7 +45,6 @@ const mapListItemDto = (dto: any): StocktakeListItem => ({
   branchId: dto.branchId,
   branchCode: dto.branchCode || '',
   branchName: dto.branchName || '',
-  scopeType: dto.scope || dto.scopeType || 'LOT',
   reasonType: dto.reasonType || 'PERIODIC',
   status: dto.status === 'COMPLETED' ? 'COMPLETED' : 'DRAFT',
   createdByName: dto.createdByName || 'Nhân viên',
@@ -60,13 +59,6 @@ const mapListItemDto = (dto: any): StocktakeListItem => ({
   note: dto.note || null,
 });
 /* eslint-enable @typescript-eslint/no-explicit-any */
-
-const toBackendScope = (scopeType: string): string => {
-  if (scopeType === 'FULL_BRANCH' || scopeType === 'ALL') return 'ALL';
-  if (scopeType === 'BY_CATEGORY' || scopeType === 'CATEGORY') return 'CATEGORY';
-  if (scopeType === 'PRODUCT') return 'PRODUCT';
-  return 'LOT';
-};
 
 export const stocktakeApi = {
   async getList(filters: StocktakeFilterState): Promise<{
@@ -127,7 +119,6 @@ export const stocktakeApi = {
 
     const command = {
       branchId: payload.branchId,
-      scope: toBackendScope(payload.scopeType),
       reasonType: payload.reasonType || 'PERIODIC',
       note: payload.note || null,
       branchStockIds: branchStockIds.length > 0 ? branchStockIds : null,

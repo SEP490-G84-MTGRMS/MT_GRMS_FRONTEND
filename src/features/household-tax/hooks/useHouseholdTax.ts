@@ -58,7 +58,7 @@ export function useEInvoices(query: EInvoiceQuery, enabled = true) {
   });
 }
 
-export function useHouseholdTaxMutations(year: number) {
+export function useHouseholdTaxMutations(_year: number) {
   const qc = useQueryClient();
 
   const invalidateTaxData = async () => {

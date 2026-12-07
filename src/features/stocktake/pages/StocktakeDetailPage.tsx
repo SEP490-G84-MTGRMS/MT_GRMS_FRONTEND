@@ -14,7 +14,8 @@ import {
 import { AdminToast, type ToastState } from '../../admin/components';
 import { stocktakeApi } from '../api/stocktakeApi';
 import { stocktakeStatusBadge } from './StocktakeListPage';
-import { SCOPE_TYPE_LABELS, type StocktakeDetail } from '../types/stocktake.types';
+import type { StocktakeDetail } from '../types/stocktake.types';
+import { formatStocktakeBatchCode } from '../utils/stocktakeLotExpand';
 import '../../purchase-order/purchase-order.css';
 import '../../../styles/so-list-page.css';
 
@@ -193,8 +194,7 @@ export const StocktakeDetailPage: FC<{ defaultRole?: 'store_owner' | 'employee' 
               </span>
             </div>
             <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
-              Chi nhánh: <b>{detail.branchName}</b> · Phạm vi:{' '}
-              <b>{SCOPE_TYPE_LABELS[detail.scopeType] || detail.scopeType}</b> · Ngày tạo:{' '}
+              Chi nhánh: <b>{detail.branchName}</b> · Ngày tạo:{' '}
               {new Date(detail.createdAt).toLocaleString('vi-VN')}
             </div>
           </div>
@@ -329,13 +329,10 @@ export const StocktakeDetailPage: FC<{ defaultRole?: 'store_owner' | 'employee' 
         <div style={{ background: '#fff', border: '1px solid #e5edf8', borderRadius: 20, padding: 16 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
             <Building2 size={14} />
-            <span>Thông tin Chi nhánh &amp; Phạm vi</span>
+            <span>Thông tin Chi nhánh</span>
           </div>
           <div style={{ marginTop: 8, fontSize: 14, fontWeight: 700, color: '#0f172a' }}>
             {detail.branchName}
-          </div>
-          <div style={{ fontSize: 12.5, color: '#475569', marginTop: 4 }}>
-            Phạm vi: <b>{SCOPE_TYPE_LABELS[detail.scopeType] || detail.scopeType}</b>
           </div>
           {detail.note && (
             <div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>
@@ -516,7 +513,7 @@ export const StocktakeDetailPage: FC<{ defaultRole?: 'store_owner' | 'employee' 
                           fontFamily: "'JetBrains Mono', Consolas, monospace",
                         }}
                       >
-                        {line.batchCode || '—'}
+                        {formatStocktakeBatchCode(line.batchCode, line.expiryDate, line.hasBatches)}
                       </div>
                       <div style={{ fontSize: 11.5, color: '#64748b' }}>
                         HSD: {fmtDate(line.expiryDate)}

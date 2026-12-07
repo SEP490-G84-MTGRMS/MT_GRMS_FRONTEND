@@ -19,12 +19,23 @@ export function useBarcodeScanner({
 }: UseBarcodeScannerOptions) {
   const bufferRef = useRef<string>('');
   const lastKeyTimeRef = useRef<number>(0);
+  const audioCtxRef = useRef<AudioContext | null>(null);
 
-  // Phát âm thanh beep ngắn 100ms khi quét thành công
+  // Phát âm thanh beep ngắn 80ms khi quét thành công (tái sử dụng 1 AudioContext duy nhất tránh rò rỉ tài nguyên)
   const playBeep = () => {
-    if (!enableBeep) return;
+    if (!enableBeep || typeof window === 'undefined') return;
     try {
-      const audioCtx = new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
+      const AudioCtxCtor =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtxCtor) return;
+      if (!audioCtxRef.current || audioCtxRef.current.state === 'closed') {
+        audioCtxRef.current = new AudioCtxCtor();
+      }
+      const audioCtx = audioCtxRef.current;
+      if (audioCtx.state === 'suspended') {
+        void audioCtx.resume().catch(() => {});
+      }
       const osc = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
       osc.type = 'sine';
@@ -39,6 +50,15 @@ export function useBarcodeScanner({
       // AudioContext có thể bị chặn nếu chưa có tương tác người dùng
     }
   };
+
+  useEffect(() => {
+    return () => {
+      if (audioCtxRef.current && audioCtxRef.current.state !== 'closed') {
+        void audioCtxRef.current.close().catch(() => {});
+        audioCtxRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {

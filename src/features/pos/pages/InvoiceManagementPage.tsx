@@ -104,8 +104,24 @@ const buildInvoiceReceiptData = (
     invoice.finalPaidAmount > 0 &&
     !(invoice.paymentSplits && invoice.paymentSplits.length > 0);
   const resolvedBranchName = invoice.branchName && invoice.branchName !== '—' ? invoice.branchName : branch.name || '';
+  const itemDiscountAmount = Math.round(
+    invoice.items.reduce((sum, it) => sum + (it.isGift ? 0 : Math.max(0, Number(it.discountAmount || 0))), 0)
+  );
+  const resolvedCashTendered =
+    invoice.cashTendered && invoice.cashTendered > 0 ? invoice.cashTendered : invoice.finalPaidAmount;
+  const orderDiscountAmount =
+    invoice.promotionDiscountAmount && invoice.promotionDiscountAmount > 0
+      ? Math.round(invoice.promotionDiscountAmount)
+      : Math.max(
+          0,
+          Math.round(
+            invoice.totalDiscount -
+              itemDiscountAmount -
+              (invoice.voucherDiscountAmount || 0) -
+              (invoice.pointsDiscountAmount || 0)
+          )
+        );
   return {
-    orderId: invoice.orderUuid,
     storeName: tenantName || resolvedBranchName || 'SIÊU THỊ THỰC PHẨM',
     storeAddress: branch.address || '',
     storePhone: branch.phone || tenantHotline || '',
@@ -113,13 +129,16 @@ const buildInvoiceReceiptData = (
     orderCode: invoice.invoiceId,
     createdAt: invoice.createdAt,
     cashierName: invoice.cashierName,
-    posMachine: 'Quầy #01',
     branchName: resolvedBranchName,
     customer: invoice.customerName
-      ? { name: invoice.customerName, phone: invoice.customerPhone || '', address: '', loyaltyPoints: 0 }
+      ? {
+          name: invoice.customerName,
+          phone: invoice.customerPhone || '',
+          address: invoice.customerAddress || '',
+          loyaltyPoints: invoice.customerLoyaltyPoints ?? 0,
+        }
       : null,
-    items: invoice.items.map((it, idx) => ({
-      stt: idx + 1,
+    items: invoice.items.map((it) => ({
       name: it.productName,
       quantity: it.quantity,
       unitPrice: it.isGift ? 0 : Math.round(it.unitPrice),
@@ -127,19 +146,14 @@ const buildInvoiceReceiptData = (
       isGift: Boolean(it.isGift),
     })),
     totalItemAmount: Math.round(invoice.totalMerchandiseAmount),
-    itemDiscountAmount: 0,
-    orderDiscountAmount:
-      invoice.promotionDiscountAmount && invoice.promotionDiscountAmount > 0
-        ? Math.round(invoice.promotionDiscountAmount)
-        : Math.max(0, Math.round(invoice.totalDiscount - (invoice.voucherDiscountAmount || 0) - (invoice.pointsDiscountAmount || 0))),
+    itemDiscountAmount,
+    orderDiscountAmount,
     voucherDiscountAmount: invoice.voucherDiscountAmount || undefined,
     appliedVoucherCode: invoice.appliedVoucherCode || undefined,
     appliedPromotionSummary: invoice.appliedPromotionSummary || undefined,
     pointsDiscountAmount: invoice.pointsDiscountAmount || 0,
     pointsRedeemed: invoice.pointsRedeemed || undefined,
-    vatAmount: 0,
     finalAmount: invoice.finalPaidAmount + (invoice.debtAmount || 0),
-    finalAmountInWords: '',
     paymentMethodText: isPartialCredit ? 'Ghi nợ · Trả trước một phần' : invoice.paymentMethodLabel || 'Tiền mặt',
     paymentSplits:
       invoice.paymentSplits && invoice.paymentSplits.length > 0
@@ -148,9 +162,8 @@ const buildInvoiceReceiptData = (
             amount: s.amount,
           }))
         : undefined,
-    cashTendered: invoice.finalPaidAmount,
+    cashTendered: resolvedCashTendered,
     debtAmount: invoice.debtAmount || undefined,
-    earnedPoints: 0,
   };
 };
 
@@ -518,7 +531,11 @@ export const InvoiceManagementPage: FC = () => {
         </div>
       </main>
 
-      <PosReceiptModal isOpen={Boolean(printingInvoice)} receiptData={printReceiptData} onClose={() => setPrintingInvoice(null)} />
+      <PosReceiptModal
+        isOpen={Boolean(printingInvoice)}
+        receiptData={printReceiptData}
+        onClose={() => setPrintingInvoice(null)}
+      />
 
       <CancelInvoiceModal
         invoice={cancelModalInvoice}

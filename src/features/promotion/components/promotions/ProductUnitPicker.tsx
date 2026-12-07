@@ -8,6 +8,8 @@ export function ProductUnitPicker({ productId, baseUnit, value, onChange }: { pr
     if (productId) {
       void productApi.getProductUnits(productId).then(units => {
         if (active) setLoaded({ id: productId, units: units.map(unit => unit.unitName) });
+      }).catch(() => {
+        // Fallback giữ nguyên đơn vị cơ bản nếu API tải ĐVT lỗi tạm thời
       });
     }
     return () => { active = false; };
