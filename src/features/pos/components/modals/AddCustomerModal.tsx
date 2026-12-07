@@ -13,18 +13,10 @@ interface Props {
 
 /** Modal tạo mới khách hàng nhanh ngay trên màn hình bán hàng POS (gọi POST /api/customers). */
 export const AddCustomerModal: FC<Props> = ({ isOpen, onClose, onSave }) => {
-  const [customerCode, setCustomerCode] = useState('');
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
-  const [address, setAddress] = useState('');
-  const [area, setArea] = useState('');
-  const [ward, setWard] = useState('');
-  const [group, setGroup] = useState('Khách lẻ');
-  const [dob, setDob] = useState('');
-  const [gender, setGender] = useState<'Nam' | 'Nữ'>('Nam');
   const [email, setEmail] = useState('');
-  const [facebook, setFacebook] = useState('');
-  const [note, setNote] = useState('');
+  const [address, setAddress] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -38,6 +30,7 @@ export const AddCustomerModal: FC<Props> = ({ isOpen, onClose, onSave }) => {
     const trimmedName = name.trim();
     const normalizedPhone = phone.trim().replace(/[\s().-]/g, '');
     const trimmedEmail = email.trim();
+    const trimmedAddress = address.trim();
 
     if (!trimmedName || !normalizedPhone) {
       setErrorMessage('Vui lòng nhập Tên khách hàng và Điện thoại.');
@@ -49,8 +42,8 @@ export const AddCustomerModal: FC<Props> = ({ isOpen, onClose, onSave }) => {
       return;
     }
 
-    if (!/^\+?\d{9,15}$/.test(normalizedPhone)) {
-      setErrorMessage('Số điện thoại phải gồm 9–15 chữ số.');
+    if (!/^(0|\+84)[35789]\d{8}$/.test(normalizedPhone)) {
+      setErrorMessage('Số điện thoại Việt Nam không đúng định dạng (10 số, bắt đầu 03/05/07/08/09).');
       return;
     }
 
@@ -59,14 +52,8 @@ export const AddCustomerModal: FC<Props> = ({ isOpen, onClose, onSave }) => {
       return;
     }
 
-    if (dob && new Date(`${dob}T00:00:00`).getTime() > Date.now()) {
-      setErrorMessage('Ngày sinh không thể ở tương lai.');
-      return;
-    }
-
-    const fullAddress = [address.trim(), ward.trim(), area.trim()].filter(Boolean).join(', ');
-    if (fullAddress.length > 250) {
-      setErrorMessage('Địa chỉ sau khi ghép tối đa 250 ký tự.');
+    if (trimmedAddress.length > 255) {
+      setErrorMessage('Địa chỉ tối đa 255 ký tự.');
       return;
     }
 
@@ -76,44 +63,27 @@ export const AddCustomerModal: FC<Props> = ({ isOpen, onClose, onSave }) => {
         fullName: trimmedName,
         phoneNumber: normalizedPhone,
         email: trimmedEmail || undefined,
-        address: fullAddress || undefined,
-        membershipTier: group === 'Khách VIP' ? 'VIP' : 'Standard',
+        address: trimmedAddress || undefined,
       });
 
       const createdMeta = created as { code?: string; customerCode?: string };
       const newCust: Customer = {
         id: created.id,
-        code: customerCode.trim() || createdMeta.code || createdMeta.customerCode || `KH${Math.floor(100000 + Math.random() * 900000)}`,
+        code: createdMeta.code || createdMeta.customerCode || `KH${Math.floor(100000 + Math.random() * 900000)}`,
         name: created.fullName || trimmedName,
         phone: created.phoneNumber || normalizedPhone,
         email: created.email || trimmedEmail || undefined,
-        group: group || created.membershipTier || 'Khách lẻ',
-        dob: dob || undefined,
-        gender,
-        address: created.address || fullAddress || undefined,
-        area: area.trim() || undefined,
-        ward: ward.trim() || undefined,
-        note: [note.trim(), facebook.trim() ? `FB: ${facebook.trim()}` : ''].filter(Boolean).join(' · ') || undefined,
+        address: created.address || trimmedAddress || undefined,
         loyaltyPoints: created.loyaltyPoints ?? 0,
-        membershipTier: created.membershipTier || 'Standard',
         debtCount: 0,
-        totalDebtPurchased: 0,
         currentDebt: created.currentDebtAR ?? 0,
       };
 
       onSave(newCust);
-      setCustomerCode('');
       setName('');
       setPhone('');
-      setAddress('');
-      setArea('');
-      setWard('');
-      setGroup('Khách lẻ');
-      setDob('');
-      setGender('Nam');
       setEmail('');
-      setFacebook('');
-      setNote('');
+      setAddress('');
       setErrorMessage(null);
       onClose();
     } catch (err: unknown) {
@@ -130,7 +100,7 @@ export const AddCustomerModal: FC<Props> = ({ isOpen, onClose, onSave }) => {
 
   return (
     <div className="pos-modal-overlay" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="pos-modal-dialog pos-kv-clean-modal" style={{ maxWidth: 820 }}>
+      <div className="pos-modal-dialog pos-kv-clean-modal" style={{ maxWidth: 480 }}>
         <div className="pos-kv-clean-modal-header">
           <h3>Thêm khách hàng</h3>
           <button
@@ -153,172 +123,55 @@ export const AddCustomerModal: FC<Props> = ({ isOpen, onClose, onSave }) => {
               </div>
             )}
 
-            <div className="pos-kv-form-grid">
-              {/* Cột trái */}
-              <div className="pos-kv-form-col">
-                <div className="pos-kv-field">
-                  <label>Mã khách hàng</label>
-                  <input
-                    type="text"
-                    value={customerCode}
-                    onChange={(e) => setCustomerCode(e.target.value)}
-                    placeholder="Mã mặc định"
-                    className="pos-kv-line-input"
-                  />
-                </div>
-
-                <div className="pos-kv-field">
-                  <label>Tên khách hàng</label>
-                  <input
-                    type="text"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    maxLength={100}
-                    placeholder="Bắt buộc"
-                    className="pos-kv-line-input"
-                    autoFocus
-                  />
-                </div>
-
-                <div className="pos-kv-field">
-                  <label>Điện thoại</label>
-                  <input
-                    type="tel"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    maxLength={20}
-                    autoComplete="tel"
-                    placeholder="Bắt buộc"
-                    className="pos-kv-line-input"
-                  />
-                </div>
-
-                <div className="pos-kv-field">
-                  <label>Địa chỉ</label>
-                  <input
-                    type="text"
-                    value={address}
-                    onChange={(e) => setAddress(e.target.value)}
-                    maxLength={250}
-                    placeholder="Số nhà, tòa nhà, ngõ, đường"
-                    className="pos-kv-line-input"
-                  />
-                </div>
-
-                <div className="pos-kv-field">
-                  <label>Khu vực</label>
-                  <input
-                    type="text"
-                    list="pos-area-suggestions"
-                    value={area}
-                    onChange={(e) => setArea(e.target.value)}
-                    maxLength={120}
-                    placeholder="Chọn Tỉnh/TP - Quận/Huyện"
-                    className="pos-kv-line-input"
-                  />
-                  <datalist id="pos-area-suggestions">
-                    <option value="Hà Nội - Hoàn Kiếm" />
-                    <option value="Hà Nội - Cầu Giấy" />
-                    <option value="Hà Nội - Đống Đa" />
-                    <option value="Hà Nội - Thanh Xuân" />
-                    <option value="TP. Hồ Chí Minh - Quận 1" />
-                    <option value="TP. Hồ Chí Minh - Bình Thạnh" />
-                    <option value="Đà Nẵng - Hải Châu" />
-                  </datalist>
-                </div>
-
-                <div className="pos-kv-field">
-                  <label>Phường xã</label>
-                  <input
-                    type="text"
-                    value={ward}
-                    onChange={(e) => setWard(e.target.value)}
-                    maxLength={120}
-                    placeholder="Chọn Phường/Xã"
-                    className="pos-kv-line-input"
-                  />
-                </div>
+            <div className="pos-kv-form-col">
+              <div className="pos-kv-field">
+                <label>Tên khách hàng *</label>
+                <input
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  maxLength={100}
+                  placeholder="Bắt buộc"
+                  className="pos-kv-line-input"
+                  autoFocus
+                />
               </div>
 
-              {/* Cột phải */}
-              <div className="pos-kv-form-col">
-                <div className="pos-kv-field">
-                  <label>Nhóm</label>
-                  <select
-                    value={group}
-                    onChange={(e) => setGroup(e.target.value)}
-                    className="pos-kv-line-input"
-                  >
-                    <option value="Khách lẻ">Khách lẻ</option>
-                    <option value="Khách thân thiết">Khách thân thiết</option>
-                    <option value="Khách VIP">Khách VIP</option>
-                    <option value="Khách sỉ">Khách sỉ</option>
-                  </select>
-                </div>
+              <div className="pos-kv-field">
+                <label>Điện thoại *</label>
+                <input
+                  type="tel"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  maxLength={20}
+                  autoComplete="tel"
+                  placeholder="VD: 0912345678"
+                  className="pos-kv-line-input"
+                />
+              </div>
 
-                <div className="pos-kv-field">
-                  <label>Ngày sinh</label>
-                  <div className="pos-kv-dob-gender-row">
-                    <input
-                      type="date"
-                      value={dob}
-                      onChange={(e) => setDob(e.target.value)}
-                      className="pos-kv-line-input"
-                      style={{ flex: 1, minWidth: 120 }}
-                    />
-                    <label className="pos-kv-inline-radio">
-                      <input
-                        type="radio"
-                        name="gender_select"
-                        checked={gender === 'Nam'}
-                        onChange={() => setGender('Nam')}
-                      />
-                      <span>Nam</span>
-                    </label>
-                    <label className="pos-kv-inline-radio">
-                      <input
-                        type="radio"
-                        name="gender_select"
-                        checked={gender === 'Nữ'}
-                        onChange={() => setGender('Nữ')}
-                      />
-                      <span>Nữ</span>
-                    </label>
-                  </div>
-                </div>
+              <div className="pos-kv-field">
+                <label>Email</label>
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  maxLength={100}
+                  placeholder="Không bắt buộc"
+                  className="pos-kv-line-input"
+                />
+              </div>
 
-                <div className="pos-kv-field">
-                  <label>Email</label>
-                  <input
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    maxLength={254}
-                    className="pos-kv-line-input"
-                  />
-                </div>
-
-                <div className="pos-kv-field">
-                  <label>Facebook</label>
-                  <input
-                    type="text"
-                    value={facebook}
-                    onChange={(e) => setFacebook(e.target.value)}
-                    maxLength={120}
-                    className="pos-kv-line-input"
-                  />
-                </div>
-
-                <div className="pos-kv-field">
-                  <label>Ghi chú</label>
-                  <input
-                    type="text"
-                    value={note}
-                    onChange={(e) => setNote(e.target.value)}
-                    maxLength={500}
-                    className="pos-kv-line-input"
-                  />
-                </div>
+              <div className="pos-kv-field">
+                <label>Địa chỉ</label>
+                <input
+                  type="text"
+                  value={address}
+                  onChange={(e) => setAddress(e.target.value)}
+                  maxLength={255}
+                  placeholder="Số nhà, đường, phường/xã, quận/huyện"
+                  className="pos-kv-line-input"
+                />
               </div>
             </div>
           </div>

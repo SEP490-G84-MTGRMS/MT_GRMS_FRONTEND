@@ -1,58 +1,36 @@
 import { useCallback, useEffect, useMemo, useState, type FC } from 'react';
-import {
-  AlertTriangle,
-  ArrowUpRight,
-  Building2,
-  CheckCircle2,
-  Info,
-  Loader2,
-  RotateCcw,
-  Search,
-  WalletCards,
-  X,
-} from 'lucide-react';
+import { Loader2, RefreshCw, RotateCcw, Search, X } from 'lucide-react';
 import {
   financeAccountsApi,
   type FinanceAccountItem,
   type SepayTransactionPage,
 } from '../api/financeAccountsApi';
 import type { BranchItemResponse } from '../../../pages/store/api/branchManagementApi';
-import {
-  SelectDropdown,
-  SortableHeader,
-  TablePagination,
-  useTableSort,
-} from '../../../components/common';
-import {
-  extractApiErrorMessage,
-  formatAccountMoney,
-  formatVnDateTime,
-} from '../utils/financeAccountHelpers';
+import { SortableHeader, TablePagination, useTableSort } from '../../../components/common';
+import { formatAccountMoney, splitVnDateTime } from '../utils/financeAccountHelpers';
 
 interface SepayHistoryTabProps {
   activeBranchId: string;
   activeBranchName: string;
   banks: FinanceAccountItem[];
   branches: BranchItemResponse[];
-  onNavigateCashbook: () => void;
 }
 
 /**
- * Tab Lịch sử đối soát chuyển khoản đơn POS (SePay & VietQR).
- * Toàn bộ lọc tài khoản, tìm kiếm từ khóa và phân trang được đẩy xuống SQL; hỗ trợ debounce 350ms.
+ * Tab Lịch sử chuyển khoản SePay & VietQR:
+ * 5 cột cô đọng, vừa khung màn hình không tràn ngang, đầy đủ lọc, sắp xếp và phân trang.
  */
 export const SepayHistoryTab: FC<SepayHistoryTabProps> = ({
   activeBranchId,
   activeBranchName,
   banks,
   branches,
-  onNavigateCashbook,
 }) => {
   const [historyAccountId, setHistoryAccountId] = useState('');
-  const [draftKeyword, setDraftKeyword] = useState('');
-  const [appliedKeyword, setAppliedKeyword] = useState('');
+  const [draftSearchTerm, setDraftSearchTerm] = useState('');
+  const [searchTerm, setSearchTerm] = useState('');
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(9);
+  const [pageSize, setPageSize] = useState(10);
   const [transactionPage, setTransactionPage] = useState<SepayTransactionPage | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -62,14 +40,7 @@ export const SepayHistoryTab: FC<SepayHistoryTabProps> = ({
     setPage(1);
   }, [activeBranchId]);
 
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      setAppliedKeyword(draftKeyword.trim());
-      setPage(1);
-    }, 350);
-    return () => window.clearTimeout(timer);
-  }, [draftKeyword]);
-
+  /** Gọi API tải danh sách giao dịch chuyển khoản theo chi nhánh, tài khoản và trang hiện tại. */
   const fetchHistory = useCallback(async () => {
     setLoading(true);
     setError('');
@@ -77,270 +48,169 @@ export const SepayHistoryTab: FC<SepayHistoryTabProps> = ({
       const result = await financeAccountsApi.getSepayTransactions({
         branchId: activeBranchId || undefined,
         financeAccountId: historyAccountId || undefined,
-        keyword: appliedKeyword || undefined,
         page,
         pageSize,
       });
       setTransactionPage(result);
-    } catch (caught) {
+    } catch {
       setTransactionPage(null);
-      setError(extractApiErrorMessage(caught, 'Không tải được lịch sử chuyển khoản SePay.'));
+      setError('Không tải được lịch sử chuyển khoản.');
     } finally {
       setLoading(false);
     }
-  }, [activeBranchId, historyAccountId, appliedKeyword, page, pageSize]);
+  }, [activeBranchId, historyAccountId, page, pageSize]);
 
   useEffect(() => {
     void fetchHistory();
   }, [fetchHistory]);
 
-  const accountFilterOptions = useMemo(() => {
+  const groupedBankAccounts = useMemo(() => {
     const visibleBanks = activeBranchId
       ? banks.filter((b) => !b.branchId || b.branchId === activeBranchId)
       : banks;
 
-    const branchMap = new Map(branches.map((b) => [b.id, b.name]));
-    const defaultLabel = activeBranchId
-      ? `Tất cả tài khoản của ${activeBranchName} (${visibleBanks.length})`
-      : `Tất cả tài khoản ngân hàng (${visibleBanks.length})`;
+    const groups: { groupName: string; items: FinanceAccountItem[] }[] = [];
+    const systemBanks = visibleBanks.filter((b) => !b.branchId);
+    if (systemBanks.length > 0) {
+      groups.push({ groupName: 'Toàn hệ thống', items: systemBanks });
+    }
 
-    return [
-      { value: '', label: defaultLabel },
-      ...visibleBanks.map((bank) => {
-        const branchTag = bank.branchId
-          ? branchMap.get(bank.branchId) || bank.branchName
-          : 'Toàn cửa hàng';
-        const suffix = bank.maskedAccountNumber || bank.bankName || '';
-        return {
-          value: bank.id,
-          label: `${bank.accountName} · ${suffix} (${branchTag})`,
-        };
-      }),
-    ];
-  }, [banks, branches, activeBranchId, activeBranchName]);
+    branches.forEach((branch) => {
+      const branchBanks = visibleBanks.filter((b) => b.branchId === branch.id);
+      if (branchBanks.length > 0) {
+        groups.push({ groupName: branch.name, items: branchBanks });
+      }
+    });
 
-  const pageItems = transactionPage?.items ?? [];
-  const { sort: txSort, handleSort: handleTxSort, sortedItems } = useTableSort(pageItems, {
+    return groups;
+  }, [banks, branches, activeBranchId]);
+
+  const visibleBankCount = useMemo(
+    () => groupedBankAccounts.reduce((sum, group) => sum + group.items.length, 0),
+    [groupedBankAccounts]
+  );
+
+  // Lọc cục bộ trên trang hiện tại theo mã GD, mã đơn hàng, nội dung chuyển khoản, chi nhánh và tên TK
+  const filteredItems = useMemo(() => {
+    const items = transactionPage?.items ?? [];
+    const keyword = searchTerm.trim().toLowerCase();
+    if (!keyword) return items;
+
+    return items.filter(
+      (tx) =>
+        (tx.bankTransactionId || '').toLowerCase().includes(keyword) ||
+        (tx.orderCode || '').toLowerCase().includes(keyword) ||
+        (tx.transactionContent || '').toLowerCase().includes(keyword) ||
+        (tx.branchName || '').toLowerCase().includes(keyword) ||
+        (tx.accountName || '').toLowerCase().includes(keyword)
+    );
+  }, [transactionPage, searchTerm]);
+
+  const { sort: txSort, handleSort: handleTxSort, sortedItems } = useTableSort(filteredItems, {
     transactionDate: (tx) => tx.transactionDate || '',
-    bankTransactionId: (tx) => tx.bankTransactionId || '',
-    orderCode: (tx) => tx.orderCode || '',
-    branchName: (tx) => tx.branchName || '',
+    orderCode: (tx) => tx.orderCode || tx.bankTransactionId || '',
     bankName: (tx) => tx.bankName || tx.gateway || '',
-    accountBranchName: (tx) => tx.accountBranchName || '',
+    branchName: (tx) => tx.branchName || '',
     amountIn: (tx) => tx.amountIn ?? 0,
   });
 
-  const handleApplySearchNow = () => {
-    const next = draftKeyword.trim();
-    setAppliedKeyword(next);
-    setPage(1);
-    if (next === appliedKeyword && page === 1) {
-      void fetchHistory();
-    }
+  /** Áp dụng từ khóa tìm kiếm (lọc trực tiếp trên trang hiện tại, không gọi lặp API). */
+  const applySearch = () => {
+    setSearchTerm(draftSearchTerm);
   };
 
-  const handleReset = () => {
+  /** Đặt lại toàn bộ bộ lọc lịch sử chuyển khoản về mặc định. */
+  const resetFilters = () => {
     setHistoryAccountId('');
-    setDraftKeyword('');
-    setAppliedKeyword('');
+    setDraftSearchTerm('');
+    setSearchTerm('');
     setPage(1);
-  };
-
-  const renderTableBody = () => {
-    if (loading) {
-      return (
-        <tr>
-          <td colSpan={9} className="fa-table-state">
-            <Loader2 className="fa-spin" size={20} /> Đang tải danh sách giao dịch...
-          </td>
-        </tr>
-      );
-    }
-
-    if (error) {
-      return (
-        <tr>
-          <td colSpan={9} className="fa-table-state error">
-            <div className="fa-table-error-box">
-              <AlertTriangle size={18} />
-              <span>{error}</span>
-              <button
-                type="button"
-                className="fa-btn-secondary fa-btn-sm"
-                onClick={() => void fetchHistory()}
-              >
-                Thử lại
-              </button>
-            </div>
-          </td>
-        </tr>
-      );
-    }
-
-    if (sortedItems.length === 0) {
-      return (
-        <tr>
-          <td colSpan={9} className="fa-table-state">
-            <div className="fa-empty-inline">
-              <WalletCards size={24} />
-              <span>Chưa có giao dịch chuyển khoản nào khớp bộ lọc.</span>
-            </div>
-          </td>
-        </tr>
-      );
-    }
-
-    return sortedItems.map((tx) => (
-      <tr key={tx.id}>
-        <td>
-          <span className="fa-tx-date">{formatVnDateTime(tx.transactionDate)}</span>
-        </td>
-        <td>
-          <span className="fa-tx-code" title={tx.bankTransactionId}>
-            {tx.bankTransactionId}
-          </span>
-        </td>
-        <td>
-          {tx.orderCode ? (
-            <span className="fa-order-badge" title={`Đơn hàng: ${tx.orderCode}`}>
-              {tx.orderCode}
-            </span>
-          ) : (
-            <span className="fa-muted-dash">—</span>
-          )}
-        </td>
-        <td className="fa-cell-branch">{tx.branchName || '—'}</td>
-        <td>
-          <div className="fa-acc-cell">
-            <div className="fa-acc-title">
-              <strong>{tx.bankName || tx.gateway || 'Ngân hàng'}</strong>
-              <span className="fa-acc-number">
-                {tx.accountNumber ? `•••• ${tx.accountNumber.slice(-4)}` : tx.accountName || ''}
-              </span>
-            </div>
-            {tx.accountHolderName && (
-              <span className="fa-acc-holder">{tx.accountHolderName}</span>
-            )}
-          </div>
-        </td>
-        <td className="fa-cell-scope">{tx.accountBranchName || '—'}</td>
-        <td>
-          <div className="fa-content-cell" title={tx.transactionContent}>
-            {tx.transactionContent}
-          </div>
-        </td>
-        <td className="fa-cell-amount">
-          <span className="fa-amount-cell">+{formatAccountMoney.format(tx.amountIn)}</span>
-        </td>
-        <td className="fa-cell-center">
-          <span className="fa-status-pill">
-            <CheckCircle2 size={12} /> SePay
-          </span>
-        </td>
-      </tr>
-    ));
   };
 
   return (
-    <section className="fa-card fa-transaction-history">
-      <header className="fa-history-header">
-        <div className="fa-history-heading">
-          <h2>Lịch sử đối soát chuyển khoản POS</h2>
-          <span className="fa-branch-chip">
-            <Building2 size={13} /> {activeBranchName}
-          </span>
+    <section className="fa-card">
+      <header className="fa-card-toolbar">
+        <div>
+          <h2>Lịch sử chuyển khoản</h2>
+          <p>Phạm vi: {activeBranchName}</p>
         </div>
         <button
           type="button"
-          className="fa-btn-secondary"
-          disabled={loading}
+          className="fa-act-btn"
           onClick={() => void fetchHistory()}
-          title="Tải lại danh sách giao dịch"
+          disabled={loading}
         >
-          <RotateCcw size={14} className={loading ? 'fa-spin' : ''} /> Làm mới
+          <RefreshCw size={13} className={loading ? 'fa-spin' : ''} />
+          <span>Làm mới</span>
         </button>
       </header>
 
-      <div className="fa-scope-notice">
-        <Info size={15} />
-        <span>
-          Danh sách này hiển thị giao dịch chuyển khoản vào đã đối soát với đơn hàng POS. Để xem
-          toàn bộ thu/chi ngân hàng và giao dịch SePay ngoài đơn, vui lòng mở Sổ quỹ.
-        </span>
-        <button type="button" className="fa-btn-secondary fa-btn-sm" onClick={onNavigateCashbook}>
-          <span>Mở Sổ quỹ</span>
-          <ArrowUpRight size={13} />
-        </button>
-      </div>
-
-      <div className="fa-history-filters">
-        <div className="fa-filter-field">
-          <label className="fa-filter-label" htmlFor="fa-history-keyword">
-            Từ khóa:
-          </label>
-          <div className="fa-search-box">
-            <Search size={14} className="fa-search-icon" />
-            <input
-              id="fa-history-keyword"
-              type="text"
-              className="fa-input fa-input--search"
-              value={draftKeyword}
-              onChange={(e) => setDraftKeyword(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') handleApplySearchNow();
-              }}
-              placeholder="Tìm mã GD, mã đơn, nội dung CK, tên tài khoản..."
-            />
-            {draftKeyword && (
-              <button
-                type="button"
-                className="fa-search-clear"
-                onClick={() => setDraftKeyword('')}
-                aria-label="Xóa từ khóa tìm kiếm"
-              >
-                <X size={13} />
-              </button>
-            )}
-          </div>
+      <div className="fa-history-filter">
+        <div className="fa-search-wrap">
+          <Search size={14} className="fa-search-icon" />
+          <input
+            type="text"
+            value={draftSearchTerm}
+            onChange={(e) => setDraftSearchTerm(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') applySearch();
+            }}
+            placeholder="Tìm mã đơn, mã giao dịch, nội dung chuyển khoản..."
+            className="fa-filter-input"
+          />
+          {draftSearchTerm && (
+            <button
+              type="button"
+              className="fa-search-clear"
+              onClick={() => setDraftSearchTerm('')}
+              aria-label="Xóa từ khóa"
+            >
+              <X size={13} />
+            </button>
+          )}
         </div>
 
-        <div className="fa-filter-field">
-          <span className="fa-filter-label">Tài khoản:</span>
-          <div className="fa-filter-control">
-            <SelectDropdown
-              id="fa-history-account-select"
-              ariaLabel="Lọc theo tài khoản ngân hàng"
-              fullWidth
-              value={historyAccountId}
-              options={accountFilterOptions}
-              onChange={(value) => {
-                setHistoryAccountId(value);
-                setPage(1);
-              }}
-            />
-          </div>
-        </div>
+        <select
+          aria-label="Lọc theo tài khoản ngân hàng"
+          className={`fa-filter-select ${historyAccountId ? 'is-active' : ''}`}
+          value={historyAccountId}
+          onChange={(e) => {
+            setHistoryAccountId(e.target.value);
+            setPage(1);
+          }}
+        >
+          <option value="">Tất cả tài khoản ({visibleBankCount})</option>
+          {groupedBankAccounts.map(({ groupName, items }) => (
+            <optgroup key={groupName} label={groupName}>
+              {items.map((bank) => (
+                <option key={bank.id} value={bank.id}>
+                  {bank.accountName} · {bank.maskedAccountNumber || bank.bankName}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
 
         <div className="fa-filter-actions">
-          <button type="button" className="fa-btn-primary fa-btn-sm" onClick={handleApplySearchNow}>
+          <button type="button" className="so-list-filter-search" onClick={applySearch}>
             <Search size={13} /> Tìm kiếm
           </button>
           <button
             type="button"
-            className="fa-btn-secondary fa-btn-sm"
-            disabled={!historyAccountId && !appliedKeyword && !draftKeyword}
-            onClick={handleReset}
+            className="so-list-filter-reset"
+            disabled={!historyAccountId && !searchTerm && !draftSearchTerm}
+            onClick={resetFilters}
           >
             <RotateCcw size={13} /> Đặt lại
           </button>
         </div>
       </div>
 
-      <div className="fa-table-container">
-        <table className="fa-table">
+      <div className="fa-table-wrap">
+        <table className="fa-data-table">
           <thead>
             <tr>
-              <th style={{ width: 145 }}>
+              <th style={{ width: 118 }}>
                 <SortableHeader
                   label="Thời gian"
                   active={txSort.key === 'transactionDate'}
@@ -348,31 +218,15 @@ export const SepayHistoryTab: FC<SepayHistoryTabProps> = ({
                   onClick={() => handleTxSort('transactionDate')}
                 />
               </th>
-              <th style={{ width: 145 }}>
+              <th style={{ width: 195 }}>
                 <SortableHeader
-                  label="Mã GD Ngân hàng"
-                  active={txSort.key === 'bankTransactionId'}
-                  direction={txSort.direction}
-                  onClick={() => handleTxSort('bankTransactionId')}
-                />
-              </th>
-              <th style={{ width: 125 }}>
-                <SortableHeader
-                  label="Đơn hàng"
+                  label="Đơn hàng & Mã GD"
                   active={txSort.key === 'orderCode'}
                   direction={txSort.direction}
                   onClick={() => handleTxSort('orderCode')}
                 />
               </th>
-              <th style={{ width: 135 }}>
-                <SortableHeader
-                  label="Điểm bán"
-                  active={txSort.key === 'branchName'}
-                  direction={txSort.direction}
-                  onClick={() => handleTxSort('branchName')}
-                />
-              </th>
-              <th style={{ width: 185 }}>
+              <th style={{ width: 190 }}>
                 <SortableHeader
                   label="Tài khoản nhận"
                   active={txSort.key === 'bankName'}
@@ -380,16 +234,15 @@ export const SepayHistoryTab: FC<SepayHistoryTabProps> = ({
                   onClick={() => handleTxSort('bankName')}
                 />
               </th>
-              <th style={{ width: 135 }}>
+              <th>
                 <SortableHeader
-                  label="Phạm vi TK"
-                  active={txSort.key === 'accountBranchName'}
+                  label="Nội dung & Điểm bán"
+                  active={txSort.key === 'branchName'}
                   direction={txSort.direction}
-                  onClick={() => handleTxSort('accountBranchName')}
+                  onClick={() => handleTxSort('branchName')}
                 />
               </th>
-              <th>Nội dung chuyển khoản</th>
-              <th style={{ width: 125, textAlign: 'right' }}>
+              <th style={{ width: 135 }} className="fa-th-right">
                 <SortableHeader
                   label="Số tiền vào"
                   align="right"
@@ -398,18 +251,93 @@ export const SepayHistoryTab: FC<SepayHistoryTabProps> = ({
                   onClick={() => handleTxSort('amountIn')}
                 />
               </th>
-              <th style={{ width: 100, textAlign: 'center' }}>Đối soát</th>
             </tr>
           </thead>
-          <tbody>{renderTableBody()}</tbody>
+          <tbody>
+            {loading ? (
+              <tr>
+                <td colSpan={5} className="fa-table-state">
+                  <Loader2 className="fa-spin" size={16} /> Đang tải lịch sử giao dịch...
+                </td>
+              </tr>
+            ) : error ? (
+              <tr>
+                <td colSpan={5} className="fa-table-state error">
+                  {error}
+                </td>
+              </tr>
+            ) : sortedItems.length > 0 ? (
+              sortedItems.map((tx) => {
+                const { date, time } = splitVnDateTime(tx.transactionDate);
+                const saleBranch = tx.branchName || 'Toàn hệ thống';
+                // Chỉ hiển thị thêm tên chi nhánh của tài khoản nhận khi khác chi nhánh bán hàng
+                const accountBranchDiff =
+                  tx.accountBranchName && tx.accountBranchName !== saleBranch
+                    ? ` · TK: ${tx.accountBranchName}`
+                    : '';
+                const maskedNum = tx.accountNumber
+                  ? `•••• ${tx.accountNumber.slice(-4)}`
+                  : tx.accountName || '';
+
+                return (
+                  <tr key={tx.id}>
+                    <td>
+                      <div className="fa-tx-date">{date}</div>
+                      {time && <div className="fa-cell-sub">{time}</div>}
+                    </td>
+                    <td>
+                      <div className={tx.orderCode ? 'fa-order-code' : 'fa-cell-sub'}>
+                        {tx.orderCode || 'Chưa gắn đơn'}
+                      </div>
+                      <div className="fa-cell-sub fa-mono" title={tx.bankTransactionId}>
+                        GD: {tx.bankTransactionId}
+                      </div>
+                    </td>
+                    <td>
+                      <div className="fa-account-name">
+                        {tx.bankName || tx.gateway || 'Ngân hàng'}
+                        {maskedNum && <span className="fa-acc-tail"> {maskedNum}</span>}
+                      </div>
+                      {tx.accountHolderName && (
+                        <div className="fa-cell-sub">{tx.accountHolderName}</div>
+                      )}
+                    </td>
+                    <td>
+                      <div className="fa-tx-content" title={tx.transactionContent}>
+                        {tx.transactionContent || '—'}
+                      </div>
+                      <div className="fa-cell-sub">
+                        {saleBranch}
+                        {accountBranchDiff}
+                      </div>
+                    </td>
+                    <td className="fa-td-right">
+                      <div className="fa-amount-in">
+                        +{formatAccountMoney.format(tx.amountIn)}
+                      </div>
+                      <div className="fa-cell-sub">
+                        {tx.verifiedBySepayApi ? 'SePay tự động' : 'VietQR'}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })
+            ) : (
+              <tr>
+                <td colSpan={5} className="fa-table-state">
+                  Chưa có giao dịch chuyển khoản nào phù hợp.
+                </td>
+              </tr>
+            )}
+          </tbody>
         </table>
       </div>
 
       <TablePagination
         currentPage={page}
         pageSize={pageSize}
-        totalItems={transactionPage?.totalCount ?? 0}
-        pageSizeOptions={[9, 18, 27, 45]}
+        totalItems={searchTerm.trim() ? filteredItems.length : transactionPage?.totalCount ?? 0}
+        pageSizeOptions={[10, 20, 50]}
         onPageChange={setPage}
         onPageSizeChange={(size) => {
           setPageSize(size);

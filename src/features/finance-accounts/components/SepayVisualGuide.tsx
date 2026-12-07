@@ -6,6 +6,7 @@ interface Props {
   compact?: boolean;
 }
 
+/** Hướng dẫn trực quan 5 bước tích hợp tài khoản ngân hàng và Webhook SePay cho chủ cửa hàng. */
 export const SepayVisualGuide: FC<Props> = ({ compact }) => {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -377,7 +378,7 @@ export const SepayVisualGuide: FC<Props> = ({ compact }) => {
           <span>⑤ Kích hoạt VietQR và phân bổ két / chi nhánh</span>
         </div>
         <div style={{ fontSize: 12.5, color: '#475569', marginTop: 6, lineHeight: 1.5 }}>
-          Sau khi kết nối SePay thành công, trạng thái tài khoản sẽ chuyển sang <b>SePay đã kết nối</b>. Bạn có thể
+          Sau khi kết nối SePay thành công, trạng thái tài khoản sẽ chuyển sang <b>SePay tự động</b>. Bạn có thể
           kích hoạt nhận VietQR tự động cho từng chi nhánh hoặc toàn hệ thống tại quầy thu ngân POS.
         </div>
       </div>

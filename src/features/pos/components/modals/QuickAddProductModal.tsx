@@ -3,12 +3,12 @@ import type { FC, FormEvent } from 'react';
 import { Loader2, AlertCircle, Sparkles, X } from 'lucide-react';
 import type { Product } from '../../types/pos.types';
 import { posOrderApi, extractPosApiError } from '../../api/posOrderApi';
+import { getTodayVnIso } from '../PosCartTable';
 
 interface Props {
   isOpen: boolean;
   branchId: string;
   initialName?: string;
-  initialBarcode?: string;
   onClose: () => void;
   onCreated: (product: Product) => void;
 }
@@ -18,13 +18,12 @@ export const QuickAddProductModal: FC<Props> = ({
   isOpen,
   branchId,
   initialName = '',
-  initialBarcode = '',
   onClose,
   onCreated,
 }) => {
   const [name, setName] = useState(initialName);
   const [sku, setSku] = useState('');
-  const [barcode, setBarcode] = useState(initialBarcode);
+  const [barcode, setBarcode] = useState('');
   const [unit, setUnit] = useState('Cái');
   const [sellingPrice, setSellingPrice] = useState('');
   const [costPrice, setCostPrice] = useState('');
@@ -70,12 +69,13 @@ export const QuickAddProductModal: FC<Props> = ({
     }
   };
 
+  // Khởi tạo lại form khi mở modal và tự nhận diện nếu từ khóa truyền vào giống mã vạch để gọi gợi ý
   useEffect(() => {
     if (!isOpen) return;
     const trimmedInitial = initialName.trim();
-    const looksLikeBarcode = Boolean(initialBarcode.trim()) || (/^[0-9A-Za-z-_]{6,}$/.test(trimmedInitial) && !/\s/.test(trimmedInitial));
-    const resolvedBarcode = initialBarcode.trim() || (looksLikeBarcode ? trimmedInitial : '');
-    const resolvedName = looksLikeBarcode && !initialBarcode.trim() ? '' : trimmedInitial;
+    const looksLikeBarcode = /^[0-9A-Za-z-_]{6,}$/.test(trimmedInitial) && !/\s/.test(trimmedInitial);
+    const resolvedBarcode = looksLikeBarcode ? trimmedInitial : '';
+    const resolvedName = looksLikeBarcode ? '' : trimmedInitial;
 
     setName(resolvedName);
     setSku('');
@@ -95,22 +95,25 @@ export const QuickAddProductModal: FC<Props> = ({
       void lookupBarcodeSuggestion(resolvedBarcode);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, initialName, initialBarcode, branchId]);
+  }, [isOpen, initialName, branchId]);
 
   if (!isOpen) return null;
 
+  /** Kiểm tra giá bán, giá vốn, tồn ban đầu, hạn sử dụng (nếu theo lô) và gọi API tạo nhanh sản phẩm. */
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (isSubmitting) return;
     setErrorMessage(null);
 
     const trimmedName = name.trim();
-    const parsedPrice = Number(sellingPrice);
-    const parsedCost = Number(costPrice) || 0;
+    const parsedPrice = sellingPrice.trim() === '' ? NaN : Number(sellingPrice);
+    const parsedCost = costPrice.trim() === '' ? NaN : Number(costPrice);
     const rawStock = Number(initialStock);
-    const parsedStock = sellRawByWeight
-      ? Math.round(rawStock * 1000) / 1000
-      : Math.floor(rawStock);
+    if (!sellRawByWeight && (!Number.isFinite(rawStock) || !Number.isInteger(rawStock))) {
+      setErrorMessage('Sản phẩm không bán lẻ theo cân phải nhập số lượng tồn ban đầu là số nguyên.');
+      return;
+    }
+    const parsedStock = sellRawByWeight ? Math.round(rawStock * 1000) / 1000 : rawStock;
     const trimmedUnit = unit.trim() || 'Cái';
 
     if (!branchId) {
@@ -121,13 +124,28 @@ export const QuickAddProductModal: FC<Props> = ({
       setErrorMessage('Vui lòng nhập tên sản phẩm.');
       return;
     }
-    if (!Number.isFinite(parsedPrice) || parsedPrice < 0 || sellingPrice.trim() === '') {
-      setErrorMessage('Vui lòng nhập giá bán hợp lệ.');
+    if (!Number.isFinite(parsedPrice) || parsedPrice <= 0) {
+      setErrorMessage('Vui lòng nhập giá bán lớn hơn 0.');
+      return;
+    }
+    if (!Number.isFinite(parsedCost) || parsedCost <= 0) {
+      setErrorMessage('Vui lòng nhập giá vốn lớn hơn 0.');
       return;
     }
     if (!Number.isFinite(parsedStock) || parsedStock <= 0) {
       setErrorMessage('Hệ thống không cho phép bán âm. Vui lòng nhập số lượng tồn ban đầu lớn hơn 0.');
       return;
+    }
+    if (hasBatches) {
+      const expIso = expiryDate.trim().slice(0, 10);
+      if (!expIso) {
+        setErrorMessage('Sản phẩm quản lý theo lô bắt buộc nhập hạn sử dụng.');
+        return;
+      }
+      if (expIso < getTodayVnIso()) {
+        setErrorMessage('Hạn sử dụng không được nằm trong quá khứ.');
+        return;
+      }
     }
 
     try {
@@ -143,7 +161,7 @@ export const QuickAddProductModal: FC<Props> = ({
         initialStock: parsedStock,
         categoryId: suggestedCategoryId,
         hasBatches,
-        expiryDate: hasBatches && expiryDate ? expiryDate : null,
+        expiryDate: hasBatches ? expiryDate.trim().slice(0, 10) : null,
         sellRawByWeight,
       });
 
@@ -283,9 +301,10 @@ export const QuickAddProductModal: FC<Props> = ({
                 </div>
                 {hasBatches && (
                   <div className="pos-kv-field">
-                    <label>Hạn sử dụng</label>
+                    <label>Hạn sử dụng *</label>
                     <input
                       type="date"
+                      min={getTodayVnIso()}
                       value={expiryDate}
                       onChange={(e) => setExpiryDate(e.target.value)}
                       className="pos-kv-line-input"
@@ -309,23 +328,23 @@ export const QuickAddProductModal: FC<Props> = ({
                   <label>Giá bán *</label>
                   <input
                     type="number"
-                    min={0}
+                    min={1}
                     step={1}
                     value={sellingPrice}
                     onChange={(e) => setSellingPrice(e.target.value)}
-                    placeholder="Bắt buộc"
+                    placeholder="Bắt buộc (> 0)"
                     className="pos-kv-line-input"
                   />
                 </div>
                 <div className="pos-kv-field">
-                  <label>Giá vốn</label>
+                  <label>Giá vốn *</label>
                   <input
                     type="number"
-                    min={0}
+                    min={1}
                     step={1}
                     value={costPrice}
                     onChange={(e) => setCostPrice(e.target.value)}
-                    placeholder="0"
+                    placeholder="Bắt buộc (> 0)"
                     className="pos-kv-line-input"
                   />
                 </div>

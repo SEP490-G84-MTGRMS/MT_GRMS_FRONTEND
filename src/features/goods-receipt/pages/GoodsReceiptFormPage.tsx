@@ -208,8 +208,8 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
       setReceiptStatus(dto.status || '');
       setGrnNo(dto.code);
       setBranchId(dto.branchId);
-      setSupplierId(dto.supplierId);
-      setSupplierName(dto.supplierName);
+      setSupplierId(dto.supplierId || '');
+      setSupplierName(dto.supplierName || '');
       setInvoiceNo(dto.invoiceNo || '');
       setRowVersion(dto.rowVersion ?? 1);
       setDiscountAmount(Number(dto.discountAmount) || 0);

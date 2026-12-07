@@ -59,7 +59,6 @@ export const customerApi = {
       fullName: input.fullName.trim(),
       email: input.email?.trim() || null,
       address: input.address?.trim() || null,
-      membershipTier: input.membershipTier || 'Standard',
     });
 
     if (!res.data.success || !res.data.data) {

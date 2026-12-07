@@ -74,8 +74,8 @@ export const GrnTable: FC<GrnTableProps> = ({
           valB = b.rawDate;
           break;
         case 'supplierName':
-          valA = a.supplierName.toLowerCase();
-          valB = b.supplierName.toLowerCase();
+          valA = (a.supplierName || 'Không có').toLowerCase();
+          valB = (b.supplierName || 'Không có').toLowerCase();
           break;
         case 'totalAmount':
           valA = a.totalAmount;
@@ -344,8 +344,8 @@ export const GrnTable: FC<GrnTableProps> = ({
                       {formatDisplayDate(row.rawDate, row.receiveDate)}
                     </td>
 
-                    <td style={{ ...cellEllipsis, fontSize: 12.5, fontWeight: 600 }} title={row.supplierName}>
-                      {row.supplierName}
+                    <td style={{ ...cellEllipsis, fontSize: 12.5, fontWeight: 600 }} title={row.supplierName || 'Không có'}>
+                      {row.supplierName || 'Không có'}
                     </td>
 
                     <td

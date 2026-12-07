@@ -16,10 +16,6 @@ import {
 } from '../api/posOrderApi';
 import { posShiftApi } from '../api/posShiftApi';
 import { employeeApi } from '../../employee/api/employeeApi';
-import { customerApi } from '../../customer-crm/api/customerApi';
-import { DebtCollectionModal, type DebtSepaySettledEvent } from '../../customer-crm/components/DebtCollectionModal';
-import type { CollectDebtInput, CustomerDto } from '../../customer-crm/types/customer.types';
-import { useIdempotentAction } from '../../../hooks/useIdempotentAction';
 import { useAuthStore } from '../../../stores/useAuthStore';
 import { PosReceiptModal } from '../components/PosReceiptModal';
 import { PosSelectDropdown } from '../components/PosSelectDropdown';
@@ -65,6 +61,7 @@ const INVOICE_STATUS_OPTIONS: Array<{ value: InvoiceStatusFilter; label: string 
   { value: 'RETURNED', label: 'Đã đổi/trả' },
 ];
 
+/** Kiểm tra lỗi phát sinh do hủy request (AbortController / Axios cancel) để bỏ qua không hiện toast lỗi. */
 const isCanceledRequestError = (err: unknown): boolean => {
   const e = err as { name?: string; code?: string } | null;
   return e?.name === 'CanceledError' || e?.name === 'AbortError' || e?.code === 'ERR_CANCELED';
@@ -93,6 +90,7 @@ const matchesTimePreset = (rawDate: string | undefined, preset: OrderTimePreset)
   return true;
 };
 
+/** Kiểm tra bản ghi có thuộc chi nhánh đang lọc hay không (`ALL` khớp mọi chi nhánh). */
 const isBranchMatching = (filterId: string, itemBranchId?: string): boolean =>
   filterId === 'ALL' || Boolean(itemBranchId && itemBranchId === filterId);
 
@@ -146,7 +144,7 @@ const buildInvoiceReceiptData = (
       name: it.productName,
       quantity: it.quantity,
       unitPrice: it.isGift ? 0 : Math.round(it.unitPrice),
-      totalAmount: it.isGift ? 0 : Math.round(it.totalAmount),
+      totalAmount: it.isGift ? 0 : Math.round(it.unitPrice * it.quantity),
       isGift: Boolean(it.isGift),
     })),
     totalItemAmount: Math.round(invoice.totalMerchandiseAmount),
@@ -216,10 +214,6 @@ export const InvoiceManagementPage: FC = () => {
   const [cancelModalInvoice, setCancelModalInvoice] = useState<InvoiceDTO | null>(null);
   const [returnExchangeModalInvoice, setReturnExchangeModalInvoice] = useState<InvoiceDTO | null>(null);
   const [detailReturnRecord, setDetailReturnRecord] = useState<ReturnRecord | null>(null);
-  const [collectingDebtCustomer, setCollectingDebtCustomer] = useState<CustomerDto | null>(null);
-  const [loadingDebtOrderId, setLoadingDebtOrderId] = useState<string | null>(null);
-  const [isCollectingDebt, setIsCollectingDebt] = useState(false);
-  const { getOrRotateKey, resetKey } = useIdempotentAction();
   const [toast, setToast] = useState<ToastState | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -262,6 +256,7 @@ export const InvoiceManagementPage: FC = () => {
 
   // Nạp số dư tiền mặt két ca theo chi nhánh đang mở đổi/trả hoặc đang lọc
   const activeShiftTargetBranchId = returnExchangeModalInvoice?.branchId || (branchFilter !== 'ALL' ? branchFilter : assignedBranch.id);
+  /** Cập nhật số dư tiền mặt két ca hiện tại của chi nhánh để kiểm tra hạn mức hoàn tiền đổi/trả. */
   const refreshActiveShift = useCallback(() => {
     const requestId = ++shiftRequestIdRef.current;
     setActiveShiftCash(undefined);
@@ -406,6 +401,7 @@ export const InvoiceManagementPage: FC = () => {
     setPrintingInvoice(invoice);
   };
 
+  /** Cập nhật cục bộ trạng thái hóa đơn sau khi hủy thành công và báo màn Công nợ tải lại. */
   const handleInvoiceCancelled = (result: { invoiceId: string; resolvedNote: string; reason: string }) => {
     setInvoices((prev) =>
       prev.map((i) => (i.invoiceId === result.invoiceId ? { ...i, status: 'CANCELLED', statusLabel: 'Đã hủy', note: result.resolvedNote } : i))
@@ -414,10 +410,12 @@ export const InvoiceManagementPage: FC = () => {
     window.dispatchEvent(new Event('mtgrms:customer-debt-changed'));
   };
 
+  /** Xử lý sau khi lập phiếu đổi/trả thành công: nạp lại danh sách hóa đơn, két ca và đồng bộ công nợ khách hàng. */
   const handleReturnExchangeSaved = (result: ReturnExchangeSavedResult) => {
     showToast(`Đã ghi nhận đổi/trả cho hóa đơn ${result.invoiceId}. Mã phiếu đổi/trả: ${result.returnOrderCode || 'Đã ghi nhận'}`);
     void loadOrders();
     refreshActiveShift();
+    window.dispatchEvent(new Event('mtgrms:customer-debt-changed'));
   };
 
   /** Ghi nhận đã thối tiền mặt cho phần khách chuyển khoản dư (VietQR), khóa chống bấm trùng. */
@@ -437,57 +435,6 @@ export const InvoiceManagementPage: FC = () => {
     } finally {
       setRefundingOrderId(null);
     }
-  };
-
-  /** Mở phiếu thu nợ trực tiếp từ hóa đơn bán nợ theo dư nợ hiện tại của khách hàng. */
-  const handleOpenCollectDebt = async (invoice: InvoiceDTO) => {
-    if (!isStoreOwner || !invoice.customerId || loadingDebtOrderId) return;
-    const key = invoice.orderUuid || invoice.invoiceId;
-    try {
-      setLoadingDebtOrderId(key);
-      const customer = await customerApi.getCustomerById(invoice.customerId);
-      if (!customer) {
-        showToast('Không tìm thấy hồ sơ khách hàng của hóa đơn này.', 'error');
-        return;
-      }
-      if ((customer.currentDebtAR || 0) <= 0) {
-        showToast(`Khách hàng ${customer.fullName} đã thanh toán hết công nợ.`, 'success');
-        return;
-      }
-      setCollectingDebtCustomer(customer);
-    } catch (err) {
-      showToast(extractPosApiError(err, 'Không thể tải thông tin công nợ của khách hàng.'), 'error');
-    } finally {
-      setLoadingDebtOrderId(null);
-    }
-  };
-
-  const handleConfirmCollectDebt = async (data: CollectDebtInput) => {
-    try {
-      setIsCollectingDebt(true);
-      await customerApi.collectDebt(data, getOrRotateKey);
-      resetKey();
-      setCollectingDebtCustomer(null);
-      window.dispatchEvent(new Event('mtgrms:customer-debt-changed'));
-      showToast(
-        `Đã thu nợ ${data.amount.toLocaleString('vi-VN')} đ qua ${data.method === 'VietQR' ? 'VietQR' : 'Tiền mặt (Két sắt)'} và đồng bộ Sổ quỹ thành công!`,
-        'success'
-      );
-    } catch (err) {
-      showToast(extractPosApiError(err, 'Không thể lập phiếu thu nợ khách hàng.'), 'error');
-    } finally {
-      setIsCollectingDebt(false);
-    }
-  };
-
-  const handleSepayDebtSettled = (event: DebtSepaySettledEvent) => {
-    resetKey();
-    setCollectingDebtCustomer(null);
-    window.dispatchEvent(new Event('mtgrms:customer-debt-changed'));
-    showToast(
-      `SePay đã tự động gạch nợ ${event.appliedAmount.toLocaleString('vi-VN')} đ cho khách hàng ${event.customerName || event.customerCode || ''}!`,
-      'success'
-    );
   };
 
   const invoiceFilterKey = `${branchFilter}|${searchQuery}|${customerQuery}|${timePreset}|${paymentMethodFilter}|${statusFilter}`;
@@ -593,13 +540,11 @@ export const InvoiceManagementPage: FC = () => {
             isStoreOwner={isStoreOwner}
             filterKey={invoiceFilterKey}
             refundingOrderId={refundingOrderId}
-            loadingDebtOrderId={loadingDebtOrderId}
             onPrintInvoice={handleOpenPrintModal}
             onOpenReturnExchange={(inv) => setReturnExchangeModalInvoice(inv)}
             onOpenCancelInvoice={(inv) => setCancelModalInvoice(inv)}
             onOpenReturnDetail={(rec) => setDetailReturnRecord(rec)}
             onRefundOverpayment={handleRefundOverpayment}
-            onCollectDebt={isStoreOwner ? handleOpenCollectDebt : undefined}
           />
         </div>
       </main>
@@ -638,15 +583,6 @@ export const InvoiceManagementPage: FC = () => {
         refundSourceLabel={returnCashFundSource === 'SHIFT' ? 'Két quầy của ca đang tham gia' : 'Két sắt của chi nhánh hóa đơn'}
         onClose={() => setReturnExchangeModalInvoice(null)}
         onSaved={handleReturnExchangeSaved}
-      />
-
-      <DebtCollectionModal
-        isOpen={isStoreOwner && Boolean(collectingDebtCustomer)}
-        onClose={() => setCollectingDebtCustomer(null)}
-        customer={collectingDebtCustomer}
-        onConfirm={handleConfirmCollectDebt}
-        onSepaySettled={handleSepayDebtSettled}
-        isSubmitting={isCollectingDebt}
       />
     </div>
   );

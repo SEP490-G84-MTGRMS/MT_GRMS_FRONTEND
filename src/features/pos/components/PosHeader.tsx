@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import type { FC } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
@@ -19,6 +19,8 @@ import {
 } from 'lucide-react';
 import type { OrderTab, Product } from '../types/pos.types';
 import type { ShiftDetailResponse } from '../types/posShift.types';
+import { getProductUnitOptions, type PosUnitOption } from './modals/PosUnitSelectModal';
+import { formatPosStockByUnit } from '../api/posOrderApi';
 import { useAuthStore } from '../../../stores/useAuthStore';
 
 interface Props {
@@ -26,7 +28,7 @@ interface Props {
   onSearchChange?: (query: string) => void;
   onBarcodeSubmit?: (e?: React.FormEvent) => void;
   products?: Product[];
-  onSelectProduct?: (product: Product) => void;
+  onSelectProduct?: (product: Product, selectedUnit?: PosUnitOption) => void;
   tabs?: OrderTab[];
   activeTabId?: number;
   onSelectTab?: (id: number) => void;
@@ -37,10 +39,13 @@ interface Props {
   currentShift?: ShiftDetailResponse | null;
   onOpenCashMovement?: () => void;
   onOpenShift?: () => void;
+  canOpenShift?: boolean;
+  openShiftDisabledReason?: string;
   onOpenCloseShift?: () => void;
   onNotify?: (message: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
 }
 
+/** Thanh header màn bán hàng POS: tìm kiếm/quét mã vạch, dãy tab hóa đơn và menu nghiệp vụ ca. */
 export const PosHeader: FC<Props> = ({
   searchQuery = '',
   onSearchChange,
@@ -57,6 +62,8 @@ export const PosHeader: FC<Props> = ({
   currentShift,
   onOpenCashMovement,
   onOpenShift,
+  canOpenShift = true,
+  openShiftDisabledReason,
   onOpenCloseShift,
   onNotify,
 }) => {
@@ -64,7 +71,7 @@ export const PosHeader: FC<Props> = ({
   const location = useLocation();
   const { user } = useAuthStore();
   const isStoreOwner = user?.role === 'STORE_OWNER' || user?.role === 'ADMIN';
-  const rawCashierName = user?.fullName || (isStoreOwner ? 'Trần Văn Chủ' : 'Lê Thị Thu Ngân');
+  const rawCashierName = user?.fullName || (isStoreOwner ? 'Chủ cửa hàng' : 'Thu ngân');
   const cashierDisplayName = rawCashierName.replace(/\s*\([^)]*\)/g, '').trim();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -83,15 +90,36 @@ export const PosHeader: FC<Props> = ({
   const [canScrollRight, setCanScrollRight] = useState(false);
 
   const trimmedQuery = searchQuery.trim().toLowerCase();
-  const matchingProducts = trimmedQuery
-    ? products.filter(
-        (p) =>
+
+  // Trải phẳng sản phẩm theo từng đơn vị tính (giống phần Nhập hàng) để chọn ngay Lon / Lốc / Thùng ngay trên thanh tìm kiếm
+  const matchingEntries = useMemo(() => {
+    const entries: Array<{ product: Product; unit: PosUnitOption }> = [];
+    const sourceList = trimmedQuery ? products : products.slice(0, 15);
+    const maxEntries = 30;
+
+    for (const p of sourceList) {
+      const units = getProductUnitOptions(p);
+      if (trimmedQuery) {
+        const matchesBase =
           p.name.toLowerCase().includes(trimmedQuery) ||
           p.sku.toLowerCase().includes(trimmedQuery) ||
-          p.barcode.toLowerCase().includes(trimmedQuery)
-      )
-    : products.slice(0, 15);
-  const totalHitCount = matchingProducts.length;
+          p.barcode.toLowerCase().includes(trimmedQuery);
+        const matchesAnyUnit = units.some(
+          (u) =>
+            u.unitName.toLowerCase().includes(trimmedQuery) ||
+            (u.barcode || '').toLowerCase().includes(trimmedQuery)
+        );
+        if (!matchesBase && !matchesAnyUnit) continue;
+      }
+
+      for (const unit of units) {
+        entries.push({ product: p, unit });
+        if (entries.length >= maxEntries) return entries;
+      }
+    }
+    return entries;
+  }, [products, trimmedQuery]);
+  const totalHitCount = matchingEntries.length;
 
   const checkScrollable = useCallback(() => {
     if (tabsScrollRef.current) {
@@ -189,11 +217,27 @@ export const PosHeader: FC<Props> = ({
     }
   }, [searchQuery]);
 
-  const handleSelectProductItem = (product: Product) => {
-    onSelectProduct?.(product);
+  const handleSelectProductItem = (product: Product, selectedUnit?: PosUnitOption) => {
+    onSelectProduct?.(product, selectedUnit);
     onSearchChange?.('');
     setIsSearchDropdownOpen(false);
     setHighlightedIndex(-1);
+  };
+
+  /** Tìm chính xác theo mã vạch của từng ĐVT trước, sau đó mới khớp barcode/SKU gốc của sản phẩm. */
+  const findExactBarcodeEntry = (lowerQuery: string): { product: Product; unit: PosUnitOption } | null => {
+    for (const p of products) {
+      const units = getProductUnitOptions(p);
+      const exactUnit = units.find(
+        (u) => u.barcode && u.barcode.trim().toLowerCase() === lowerQuery
+      );
+      if (exactUnit) return { product: p, unit: exactUnit };
+      if (p.barcode.trim().toLowerCase() === lowerQuery || p.sku.trim().toLowerCase() === lowerQuery) {
+        const baseUnit = units.find((u) => u.isBaseUnit) ?? units[0];
+        return { product: p, unit: baseUnit };
+      }
+    }
+    return null;
   };
 
   const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -216,21 +260,21 @@ export const PosHeader: FC<Props> = ({
       const q = searchQuery.trim().toLowerCase();
       if (!q) return;
 
-      const exactMatch = products.find(
-        (p) => p.barcode.toLowerCase() === q || p.sku.toLowerCase() === q
-      );
-      if (exactMatch) {
-        handleSelectProductItem(exactMatch);
+      const exactEntry = findExactBarcodeEntry(q);
+      if (exactEntry) {
+        handleSelectProductItem(exactEntry.product, exactEntry.unit);
         return;
       }
 
       if (highlightedIndex >= 0 && highlightedIndex < totalHitCount) {
-        handleSelectProductItem(matchingProducts[highlightedIndex]);
+        const entry = matchingEntries[highlightedIndex];
+        handleSelectProductItem(entry.product, entry.unit);
         return;
       }
 
       if (totalHitCount === 1) {
-        handleSelectProductItem(matchingProducts[0]);
+        const entry = matchingEntries[0];
+        handleSelectProductItem(entry.product, entry.unit);
         return;
       }
 
@@ -255,15 +299,14 @@ export const PosHeader: FC<Props> = ({
       return;
     }
     const q = trimmed.toLowerCase();
-    const exactMatch = products.find(
-      (p) => p.barcode.toLowerCase() === q || p.sku.toLowerCase() === q
-    );
-    if (exactMatch) {
-      handleSelectProductItem(exactMatch);
+    const exactEntry = findExactBarcodeEntry(q);
+    if (exactEntry) {
+      handleSelectProductItem(exactEntry.product, exactEntry.unit);
       return;
     }
     if (totalHitCount === 1) {
-      handleSelectProductItem(matchingProducts[0]);
+      const entry = matchingEntries[0];
+      handleSelectProductItem(entry.product, entry.unit);
     } else if (totalHitCount > 1) {
       setIsSearchDropdownOpen(true);
     } else {
@@ -318,39 +361,64 @@ export const PosHeader: FC<Props> = ({
           <div className="pos-kv-search-dropdown">
             {totalHitCount > 0 ? (
               <div className="pos-kv-search-list">
-                {matchingProducts.map((p, index) => (
-                  <div
-                    key={`p-${p.id}`}
-                    className={`pos-kv-search-row ${highlightedIndex === index ? 'active' : ''}`}
-                    onClick={() => handleSelectProductItem(p)}
-                    onMouseEnter={() => setHighlightedIndex(index)}
-                  >
-                    {p.imageUrl ? (
-                      <img src={p.imageUrl} alt={p.name} className="pos-kv-search-thumb" />
-                    ) : (
-                      <div className="pos-kv-search-thumb-empty">
-                        <Package size={16} />
-                      </div>
-                    )}
+                {matchingEntries.map(({ product: p, unit }, index) => {
+                  const rate = unit.conversionRate > 0 ? unit.conversionRate : 1;
+                  const stockQtyInUnit = p.sellRawByWeight
+                    ? Math.floor((Math.max(0, p.quantityOnHand) / rate) * 1000) / 1000
+                    : Math.floor((Math.max(0, p.quantityOnHand) + 1e-6) / rate);
+                  const isOutForUnit = p.quantityOnHand <= 0 || stockQtyInUnit <= 0;
+                  let stockLabel = 'Hết hàng';
+                  if (p.quantityOnHand > 0) {
+                    stockLabel = `Tồn: ${formatPosStockByUnit(p.quantityOnHand, unit.unitName, rate, p.baseUnit)}`;
+                  }
+                  const displayCode = unit.barcode || p.barcode || p.sku;
 
-                    <div className="pos-kv-search-info">
-                      <div className="pos-kv-search-row-top">
-                        <span className="pos-kv-search-name">{p.name}</span>
-                        <span className="pos-kv-search-price">{p.basePrice.toLocaleString('vi-VN')}</span>
-                      </div>
-                      <div className="pos-kv-search-row-sub">
-                        <span>
-                          {p.barcode || p.sku}
-                          {' · '}
-                          <span className={p.quantityOnHand <= 0 ? 'is-out' : ''}>
-                            {p.quantityOnHand > 0 ? `Tồn: ${p.quantityOnHand} ${p.baseUnit}` : 'Hết hàng'}
+                  return (
+                    <div
+                      key={`p-${p.id}-u-${unit.unitId || unit.unitName}`}
+                      className={`pos-kv-search-row ${highlightedIndex === index ? 'active' : ''}`}
+                      onClick={() => handleSelectProductItem(p, unit)}
+                      onMouseEnter={() => setHighlightedIndex(index)}
+                    >
+                      {p.imageUrl ? (
+                        <img src={p.imageUrl} alt={p.name} className="pos-kv-search-thumb" />
+                      ) : (
+                        <div className="pos-kv-search-thumb-empty">
+                          <Package size={16} />
+                        </div>
+                      )}
+
+                      <div className="pos-kv-search-info">
+                        <div className="pos-kv-search-row-top">
+                          <div className="pos-kv-search-title-group">
+                            <span className="pos-kv-search-name">{p.name}</span>
+                            <span
+                              className={`pos-kv-search-unit-badge ${unit.isBaseUnit ? 'is-base' : 'is-converted'}`}
+                            >
+                              {unit.unitName}
+                              {rate > 1 ? ` (×${rate})` : ''}
+                            </span>
+                          </div>
+                          <span className="pos-kv-search-price">
+                            {unit.price.toLocaleString('vi-VN')}
                           </span>
-                        </span>
-                        <span className="pos-kv-search-unit">{p.baseUnit}</span>
+                        </div>
+                        <div className="pos-kv-search-row-sub">
+                          <span>
+                            {displayCode}
+                            {' · '}
+                            <span className={isOutForUnit ? 'is-out' : ''}>
+                              {stockLabel}
+                            </span>
+                          </span>
+                          <span className="pos-kv-search-unit">
+                            {rate > 1 ? `1 ${unit.unitName} = ${rate} ${p.baseUnit}` : unit.unitName}
+                          </span>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             ) : (
               <div className="pos-kv-search-empty">
@@ -483,7 +551,8 @@ export const PosHeader: FC<Props> = ({
                   type="button"
                   className="pos-kv-header-pill-btn"
                   onClick={onOpenShift}
-                  title="Mở ca làm việc"
+                  disabled={!canOpenShift}
+                  title={!canOpenShift ? (openShiftDisabledReason || 'Không đủ điều kiện mở ca') : 'Mở ca làm việc'}
                 >
                   <DoorOpen size={14} />
                   <span>Mở ca</span>
@@ -598,6 +667,10 @@ export const PosHeader: FC<Props> = ({
                   onClick={() => {
                     setIsMenuOpen(false);
                     if (!currentShift) {
+                      if (!canOpenShift) {
+                        onNotify?.(openShiftDisabledReason || 'Không đủ điều kiện mở ca.', 'error');
+                        return;
+                      }
                       onNotify?.('Vui lòng mở ca trước khi lập phiếu thu/chi két.', 'warning');
                       onOpenShift?.();
                       return;

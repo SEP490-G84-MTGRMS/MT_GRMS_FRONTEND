@@ -11,6 +11,7 @@ interface Props {
   inputId?: string;
 }
 
+/** Bỏ dấu tiếng Việt và chuyển về chữ thường để tìm kiếm khách hàng không phụ thuộc dấu. */
 const removeVietnameseTones = (str: string) =>
   str
     .normalize('NFD')
@@ -19,6 +20,7 @@ const removeVietnameseTones = (str: string) =>
     .replace(/Đ/g, 'D')
     .toLowerCase();
 
+/** Bộ chọn khách hàng trên quầy POS (tìm theo tên, SĐT, mã KH hoặc mở modal thêm mới). */
 export const PosCustomerPicker: FC<Props> = ({
   customer,
   onSelectCustomer,
@@ -98,6 +100,7 @@ export const PosCustomerPicker: FC<Props> = ({
             {customer.currentDebt > 0 && (
               <span className="pos-kv-selected-cust-debt">
                 Nợ {customer.currentDebt.toLocaleString('vi-VN')}
+                {customer.debtCount > 0 ? ` (${customer.debtCount} đơn)` : ''}
               </span>
             )}
           </div>

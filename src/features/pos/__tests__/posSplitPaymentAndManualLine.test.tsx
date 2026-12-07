@@ -1,10 +1,13 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import '@testing-library/jest-dom/vitest';
 import { PosPaymentPanel } from '../components/PosPaymentPanel';
-import { PosCartTable } from '../components/PosCartTable';
+import { PosCartTable, validateManualCartItems } from '../components/PosCartTable';
+import { PosHeader } from '../components/PosHeader';
 import { PosReceiptModal } from '../components/PosReceiptModal';
-import type { CartItem, Customer, ReceiptData } from '../types/pos.types';
+import { collectReturnRecords } from '../api/posOrderApi';
+import type { CartItem, Customer, Product, ReceiptData } from '../types/pos.types';
 
 vi.mock('../../../stores/useAuthStore', () => ({
   useAuthStore: () => ({
@@ -22,9 +25,7 @@ const sampleCustomer: Customer = {
   name: 'Nguyễn Văn Hưng',
   phone: '0901234567',
   loyaltyPoints: 0,
-  membershipTier: 'Standard',
   debtCount: 0,
-  totalDebtPurchased: 0,
   currentDebt: 0,
 };
 
@@ -160,6 +161,356 @@ describe('PosCartTable — Manual Item Batch Expiry Field', () => {
 
     expect(screen.getByLabelText('Hạn sử dụng')).toHaveValue('2026-12-31');
   });
+
+  it('supports GRN-style inline quick search by name/SKU/barcode with unit expansion on manual line', () => {
+    const existingMilk: Product = {
+      id: 'prod-milk-1',
+      sku: 'AN-SUA-01',
+      barcode: '893000111222',
+      name: 'Sữa tươi Mộc Châu 900ml',
+      category: 'Sữa',
+      baseUnit: 'Chai',
+      basePrice: 39000,
+      costPrice: 30000,
+      quantityOnHand: 12,
+      hasBatches: true,
+      unitPrices: [
+        { unitId: 'u-chai', unitName: 'Chai', conversionRate: 1, price: 39000, isBaseUnit: true },
+        { unitId: 'u-thung', unitName: 'Thùng', conversionRate: 12, price: 450000, isBaseUnit: false, barcode: '893000111299' },
+      ],
+    };
+    const blankManual: CartItem = {
+      id: 'manual-2',
+      product: {
+        id: 'manual-2',
+        sku: '',
+        barcode: '',
+        name: '893000111299',
+        category: 'Khác',
+        baseUnit: 'Cái',
+        basePrice: 0,
+        costPrice: 0,
+        quantityOnHand: 9999,
+        hasBatches: false,
+      },
+      unit: 'Cái',
+      quantity: 1,
+      unitPrice: 0,
+      discountPerItem: 0,
+      discountType: 'vnd',
+      actualPrice: 0,
+      totalAmount: 0,
+    };
+    const onSelectManualProduct = vi.fn();
+
+    render(
+      <PosCartTable
+        cart={[blankManual]}
+        catalogProducts={[existingMilk]}
+        onUpdateQuantity={vi.fn()}
+        onRemoveItem={vi.fn()}
+        onSelectManualProduct={onSelectManualProduct}
+        orderNote=""
+        onOrderNoteChange={vi.fn()}
+      />
+    );
+
+    const quickSearchInput = screen.getByLabelText('Tìm nhanh sản phẩm theo tên, SKU hoặc mã vạch');
+    fireEvent.focus(quickSearchInput);
+    expect(screen.getByText('Chai')).toBeInTheDocument();
+    expect(screen.getByText('Thùng')).toBeInTheDocument();
+
+    // Quét barcode của ĐVT Thùng + nhấn Enter -> chọn đúng sản phẩm + đúng ĐVT Thùng
+    fireEvent.keyDown(quickSearchInput, { key: 'Enter' });
+    expect(onSelectManualProduct).toHaveBeenCalledWith(
+      'manual-2',
+      existingMilk,
+      expect.objectContaining({ unitId: 'u-thung', unitName: 'Thùng', conversionRate: 12, price: 450000 })
+    );
+
+    // Đồng thời ô quét/gõ Mã/Barcode vẫn hiển thị song song
+    expect(screen.getByLabelText('Mã hàng hoặc Barcode')).toBeInTheDocument();
+  });
+
+  it('requires both selling price and cost price (> 0) for quick-import manual lines and shows inline error', () => {
+    const manualMissingBoth: CartItem = {
+      id: 'manual-val-1',
+      product: {
+        id: 'manual-val-1',
+        sku: 'AN-RAU-01',
+        barcode: 'AN-RAU-01',
+        name: 'Cải ngọt hữu cơ VietGAP 500g',
+        category: 'Rau củ',
+        baseUnit: 'Túi',
+        basePrice: 0,
+        costPrice: 0,
+        quantityOnHand: 0,
+        hasBatches: false,
+      },
+      matchedProductId: 'prod-rau-1',
+      unit: 'Túi',
+      quantity: 2,
+      unitPrice: 0,
+      discountPerItem: 0,
+      discountType: 'vnd',
+      actualPrice: 0,
+      totalAmount: 0,
+    };
+
+    expect(validateManualCartItems([manualMissingBoth])).toContain('giá bán lớn hơn 0');
+    expect(
+      validateManualCartItems([{ ...manualMissingBoth, unitPrice: 22000, actualPrice: 22000, totalAmount: 44000 }])
+    ).toContain('giá vốn lớn hơn 0');
+    expect(
+      validateManualCartItems([
+        {
+          ...manualMissingBoth,
+          unitPrice: 22000,
+          actualPrice: 22000,
+          totalAmount: 44000,
+          product: { ...manualMissingBoth.product, costPrice: 14000 },
+        },
+      ])
+    ).toBeNull();
+
+    render(
+      <PosCartTable
+        cart={[manualMissingBoth]}
+        onUpdateQuantity={vi.fn()}
+        onRemoveItem={vi.fn()}
+        orderNote=""
+        onOrderNoteChange={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText('Bắt buộc nhập giá vốn và giá bán (> 0)')).toBeInTheDocument();
+  });
+
+  it('hides batch controls for existing non-batch products and provides existing-lot/new-lot picker with GRN validation for batch products', () => {
+    const existingNonBatchItem: CartItem = {
+      id: 'manual-existing-nobatch',
+      product: {
+        id: 'prod-nb-1',
+        sku: 'NB-01',
+        barcode: 'NB-01',
+        name: 'Nước suối không lô',
+        category: 'Đồ uống',
+        baseUnit: 'Chai',
+        basePrice: 8000,
+        costPrice: 4000,
+        quantityOnHand: 0,
+        hasBatches: false,
+      },
+      matchedProductId: 'prod-nb-1',
+      unit: 'Chai',
+      quantity: 2,
+      unitPrice: 8000,
+      discountPerItem: 0,
+      discountType: 'vnd',
+      actualPrice: 8000,
+      totalAmount: 16000,
+    };
+
+    const { unmount } = render(
+      <PosCartTable
+        cart={[existingNonBatchItem]}
+        onUpdateQuantity={vi.fn()}
+        onRemoveItem={vi.fn()}
+        orderNote=""
+        onOrderNoteChange={vi.fn()}
+      />
+    );
+
+    expect(screen.queryByText('Theo lô')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Chọn lô nhập nhanh')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Hạn sử dụng')).not.toBeInTheDocument();
+    unmount();
+
+    const existingBatchItem: CartItem = {
+      id: 'manual-existing-batch',
+      product: {
+        id: 'prod-b-1',
+        sku: 'B-01',
+        barcode: 'B-01',
+        name: 'Sữa tươi quản lý lô',
+        category: 'Sữa',
+        baseUnit: 'Hộp',
+        basePrice: 32000,
+        costPrice: 20000,
+        quantityOnHand: 5,
+        hasBatches: true,
+      },
+      matchedProductId: 'prod-b-1',
+      unit: 'Hộp',
+      quantity: 3,
+      unitPrice: 32000,
+      discountPerItem: 0,
+      discountType: 'vnd',
+      actualPrice: 32000,
+      totalAmount: 96000,
+      expiryDate: '',
+    };
+
+    // Validation giống Tạo phiếu nhập: thiếu HSD hoặc HSD quá khứ đều bị chặn; HSD hợp lệ thì pass
+    expect(validateManualCartItems([existingBatchItem])).toContain('quản lý theo lô');
+    expect(validateManualCartItems([{ ...existingBatchItem, expiryDate: '2020-01-01' }])).toContain('quá khứ');
+    expect(validateManualCartItems([{ ...existingBatchItem, expiryDate: '2099-12-31' }])).toBeNull();
+
+    const onUpdateManualItem = vi.fn();
+    render(
+      <PosCartTable
+        cart={[existingBatchItem]}
+        onUpdateQuantity={vi.fn()}
+        onRemoveItem={vi.fn()}
+        onUpdateManualItem={onUpdateManualItem}
+        manualProductBatchesById={{
+          'prod-b-1': [
+            {
+              batchId: 'lot-1',
+              batchCode: '20990615',
+              expiryDate: '2099-06-15',
+              quantityOnHand: 5,
+              reservedQty: 0,
+              availableQty: 5,
+              status: 'ACTIVE',
+            },
+            {
+              batchId: 'lot-expired',
+              batchCode: '20200101',
+              expiryDate: '2020-01-01',
+              quantityOnHand: 2,
+              reservedQty: 0,
+              availableQty: 2,
+              status: 'EXPIRED',
+            },
+          ],
+        }}
+        orderNote=""
+        onOrderNoteChange={vi.fn()}
+      />
+    );
+
+    // Không cho tắt checkbox Theo lô với SP đã có trong chi nhánh
+    expect(screen.queryByText('Theo lô')).not.toBeInTheDocument();
+    expect(screen.getByText('Bắt buộc chọn lô hoặc nhập HSD')).toBeInTheDocument();
+
+    // Mở dropdown chọn lô: chỉ hiển thị lô còn hạn và tùy chọn + Thêm lô mới
+    fireEvent.click(screen.getByRole('button', { name: 'Chọn lô nhập nhanh' }));
+    expect(screen.getByText(/20990615 · HSD 15\/06\/2099/)).toBeInTheDocument();
+    expect(screen.queryByText(/20200101/)).not.toBeInTheDocument();
+    expect(screen.getByText('+ Thêm lô mới')).toBeInTheDocument();
+
+    // Chọn lô có sẵn -> cập nhật expiryDate của lô đã chọn
+    fireEvent.click(screen.getByText(/20990615 · HSD 15\/06\/2099/));
+    expect(onUpdateManualItem).toHaveBeenCalledWith('manual-existing-batch', {
+      expiryDate: '2099-06-15',
+    });
+
+    // Chuyển sang "+ Thêm lô mới" -> hiện ô chọn Hạn sử dụng
+    fireEvent.click(screen.getByRole('button', { name: 'Chọn lô nhập nhanh' }));
+    fireEvent.click(screen.getByText('+ Thêm lô mới'));
+    expect(screen.getByLabelText('Hạn sử dụng')).toBeInTheDocument();
+  });
+
+  it('hides Chọn lô button on normal cart line when product hasBatches is false and shows it when true', () => {
+    const onOpenInventoryLookup = vi.fn();
+    const nonBatchCartItem: CartItem = {
+      id: 'prod-nb-1',
+      product: {
+        id: 'prod-nb-1',
+        sku: 'NB-01',
+        barcode: '111',
+        name: 'Khăn giấy không theo lô',
+        category: 'Tạp hóa',
+        baseUnit: 'Gói',
+        basePrice: 12000,
+        costPrice: 8000,
+        quantityOnHand: 20,
+        hasBatches: false,
+      },
+      quantity: 1,
+      unit: 'Gói',
+      unitPrice: 12000,
+      discountType: 'vnd',
+      discountPerItem: 0,
+      actualPrice: 12000,
+      totalAmount: 12000,
+    };
+    const batchCartItem: CartItem = {
+      ...nonBatchCartItem,
+      id: 'prod-b-1',
+      product: {
+        ...nonBatchCartItem.product,
+        id: 'prod-b-1',
+        sku: 'B-01',
+        name: 'Sữa tươi theo lô',
+        hasBatches: true,
+      },
+    };
+
+    render(
+      <PosCartTable
+        cart={[nonBatchCartItem, batchCartItem]}
+        onUpdateQuantity={vi.fn()}
+        onRemoveItem={vi.fn()}
+        onOpenInventoryLookup={onOpenInventoryLookup}
+        orderNote=""
+        onOrderNoteChange={vi.fn()}
+      />
+    );
+
+    const pickBatchBtns = screen.getAllByRole('button', { name: 'Chọn lô' });
+    expect(pickBatchBtns).toHaveLength(1);
+    fireEvent.click(pickBatchBtns[0]);
+    expect(onOpenInventoryLookup).toHaveBeenCalledWith(batchCartItem.product, 'prod-b-1');
+  });
+});
+
+describe('PosHeader — Multi-Unit Product Search Dropdown', () => {
+  it('lists all units of matching products and passes selected unit on click', () => {
+    const cocaProduct: Product = {
+      id: 'prod-coca',
+      sku: 'COCA-01',
+      barcode: '8935049500018',
+      name: 'Coca-Cola Lon 330ml',
+      category: 'Đồ uống',
+      baseUnit: 'Lon',
+      basePrice: 10000,
+      costPrice: 7000,
+      quantityOnHand: 48,
+      hasBatches: false,
+      unitPrices: [
+        { unitId: 'u-lon', unitName: 'Lon', conversionRate: 1, price: 10000, isBaseUnit: true },
+        { unitId: 'u-thung', unitName: 'Thùng', conversionRate: 24, price: 220000, isBaseUnit: false, barcode: '8935049500099' },
+      ],
+    };
+    const onSelectProduct = vi.fn();
+    const onSearchChange = vi.fn();
+
+    render(
+      <MemoryRouter>
+        <PosHeader
+          searchQuery="Coca"
+          onSearchChange={onSearchChange}
+          products={[cocaProduct]}
+          onSelectProduct={onSelectProduct}
+        />
+      </MemoryRouter>
+    );
+
+    const input = screen.getByPlaceholderText('Tìm hàng hóa');
+    fireEvent.focus(input);
+
+    expect(screen.getByText('10.000')).toBeInTheDocument();
+    expect(screen.getByText('220.000')).toBeInTheDocument();
+    expect(screen.getByText('Thùng (×24)')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Thùng (×24)'));
+    expect(onSelectProduct).toHaveBeenCalledWith(
+      cocaProduct,
+      expect.objectContaining({ unitId: 'u-thung', unitName: 'Thùng', conversionRate: 24, price: 220000 })
+    );
+  });
 });
 
 describe('PosReceiptModal — Partial Credit Prepayment & Customer Spacing (R18-BUG-02)', () => {
@@ -235,5 +586,26 @@ describe('PosReceiptModal — Partial Credit Prepayment & Customer Spacing (R18-
 
     printSpy.mockRestore();
     fetchSpy.mockRestore();
+  });
+});
+
+describe('collectReturnRecords — vi-VN Amount Separator Normalization (R19-BUG-04)', () => {
+  it('normalizes comma-formatted returned item amounts from legacy backend notes to vi-VN dot format', () => {
+    const grouped = collectReturnRecords([
+      {
+        id: 'dt-1',
+        orderCode: 'DT261207182552390',
+        orderDate: '2026-12-07T18:25:52Z',
+        paymentMethod: 'CASH',
+        totalAmount: 10000,
+        note: "Đổi/Trả từ đơn 'HD261207175848482'. Tiền hàng trả: 4,475 đ. Tiền hàng mới: 10,000 đ. Chênh lệch: 5,525 đ. [HÀNG TRẢ: Mì Hảo Hảo x 1 Gói (Nhập lại kho) - 4,475 đ] [LÝ DO: EXCHANGE]",
+        items: [],
+      },
+    ]);
+
+    const rec = grouped['HD261207175848482']?.[0];
+    expect(rec).toBeDefined();
+    expect(rec?.returnedAmount).toBe(4475);
+    expect(rec?.returnedItems[0]?.amountText).toBe('4.475 đ');
   });
 });

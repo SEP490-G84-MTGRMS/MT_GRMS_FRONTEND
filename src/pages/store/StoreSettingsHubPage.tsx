@@ -39,6 +39,7 @@ const VALID_TABS: StoreHubTabKey[] = [
   "finance-accounts",
 ];
 
+/** Trung tâm Cài đặt cửa hàng: quản lý thông tin cửa hàng, chi nhánh, gói dịch vụ, ví và tài khoản ngân hàng/SePay. */
 export const StoreSettingsHubPage: FC = () => {
   const navigate = useNavigate();
   const queryClient = useContext(QueryClientContext);
@@ -84,12 +85,14 @@ export const StoreSettingsHubPage: FC = () => {
     (currentPlanCode.includes("STANDARD") || currentPlanCode.includes("THƯỜNG"));
   const isProPlan = !isEligibleNoPlan && currentPlanCode.includes("PRO");
 
-  const refreshStoreAndTrialStatus = async () => {
+  /** Tải lại thông tin cửa hàng và trạng thái gói dùng thử từ Backend. */
+  const refreshStoreAndTrialStatus = async (isCancelled?: () => boolean) => {
     try {
       const [infoRes, trialRes] = await Promise.allSettled([
         storeApi.getStoreInfo(),
         storeApi.getTrialStatus(),
       ]);
+      if (isCancelled?.()) return;
       if (infoRes.status === "fulfilled" && infoRes.value.success && infoRes.value.data) {
         setStoreInfo((prev) =>
           mapBackendStoreToFrontend(infoRes.value.data, prev.walletBalance),
@@ -103,20 +106,12 @@ export const StoreSettingsHubPage: FC = () => {
     }
   };
 
-  // Load real store info + trial onboarding status from Backend API
+  // Tải thông tin cửa hàng và trạng thái gói dùng thử khi vào trang
   useEffect(() => {
     if (isAccountProfileRedirect) return;
-    let active = true;
-    Promise.allSettled([storeApi.getStoreInfo(), storeApi.getTrialStatus()]).then(([infoRes, trialRes]) => {
-      if (!active) return;
-      if (infoRes.status === "fulfilled" && infoRes.value.success && infoRes.value.data) {
-        setStoreInfo((prev) => mapBackendStoreToFrontend(infoRes.value.data, prev.walletBalance));
-      }
-      if (trialRes.status === "fulfilled" && trialRes.value.success && trialRes.value.data) {
-        setTrialStatus(trialRes.value.data);
-      }
-    });
-    return () => { active = false; };
+    let cancelled = false;
+    void refreshStoreAndTrialStatus(() => cancelled);
+    return () => { cancelled = true; };
   }, [isAccountProfileRedirect]);
 
   useEffect(() => {
@@ -225,11 +220,13 @@ export const StoreSettingsHubPage: FC = () => {
 
       {/* 2. Không gian làm việc chính bên phải */}
       <div className="store-hub-main">
-        {/* Top Status Bar */}
-        <StoreTopStatusBar
-          storeInfo={effectiveStoreInfo}
-          onNavigateBranches={() => handleSelectTab("branches")}
-        />
+        {/* Top Status Bar — ẩn trên tab Tài khoản & Két quỹ để giao diện thoáng, tập trung */}
+        {activeTab !== "finance-accounts" && (
+          <StoreTopStatusBar
+            storeInfo={effectiveStoreInfo}
+            onNavigateBranches={() => handleSelectTab("branches")}
+          />
+        )}
 
         {/* Tab 0: Thông tin gian hàng */}
         {activeTab === "store-info" && (
@@ -308,6 +305,7 @@ export const StoreSettingsHubPage: FC = () => {
           </div>
         )}
 
+        {/* Tab: Tài khoản ngân hàng & Két quỹ */}
         {activeTab === "finance-accounts" && <FinanceAccountsSettingsPage />}
       </div>
 
@@ -356,5 +354,3 @@ export const StoreSettingsHubPage: FC = () => {
     </div>
   );
 };
-
-export default StoreSettingsHubPage;
