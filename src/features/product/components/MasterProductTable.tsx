@@ -466,40 +466,55 @@ export const MasterProductTable: FC<MasterProductTableProps> = ({
                       </span>
                     </td>
                     <td style={{ padding: '6px 4px', verticalAlign: 'middle', borderBottom: '1px solid #f1f5f9' }}>
-                      <select
-                        value={activeUnit.name}
-                        title={activeUnit.name}
-                        aria-label={`Đơn vị tính ${p.productName}`}
-                        onChange={(e) =>
-                          setSelectedUnitByProduct((prev) => ({
-                            ...prev,
-                            [p.id]: e.target.value,
-                          }))
-                        }
-                        style={{
-                          width: '100%',
-                          maxWidth: 96,
-                          height: 26,
-                          padding: '0 6px',
-                          borderRadius: 6,
-                          border: '1px solid #DBE9FE',
-                          backgroundColor: '#F7FAFF',
-                          color: '#003D99',
-                          fontSize: 11,
-                          fontWeight: 600,
-                          cursor: 'pointer',
-                          outline: 'none',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          whiteSpace: 'nowrap',
-                        }}
-                      >
-                        {unitOptions.map((u) => (
-                          <option key={u.name} value={u.name}>
-                            {u.name}
-                          </option>
-                        ))}
-                      </select>
+                      {unitOptions.length > 1 ? (
+                        <select
+                          value={activeUnit.name}
+                          title={activeUnit.name}
+                          aria-label={`Đơn vị tính ${p.productName}`}
+                          onChange={(e) =>
+                            setSelectedUnitByProduct((prev) => ({
+                              ...prev,
+                              [p.id]: e.target.value,
+                            }))
+                          }
+                          style={{
+                            width: '100%',
+                            maxWidth: 96,
+                            height: 26,
+                            padding: '0 6px',
+                            borderRadius: 6,
+                            border: '1px solid #cbd5e1',
+                            backgroundColor: '#ffffff',
+                            color: '#0f172a',
+                            fontSize: 11.5,
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                            outline: 'none',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {unitOptions.map((u) => (
+                            <option key={u.name} value={u.name}>
+                              {u.name}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <span
+                          title={activeUnit.name}
+                          style={{
+                            ...cellTextStyle,
+                            fontSize: 11.5,
+                            fontWeight: 600,
+                            color: '#334155',
+                            paddingLeft: 4,
+                          }}
+                        >
+                          {activeUnit.name}
+                        </span>
+                      )}
                     </td>
                     <td
                       style={{

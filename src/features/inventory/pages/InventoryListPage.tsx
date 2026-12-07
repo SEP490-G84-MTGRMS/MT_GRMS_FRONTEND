@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import type { FC } from 'react';
-import { Boxes, Download, Printer, Loader2, Truck } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Boxes, ClipboardList, Download, Printer, Loader2, Truck } from 'lucide-react';
 import { useBranchScope } from '../../../hooks/useBranchScope';
 import type { InventoryFilterState, InventoryItem } from '../types/inventory.types';
 import { DEFAULT_INVENTORY_FILTERS } from '../types/inventory.types';
@@ -33,7 +34,9 @@ function resolveUniqueBranchId(
 }
 
 export const InventoryListPage: FC = () => {
-  const { isBranchLocked, lockedBranchId, scopedBranchId } = useBranchScope();
+  const navigate = useNavigate();
+  const { isEmployee, isBranchLocked, lockedBranchId, scopedBranchId } = useBranchScope();
+  const stocktakePath = isEmployee ? '/employee/stocktakes' : '/store-owner/stocktakes';
   const lockedBranch = lockedBranchId;
   const [drawerItem, setDrawerItem] = useState<InventoryItem | null>(null);
 
@@ -291,6 +294,16 @@ export const InventoryListPage: FC = () => {
         </div>
 
         <div className="so-list-header-actions">
+          <button
+            type="button"
+            className="po-btn po-btn-primary"
+            onClick={() => navigate(stocktakePath)}
+            style={{ borderRadius: 8 }}
+            title="Chuyển sang màn hình phiếu kiểm kê hàng hóa"
+          >
+            <ClipboardList size={14} />
+            <span>Kiểm kê kho</span>
+          </button>
           {canUseSupplierVisit && (
             <button
               type="button"
@@ -299,7 +312,7 @@ export const InventoryListPage: FC = () => {
                 void refreshVisitEligibility();
                 setIsVisitModalOpen(true);
               }}
-              style={{ background: '#0f766e', color: '#ffffff', border: 'none' }}
+              style={{ background: '#0f766e', color: '#ffffff', border: 'none', borderRadius: 8 }}
               title="Nhập bổ sung & đổi hàng cận hạn trực tiếp khi Sales NCC ghé cửa hàng"
             >
               <Truck size={14} />
@@ -310,6 +323,7 @@ export const InventoryListPage: FC = () => {
             type="button"
             className="po-btn po-btn-secondary"
             onClick={handleExportExcel}
+            style={{ borderRadius: 8 }}
             title="Xuất bảng tồn kho ra Excel"
           >
             <Download size={14} />
@@ -319,6 +333,7 @@ export const InventoryListPage: FC = () => {
             type="button"
             className="po-btn po-btn-secondary"
             onClick={handlePrint}
+            style={{ borderRadius: 8 }}
             title="In báo cáo tồn kho A4"
           >
             <Printer size={14} />

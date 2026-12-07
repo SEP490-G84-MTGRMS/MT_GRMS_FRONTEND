@@ -7,6 +7,18 @@ import type {
   CreateStocktakePayload,
 } from '../types/stocktake.types';
 
+const toApiDateOnly = (isoOrDate?: string | null): string | null => {
+  if (!isoOrDate) return null;
+  const trimmed = isoOrDate.trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(trimmed)) {
+    return trimmed.slice(0, 10);
+  }
+  const d = new Date(trimmed);
+  if (Number.isNaN(d.getTime())) return null;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
+
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const mapLineDto = (dto: any): StocktakeLine => {
   const systemQty = Number(dto.systemQty ?? 0);
@@ -130,6 +142,8 @@ export const stocktakeApi = {
         actualQty: l.actualQty,
         note: l.note || null,
         expectedSystemQty: l.systemQty,
+        batchCode: l.batchCode || null,
+        expiryDate: toApiDateOnly(l.expiryDate),
       })),
       completeImmediately: payload.completeImmediately,
       createdByName: payload.createdByName || null,
@@ -153,6 +167,8 @@ export const stocktakeApi = {
         actualQty: l.actualQty,
         note: l.note || null,
         expectedSystemQty: l.systemQty,
+        batchCode: l.batchCode || null,
+        expiryDate: toApiDateOnly(l.expiryDate),
       })),
       completeImmediately: payload.completeImmediately,
     };

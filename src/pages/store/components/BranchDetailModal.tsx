@@ -1,14 +1,6 @@
 // src/pages/store/components/BranchDetailModal.tsx
 import { useState, useEffect, type FC, type FormEvent } from "react";
-import {
-  AlertTriangle,
-  Clock,
-  Loader2,
-  Package,
-  Save,
-  Users,
-  X,
-} from "lucide-react";
+import { Loader2, X } from "lucide-react";
 import { AdminToast } from "../../../features/admin/components/common/AdminToast";
 import {
   branchManagementApi,
@@ -38,9 +30,6 @@ export const BranchDetailModal: FC<BranchDetailModalProps> = ({
   const [address, setAddress] = useState<string>(branch.address || "");
   const [phone, setPhone] = useState<string>(branch.phone || "");
   const [email, setEmail] = useState<string>(branch.email || "");
-  const [managerName, setManagerName] = useState<string>(
-    branch.managerName || "",
-  );
   const [headquarterSelected, setIsHeadquarter] = useState<boolean>(
     Boolean(branch.isHeadquarter),
   );
@@ -68,7 +57,6 @@ export const BranchDetailModal: FC<BranchDetailModalProps> = ({
           setAddress(d.address || branch.address);
           setPhone(d.phone || branch.phone || "");
           setEmail(d.email || branch.email || "");
-          setManagerName(d.managerName || branch.managerName || "");
           setIsHeadquarter(Boolean(d.isHeadquarter ?? branch.isHeadquarter));
         } else if (isMounted) {
           // Fallback an toàn nếu API detail trả dữ liệu khác
@@ -76,7 +64,6 @@ export const BranchDetailModal: FC<BranchDetailModalProps> = ({
           setAddress(branch.address || "");
           setPhone(branch.phone || "");
           setEmail(branch.email || "");
-          setManagerName(branch.managerName || "");
           setIsHeadquarter(Boolean(branch.isHeadquarter));
         }
       } catch (err) {
@@ -87,7 +74,6 @@ export const BranchDetailModal: FC<BranchDetailModalProps> = ({
           setAddress(branch.address || "");
           setPhone(branch.phone || "");
           setEmail(branch.email || "");
-          setManagerName(branch.managerName || "");
           setIsHeadquarter(Boolean(branch.isHeadquarter));
         }
       } finally {
@@ -108,7 +94,7 @@ export const BranchDetailModal: FC<BranchDetailModalProps> = ({
     const trimmedAddress = address.trim();
     const hotline = phone.trim();
     const contactEmail = email.trim();
-    const trimmedManager = managerName.trim();
+    const existingManager = (detail?.managerName || branch.managerName || "").trim();
 
     if (trimmedName.length < 2) {
       setIsNameInvalid(true);
@@ -144,11 +130,6 @@ export const BranchDetailModal: FC<BranchDetailModalProps> = ({
       return;
     }
 
-    if (trimmedManager.length > 150) {
-      setErrorMessage("Tên quản lý không được vượt quá 150 ký tự.");
-      return;
-    }
-
     setIsSaving(true);
     setErrorMessage(null);
     setSaveSuccess(false);
@@ -159,7 +140,7 @@ export const BranchDetailModal: FC<BranchDetailModalProps> = ({
         address: trimmedAddress || undefined,
         phone: hotline || undefined,
         email: contactEmail || undefined,
-        managerName: trimmedManager || undefined,
+        managerName: existingManager || undefined,
         isHeadquarter,
       };
 
@@ -175,7 +156,6 @@ export const BranchDetailModal: FC<BranchDetailModalProps> = ({
             address: address.trim(),
             phone: phone.trim(),
             email: email.trim(),
-            managerName: managerName.trim(),
             isHeadquarter,
           });
         }
@@ -222,37 +202,6 @@ export const BranchDetailModal: FC<BranchDetailModalProps> = ({
 
   const isActive = (detail?.status || branch.status).toLowerCase() === "active";
 
-  const stats = [
-    {
-      label: "Sản phẩm kinh doanh",
-      value: detail?.totalProducts ?? 0,
-      unit: "SKU",
-      note: `Tổng tồn kho: ${(detail?.totalStock ?? 0).toLocaleString("vi-VN")} SOH`,
-      icon: Package,
-    },
-    {
-      label: "Cảnh báo thiếu hàng",
-      value: detail?.lowStockCount ?? 0,
-      unit: "mặt hàng",
-      note: detail?.lowStockCount ? "Cần nhập hàng bổ sung" : "Tồn kho ổn định",
-      icon: AlertTriangle,
-    },
-    {
-      label: "Nhân sự chi nhánh",
-      value: detail?.totalEmployees ?? 0,
-      unit: "nhân viên",
-      note: `${detail?.activeEmployees ?? 0} đang làm việc`,
-      icon: Users,
-    },
-    {
-      label: "Đơn hàng và giao dịch",
-      value: detail?.pendingOrdersCount ?? branch.pendingOrdersCount ?? 0,
-      unit: "đơn chờ",
-      note: `Gần nhất: ${formatDate(detail?.lastOrderDate || branch.lastOrderDate)}`,
-      icon: Clock,
-    },
-  ];
-
   return (
     <div
       className="store-modal-backdrop"
@@ -297,7 +246,22 @@ export const BranchDetailModal: FC<BranchDetailModalProps> = ({
           ) : (
             <>
               <section aria-labelledby="branch-detail-info">
-                <h3 id="branch-detail-info">Thông tin chi nhánh</h3>
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 12,
+                    marginBottom: 12,
+                  }}
+                >
+                  <h3 id="branch-detail-info" style={{ margin: 0 }}>
+                    Thông tin chi nhánh
+                  </h3>
+                  <p className="branch-detail-created" style={{ margin: 0 }}>
+                    Ngày tạo: {formatDate(detail?.createdAt || branch.createdAt)}
+                  </p>
+                </div>
                 <div className="branch-detail-fields">
                   <label>
                     <span>
@@ -367,14 +331,6 @@ export const BranchDetailModal: FC<BranchDetailModalProps> = ({
                       }}
                     />
                   </label>
-                  <label>
-                    <span>Quản lý phụ trách</span>
-                    <input
-                      value={managerName}
-                      maxLength={150}
-                      onChange={(event) => setManagerName(event.target.value)}
-                    />
-                  </label>
                   <label className="branch-detail-headquarter">
                     <input
                       type="checkbox"
@@ -389,27 +345,6 @@ export const BranchDetailModal: FC<BranchDetailModalProps> = ({
                       : "Đặt làm trụ sở chính"}
                   </label>
                 </div>
-                <p className="branch-detail-created">
-                  Ngày tạo: {formatDate(detail?.createdAt || branch.createdAt)}
-                </p>
-              </section>
-
-              <section aria-labelledby="branch-detail-stats">
-                <h3 id="branch-detail-stats">Thông số hoạt động</h3>
-                <dl className="branch-detail-stats">
-                  {stats.map(({ label, value, unit, note, icon: Icon }) => (
-                    <div key={label}>
-                      <dt>
-                        <Icon size={16} aria-hidden="true" />
-                        {label}
-                      </dt>
-                      <dd>
-                        <strong>{value.toLocaleString("vi-VN")}</strong> {unit}
-                      </dd>
-                      <dd>{note}</dd>
-                    </div>
-                  ))}
-                </dl>
               </section>
             </>
           )}
@@ -429,11 +364,6 @@ export const BranchDetailModal: FC<BranchDetailModalProps> = ({
             type="submit"
             disabled={isLoading || isSaving}
           >
-            {isSaving ? (
-              <Loader2 size={15} className="animate-spin" aria-hidden="true" />
-            ) : (
-              <Save size={15} aria-hidden="true" />
-            )}
             {isSaving ? "Đang lưu..." : "Lưu thay đổi"}
           </button>
         </footer>

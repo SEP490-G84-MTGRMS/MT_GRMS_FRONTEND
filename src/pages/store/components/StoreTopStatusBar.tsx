@@ -68,7 +68,7 @@ export const StoreTopStatusBar: FC<StoreTopStatusBarProps> = ({
               display: 'inline-flex',
               alignItems: 'center',
               padding: '3px 12px',
-              borderRadius: 9999,
+              borderRadius: 6,
               fontSize: 12.5,
               fontWeight: 700,
               fontFamily: 'var(--font-mono)',

@@ -54,7 +54,7 @@ export const OrderHistoryTab: FC = () => {
             alignItems: 'center',
             gap: 6,
             padding: '6px 14px',
-            borderRadius: 'var(--radius-pill)',
+            borderRadius: 8,
             border: '1px solid #CBD5E1',
             backgroundColor: '#FFFFFF',
             color: '#475569',
@@ -100,15 +100,14 @@ export const OrderHistoryTab: FC = () => {
                 <th className="so-list-th" style={{ position: 'sticky', top: 0, zIndex: 10 }}>Gói dịch vụ</th>
                 <th className="so-list-th" style={{ width: 200, textAlign: 'center', position: 'sticky', top: 0, zIndex: 10 }}>Thời gian hiệu lực</th>
                 <th className="so-list-th" style={{ width: 140, textAlign: 'right', position: 'sticky', top: 0, zIndex: 10 }}>Giá trị (VNĐ)</th>
-                <th className="so-list-th" style={{ width: 130, textAlign: 'center', position: 'sticky', top: 0, zIndex: 10 }}>Phương thức</th>
-                <th className="so-list-th" style={{ width: 135, textAlign: 'center', position: 'sticky', top: 0, zIndex: 10 }}>Trạng thái</th>
-                <th className="so-list-th" style={{ width: 100, textAlign: 'center', position: 'sticky', top: 0, zIndex: 10 }}>Chứng từ</th>
+                <th className="so-list-th" style={{ width: 140, textAlign: 'center', position: 'sticky', top: 0, zIndex: 10 }}>Trạng thái</th>
+                <th className="so-list-th" style={{ width: 120, textAlign: 'center', position: 'sticky', top: 0, zIndex: 10 }}>Chứng từ</th>
               </tr>
             </thead>
             <tbody>
               {isLoading ? (
                 <tr>
-                  <td colSpan={8} style={{ padding: '36px', textAlign: 'center', color: '#64748B' }}>
+                  <td colSpan={7} style={{ padding: '36px', textAlign: 'center', color: '#64748B' }}>
                     <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
                       <RefreshCw size={16} className="animate-spin" />
                       <span>Đang tải lịch sử giao dịch từ hệ thống...</span>
@@ -117,7 +116,7 @@ export const OrderHistoryTab: FC = () => {
                 </tr>
               ) : pagedOrders.length === 0 ? (
                 <tr>
-                  <td colSpan={8} style={{ padding: '48px', textAlign: 'center', color: '#94A3B8' }}>
+                  <td colSpan={7} style={{ padding: '48px', textAlign: 'center', color: '#94A3B8' }}>
                     <FileText size={36} color="#CBD5E1" style={{ margin: '0 auto 10px auto', display: 'block' }} />
                     <p style={{ margin: 0, fontWeight: 600, fontSize: 14 }}>Chưa có lịch sử giao dịch gói cước nào</p>
                   </td>
@@ -145,9 +144,6 @@ export const OrderHistoryTab: FC = () => {
                           ? `${new Intl.NumberFormat('vi-VN').format(ord.totalAmount)} đ`
                           : '0 đ (Miễn phí)'}
                       </td>
-                      <td className="so-list-td" style={{ textAlign: 'center', color: '#475569', fontSize: 12.5 }}>
-                        {ord.paymentMethod}
-                      </td>
                       <td className="so-list-td" style={{ textAlign: 'center' }}>
                         <span
                           style={{
@@ -155,7 +151,7 @@ export const OrderHistoryTab: FC = () => {
                             alignItems: 'center',
                             justifyContent: 'center',
                             padding: '3px 10px',
-                            borderRadius: 9999,
+                            borderRadius: 6,
                             fontSize: 11.5,
                             fontWeight: 600,
                             backgroundColor: isActive ? '#f0fdf4' : '#f8fafc',
@@ -174,14 +170,15 @@ export const OrderHistoryTab: FC = () => {
                             display: 'inline-flex',
                             alignItems: 'center',
                             gap: 4,
-                            padding: '3px 10px',
-                            borderRadius: 6,
+                            padding: '4px 10px',
+                            borderRadius: 8,
                             border: '1px solid #cbd5e1',
                             backgroundColor: '#FFFFFF',
                             color: '#475569',
                             fontSize: 12,
                             fontWeight: 600,
                             cursor: 'pointer',
+                            whiteSpace: 'nowrap',
                           }}
                           title="Tải biên nhận điện tử"
                           onClick={() => {

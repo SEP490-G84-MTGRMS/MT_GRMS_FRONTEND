@@ -1,0 +1,130 @@
+// @vitest-environment jsdom
+import '@testing-library/jest-dom';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { MasterProductTable } from '../components/MasterProductTable';
+import { ProductFormModal } from '../components/ProductFormModal';
+import type { Product } from '../types/product.types';
+
+const makeProduct = (overrides: Partial<Product> = {}): Product => ({
+  id: 'prod-1',
+  productCode: 'SP-001',
+  productName: 'Sữa tươi 1 lít',
+  categoryId: 'cat-1',
+  categoryName: 'Sữa',
+  baseUnit: 'Hộp',
+  sellingPrice: 30000,
+  costPrice: 20000,
+  status: 'Active',
+  hasBatches: true,
+  nearExpiryThresholdDays: 30,
+  ...overrides,
+});
+
+describe('Product unit select, price=0, and initial lot expiry validation', () => {
+  it('MasterProductTable hiển thị text tĩnh khi chỉ có 1 ĐVT và chỉ hiện select khi có từ 2 ĐVT trở lên', () => {
+    const singleUnitProduct = makeProduct({
+      id: 'p-1',
+      productName: 'Sữa tươi 1 lít',
+      baseUnit: 'Hộp',
+      uomConversions: [],
+    });
+    const multiUnitProduct = makeProduct({
+      id: 'p-2',
+      productCode: 'SP-002',
+      productName: 'Nước ngọt',
+      baseUnit: 'Lon',
+      uomConversions: [
+        { id: 'u-1', unitName: 'Thùng', conversionRate: 24, price: 200000, barcode: '', productCode: 'SP-002' },
+      ],
+    });
+
+    render(
+      <MasterProductTable
+        products={[singleUnitProduct, multiUnitProduct]}
+        totalItems={2}
+        pageIndex={1}
+        pageSize={20}
+        onPageChange={vi.fn()}
+        onPageSizeChange={vi.fn()}
+      />
+    );
+
+    expect(screen.queryByRole('combobox', { name: 'Đơn vị tính Sữa tươi 1 lít' })).not.toBeInTheDocument();
+    expect(screen.getByText('Hộp')).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Đơn vị tính Nước ngọt' })).toBeInTheDocument();
+  });
+
+  it('ProductFormModal mở date picker khi click, chặn HSD < hiện tại, chặn trùng HSD và cho phép giá bán = 0', async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    const { container } = render(
+      <ProductFormModal
+        isOpen={true}
+        onClose={vi.fn()}
+        onSave={onSave}
+        categories={[{ id: 'cat-1', name: 'Sữa', code: 'SUA' } as never]}
+        userRole="StoreOwner"
+      />
+    );
+
+    // Điền tên sản phẩm, đơn vị cơ bản (nhóm hàng đầu tiên tự chọn; giá bán giữ nguyên = 0)
+    fireEvent.change(screen.getByPlaceholderText('Nhập tên sản phẩm (Bắt buộc)'), {
+      target: { value: 'Sữa kiểm thử' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('Hộp, Lốc, Thùng...'), {
+      target: { value: 'Hộp' },
+    });
+
+    // Bật Quản lý theo lô & hạn sử dụng (FEFO)
+    fireEvent.click(screen.getByRole('switch', { name: /Quản lý theo lô & hạn sử dụng/i }));
+
+    const dateInputs = () =>
+      Array.from(container.querySelectorAll('input[type="date"]')) as HTMLInputElement[];
+    const qtyInputs = () =>
+      Array.from(container.querySelectorAll('input[type="number"]')) as HTMLInputElement[];
+
+    // Click vào ô date gọi showPicker()
+    const firstDate = dateInputs()[0];
+    const showPickerSpy = vi.fn();
+    (firstDate as HTMLInputElement & { showPicker?: () => void }).showPicker = showPickerSpy;
+    fireEvent.click(firstDate);
+    expect(showPickerSpy).toHaveBeenCalledTimes(1);
+    expect(firstDate.min).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+
+    // Chọn HSD trong quá khứ -> báo lỗi ngay lập tức
+    fireEvent.change(firstDate, { target: { value: '2020-01-01' } });
+    expect(
+      screen.getByText(/hạn sử dụng không được nhỏ hơn ngày hiện tại/i)
+    ).toBeInTheDocument();
+
+    // Đổi sang HSD hợp lệ trong tương lai + nhập số lượng -> thêm lô 2
+    fireEvent.change(firstDate, { target: { value: '2099-11-11' } });
+    fireEvent.change(qtyInputs()[0], { target: { value: '10' } });
+    fireEvent.click(screen.getByRole('button', { name: /Thêm lô/i }));
+
+    expect(dateInputs()).toHaveLength(2);
+
+    // Chọn trùng HSD 2099-11-11 ở Lô 2 -> báo lỗi trùng HSD
+    fireEvent.change(dateInputs()[1], { target: { value: '2099-11-11' } });
+    expect(
+      screen.getByText(/không được chọn trùng hạn sử dụng đã tạo ở trên/i)
+    ).toBeInTheDocument();
+
+    // Sửa Lô 2 sang HSD khác hợp lệ & lưu với giá bán = 0
+    fireEvent.change(dateInputs()[1], { target: { value: '2099-12-12' } });
+    fireEvent.change(qtyInputs()[1], { target: { value: '5' } });
+
+    fireEvent.click(screen.getByRole('button', { name: /^Lưu$/i }));
+    await waitFor(() => {
+      expect(onSave).toHaveBeenCalledTimes(1);
+    });
+    expect(onSave.mock.calls[0][0]).toMatchObject({
+      productName: 'Sữa kiểm thử',
+      sellingPrice: 0,
+      initialLots: [
+        { expiryDate: '2099-11-11', quantity: 10 },
+        { expiryDate: '2099-12-12', quantity: 5 },
+      ],
+    });
+  });
+});

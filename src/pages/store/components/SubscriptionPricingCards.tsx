@@ -1,10 +1,6 @@
 // src/pages/store/components/SubscriptionPricingCards.tsx
 import { useState, useEffect, type FC } from "react";
-import {
-  Check,
-  AlertCircle,
-  RefreshCw,
-} from "lucide-react";
+import { Check, AlertCircle, RefreshCw } from "lucide-react";
 import { type SubscriptionPlanItem } from "../storeData";
 import { storeApi, type BackendPricingPlanResponse } from "../api/storeApi";
 
@@ -13,7 +9,13 @@ interface SubscriptionPricingCardsProps {
   currentPlanName?: string;
   onBuyStaffAddon?: () => void;
   hasStaffAddon?: boolean;
-  trialState?: 'ELIGIBLE' | 'ACTIVE' | 'EXPIRED' | 'PAID' | 'REVIEW_REQUIRED' | null;
+  trialState?:
+    | "ELIGIBLE"
+    | "ACTIVE"
+    | "EXPIRED"
+    | "PAID"
+    | "REVIEW_REQUIRED"
+    | null;
 }
 
 function buildDynamicPlanFeatures(
@@ -25,7 +27,7 @@ function buildDynamicPlanFeatures(
     return [
       "1 tài khoản chủ cửa hàng quản trị",
       "Mở khóa sẵn Quản lý nhân viên (Trải nghiệm)",
-      "Quản lý tồn kho theo Lô & Hạn sử dụng FEFO 3 mức màu",
+      "Quản lý tồn kho theo Lô & Hạn ",
       "Quy đổi Thùng sang Lon 1 chạm",
       "Quét mã vạch bán hàng & kiểm kho",
       "Giải pháp thanh toán Napas VietQR tự động",
@@ -49,9 +51,9 @@ function buildDynamicPlanFeatures(
     }
 
     if (q.maxEmployees === -1 || q.maxEmployees >= 100) {
-      items.push("Đã bao gồm Quản lý nhân viên (Không giới hạn tài khoản)");
+      items.push("Đã bao gồm Quản lý nhân viên");
     } else if (q.maxEmployees === 1 && code === "STANDARD") {
-      items.push("1 tài khoản chủ cửa hàng (Tùy chọn mua thêm Quản lý nhân viên +30k/tháng)");
+      items.push("1 tài khoản chủ cửa hàng");
     } else if (q.maxEmployees > 0) {
       items.push(`Tối đa ${q.maxEmployees} tài khoản nhân sự`);
     }
@@ -63,12 +65,14 @@ function buildDynamicPlanFeatures(
 
   const f = backend.features;
   if (f) {
-    if (f.fefoExpiryAlert) items.push("Quản lý tồn kho theo Lô & Hạn sử dụng FEFO 3 mức màu");
-    if (f.multiUnitConversion) items.push("Quy đổi đơn vị tính Thùng - Lốc - Lon 1 chạm");
+    if (f.fefoExpiryAlert) items.push("Quản lý tồn kho theo Lô & Hạn ");
+    if (f.multiUnitConversion)
+      items.push("Quy đổi đơn vị tính Thùng - Lốc - Lon 1 chạm");
     if (f.barcodeScanning) items.push("Quét mã vạch bán hàng & kiểm kho");
     if (f.vietQrDynamic) items.push("Thanh toán Napas VietQR động tự động");
     if (f.debtZaloBook) items.push("Sổ nợ khách hàng & đối soát nhắc nợ Zalo");
-    if (f.financialReporting) items.push("Báo cáo doanh thu & lãi lỗ P&L chuyên sâu");
+    if (f.financialReporting)
+      items.push("Báo cáo doanh thu & lãi lỗ P&L chuyên sâu");
   }
 
   if (items.length === 0) {
@@ -96,7 +100,9 @@ export const mapBackendPlanToCardItem = (
         : code;
 
   const name = backend.name?.trim() || fallbackName;
-  const monthlyPrice = isTrial ? 0 : Math.max(0, Number(backend.monthlyPrice) || 0);
+  const monthlyPrice = isTrial
+    ? 0
+    : Math.max(0, Number(backend.monthlyPrice) || 0);
   const yearlyPrice = isTrial
     ? 0
     : Math.max(0, Number(backend.yearlyPrice) || monthlyPrice * 12);
@@ -176,7 +182,9 @@ export const SubscriptionPricingCards: FC<SubscriptionPricingCardsProps> = ({
             const codeB = (b.code || b.id || "").toUpperCase();
             if (codeA === "TRIAL" && codeB !== "TRIAL") return -1;
             if (codeB === "TRIAL" && codeA !== "TRIAL") return 1;
-            return (Number(a.monthlyPrice) || 0) - (Number(b.monthlyPrice) || 0);
+            return (
+              (Number(a.monthlyPrice) || 0) - (Number(b.monthlyPrice) || 0)
+            );
           });
 
           const mappedPlans = activeData.map((backendPlan, idx) =>
@@ -194,7 +202,9 @@ export const SubscriptionPricingCards: FC<SubscriptionPricingCardsProps> = ({
     } catch (err: unknown) {
       console.warn("Không thể kết nối API gói cước:", err);
       setPlans([]);
-      setLoadError("Không thể kết nối máy chủ để tải bảng giá gói dịch vụ. Vui lòng thử lại.");
+      setLoadError(
+        "Không thể kết nối máy chủ để tải bảng giá gói dịch vụ. Vui lòng thử lại.",
+      );
     } finally {
       setIsLoading(false);
     }
@@ -363,7 +373,7 @@ export const SubscriptionPricingCards: FC<SubscriptionPricingCardsProps> = ({
     : undefined;
 
   const matchedCurrentPlan = !isUnselectedPlan
-    ? exactMatchedPlan ??
+    ? (exactMatchedPlan ??
       plans.find(
         (p) =>
           p.name.toLowerCase().includes(normalizedCurrentPlan) ||
@@ -378,7 +388,7 @@ export const SubscriptionPricingCards: FC<SubscriptionPricingCardsProps> = ({
           (p.code.toUpperCase() === "TRIAL" &&
             (normalizedCurrentPlan.includes("trial") ||
               normalizedCurrentPlan.includes("dùng thử"))),
-      )
+      ))
     : undefined;
 
   const isCurrentPro =
@@ -521,7 +531,6 @@ export const SubscriptionPricingCards: FC<SubscriptionPricingCardsProps> = ({
                   </li>
                 ))}
               </ul>
-
             </div>
 
             {/* CTA Button */}
@@ -560,12 +569,12 @@ export const SubscriptionPricingCards: FC<SubscriptionPricingCardsProps> = ({
                 }}
               >
                 {isCurrentPro
-                  ? 'Không khả dụng ở Gói Pro'
-                  : trialState === 'ACTIVE'
-                    ? 'Đang trong thời gian dùng thử'
-                    : trialState && trialState !== 'ELIGIBLE'
-                      ? 'Đã hết lượt dùng thử'
-                      : 'Dùng thử miễn phí 3 ngày'}
+                  ? "Không khả dụng ở Gói Pro"
+                  : trialState === "ACTIVE"
+                    ? "Đang trong thời gian dùng thử"
+                    : trialState && trialState !== "ELIGIBLE"
+                      ? "Đã hết lượt dùng thử"
+                      : "Dùng thử miễn phí 3 ngày"}
               </button>
             ) : (
               <button
@@ -573,7 +582,9 @@ export const SubscriptionPricingCards: FC<SubscriptionPricingCardsProps> = ({
                 className="pricing-cta-button"
                 disabled={isDowngradeBlocked}
                 style={{
-                  backgroundColor: isDowngradeBlocked ? "#E2E8F0" : "var(--blue-primary)",
+                  backgroundColor: isDowngradeBlocked
+                    ? "#E2E8F0"
+                    : "var(--blue-primary)",
                   color: isDowngradeBlocked ? "#64748B" : "#FFFFFF",
                   border: isDowngradeBlocked ? "1px solid #CBD5E1" : "none",
                   fontWeight: 700,
@@ -597,16 +608,32 @@ export const SubscriptionPricingCards: FC<SubscriptionPricingCardsProps> = ({
                     : "Nâng cấp ngay"}
               </button>
             )}
-            {isActiveCurrentPlan && plan.code === "STANDARD" && onBuyStaffAddon && (
-              <button type="button" className="store-btn-primary" style={{ marginTop: 10 }} onClick={onBuyStaffAddon}>
-                Mua thêm Quản lý nhân viên
-              </button>
-            )}
-            {isActiveCurrentPlan && plan.code === "STANDARD" && hasStaffAddon && (
-              <p style={{ margin: "10px 0 0", textAlign: "center", color: "#047857", fontSize: 13 }}>
-                Đã mở khóa Quản lý nhân viên
-              </p>
-            )}
+            {isActiveCurrentPlan &&
+              plan.code === "STANDARD" &&
+              onBuyStaffAddon && (
+                <button
+                  type="button"
+                  className="store-btn-primary"
+                  style={{ marginTop: 10 }}
+                  onClick={onBuyStaffAddon}
+                >
+                  Mua thêm Quản lý nhân viên
+                </button>
+              )}
+            {isActiveCurrentPlan &&
+              plan.code === "STANDARD" &&
+              hasStaffAddon && (
+                <p
+                  style={{
+                    margin: "10px 0 0",
+                    textAlign: "center",
+                    color: "#047857",
+                    fontSize: 13,
+                  }}
+                >
+                  Đã mở khóa Quản lý nhân viên
+                </p>
+              )}
           </div>
         );
       })}
