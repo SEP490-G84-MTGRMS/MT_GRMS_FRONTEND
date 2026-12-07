@@ -87,14 +87,6 @@ export interface ShiftDetailResponse {
   closeConfirmations?: ShiftCloseConfirmationDto[];
 }
 
-export interface OpenShiftRequest {
-  branchId: string;
-  tillId: string;
-  shiftName: string;
-  openingFloat: number;
-  notes?: string | null;
-}
-
 export interface CashMovementRequest {
   movementType: 1 | 2; // 1 = IN, 2 = OUT
   category: 1 | 2 | 3 | 4; // 1 = EXPENSE, 2 = CASH_DRAW, 3 = CASH_DEPOSIT, 4 = DEBT_COLLECT
@@ -122,24 +114,6 @@ export interface PendingMovementsSummaryResponse {
   pendingApprovalsCount: number;
   unconfirmedDropsCount: number;
   movements: ShiftCashMovementDto[];
-}
-
-export interface StartClosingShiftRequest {
-  notes?: string | null;
-}
-
-export interface CancelClosingShiftRequest {
-  reason?: string | null;
-}
-
-export interface ConfirmCloseShiftRequest {
-  actualCashCounted: number;
-  retainedFloatAmount: number;
-  droppedToSafeAmount: number;
-  receiverUserId?: string | null;
-  notes?: string | null;
-  earlyOrLateReason?: string | null;
-  discrepancyReason?: string | null;
 }
 
 export interface ForceCloseShiftRequest {

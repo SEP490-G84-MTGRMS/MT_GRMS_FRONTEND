@@ -1,6 +1,7 @@
 export * from './types';
 export * from './api/employeeApi';
 export * from './api/shiftConfigApi';
+export * from './api/employeeWorkShiftApi';
 export * from './lib/employeeMapper';
 export * from './services/mockData';
 export * from './components';
