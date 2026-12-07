@@ -188,11 +188,14 @@ export const goodsReceiptReturnApi = {
           'Chức năng lưu phiếu trả hàng nhập chưa được kích hoạt trên máy chủ (API /api/v1/goods-receipt-returns chưa triển khai). Dữ liệu phiếu nhập gốc không bị thay đổi.'
         );
       }
-      throw new Error(
+      const wrappedError = new Error(
         err?.response?.data?.message ||
           err?.message ||
           'Không thể lập phiếu trả hàng nhập. Vui lòng thử lại.'
-      );
+      ) as Error & { errorCode?: string; status?: number };
+      wrappedError.errorCode = err?.response?.data?.errorCode || err?.response?.data?.code;
+      wrappedError.status = status;
+      throw wrappedError;
     }
   },
 };

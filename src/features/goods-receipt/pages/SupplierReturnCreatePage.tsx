@@ -160,6 +160,7 @@ export const SupplierReturnCreatePage: FC<{ defaultRole?: UserRole }> = ({
 
   const [isSaving, setIsSaving] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [hasStockConflict, setHasStockConflict] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
   const submitIdempotencyKeyRef = useRef<string | null>(null);
 
@@ -854,8 +855,139 @@ export const SupplierReturnCreatePage: FC<{ defaultRole?: UserRole }> = ({
     return lines;
   };
 
+  const syncLatestStocksKeepingForm = useCallback(async () => {
+    const targetBranch = branchId.trim();
+    const targetSupplier = supplierId.trim();
+    if (!targetBranch || !targetSupplier) return;
+
+    setIsLoadingStocks(true);
+    try {
+      const freshRows = await goodsReceiptReturnApi.getReturnableStocks(
+        targetBranch,
+        targetSupplier
+      );
+      setReturnableStocks(freshRows);
+
+      const maxBaseByStockId = new Map<string, number>();
+      const totalBaseByProductId = new Map<string, number>();
+      for (const s of freshRows) {
+        const maxBase = Math.max(0, Number(s.maxReturnableBaseQty) || 0);
+        maxBaseByStockId.set(s.branchStockId, maxBase);
+        totalBaseByProductId.set(
+          s.productId,
+          roundQty3((totalBaseByProductId.get(s.productId) ?? 0) + maxBase)
+        );
+      }
+
+      setItems((prev) =>
+        prev.map((it) => {
+          const updatedProductBase = it.productId
+            ? (totalBaseByProductId.get(it.productId) ?? 0)
+            : 0;
+          if (it.hasBatches) {
+            const nextBatches = (it.batches ?? []).map((b) => ({
+              ...b,
+              availableBaseQty: b.branchStockId
+                ? (maxBaseByStockId.get(b.branchStockId) ?? 0)
+                : 0,
+            }));
+            return {
+              ...it,
+              availableBaseQty: updatedProductBase,
+              batches: nextBatches,
+            };
+          }
+          const updatedStockBase = it.branchStockId
+            ? (maxBaseByStockId.get(it.branchStockId) ?? 0)
+            : updatedProductBase;
+          return {
+            ...it,
+            availableBaseQty: updatedStockBase,
+          };
+        })
+      );
+    } catch {
+      // Giữ nguyên dữ liệu hiện tại nếu không tải lại được tồn mới
+    } finally {
+      setIsLoadingStocks(false);
+    }
+  }, [branchId, supplierId]);
+
+  const handleAutoAdjustToLatestStock = () => {
+    resetIdempotencyKey();
+    let adjustedCount = 0;
+    let removedCount = 0;
+
+    setItems((prev) => {
+      const nextItems: GrnItemDetail[] = [];
+
+      for (const it of prev) {
+        const rate = Number(it.conversionRate) > 0 ? Number(it.conversionRate) : 1;
+        const allowDecimal = Boolean(it.sellRawByWeight);
+        const unitPrice = Number(it.unitPrice) || 0;
+
+        if (it.hasBatches) {
+          const adjustedBatches: GrnBatchDetail[] = [];
+          for (const b of it.batches ?? []) {
+            const maxQty = toMaxUnitQty(Number(b.availableBaseQty ?? 0), rate, allowDecimal);
+            if (maxQty <= 0) {
+              removedCount++;
+              continue;
+            }
+            const curQty = Number(b.acceptedQty) || 0;
+            const nextQty = Math.min(curQty, maxQty);
+            if (nextQty < curQty) adjustedCount++;
+            adjustedBatches.push({ ...b, acceptedQty: nextQty });
+          }
+
+          if (adjustedBatches.length === 0) {
+            if ((it.batches ?? []).length === 0) removedCount++;
+            continue;
+          }
+
+          const totalQty = sumBatchQty(adjustedBatches);
+          nextItems.push({
+            ...it,
+            batches: adjustedBatches,
+            orderedQty: totalQty,
+            receivedQty: totalQty,
+            acceptedQty: totalQty,
+            lineTotal: computeReturnLineAmount(totalQty, unitPrice),
+          });
+        } else {
+          const maxQty = toMaxUnitQty(Number(it.availableBaseQty ?? 0), rate, allowDecimal);
+          if (maxQty <= 0) {
+            removedCount++;
+            continue;
+          }
+          const curQty = Number(it.receivedQty) || 0;
+          const nextQty = Math.min(curQty, maxQty);
+          if (nextQty < curQty) adjustedCount++;
+          nextItems.push({
+            ...it,
+            orderedQty: nextQty,
+            receivedQty: nextQty,
+            acceptedQty: nextQty,
+            lineTotal: computeReturnLineAmount(nextQty, unitPrice),
+          });
+        }
+      }
+
+      return nextItems;
+    });
+
+    setSubmitError(null);
+    setHasStockConflict(false);
+    showToast(
+      `Đã đồng bộ tồn kho mới${adjustedCount > 0 ? ` (giảm ${adjustedCount} lô)` : ''}${removedCount > 0 ? ` (gỡ ${removedCount} dòng/lô đã hết tồn)` : ''
+      }. Bạn có thể bấm Hoàn tất trả hàng lại.`,
+      'success'
+    );
+  };
+
   const handleSubmit = async () => {
     setSubmitError(null);
+    setHasStockConflict(false);
     const lines = validateAndBuildLines();
     if (!lines) return;
 
@@ -889,9 +1021,19 @@ export const SupplierReturnCreatePage: FC<{ defaultRole?: UserRole }> = ({
       showToast(`Đã lập phiếu trả hàng ${created.code} thành công. Tồn kho & công nợ đã được cập nhật.`, 'success');
       setTimeout(() => navigate(listPath), 750);
     } catch (err: any) {
+      const errorCode = err?.errorCode;
       const msg = err?.message || 'Không thể lập phiếu trả hàng nhà cung cấp.';
+      resetIdempotencyKey();
       setSubmitError(msg);
       showToast(msg, 'error');
+
+      if (
+        errorCode === 'INSUFFICIENT_STOCK_FOR_RETURN' ||
+        errorCode === 'RETURN_QTY_EXCEEDS_SUPPLIER_IMPORT'
+      ) {
+        setHasStockConflict(true);
+        void syncLatestStocksKeepingForm();
+      }
     } finally {
       setIsSaving(false);
     }
@@ -1011,13 +1153,39 @@ export const SupplierReturnCreatePage: FC<{ defaultRole?: UserRole }> = ({
                 color: '#b91c1c',
                 fontSize: 12,
                 display: 'flex',
-                alignItems: 'flex-start',
-                gap: 8,
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+                flexWrap: 'wrap',
                 flexShrink: 0,
               }}
             >
-              <AlertCircle size={15} style={{ flexShrink: 0, marginTop: 1 }} />
-              <span>{submitError}</span>
+              <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, flex: 1, minWidth: 220 }}>
+                <AlertCircle size={15} style={{ flexShrink: 0, marginTop: 1 }} />
+                <span>{submitError}</span>
+              </div>
+              {hasStockConflict && (
+                <button
+                  type="button"
+                  onClick={handleAutoAdjustToLatestStock}
+                  disabled={isLoadingStocks}
+                  style={{
+                    height: 28,
+                    padding: '0 10px',
+                    borderRadius: 6,
+                    border: '1px solid #dc2626',
+                    backgroundColor: '#dc2626',
+                    color: '#ffffff',
+                    fontSize: 11.5,
+                    fontWeight: 600,
+                    cursor: isLoadingStocks ? 'not-allowed' : 'pointer',
+                    whiteSpace: 'nowrap',
+                    flexShrink: 0,
+                  }}
+                >
+                  {isLoadingStocks ? 'Đang đồng bộ tồn...' : 'Điều chỉnh theo tồn mới'}
+                </button>
+              )}
             </div>
           )}
 
