@@ -566,7 +566,6 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
     try {
       const payload = {
         branchId,
-        scopeType: 'LOT',
         reasonType: 'PERIODIC',
         note: note.trim() || null,
         completeImmediately,

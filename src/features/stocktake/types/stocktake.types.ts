@@ -1,14 +1,5 @@
 export type StocktakeStatus = 'DRAFT' | 'COMPLETED';
 
-export type StocktakeScopeType =
-  | 'ALL'
-  | 'CATEGORY'
-  | 'PRODUCT'
-  | 'LOT'
-  | 'FULL_BRANCH'
-  | 'BY_CATEGORY'
-  | 'SELECTED_ITEMS';
-
 export interface StocktakeCountUnitOption {
   name: string;
   /** 1 đơn vị này = bao nhiêu đơn vị tồn (base). */
@@ -40,7 +31,6 @@ export interface StocktakeListItem {
   branchId: string;
   branchCode: string;
   branchName: string;
-  scopeType: StocktakeScopeType | string;
   reasonType?: string;
   status: StocktakeStatus;
   createdByName: string;
@@ -93,20 +83,9 @@ export interface UpsertStocktakeLineInput {
 
 export interface CreateStocktakePayload {
   branchId: string;
-  scopeType: string;
   reasonType?: string;
   note?: string | null;
   completeImmediately: boolean;
   createdByName?: string | null;
   lines: UpsertStocktakeLineInput[];
 }
-
-export const SCOPE_TYPE_LABELS: Record<string, string> = {
-  FULL_BRANCH: 'Toàn bộ chi nhánh',
-  ALL: 'Toàn bộ chi nhánh',
-  BY_CATEGORY: 'Theo ngành hàng',
-  CATEGORY: 'Theo ngành hàng',
-  SELECTED_ITEMS: 'Theo lô / sản phẩm chọn',
-  LOT: 'Theo lô / sản phẩm chọn',
-  PRODUCT: 'Theo sản phẩm',
-};
