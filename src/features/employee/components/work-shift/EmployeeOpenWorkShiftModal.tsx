@@ -17,6 +17,8 @@ export interface EmployeeOpenWorkShiftModalProps {
   canCancel?: boolean;
 }
 
+const MAX_CASH_AMOUNT = 999_999_999_999;
+
 /** Định dạng số tiền hiển thị trong ô nhập (phân cách hàng nghìn bằng dấu phẩy). */
 const formatMoneyInput = (value: number): string => {
   if (!Number.isFinite(value) || value <= 0) return '';
@@ -85,7 +87,7 @@ export const EmployeeOpenWorkShiftModal: FC<EmployeeOpenWorkShiftModalProps> = (
       return;
     }
     const parsed = Number(digits);
-    if (Number.isSafeInteger(parsed)) {
+    if (Number.isSafeInteger(parsed) && parsed <= MAX_CASH_AMOUNT) {
       setOpeningFloatInput(parsed.toLocaleString('en-US'));
     }
   };
@@ -99,8 +101,8 @@ export const EmployeeOpenWorkShiftModal: FC<EmployeeOpenWorkShiftModalProps> = (
       setErrorMsg('Chưa xác định được chi nhánh làm việc.');
       return;
     }
-    if (!Number.isSafeInteger(openingFloat) || openingFloat < 0) {
-      setErrorMsg('Tiền mặt đầu ca phải là số nguyên không âm.');
+    if (!Number.isSafeInteger(openingFloat) || openingFloat < 0 || openingFloat > MAX_CASH_AMOUNT) {
+      setErrorMsg('Tiền mặt đầu ca phải là số nguyên từ 0 đến 999.999.999.999đ.');
       return;
     }
     if (notes.trim().length > 500) {

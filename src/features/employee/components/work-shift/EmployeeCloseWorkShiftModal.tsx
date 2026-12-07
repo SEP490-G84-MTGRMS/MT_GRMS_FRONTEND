@@ -15,6 +15,7 @@ export interface EmployeeCloseWorkShiftModalProps {
 }
 
 const DISCREPANCY_REASON_THRESHOLD = 1000;
+const MAX_CASH_AMOUNT = 999_999_999_999;
 
 /** Định dạng số tiền hiển thị dạng ngăn cách hàng nghìn. */
 const formatMoney = (value?: number | null): string => {
@@ -23,12 +24,13 @@ const formatMoney = (value?: number | null): string => {
   return Math.round(num).toLocaleString('en-US');
 };
 
-/** Chuyển chuỗi nhập tiền mặt thành số nguyên không âm. */
+/** Chuyển chuỗi nhập tiền mặt thành số nguyên không âm (tối đa 999.999.999.999đ). */
 const parseMoneyInput = (raw: string): number => {
   const digits = raw.replace(/[^\d]/g, '');
   if (!digits) return 0;
   const parsed = Number(digits);
-  return Number.isSafeInteger(parsed) ? parsed : 0;
+  if (!Number.isSafeInteger(parsed)) return MAX_CASH_AMOUNT;
+  return Math.min(parsed, MAX_CASH_AMOUNT);
 };
 
 /** Định dạng thời gian UTC sang ngày giờ Việt Nam. */
@@ -149,8 +151,8 @@ export const EmployeeCloseWorkShiftModal: FC<EmployeeCloseWorkShiftModalProps> =
   /** Chuyển từ Bước 1 sang Bước 2 xem Phiếu bàn giao ca. */
   const handleGoToHandover = () => {
     setErrorMsg(null);
-    if (!Number.isSafeInteger(actualCash) || actualCash < 0) {
-      setErrorMsg('Tiền mặt cuối ca phải là số nguyên không âm.');
+    if (!Number.isSafeInteger(actualCash) || actualCash < 0 || actualCash > MAX_CASH_AMOUNT) {
+      setErrorMsg('Tiền mặt cuối ca phải là số nguyên từ 0 đến 999.999.999.999đ.');
       return;
     }
     setRetainedFloat(computeDefaultRetained(actualCash, openingFloat));
