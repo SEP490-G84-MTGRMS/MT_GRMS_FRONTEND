@@ -48,6 +48,10 @@ export interface CashAccount {
   isSafeDeposit?: boolean;
   /** true = Tài khoản ngân hàng mặc định sinh mã VietQR */
   isDefault?: boolean;
+  /** Trạng thái đối soát tự động SePay (NotConfigured | Connected | Paused | Error) */
+  sepayConnectionStatus?: string | null;
+  /** Tiền tố 4 ký tự của cửa hàng dùng trong nội dung chuyển khoản SePay */
+  tenantPrefix?: string | null;
 }
 
 /**

@@ -27,11 +27,13 @@ interface InvoiceListTabProps {
   isStoreOwner: boolean;
   filterKey: string;
   refundingOrderId?: string | null;
+  loadingDebtOrderId?: string | null;
   onPrintInvoice: (invoice: InvoiceDTO, e?: MouseEvent) => void;
   onOpenReturnExchange: (invoice: InvoiceDTO) => void;
   onOpenCancelInvoice: (invoice: InvoiceDTO) => void;
   onOpenReturnDetail: (record: ReturnRecord) => void;
   onRefundOverpayment?: (invoice: InvoiceDTO) => void;
+  onCollectDebt?: (invoice: InvoiceDTO) => void;
 }
 
 /** Phân tách lý do hủy, ghi chú giải trình và ghi chú cũ của hóa đơn đã hủy. */
@@ -78,20 +80,15 @@ const formatCostAllocationTooltip = (
 /** Xác định nhãn và màu badge trạng thái của hóa đơn trên bảng. */
 const getInvoiceStatusBadge = (
   inv: InvoiceDTO,
-  hasReturns: boolean,
-  isDebt: boolean
+  hasReturns: boolean
 ): { variant: string; text: string } => {
   if (inv.status === 'COMPLETED') {
-    if (hasReturns) {
-      return { variant: 'inv-status--returned', text: 'Đã đổi/trả' };
-    }
-    return { variant: 'inv-status--completed', text: 'Hoàn thành' };
+    return hasReturns
+      ? { variant: 'inv-status--returned', text: 'Đã đổi/trả' }
+      : { variant: 'inv-status--completed', text: 'Hoàn thành' };
   }
   if (inv.status === 'PENDING_PAYMENT') {
     return { variant: 'inv-status--pending', text: 'Chờ TT' };
-  }
-  if (isDebt) {
-    return { variant: 'inv-status--pending', text: 'Còn nợ' };
   }
   return { variant: 'inv-status--cancelled', text: 'Đã hủy' };
 };
@@ -185,11 +182,13 @@ export const InvoiceListTab: FC<InvoiceListTabProps> = ({
   isStoreOwner,
   filterKey,
   refundingOrderId,
+  loadingDebtOrderId,
   onPrintInvoice,
   onOpenReturnExchange,
   onOpenCancelInvoice,
   onOpenReturnDetail,
   onRefundOverpayment,
+  onCollectDebt,
 }) => {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(15);
@@ -328,8 +327,7 @@ export const InvoiceListTab: FC<InvoiceListTabProps> = ({
               const hasReturns = returnRecords.length > 0;
               const { variant: statusVariant, text: statusText } = getInvoiceStatusBadge(
                 inv,
-                hasReturns,
-                isDebt
+                hasReturns
               );
               const displayStaff = cleanStaffName(inv.cashierName);
               const displayDate = formatShortOrderDateTime(inv.createdAtIso, inv.createdAt);
@@ -380,8 +378,8 @@ export const InvoiceListTab: FC<InvoiceListTabProps> = ({
                     <td className={`inv-num ${isDebt ? 'inv-num--debt' : 'inv-num--paid'}`}>
                       <div>{paidDisplayAmount.toLocaleString('vi-VN')} đ</div>
                       {isDebt && (inv.debtAmount || 0) > 0 && (
-                        <div className="inv-sub-text inv-sub-text--warn">
-                          Nợ: {(inv.debtAmount || 0).toLocaleString('vi-VN')} đ
+                        <div className="inv-sub-text inv-sub-text--warn" title="Số tiền ghi nợ tại thời điểm bán; đối soát tổng công nợ khách hàng ở mục Thu nợ">
+                          Ghi nợ lúc bán: {(inv.debtAmount || 0).toLocaleString('vi-VN')} đ
                         </div>
                       )}
                     </td>
@@ -430,6 +428,20 @@ export const InvoiceListTab: FC<InvoiceListTabProps> = ({
                               {isRefundingThis ? 'Đang xử lý...' : 'Thối thừa'}
                             </button>
                           )}
+                        {isStoreOwner && isCompleted && isDebt && Boolean(inv.customerId) && onCollectDebt && (
+                          <button
+                            type="button"
+                            className="inv-act-btn inv-act-btn--amber"
+                            disabled={Boolean(loadingDebtOrderId)}
+                            title="Mở phiếu thu nợ theo tổng công nợ hiện tại của khách hàng"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onCollectDebt(inv);
+                            }}
+                          >
+                            {loadingDebtOrderId === (inv.orderUuid || inv.invoiceId) ? 'Đang tải...' : 'Thu nợ'}
+                          </button>
+                        )}
                         {isCompleted && (
                           <button
                             type="button"
@@ -743,7 +755,7 @@ export const InvoiceListTab: FC<InvoiceListTabProps> = ({
                                   </div>
                                   {isDebt && (inv.debtAmount || 0) > 0 && (
                                     <div className="inv-detail-total-row">
-                                      <span className="inv-text-warn">Còn ghi nợ</span>
+                                      <span className="inv-text-warn">Ghi nợ lúc bán</span>
                                       <strong className="inv-text-warn">
                                         {(inv.debtAmount || 0).toLocaleString('vi-VN')} đ
                                       </strong>

@@ -26,7 +26,6 @@ export function DashboardSummaryRow({
     ? finance.bankBalance
     : Math.max(0, finance.bankBalance - sharedBankBalance);
   const showSharedBankNote = isBranchScoped && sharedBankBalance > 0;
-  const sharedBankHint = `Tài khoản ngân hàng dùng chung toàn chuỗi (${formatDashboardVnd(sharedBankBalance)}) chỉ cộng khi xem Toàn bộ chi nhánh.`;
 
   return (
     <div className="owner-dash-summary-grid">
@@ -60,18 +59,7 @@ export function DashboardSummaryRow({
           </div>
 
           <div className="owner-dash-summary-metric">
-            <span className="owner-dash-bank-label-row">
-              <span>Ngân hàng</span>
-              {showSharedBankNote && (
-                <span
-                  className="owner-dash-shared-bank-icon"
-                  title={sharedBankHint}
-                  aria-label={sharedBankHint}
-                >
-                  <AlertCircle size={13} />
-                </span>
-              )}
-            </span>
+            <span>Ngân hàng</span>
             {isBranchScoped ? (
               <div className="owner-dash-cash-split">
                 <span>

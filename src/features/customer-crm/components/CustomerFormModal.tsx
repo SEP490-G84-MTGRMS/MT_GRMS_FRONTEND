@@ -57,6 +57,17 @@ export const CustomerFormModal: FC<CustomerFormModalProps> = ({
     setErrorMsg('');
   }, [initialData, isOpen]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !isSubmitting) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, isSubmitting, onClose]);
+
   if (!isOpen) return null;
 
   const handleSubmit = async (e: FormEvent) => {
@@ -101,7 +112,7 @@ export const CustomerFormModal: FC<CustomerFormModalProps> = ({
   };
 
   return (
-    <div className="customer-modal-backdrop" onClick={onClose}>
+    <div className="customer-modal-backdrop" onClick={() => { if (!isSubmitting) onClose(); }}>
       <div className="customer-modal-dialog" onClick={(e) => e.stopPropagation()}>
         {/* Header */}
         <div className="customer-modal-header">
