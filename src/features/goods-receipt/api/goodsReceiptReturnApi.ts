@@ -72,6 +72,34 @@ export interface GoodsReceiptReturnDto {
   lines?: GoodsReceiptReturnLineDto[];
 }
 
+export interface SupplierReturnableStockUnitOption {
+  unitId?: string | null;
+  unitName: string;
+  conversionRate: number;
+  isBaseUnit: boolean;
+}
+
+export interface SupplierReturnableStockDto {
+  branchStockId: string;
+  productId: string;
+  productCode: string;
+  productName: string;
+  barcode?: string | null;
+  baseUnit: string;
+  hasBatches: boolean;
+  sellRawByWeight: boolean;
+  nearExpiryThresholdDays?: number | null;
+  batchCode: string;
+  expiryDate?: string | null;
+  quantityOnHand: number;
+  importedFromSupplierBaseQty: number;
+  returnedToSupplierBaseQty: number;
+  maxReturnableBaseQty: number;
+  latestPurchaseUnitCost: number;
+  costPrice: number;
+  availableUnits?: SupplierReturnableStockUnitOption[];
+}
+
 export interface GoodsReceiptReturnQueryFilter {
   goodsReceiptId?: string;
   branchId?: string;
@@ -117,6 +145,22 @@ export const goodsReceiptReturnApi = {
       if (err?.response?.status === 404) return null;
       throw err;
     }
+  },
+
+  async getReturnableStocks(
+    branchId: string,
+    supplierId: string
+  ): Promise<SupplierReturnableStockDto[]> {
+    const res = await httpClient.get<ApiResponse<SupplierReturnableStockDto[]>>(
+      '/v1/goods-receipt-returns/returnable-stocks',
+      { params: { branchId, supplierId } }
+    );
+    if (!res.data?.success) {
+      throw new Error(
+        res.data?.message || 'Không thể tải danh sách sản phẩm & lô đã nhập từ nhà cung cấp.'
+      );
+    }
+    return res.data.data ?? [];
   },
 
   async createReturn(
