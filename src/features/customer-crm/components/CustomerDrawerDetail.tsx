@@ -62,6 +62,9 @@ export const CustomerDrawerDetail: FC<CustomerDrawerDetailProps> = ({
   }, [
     customer?.id,
     customer?.currentDebtAR,
+    customer?.fullName,
+    customer?.email,
+    customer?.address,
     customer?.invoices,
     customer?.payments,
   ]);

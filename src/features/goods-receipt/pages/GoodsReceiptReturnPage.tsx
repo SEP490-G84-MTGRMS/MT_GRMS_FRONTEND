@@ -442,6 +442,11 @@ export const GoodsReceiptReturnPage: FC<{ defaultRole?: UserRole }> = ({
       return;
     }
 
+    if (!receipt.supplierId) {
+      showToast('Phiếu nhập nhanh tại quầy POS không gắn nhà cung cấp nên không thể lập phiếu trả hàng nhà cung cấp.', 'error');
+      return;
+    }
+
     setIsSubmitting(true);
     try {
       const effectiveMethod: ReturnRefundMethod =
@@ -1134,9 +1139,11 @@ export const GoodsReceiptReturnPage: FC<{ defaultRole?: UserRole }> = ({
                 type="text"
                 readOnly
                 value={
-                  receipt.supplierCode
-                    ? `${receipt.supplierName} (${receipt.supplierCode})`
-                    : receipt.supplierName
+                  receipt.supplierName
+                    ? (receipt.supplierCode
+                      ? `${receipt.supplierName} (${receipt.supplierCode})`
+                      : receipt.supplierName)
+                    : 'Không có'
                 }
                 style={{ ...controlBase, backgroundColor: '#f8fafc', color: '#334155', fontWeight: 600 }}
               />

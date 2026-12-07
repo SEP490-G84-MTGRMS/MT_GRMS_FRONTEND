@@ -43,7 +43,7 @@ export interface BackendGoodsReceiptDto {
   code: string;
   branchId: string;
   branchName: string;
-  supplierId: string;
+  supplierId?: string | null;
   supplierCode: string;
   supplierName: string;
   status: 'DRAFT' | 'COMPLETED' | 'CANCELLED';
@@ -94,9 +94,9 @@ const mapDtoToListItem = (dto: BackendGoodsReceiptDto): GoodsReceiptListItem => 
     rawDate: createdIso.slice(0, 10),
     branchId: dto.branchId,
     branchName: dto.branchName || '',
-    supplierId: dto.supplierId,
-    supplierName: dto.supplierName,
-    supplierCode: dto.supplierCode,
+    supplierId: dto.supplierId || '',
+    supplierName: dto.supplierName || '',
+    supplierCode: dto.supplierCode || '',
     poReference: '-',
     lineCount: lines.length,
     totalAmount: dto.grandTotal,

@@ -1,19 +1,45 @@
-import { useState, type FC } from 'react';
-import { AlertTriangle, ShoppingBag, Trash2, Plus, Minus, Pencil, Calendar, X } from 'lucide-react';
+import { useState, useRef, useEffect, useCallback, useMemo, type FC, type CSSProperties, type KeyboardEvent } from 'react';
+import { createPortal } from 'react-dom';
+import { AlertTriangle, Barcode, ShoppingBag, Trash2, Plus, Minus, Pencil, Calendar, X } from 'lucide-react';
 import type { CartItem, Product } from '../types/pos.types';
 import { PosSelectDropdown } from './PosSelectDropdown';
-import { formatPosStockByUnit } from '../api/posOrderApi';
+import { getProductUnitOptions, type PosUnitOption } from './modals/PosUnitSelectModal';
+import { formatPosStockByUnit, type PosInventoryBatchDto } from '../api/posOrderApi';
+
+/** Ngày hiện tại theo múi giờ Việt Nam (UTC+7) định dạng YYYY-MM-DD để đối chiếu hạn sử dụng khớp với BE. */
+export const getTodayVnIso = (): string =>
+  new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+const NEW_MANUAL_BATCH_VALUE = '__NEW__';
 
 /** Bỏ phần chú thích trong ngoặc của tên đơn vị tính để hiển thị gọn trên giỏ hàng. */
 const cleanUnitName = (name: string) => name.replace(/\s*\([^)]*\)/g, '').trim() || name.trim();
 
 /** Định dạng ngày ISO (YYYY-MM-DD) sang định dạng dd/MM/yyyy của Việt Nam. */
-const formatIsoDateVi = (value?: string): string => {
+export const formatIsoDateVi = (value?: string): string => {
   if (!value) return '';
   const match = value.slice(0, 10).match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (match) return `${match[3]}/${match[2]}/${match[1]}`;
   const d = new Date(value);
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('vi-VN');
+};
+
+/** Lọc danh sách lô còn hạn (>= hôm nay theo giờ VN), loại trùng theo ngày HSD và sắp xếp FEFO tăng dần. */
+export const getValidBranchBatches = (
+  batches?: PosInventoryBatchDto[],
+  todayVn = getTodayVnIso()
+): PosInventoryBatchDto[] => {
+  if (!batches?.length) return [];
+  const seenExp = new Set<string>();
+  const valid: PosInventoryBatchDto[] = [];
+  for (const b of batches) {
+    const iso = (b.expiryDate || '').trim().slice(0, 10);
+    if (!iso || iso < todayVn || seenExp.has(iso)) continue;
+    seenExp.add(iso);
+    valid.push(b);
+  }
+  valid.sort((a, b) => (a.expiryDate || '').localeCompare(b.expiryDate || ''));
+  return valid;
 };
 
 export interface CartStockViolation {
@@ -41,7 +67,7 @@ export function resolveCartItemConversionRate(item: CartItem): number {
   return 1;
 }
 
-/** Kiểm tra toàn bộ dòng hàng trong giỏ để phát hiện vượt tồn kho (cả theo tổng sản phẩm lẫn theo từng lô) nhằm chặn bán âm. */
+/** Kiểm tra toàn bộ dòng hàng trong giỏ để phát hiện vượt tồn kho (cả theo tổng sản phẩm và từng lô) nhằm chặn bán âm. */
 export function getCartStockViolations(
   cart: CartItem[],
   heldBonusByKey?: Record<string, number>
@@ -51,18 +77,21 @@ export function getCartStockViolations(
   const batchTotalBase = new Map<string, number>();
 
   for (const item of cart) {
+    // Dòng nhập hàng nhanh (manual-) sẽ tự nhập kho (quickStockIn/quickCreate) khi thanh toán -> không chặn tồn kho
     if (item.id.startsWith('manual-')) continue;
+    const productId = item.matchedProductId || item.product.id;
     const rate = resolveCartItemConversionRate(item);
     const reqBase = Math.max(0, Number(item.quantity) || 0) * rate;
-    productTotalBase.set(item.product.id, (productTotalBase.get(item.product.id) ?? 0) + reqBase);
+    productTotalBase.set(productId, (productTotalBase.get(productId) ?? 0) + reqBase);
     if (item.batchId) {
-      const bKey = `${item.product.id}::${item.batchId}`;
+      const bKey = `${productId}::${item.batchId}`;
       batchTotalBase.set(bKey, (batchTotalBase.get(bKey) ?? 0) + reqBase);
     }
   }
 
   for (const item of cart) {
     if (item.id.startsWith('manual-')) continue;
+    const productId = item.matchedProductId || item.product.id;
     const rate = resolveCartItemConversionRate(item);
     const lineReqBase = Math.max(0, Number(item.quantity) || 0) * rate;
     const matchedUnit = item.product.unitPrices?.find(
@@ -70,17 +99,19 @@ export function getCartStockViolations(
     );
     const unitLabel = (matchedUnit?.unitName || item.unit || item.product.baseUnit || '').trim();
 
-    // Cộng thêm phần tồn mà chính tab hiện tại đang giữ (Hold Draft / PendingPayment) để không tự chặn chính giỏ hàng của mình
-    const heldProdBonus = Math.max(0, Number(heldBonusByKey?.[item.product.id]) || 0);
-    const prodAvail = Math.max(0, Number(item.product.quantityOnHand) || 0) + heldProdBonus;
-    const prodUsed = productTotalBase.get(item.product.id) ?? lineReqBase;
+    // Tồn khả dụng của tab hiện tại = Tồn DB + phần chính tab đang giữ cho đơn chờ chuyển khoản VietQR (PendingPayment)
+    const heldProdBonus = Math.max(0, Number(heldBonusByKey?.[productId]) || 0);
+    const prodAvail = Math.max(0, (Number(item.product.quantityOnHand) || 0) + heldProdBonus);
+    const prodUsed = productTotalBase.get(productId) ?? lineReqBase;
     const otherProdBase = Math.max(0, prodUsed - lineReqBase);
     const prodExceeds = prodUsed > prodAvail + 1e-6;
 
     const hasBatchLimit = Boolean(item.batchId && item.availableQty != null);
-    const bKey = item.batchId ? `${item.product.id}::${item.batchId}` : '';
+    const bKey = item.batchId ? `${productId}::${item.batchId}` : '';
     const heldBatchBonus = hasBatchLimit ? Math.max(0, Number(heldBonusByKey?.[bKey]) || 0) : 0;
-    const batchAvail = hasBatchLimit ? Math.max(0, Number(item.availableQty) || 0) + heldBatchBonus : Infinity;
+    const batchAvail = hasBatchLimit
+      ? Math.max(0, (Number(item.availableQty) || 0) + heldBatchBonus)
+      : Infinity;
     const batchUsed = hasBatchLimit ? (batchTotalBase.get(bKey) ?? lineReqBase) : 0;
     const otherBatchBase = hasBatchLimit ? Math.max(0, batchUsed - lineReqBase) : 0;
     const batchExceeds = hasBatchLimit && batchUsed > batchAvail + 1e-6;
@@ -126,6 +157,37 @@ export function getCartStockViolations(
   return violations;
 }
 
+/** Kiểm tra dòng nhập hàng nhanh (manual-): bắt buộc tên hàng, số lượng hợp lệ, giá bán > 0, giá vốn > 0 và lô/HSD hợp lệ (giống Tạo phiếu nhập). */
+export function validateManualCartItems(cart: CartItem[]): string | null {
+  const todayVn = getTodayVnIso();
+  for (const item of cart) {
+    if (!item.id.startsWith('manual-')) continue;
+    const trimmedName = item.product.name.trim();
+    if (!trimmedName) {
+      return 'Vui lòng chọn sản phẩm có sẵn hoặc nhập tên hàng cho dòng nhập nhanh.';
+    }
+    if (!item.product.sellRawByWeight && !Number.isInteger(item.quantity)) {
+      return `Sản phẩm "${trimmedName}" không cho phép nhập số lượng thập phân.`;
+    }
+    if (!Number.isFinite(item.unitPrice) || item.unitPrice <= 0) {
+      return `Vui lòng nhập giá bán lớn hơn 0 cho "${trimmedName}".`;
+    }
+    if (!Number.isFinite(item.product.costPrice) || item.product.costPrice <= 0) {
+      return `Vui lòng nhập giá vốn lớn hơn 0 cho "${trimmedName}".`;
+    }
+    if (item.product.hasBatches) {
+      const expIso = (item.expiryDate || '').trim().slice(0, 10);
+      if (!expIso) {
+        return `Sản phẩm "${trimmedName}" đang quản lý theo lô — vui lòng chọn lô hoặc nhập hạn sử dụng.`;
+      }
+      if (expIso < todayVn) {
+        return `Sản phẩm "${trimmedName}" có hạn sử dụng ở trong quá khứ (${formatIsoDateVi(expIso)}), không thể nhập kho.`;
+      }
+    }
+  }
+  return null;
+}
+
 interface Props {
   cart: CartItem[];
   onUpdateQuantity: (id: string, quantity: number) => void;
@@ -152,6 +214,9 @@ interface Props {
     }
   ) => void;
   onManualSkuLookup?: (id: string, code: string) => void;
+  onSelectManualProduct?: (id: string, product: Product, selectedUnit?: PosUnitOption) => void;
+  manualProductBatchesById?: Record<string, PosInventoryBatchDto[]>;
+  catalogProducts?: Product[];
   categories?: Array<string | { id: string; name: string }>;
   orderNote: string;
   onOrderNoteChange: (note: string) => void;
@@ -159,6 +224,237 @@ interface Props {
   heldBonusByKey?: Record<string, number>;
 }
 
+/** Ô search nhanh inline (gõ tên / SKU / quét barcode) hiện thẳng danh sách ĐVT giống Lập phiếu nhập. */
+const ManualProductQuickSearch: FC<{
+  item: CartItem;
+  catalogProducts: Product[];
+  onChangeName: (name: string) => void;
+  onPickProduct: (product: Product, unit: PosUnitOption) => void;
+  onLookupCode?: (code: string) => void;
+}> = ({ item, catalogProducts, onChangeName, onPickProduct, onLookupCode }) => {
+  const [isOpen, setIsOpen] = useState(false);
+  const [highlightedIdx, setHighlightedIdx] = useState(0);
+  const [menuStyle, setMenuStyle] = useState<CSSProperties | null>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  const query = (item.product.name || '').trim().toLowerCase();
+
+  const matchedEntries = useMemo(() => {
+    const entries: Array<{ product: Product; unit: PosUnitOption }> = [];
+    const sourceList = query ? catalogProducts : catalogProducts.slice(0, 12);
+    for (const p of sourceList) {
+      const units = getProductUnitOptions(p);
+      if (query) {
+        const hay = [
+          p.name || '',
+          p.sku || '',
+          p.barcode || '',
+          ...units.map((u) => `${u.unitName} ${u.barcode || ''}`),
+        ]
+          .join(' ')
+          .toLowerCase();
+        if (!hay.includes(query)) continue;
+      }
+      for (const u of units) {
+        entries.push({ product: p, unit: u });
+        if (entries.length >= 24) return entries;
+      }
+    }
+    return entries;
+  }, [catalogProducts, query]);
+
+  const updateMenuPosition = useCallback(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const margin = 8;
+    const gap = 4;
+    const menuWidth = Math.max(360, rect.width);
+    const clampedLeft = Math.max(margin, Math.min(rect.left, window.innerWidth - menuWidth - margin));
+    const spaceBelow = window.innerHeight - rect.bottom - margin;
+    const spaceAbove = rect.top - margin;
+    const openUpward = spaceBelow < 180 && spaceAbove > spaceBelow;
+    const maxHeight = Math.max(120, Math.min(280, (openUpward ? spaceAbove : spaceBelow) - gap));
+    setMenuStyle({
+      position: 'fixed',
+      left: clampedLeft,
+      top: openUpward ? 'auto' : rect.bottom + gap,
+      bottom: openUpward ? window.innerHeight - rect.top + gap : 'auto',
+      width: Math.min(menuWidth, window.innerWidth - margin * 2),
+      maxHeight,
+      zIndex: 10050,
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    updateMenuPosition();
+    const handleOutside = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (
+        wrapRef.current &&
+        !wrapRef.current.contains(target) &&
+        (!menuRef.current || !menuRef.current.contains(target))
+      ) {
+        setIsOpen(false);
+      }
+    };
+    const handleReposition = () => updateMenuPosition();
+    document.addEventListener('mousedown', handleOutside);
+    window.addEventListener('resize', handleReposition);
+    window.addEventListener('scroll', handleReposition, true);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      window.removeEventListener('resize', handleReposition);
+      window.removeEventListener('scroll', handleReposition, true);
+    };
+  }, [isOpen, updateMenuPosition]);
+
+  const pickEntry = (prod: Product, unit: PosUnitOption) => {
+    onPickProduct(prod, unit);
+    setIsOpen(false);
+  };
+
+  const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Escape') {
+      setIsOpen(false);
+      return;
+    }
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (!isOpen) setIsOpen(true);
+      if (matchedEntries.length > 0) {
+        setHighlightedIdx((prev) => (prev + 1) % matchedEntries.length);
+      }
+      return;
+    }
+    if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!isOpen) setIsOpen(true);
+      if (matchedEntries.length > 0) {
+        setHighlightedIdx((prev) => (prev <= 0 ? matchedEntries.length - 1 : prev - 1));
+      }
+      return;
+    }
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const raw = (item.product.name || '').trim();
+      if (!raw) return;
+      const lower = raw.toLowerCase();
+
+      // Ưu tiên khớp chính xác barcode ĐVT / barcode gốc / SKU (máy quét mã vạch)
+      const exact = matchedEntries.find(
+        (entry) =>
+          (entry.unit.barcode || '').trim().toLowerCase() === lower ||
+          ((entry.product.barcode || '').trim().toLowerCase() === lower && entry.unit.isBaseUnit) ||
+          ((entry.product.sku || '').trim().toLowerCase() === lower && entry.unit.isBaseUnit)
+      );
+      if (exact) {
+        pickEntry(exact.product, exact.unit);
+        return;
+      }
+      if (isOpen && matchedEntries.length > 0) {
+        const picked = matchedEntries[Math.min(highlightedIdx, matchedEntries.length - 1)];
+        pickEntry(picked.product, picked.unit);
+        return;
+      }
+      const looksLikeCode = /^[0-9A-Za-z-_]{4,}$/.test(raw) && !/\s/.test(raw);
+      if (looksLikeCode && onLookupCode) {
+        onLookupCode(raw);
+      }
+      setIsOpen(false);
+    }
+  };
+
+  return (
+    <div className="pos-kv-quick-search-wrap" ref={wrapRef}>
+      <Barcode size={14} className="pos-kv-quick-search-icon" />
+      <input
+        type="text"
+        value={item.product.name}
+        onChange={(e) => {
+          onChangeName(e.target.value);
+          setIsOpen(true);
+          setHighlightedIdx(0);
+        }}
+        onFocus={() => {
+          setIsOpen(true);
+          setHighlightedIdx(0);
+        }}
+        onKeyDown={handleKeyDown}
+        placeholder="Tìm tên, SKU hoặc quét mã vạch sản phẩm..."
+        aria-label="Tìm nhanh sản phẩm theo tên, SKU hoặc mã vạch"
+        className="pos-kv-underline-input pos-kv-quick-search-input"
+        autoComplete="off"
+        autoFocus
+      />
+
+      {isOpen &&
+        menuStyle &&
+        catalogProducts.length > 0 &&
+        createPortal(
+          <div
+            ref={menuRef}
+            role="listbox"
+            aria-label="Kết quả tìm nhanh sản phẩm"
+            className="pos-kv-quick-search-menu"
+            style={menuStyle}
+          >
+            {matchedEntries.length > 0 ? (
+              matchedEntries.map(({ product: prod, unit }, idx) => {
+                const rate = unit.conversionRate > 0 ? unit.conversionRate : 1;
+                const stockInUnit = prod.sellRawByWeight
+                  ? Math.floor((Math.max(0, prod.quantityOnHand) / rate) * 1000) / 1000
+                  : Math.floor((Math.max(0, prod.quantityOnHand) + 1e-6) / rate);
+                const isOut = prod.quantityOnHand <= 0 || stockInUnit <= 0;
+                const isActive = idx === highlightedIdx;
+                return (
+                  <button
+                    key={`${prod.id}::${unit.unitId || unit.unitName}`}
+                    type="button"
+                    role="option"
+                    aria-selected={isActive}
+                    className={`pos-kv-quick-search-option ${isActive ? 'is-active' : ''}`}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onMouseEnter={() => setHighlightedIdx(idx)}
+                    onClick={() => pickEntry(prod, unit)}
+                  >
+                    <div className="pos-kv-quick-search-main">
+                      <div className="pos-kv-quick-search-top">
+                        <span className="pos-kv-quick-search-name">{prod.name}</span>
+                        <span className={`pos-kv-search-unit-badge ${unit.isBaseUnit ? 'is-base' : 'is-converted'}`}>
+                          {unit.unitName}
+                        </span>
+                        <span className={`pos-kv-quick-search-stock ${isOut ? 'is-out' : ''}`}>
+                          {prod.quantityOnHand > 0 ? `Tồn: ${stockInUnit}` : 'Hết tồn'}
+                        </span>
+                      </div>
+                      <div className="pos-kv-quick-search-sub">
+                        {prod.sku}
+                        {unit.barcode ? ` · ${unit.barcode}` : prod.barcode && prod.barcode !== prod.sku ? ` · ${prod.barcode}` : ''}
+                        {!unit.isBaseUnit && rate > 1 ? ` · 1 ${unit.unitName} = ${rate} ${prod.baseUnit}` : ''}
+                      </div>
+                    </div>
+                    <span className="pos-kv-quick-search-price">
+                      {unit.price.toLocaleString('vi-VN')}
+                    </span>
+                  </button>
+                );
+              })
+            ) : (
+              <div className="pos-kv-quick-search-empty">
+                Không có trong danh mục — tiếp tục nhập để tạo mới khi thanh toán
+              </div>
+            )}
+          </div>,
+          document.body
+        )}
+    </div>
+  );
+};
+
+/** Bảng giỏ hàng POS: hiển thị dòng hàng thường và dòng nhập nhanh (chọn ĐVT, lô/HSD, số lượng, tồn kho). */
 export const PosCartTable: FC<Props> = ({
   cart,
   onUpdateQuantity,
@@ -171,6 +467,9 @@ export const PosCartTable: FC<Props> = ({
   onAddSalesLine,
   onUpdateManualItem,
   onManualSkuLookup,
+  onSelectManualProduct,
+  manualProductBatchesById = {},
+  catalogProducts = [],
   categories = [],
   orderNote,
   onOrderNoteChange,
@@ -178,6 +477,8 @@ export const PosCartTable: FC<Props> = ({
   heldBonusByKey,
 }) => {
   const [customCategories, setCustomCategories] = useState<string[]>([]);
+  const [newBatchRowIds, setNewBatchRowIds] = useState<Record<string, boolean>>({});
+  const todayVn = getTodayVnIso();
 
   const distinctUnitsByProduct = new Map<string, Set<string>>();
   for (const cartItem of cart) {
@@ -210,17 +511,19 @@ export const PosCartTable: FC<Props> = ({
             {cart.map((item, index) => {
               const discountPerUnit = Math.max(0, item.unitPrice - item.actualPrice);
               const hasFefoDiscount = Boolean((item.fefoDiscountPercent || 0) > 0);
-              // Tồn hiển thị cho dòng hàng = Tồn DB hiện có + phần chính tab này đang giữ (Hold)
+              // Tồn hiển thị cho dòng hàng = Tồn DB + phần chính tab đang giữ (PendingPayment VietQR)
+              const stockProductId = item.matchedProductId || item.product.id;
               const useBatchStock = Boolean(item.batchId && item.availableQty != null);
               let heldBonus = 0;
               let rawStockQty = item.product.quantityOnHand;
               if (useBatchStock) {
-                heldBonus = Math.max(0, Number(heldBonusByKey?.[`${item.product.id}::${item.batchId}`]) || 0);
+                const batchKey = `${stockProductId}::${item.batchId}`;
+                heldBonus = Math.max(0, Number(heldBonusByKey?.[batchKey]) || 0);
                 rawStockQty = item.availableQty ?? 0;
               } else {
-                heldBonus = Math.max(0, Number(heldBonusByKey?.[item.product.id]) || 0);
+                heldBonus = Math.max(0, Number(heldBonusByKey?.[stockProductId]) || 0);
               }
-              const baseAvailableQty = rawStockQty + heldBonus;
+              const baseAvailableQty = Math.max(0, rawStockQty + heldBonus);
               const selectedUnitRate = resolveCartItemConversionRate(item);
               const allowDecimal = Boolean(item.product.sellRawByWeight);
               const stepValue = allowDecimal ? 0.5 : 1;
@@ -240,18 +543,55 @@ export const PosCartTable: FC<Props> = ({
               const stockQtyText = stockQtyInSelectedUnit.toLocaleString('vi-VN', { maximumFractionDigits: 3 });
               const stockViolation = stockViolations[item.id];
               const isManual = item.id.startsWith('manual-');
-              const canDuplicateLine = Boolean(!isManual && onDuplicateItemLine);
-              const distinctUnitsInCart = distinctUnitsByProduct.get(item.product.id)?.size ?? 0;
-              const canChangeUnit = Boolean(
-                item.product.unitPrices &&
-                  item.product.unitPrices.length > 1 &&
-                  distinctUnitsInCart < 2
+              const isMatchedManual = Boolean(isManual && item.matchedProductId);
+              const hasManualName = Boolean(item.product.name.trim());
+              const missingManualPrice = isManual && hasManualName && (!Number.isFinite(item.unitPrice) || item.unitPrice <= 0);
+              const missingManualCost = isManual && hasManualName && (!Number.isFinite(item.product.costPrice) || item.product.costPrice <= 0);
+              const manualExpIso = (item.expiryDate || '').trim().slice(0, 10);
+              const missingManualExpiry = Boolean(isManual && hasManualName && item.product.hasBatches && !manualExpIso);
+              const pastManualExpiry = Boolean(isManual && hasManualName && item.product.hasBatches && manualExpIso && manualExpIso < todayVn);
+              const invalidManualBatch = missingManualExpiry || pastManualExpiry;
+
+              // Danh sách lô còn hạn hiện có tại chi nhánh cho sản phẩm đã khớp và có quản lý theo lô
+              const existingManualBatches =
+                isMatchedManual && item.product.hasBatches && item.matchedProductId
+                  ? getValidBranchBatches(manualProductBatchesById[item.matchedProductId], todayVn)
+                  : [];
+              const newBatchStateKey = `${item.id}::${item.matchedProductId || ''}`;
+              const matchesExistingLot = Boolean(
+                manualExpIso && existingManualBatches.some((b) => (b.expiryDate || '').slice(0, 10) === manualExpIso)
               );
+              const isAddingNewManualLot =
+                existingManualBatches.length === 0 ||
+                Boolean(newBatchRowIds[newBatchStateKey]) ||
+                (Boolean(manualExpIso) && !matchesExistingLot);
+
+              let manualValidationText = '';
+              if (missingManualPrice && missingManualCost) {
+                manualValidationText = 'Bắt buộc nhập giá vốn và giá bán (> 0)';
+              } else if (missingManualPrice) {
+                manualValidationText = 'Bắt buộc nhập giá bán (> 0)';
+              } else if (missingManualCost) {
+                manualValidationText = 'Bắt buộc nhập giá vốn (> 0)';
+              } else if (pastManualExpiry) {
+                manualValidationText = `HSD không được ở quá khứ (${formatIsoDateVi(manualExpIso)})`;
+              } else if (missingManualExpiry) {
+                manualValidationText = 'Bắt buộc chọn lô hoặc nhập HSD';
+              }
+              const hasMultipleUnits = Boolean(
+                item.product.unitPrices && item.product.unitPrices.length > 1
+              );
+              const isBatchManaged = Boolean(item.product.hasBatches);
+              const canDuplicateLine = Boolean(
+                !isManual && onDuplicateItemLine && (isBatchManaged || hasMultipleUnits)
+              );
+              const distinctUnitsInCart = distinctUnitsByProduct.get(item.product.id)?.size ?? 0;
+              const canChangeUnit = Boolean(hasMultipleUnits && distinctUnitsInCart < 2);
 
               return (
                 <div
                   key={item.id}
-                  className={`pos-kv-item-card ${stockViolation ? 'has-error' : ''}`}
+                  className={`pos-kv-item-card ${stockViolation || manualValidationText ? 'has-error' : ''}`}
                 >
                   {/* Hàng 1: STT · Xóa · SKU · Tên sản phẩm · Đơn vị tính · Nút + thêm dòng mới */}
                   <div className="pos-kv-item-main">
@@ -267,59 +607,62 @@ export const PosCartTable: FC<Props> = ({
                       <Trash2 size={15} />
                     </button>
 
-                    <span className="pos-kv-item-sku">
-                      {isManual ? (
-                        <input
-                          type="text"
-                          value={item.product.sku}
-                          onChange={(e) => onUpdateManualItem?.(item.id, { sku: e.target.value })}
-                          onBlur={(e) => {
-                            const code = e.target.value.trim();
-                            if (code && !item.matchedProductId) {
-                              onManualSkuLookup?.(item.id, code);
-                            }
-                          }}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              e.preventDefault();
-                              const code = item.product.sku.trim();
-                              if (code) onManualSkuLookup?.(item.id, code);
-                            }
-                          }}
-                          placeholder="Mã hàng / Barcode"
-                          className="pos-kv-underline-input"
-                          style={{ width: 118, textAlign: 'left', fontWeight: 500, fontSize: 12.5 }}
-                          autoFocus
-                        />
-                      ) : (
-                        item.product.sku
-                      )}
-                    </span>
-
-                    <div className="pos-kv-item-name" title={item.product.name}>
-                      {isManual ? (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%' }}>
+                    {isManual ? (
+                      <>
+                        <span className="pos-kv-item-sku">
                           <input
                             type="text"
-                            value={item.product.name}
-                            onChange={(e) => onUpdateManualItem?.(item.id, { name: e.target.value })}
-                            placeholder="Nhập tên hàng..."
+                            value={item.product.sku}
+                            onChange={(e) => onUpdateManualItem?.(item.id, { sku: e.target.value })}
+                            onBlur={(e) => {
+                              const code = e.target.value.trim();
+                              if (code && !item.matchedProductId) {
+                                onManualSkuLookup?.(item.id, code);
+                              }
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                const code = item.product.sku.trim();
+                                if (code && !item.matchedProductId) onManualSkuLookup?.(item.id, code);
+                              }
+                            }}
+                            placeholder="Mã / Barcode"
+                            aria-label="Mã hàng hoặc Barcode"
                             className="pos-kv-underline-input"
-                            style={{ flex: 1, minWidth: 0, textAlign: 'left', fontWeight: 500 }}
+                            style={{ width: 118, textAlign: 'left', fontWeight: 500, fontSize: 12.5 }}
+                          />
+                        </span>
+
+                        <div className="pos-kv-item-name" style={{ display: 'flex', alignItems: 'center', gap: 6, flex: 1, minWidth: 0 }}>
+                          <ManualProductQuickSearch
+                            item={item}
+                            catalogProducts={catalogProducts}
+                            onChangeName={(nextName) => onUpdateManualItem?.(item.id, { name: nextName })}
+                            onPickProduct={(prod, unit) => onSelectManualProduct?.(item.id, prod, unit)}
+                            onLookupCode={(code) => {
+                              onUpdateManualItem?.(item.id, { sku: code });
+                              onManualSkuLookup?.(item.id, code);
+                            }}
                           />
                           {item.matchedProductId && (
                             <span
                               className="pos-kv-matched-pill"
-                              title="Đã tự động điền thông tin từ danh mục hệ thống"
+                              title="Đã tự động điền thông tin từ danh mục hệ thống — sẽ tự nhập nhanh khi thanh toán"
                             >
                               Có sẵn
                             </span>
                           )}
                         </div>
-                      ) : (
-                        item.product.name
-                      )}
-                    </div>
+                      </>
+                    ) : (
+                      <>
+                        <span className="pos-kv-item-sku">{item.product.sku}</span>
+                        <div className="pos-kv-item-name" title={item.product.name}>
+                          {item.product.name}
+                        </div>
+                      </>
+                    )}
 
                     {/* Đơn vị tính ngay hàng tên sản phẩm */}
                     <div className="pos-kv-item-unit">
@@ -459,9 +802,11 @@ export const PosCartTable: FC<Props> = ({
                               const digits = e.target.value.replace(/\D/g, '');
                               onUpdateManualItem?.(item.id, { unitPrice: digits ? Number(digits) : 0 });
                             }}
-                            placeholder="Đơn giá"
-                            className="pos-kv-underline-input"
+                            placeholder="Giá bán *"
+                            className={`pos-kv-underline-input ${missingManualPrice ? 'is-error' : ''}`}
                             style={{ width: 96, textAlign: 'right' }}
+                            title={missingManualPrice ? 'Bắt buộc nhập giá bán > 0' : 'Giá bán'}
+                            aria-label="Giá bán"
                           />
                         ) : discountPerUnit > 0 ? (
                           <div className="pos-kv-price-discounted">
@@ -514,47 +859,88 @@ export const PosCartTable: FC<Props> = ({
                             const digits = e.target.value.replace(/\D/g, '');
                             onUpdateManualItem?.(item.id, { costPrice: digits ? Number(digits) : 0 });
                           }}
-                          placeholder="Giá vốn"
-                          className="pos-kv-underline-input"
-                          style={{ width: 72, textAlign: 'right', fontSize: 12.5 }}
-                          title="Giá vốn"
+                          placeholder="Giá vốn *"
+                          className={`pos-kv-underline-input ${missingManualCost ? 'is-error' : ''}`}
+                          style={{ width: 76, textAlign: 'right', fontSize: 12.5 }}
+                          title={missingManualCost ? 'Bắt buộc nhập giá vốn > 0' : 'Giá vốn'}
                           aria-label="Giá vốn"
                         />
 
-                        <label
-                          className="pos-kv-batch-toggle"
-                          title="Bật nếu sản phẩm quản lý theo lô / hạn sử dụng"
-                        >
-                          <input
-                            type="checkbox"
-                            checked={Boolean(item.product.hasBatches)}
-                            onChange={(e) =>
-                              onUpdateManualItem?.(item.id, {
-                                hasBatches: e.target.checked,
-                                expiryDate: e.target.checked ? (item.expiryDate || '') : '',
-                              })
-                            }
-                          />
-                          <span>Theo lô</span>
-                        </label>
+                        {/* Chỉ sản phẩm TẠO MỚI chưa có trong chi nhánh mới bật/tắt quản lý theo lô */}
+                        {!isMatchedManual && (
+                          <label
+                            className="pos-kv-batch-toggle"
+                            title="Bật nếu sản phẩm quản lý theo lô / hạn sử dụng"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={Boolean(item.product.hasBatches)}
+                              onChange={(e) =>
+                                onUpdateManualItem?.(item.id, {
+                                  hasBatches: e.target.checked,
+                                  expiryDate: e.target.checked ? (item.expiryDate || '') : '',
+                                })
+                              }
+                            />
+                            <span>Theo lô</span>
+                          </label>
+                        )}
 
-                        {item.product.hasBatches && (
+                        {/* SP có sẵn + bật quản lý theo lô: chọn lô có sẵn hoặc "+ Thêm lô mới" */}
+                        {isMatchedManual && item.product.hasBatches && existingManualBatches.length > 0 && (
+                          <PosSelectDropdown
+                            value={isAddingNewManualLot ? NEW_MANUAL_BATCH_VALUE : manualExpIso}
+                            placeholder="Chọn lô *"
+                            options={[
+                              ...existingManualBatches.map((b) => {
+                                const iso = (b.expiryDate || '').slice(0, 10);
+                                return {
+                                  value: iso,
+                                  label: `${b.batchCode} · HSD ${formatIsoDateVi(iso)} (Tồn: ${b.availableQty.toLocaleString('vi-VN', { maximumFractionDigits: 3 })})`,
+                                };
+                              }),
+                              { value: NEW_MANUAL_BATCH_VALUE, label: '+ Thêm lô mới' },
+                            ]}
+                            onChange={(val) => {
+                              if (val === NEW_MANUAL_BATCH_VALUE) {
+                                setNewBatchRowIds((prev) => ({ ...prev, [newBatchStateKey]: true }));
+                                onUpdateManualItem?.(item.id, { expiryDate: '' });
+                                return;
+                              }
+                              setNewBatchRowIds((prev) => ({ ...prev, [newBatchStateKey]: false }));
+                              onUpdateManualItem?.(item.id, { expiryDate: val });
+                            }}
+                            title="Chọn lô có sẵn hoặc thêm lô mới"
+                            ariaLabel="Chọn lô nhập nhanh"
+                            variant="underline"
+                            width={158}
+                            minWidth={240}
+                          />
+                        )}
+
+                        {/* Hiện bộ chọn HSD khi: SP mới bật Theo lô, hoặc SP có sẵn bật Theo lô đang thêm lô mới */}
+                        {item.product.hasBatches && (!isMatchedManual || isAddingNewManualLot) && (
                           <div
-                            className={`pos-kv-expiry-picker ${item.expiryDate ? 'has-value' : ''}`}
+                            className={`pos-kv-expiry-picker ${manualExpIso ? 'has-value' : ''} ${invalidManualBatch ? 'is-error' : ''}`}
                             title={
-                              item.expiryDate
-                                ? `Hạn sử dụng: ${formatIsoDateVi(item.expiryDate)} (bấm để đổi)`
-                                : 'Chọn hạn sử dụng'
+                              pastManualExpiry
+                                ? 'Hạn sử dụng không được nằm trong quá khứ'
+                                : manualExpIso
+                                  ? `Hạn sử dụng: ${formatIsoDateVi(manualExpIso)} (bấm để đổi)`
+                                  : 'Bắt buộc chọn hạn sử dụng'
                             }
                           >
                             <Calendar size={13} className="pos-kv-expiry-icon" />
                             <span className="pos-kv-expiry-text">
-                              {item.expiryDate ? formatIsoDateVi(item.expiryDate) : 'Chọn HSD'}
+                              {manualExpIso ? formatIsoDateVi(manualExpIso) : 'Chọn HSD *'}
                             </span>
                             <input
                               type="date"
-                              value={item.expiryDate ? item.expiryDate.slice(0, 10) : ''}
-                              onChange={(e) => onUpdateManualItem?.(item.id, { expiryDate: e.target.value })}
+                              min={todayVn}
+                              value={manualExpIso}
+                              onChange={(e) =>
+                                onUpdateManualItem?.(item.id, { expiryDate: e.target.value })
+                              }
                               onClick={(e) => {
                                 try {
                                   (e.currentTarget as HTMLInputElement & { showPicker?: () => void }).showPicker?.();
@@ -567,10 +953,23 @@ export const PosCartTable: FC<Props> = ({
                             />
                           </div>
                         )}
+
+                        {manualValidationText ? (
+                          <span className="pos-kv-stock-error" title={manualValidationText}>
+                            <AlertTriangle size={12} />
+                            <span>{manualValidationText}</span>
+                          </span>
+                        ) : (
+                          <span className="pos-kv-stock-meta" style={{ color: '#0f766e' }}>
+                            {item.matchedProductId
+                              ? `Nhập nhanh +${item.quantity} ${cleanUnitName(item.unit)} (tồn hiện tại: ${stockQtyText})`
+                              : `Tạo mới & nhập +${item.quantity} ${cleanUnitName(item.unit)} khi thanh toán`}
+                          </span>
+                        )}
                       </>
                     ) : (
                       <>
-                        {item.batchId && item.batchCode && (
+                        {isBatchManaged && item.batchId && item.batchCode && (
                           <span className="pos-kv-batch-chip">
                             <span>
                               {item.batchCode}
@@ -590,7 +989,7 @@ export const PosCartTable: FC<Props> = ({
                           </span>
                         )}
 
-                        {onOpenInventoryLookup && (
+                        {isBatchManaged && onOpenInventoryLookup && (
                           <button
                             type="button"
                             className="pos-kv-batch-link"

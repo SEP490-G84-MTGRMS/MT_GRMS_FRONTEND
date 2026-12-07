@@ -14,6 +14,7 @@ const milkProduct: Product = {
   basePrice: 38000,
   costPrice: 30000,
   quantityOnHand: 120,
+  hasBatches: true,
   unitPrices: [
     { unitId: 'u-hop', unitName: 'Hộp', price: 38000, conversionRate: 1, isBaseUnit: true },
     { unitId: 'u-thung', unitName: 'Thùng', price: 450000, conversionRate: 12, isBaseUnit: false },

@@ -193,7 +193,9 @@ export const GrnDetailDrawer: FC<GrnDetailDrawerProps> = ({
                 Nhà cung cấp:
               </span>
               <div style={{ fontWeight: 700, color: '#1e293b', marginTop: 2 }}>
-                {receipt.supplierName} ({receipt.supplierCode})
+                {receipt.supplierName
+                  ? (receipt.supplierCode ? `${receipt.supplierName} (${receipt.supplierCode})` : receipt.supplierName)
+                  : 'Không có'}
               </div>
             </div>
 

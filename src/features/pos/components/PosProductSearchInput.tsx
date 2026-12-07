@@ -12,6 +12,7 @@ interface Props {
   resetTrigger?: unknown;
 }
 
+/** Ô tìm kiếm sản phẩm theo Barcode, SKU hoặc tên kèm điều hướng bàn phím cho màn POS. */
 export const PosProductSearchInput: FC<Props> = ({
   products,
   onSelectProduct,
@@ -56,6 +57,7 @@ export const PosProductSearchInput: FC<Props> = ({
     setHighlightedIndex(-1);
   };
 
+  /** Ưu tiên khớp chính xác Barcode/SKU, sau đó chọn dòng đang highlight hoặc kết quả duy nhất. */
   const submitSearchQuery = () => {
     if (!trimmedQuery) return;
 

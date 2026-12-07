@@ -27,13 +27,11 @@ interface InvoiceListTabProps {
   isStoreOwner: boolean;
   filterKey: string;
   refundingOrderId?: string | null;
-  loadingDebtOrderId?: string | null;
   onPrintInvoice: (invoice: InvoiceDTO, e?: MouseEvent) => void;
   onOpenReturnExchange: (invoice: InvoiceDTO) => void;
   onOpenCancelInvoice: (invoice: InvoiceDTO) => void;
   onOpenReturnDetail: (record: ReturnRecord) => void;
   onRefundOverpayment?: (invoice: InvoiceDTO) => void;
-  onCollectDebt?: (invoice: InvoiceDTO) => void;
 }
 
 /** Phân tách lý do hủy, ghi chú giải trình và ghi chú cũ của hóa đơn đã hủy. */
@@ -182,13 +180,11 @@ export const InvoiceListTab: FC<InvoiceListTabProps> = ({
   isStoreOwner,
   filterKey,
   refundingOrderId,
-  loadingDebtOrderId,
   onPrintInvoice,
   onOpenReturnExchange,
   onOpenCancelInvoice,
   onOpenReturnDetail,
   onRefundOverpayment,
-  onCollectDebt,
 }) => {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(15);
@@ -247,18 +243,19 @@ export const InvoiceListTab: FC<InvoiceListTabProps> = ({
         </div>
       </div>
 
+      {/* Bảng danh sách hóa đơn bán hàng (có sắp xếp, phân trang và mở rộng dòng chi tiết) */}
       <div className="inv-table-scroll">
         <table className="inv-list-table">
           <colgroup>
-            <col className="inv-col-w-145" />
-            <col className="inv-col-w-145" />
-            <col className="inv-col-w-12" />
-            <col className="inv-col-w-95" />
-            <col className="inv-col-w-8" />
+            <col className="inv-col-w-14" />
+            <col className="inv-col-w-135" />
+            <col className="inv-col-w-105" />
+            <col className="inv-col-w-85" />
+            <col className="inv-col-w-75" />
             <col className="inv-col-w-95" />
             <col className="inv-col-w-85" />
-            <col className="inv-col-w-105" />
-            <col className="inv-col-w-13" />
+            <col className="inv-col-w-95" />
+            <col className="inv-col-w-185" />
           </colgroup>
           <thead>
             <tr>
@@ -378,7 +375,7 @@ export const InvoiceListTab: FC<InvoiceListTabProps> = ({
                     <td className={`inv-num ${isDebt ? 'inv-num--debt' : 'inv-num--paid'}`}>
                       <div>{paidDisplayAmount.toLocaleString('vi-VN')} đ</div>
                       {isDebt && (inv.debtAmount || 0) > 0 && (
-                        <div className="inv-sub-text inv-sub-text--warn" title="Số tiền ghi nợ tại thời điểm bán; đối soát tổng công nợ khách hàng ở mục Thu nợ">
+                        <div className="inv-sub-text inv-sub-text--warn" title="Số tiền ghi nợ tại thời điểm bán; theo dõi và thu nợ tại mục Quản lý khách hàng">
                           Ghi nợ lúc bán: {(inv.debtAmount || 0).toLocaleString('vi-VN')} đ
                         </div>
                       )}
@@ -428,20 +425,6 @@ export const InvoiceListTab: FC<InvoiceListTabProps> = ({
                               {isRefundingThis ? 'Đang xử lý...' : 'Thối thừa'}
                             </button>
                           )}
-                        {isStoreOwner && isCompleted && isDebt && Boolean(inv.customerId) && onCollectDebt && (
-                          <button
-                            type="button"
-                            className="inv-act-btn inv-act-btn--amber"
-                            disabled={Boolean(loadingDebtOrderId)}
-                            title="Mở phiếu thu nợ theo tổng công nợ hiện tại của khách hàng"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onCollectDebt(inv);
-                            }}
-                          >
-                            {loadingDebtOrderId === (inv.orderUuid || inv.invoiceId) ? 'Đang tải...' : 'Thu nợ'}
-                          </button>
-                        )}
                         {isCompleted && (
                           <button
                             type="button"
@@ -632,6 +615,7 @@ export const InvoiceListTab: FC<InvoiceListTabProps> = ({
                             </div>
                           )}
 
+                          {/* Bảng chi tiết từng dòng mặt hàng, mã lô xuất FEFO, giá vốn (chủ shop) và thành tiền */}
                           <div className="inv-detail-card">
                             <table className="inv-detail-table">
                               <thead>

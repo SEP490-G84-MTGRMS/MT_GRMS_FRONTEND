@@ -1,9 +1,4 @@
 /**
- * Membership tier for loyalty program (kept optional for POS compatibility)
- */
-export type MembershipTier = 'Standard' | 'Silver' | 'Gold' | 'VIP';
-
-/**
  * Filter status for accounts receivable
  */
 export type DebtFilterStatus = 'ALL' | 'NO_DEBT' | 'DEBT';
@@ -44,7 +39,6 @@ export interface CustomerDto {
   email?: string;
   address?: string;
   loyaltyPoints: number;
-  membershipTier?: MembershipTier;
   currentDebtAR: number;
   totalSpending: number;
   status?: 'Active' | 'Inactive';
@@ -61,7 +55,6 @@ export interface CreateCustomerInput {
   fullName: string;
   email?: string;
   address?: string;
-  membershipTier?: MembershipTier;
 }
 
 /**

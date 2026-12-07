@@ -24,7 +24,7 @@ import {
   subscribePaymentVoiceSetting,
   unlockPaymentAudio,
 } from '../../lib/paymentVoiceAlert';
-import { resolveBankDisplayName } from '../../../../utils/vietQrHelper';
+import { normalizeBankCode, resolveBankDisplayName } from '../../../../utils/vietQrHelper';
 
 /** Sự kiện nhận tiền chuyển khoản realtime từ kết nối SignalR chung của màn POS. */
 export interface VietQrRealtimePaymentEvent {
@@ -44,7 +44,7 @@ interface Props {
   orderCode: string;
   amount: number;
   expiresAtMs?: number;
-  /** Sự kiện PaymentReceived từ SignalR chung để chốt thanh toán tức thì không phải đợi polling. */
+  /** Sự kiện PaymentReceived từ SignalR chung để chốt thanh toán tức thì. */
   realtimePaymentEvent?: VietQrRealtimePaymentEvent | null;
   onClose: () => void;
   onCancelOrder?: () => Promise<void> | void;
@@ -55,7 +55,7 @@ interface Props {
   onRefundOverpaymentAndPrint?: () => Promise<void> | void;
 }
 
-/** Modal thanh toán chuyển khoản VietQR động (hỗ trợ xác nhận thủ công MANUAL và SePay tự động qua SignalR + polling dự phòng). */
+/** Modal thanh toán chuyển khoản VietQR động (hỗ trợ xác nhận thủ công MANUAL và SePay tự động qua SignalR). */
 export const VietQrModal: FC<Props> = ({
   isOpen,
   branchId,
@@ -72,6 +72,7 @@ export const VietQrModal: FC<Props> = ({
   const { user } = useAuthStore();
   const currentTenantId = user?.tenantId;
 
+  /** Tính số giây còn lại đến mốc hết hạn 5 phút của đơn chờ chuyển khoản VietQR. */
   const getRemainingSeconds = () => {
     if (!expiresAtMs) return 300;
     return Math.max(0, Math.ceil((expiresAtMs - Date.now()) / 1000));
@@ -180,7 +181,7 @@ export const VietQrModal: FC<Props> = ({
   }, [runAction]);
 
   /**
-   * Áp dụng kết quả đối soát trạng thái thanh toán (dùng chung cho SignalR realtime, polling và bấm nút kiểm tra).
+   * Áp dụng kết quả đối soát trạng thái thanh toán (dùng chung cho SignalR realtime, kiểm tra 1 lần khi mở modal và bấm nút kiểm tra).
    * Trả về true nếu đã có ghi nhận thanh toán (đủ, thừa hoặc một phần).
    */
   const applyPaymentStatus = useCallback(
@@ -250,7 +251,7 @@ export const VietQrModal: FC<Props> = ({
       window.clearTimeout(confirmTimeoutRef.current);
       confirmTimeoutRef.current = null;
     }
-    setCountdown(expiresAtMs ? Math.max(0, Math.ceil((expiresAtMs - Date.now()) / 1000)) : 300);
+    setCountdown(getRemainingSeconds());
     setIsSuccessPaid(false);
     setIsChecking(false);
     setCheckNotice(null);
@@ -336,29 +337,24 @@ export const VietQrModal: FC<Props> = ({
     );
   }, [isOpen, isSuccessPaid, orderCode, realtimePaymentEvent, amount, applyPaymentStatus]);
 
-  // Kiểm tra ngay 1 lần khi mở modal và duy trì polling dự phòng mỗi 2.5 giây ở chế độ SePay tự động
+  // Kiểm tra đúng 1 lần khi mở/mở lại modal để đồng bộ nếu tiền đã vào trước đó; phần còn lại nhận realtime qua SignalR
   useEffect(() => {
     if (!isOpen || isSuccessPaid || !orderCode || isConfigLoading || configError || isManualMode) return;
     let cancelled = false;
 
-    const pollOnce = async () => {
+    const checkOnce = async () => {
       try {
         const statusData = await posOrderApi.checkOrderPaymentStatus(orderCode);
         if (cancelled || !statusData) return;
         applyPaymentStatus(statusData);
       } catch {
-        // Bỏ qua lỗi mạng tạm thời trong khi chờ khách quét QR
+        // Bỏ qua lỗi mạng tạm thời — thu ngân vẫn nhận qua SignalR hoặc bấm "Kiểm tra tiền về"
       }
     };
 
-    void pollOnce();
-    const pollTimer = window.setInterval(() => {
-      void pollOnce();
-    }, 2500);
-
+    void checkOnce();
     return () => {
       cancelled = true;
-      window.clearInterval(pollTimer);
     };
   }, [isOpen, isSuccessPaid, orderCode, isConfigLoading, configError, isManualMode, applyPaymentStatus]);
 
@@ -367,7 +363,7 @@ export const VietQrModal: FC<Props> = ({
     if (!isOpen || isSuccessPaid) return;
     if (expiresAtMs) {
       const syncRemaining = () => {
-        setCountdown(Math.max(0, Math.ceil((expiresAtMs - Date.now()) / 1000)));
+        setCountdown(getRemainingSeconds());
       };
       syncRemaining();
       const interval = window.setInterval(syncRemaining, 1000);
@@ -385,7 +381,7 @@ export const VietQrModal: FC<Props> = ({
     partialPayment && partialPayment.remainingAmount > 0 ? partialPayment.remainingAmount : amount;
 
   // Chuẩn hóa mã VietinBank (CTG -> ICB) theo chuẩn Napas 247 VietQR
-  const normalizedBankCode = bankCode.trim().toUpperCase() === 'CTG' ? 'ICB' : bankCode.trim();
+  const normalizedBankCode = normalizeBankCode(bankCode);
   const qrUrl =
     normalizedBankCode && bankAccountNumber
       ? `https://img.vietqr.io/image/${normalizedBankCode}-${bankAccountNumber}-${qrTemplate}.png?amount=${currentPayAmount}&addInfo=${encodeURIComponent(
@@ -699,7 +695,7 @@ export const VietQrModal: FC<Props> = ({
           <div className="pos-vietqr-header-left">
             <QrCode size={17} color="#0f766e" />
             <span className="pos-vietqr-title">Thanh toán chuyển khoản VietQR</span>
-            {!isConfigLoading && !configError && (
+            {!isConfigLoading && (
               <span className="pos-vietqr-mode-badge">
                 {isManualMode ? 'Xác nhận thủ công' : 'SePay tự động'}
               </span>
@@ -744,7 +740,7 @@ export const VietQrModal: FC<Props> = ({
 
         <div className="pos-vietqr-body">{modalBodyContent}</div>
 
-        {!isConfigLoading && !configError && !isSuccessPaid && (
+        {!isConfigLoading && !isSuccessPaid && (
           <div className="pos-vietqr-footer">
             {!isManualMode && (
               <button

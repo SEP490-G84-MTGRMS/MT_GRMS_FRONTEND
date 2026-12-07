@@ -24,7 +24,6 @@ describe('customerApi Live Neon Integration Tests', () => {
           fullName: 'Nguyễn Văn An',
           phoneNumber: '0901234567',
           currentDebtAR: 3000000,
-          membershipTier: 'Gold',
         },
       ];
 
@@ -80,7 +79,6 @@ describe('customerApi Live Neon Integration Tests', () => {
         fullName: 'Trương Hoàng',
         phoneNumber: '0988776655',
         currentDebtAR: 0,
-        membershipTier: 'Standard',
       };
 
       vi.mocked(financeHttpClient.post).mockResolvedValueOnce({
@@ -97,7 +95,6 @@ describe('customerApi Live Neon Integration Tests', () => {
         phoneNumber: '0988776655',
         email: null,
         address: null,
-        membershipTier: 'Standard',
       });
       expect(res).toEqual(newCust);
     });
@@ -111,7 +108,6 @@ describe('customerApi Live Neon Integration Tests', () => {
         fullName: 'Nguyễn Văn B',
         phoneNumber: '0988776655',
         currentDebtAR: 0,
-        membershipTier: 'Gold',
       };
       vi.mocked(financeHttpClient.put).mockResolvedValueOnce({
         data: { success: true, data: updated },
