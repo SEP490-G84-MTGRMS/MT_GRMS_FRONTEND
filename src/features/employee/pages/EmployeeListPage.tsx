@@ -27,6 +27,7 @@ import { NotificationModal, ConfirmModal, TablePagination } from '../../../compo
 import '../css/employee.css';
 import '../css/pages/EmployeeListPage.css';
 
+/** Định dạng số tiền sang chuỗi phân tách hàng nghìn theo chuẩn Việt Nam (`vi-VN`). */
 const formatVND = (num?: number) => {
   if (num === undefined || num === null) return '0';
   return num.toLocaleString('vi-VN');
@@ -39,6 +40,7 @@ export interface EmployeeNotificationState {
   message: string | React.ReactNode;
   itemCode?: string;
 }
+/** Component trang Danh sách nhân viên, quản lý tìm kiếm, lọc, thêm/sửa/xóa, xuất Excel và duyệt yêu cầu. */
 export const EmployeeListPage: React.FC = () => {
   const navigate = useNavigate();
 
@@ -152,6 +154,7 @@ export const EmployeeListPage: React.FC = () => {
   const actionDropdownRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    /** Đóng menu thao tác mở rộng khi người dùng bấm ra ngoài vùng dropdown. */
     const handleClickOutside = (event: MouseEvent) => {
       if (actionDropdownRef.current && !actionDropdownRef.current.contains(event.target as Node)) {
         setShowActionDropdown(false);

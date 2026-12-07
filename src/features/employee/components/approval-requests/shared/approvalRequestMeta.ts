@@ -103,6 +103,7 @@ export const APPROVAL_STATUS_META: Record<ScheduleApprovalStatus, ApprovalStatus
   },
 };
 
+/** Lấy metadata hiển thị (nhãn, class, màu nền/viền/chữ) theo trạng thái phê duyệt, có giá trị mặc định dự phòng. */
 export function getApprovalStatusMeta(status: ScheduleApprovalStatus): ApprovalStatusMeta {
   return (
     APPROVAL_STATUS_META[status] || {

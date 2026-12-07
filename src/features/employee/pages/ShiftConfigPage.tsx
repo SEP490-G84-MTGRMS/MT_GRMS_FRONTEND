@@ -43,6 +43,7 @@ export interface ShiftNotificationState {
   message: string | React.ReactNode;
 }
 
+/** Component trang Cấu hình ca làm việc, quản lý danh sách ca mẫu, trạng thái hoạt động và chính sách chấm công. */
 export const ShiftConfigPage: React.FC = () => {
   const [shifts, setShifts] = useState<ShiftConfigDto[]>([]);
   const [allBranchShifts, setAllBranchShifts] = useState<ShiftConfigDto[]>([]);

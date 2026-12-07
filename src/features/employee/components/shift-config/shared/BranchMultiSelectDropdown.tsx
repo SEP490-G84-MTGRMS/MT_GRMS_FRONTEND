@@ -20,6 +20,10 @@ interface BranchMultiSelectDropdownProps {
   showError?: boolean;
 }
 
+/**
+ * Component dropdown chọn nhiều chi nhánh áp dụng dạng chips, hỗ trợ tìm kiếm không dấu
+ * và thao tác chọn/bỏ chọn toàn bộ.
+ */
 export const BranchMultiSelectDropdown: React.FC<BranchMultiSelectDropdownProps> = ({
   branches,
   selectedBranchIds,
@@ -36,6 +40,7 @@ export const BranchMultiSelectDropdown: React.FC<BranchMultiSelectDropdownProps>
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    /** Đóng menu dropdown khi người dùng click ra ngoài vùng chứa component. */
     const handleClickOutside = (e: MouseEvent) => {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
         setIsOpen(false);

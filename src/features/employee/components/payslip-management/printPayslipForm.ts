@@ -1,6 +1,9 @@
 import type { PayslipDetailedRecord } from '../../types';
 import { groupPayslipAllowanceItems } from '../../api/payslipApi';
 
+/**
+ * Escape các ký tự đặc biệt HTML để tránh lỗi hiển thị hoặc XSS khi chèn dữ liệu vào mẫu in phiếu lương.
+ */
 const escapeHtml = (value: string): string =>
   value
     .replace(/&/g, '&amp;')
@@ -9,12 +12,21 @@ const escapeHtml = (value: string): string =>
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 
+/**
+ * Định dạng số tiền làm tròn sang chuỗi có dấu phẩy phân tách hàng nghìn theo chuẩn `en-US`.
+ */
 const formatCurrency = (num?: number | null): string =>
   Math.round(num || 0).toLocaleString('en-US');
 
+/**
+ * Định dạng số thực sang chuỗi cố định 2 chữ số thập phân (dùng cho ngày công, giờ làm, giờ OT).
+ */
 const formatDecimal = (num?: number | null): string =>
   Number(num || 0).toFixed(2);
 
+/**
+ * Chuyển đổi kỳ lương dạng `YYYY-MM` sang định dạng hiển thị `MM/YYYY`.
+ */
 const formatPeriodMonth = (periodMonth?: string): string => {
   if (!periodMonth) return '';
   const parts = periodMonth.split('-');
@@ -28,6 +40,10 @@ export interface PrintPayslipOptions {
   paidAmount?: number;
 }
 
+/**
+ * Sinh chuỗi tài liệu HTML hoàn chỉnh (kèm CSS khổ A4 và script tự động gọi `window.print()`)
+ * để in phiếu lương nhân viên gồm thông tin nhân sự, thu nhập, giảm trừ, thanh toán và tổng hợp công.
+ */
 export const buildPayslipPrintHtml = (
   payslip: PayslipDetailedRecord,
   options?: PrintPayslipOptions
@@ -424,6 +440,10 @@ export const buildPayslipPrintHtml = (
 </html>`;
 };
 
+/**
+ * Mở cửa sổ in riêng với mẫu HTML phiếu lương đã dựng và kích hoạt hộp thoại in của trình duyệt
+ * (dự phòng gọi `window.print()` nếu trình duyệt chặn popup).
+ */
 export const printPayslipForm = (
   payslip: PayslipDetailedRecord,
   options?: PrintPayslipOptions

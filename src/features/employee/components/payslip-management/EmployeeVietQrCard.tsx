@@ -13,6 +13,10 @@ interface EmployeeVietQrCardProps {
   compact?: boolean;
 }
 
+/**
+ * Thẻ hiển thị mã VietQR Napas 247 cho tài khoản nhận lương của nhân viên,
+ * kèm thông tin chuyển khoản, nút sao chép nhanh, phóng to và tải ảnh QR.
+ */
 export const EmployeeVietQrCard: FC<EmployeeVietQrCardProps> = ({
   bankName,
   accountNo,
@@ -46,6 +50,9 @@ export const EmployeeVietQrCard: FC<EmployeeVietQrCardProps> = ({
     return null;
   }
 
+  /**
+   * Sao chép số tài khoản hoặc nội dung chuyển khoản vào clipboard và bật trạng thái phản hồi trong 2 giây.
+   */
   const handleCopy = (value: string, target: 'acc' | 'desc') => {
     if (!value) return;
     navigator.clipboard?.writeText(value);
@@ -58,6 +65,9 @@ export const EmployeeVietQrCard: FC<EmployeeVietQrCardProps> = ({
     }
   };
 
+  /**
+   * Tạo thẻ liên kết tạm để tải ảnh mã VietQR hiện tại về máy người dùng.
+   */
   const handleDownloadQr = () => {
     const a = document.createElement('a');
     a.href = qrUrl;

@@ -30,6 +30,10 @@ interface ScheduleScopeConfirmModalProps {
   onConfirm: (scope: ScheduleScopeType, dateRange?: ScheduleScopeDateRange) => void;
 }
 
+/**
+ * Phân tích chuỗi ngày dạng ISO (`YYYY-MM-DD`, có hoặc không có `T`) hoặc `dd/MM(/yyyy)` thành đối tượng `Date`.
+ * Trả về ngày hiện tại theo giờ Việt Nam nếu chuỗi rỗng hoặc không khớp định dạng.
+ */
 const parseDate = (str?: string): Date => {
   if (!str) return getVietnamToday();
   if (str.includes('T')) {
@@ -52,6 +56,7 @@ const parseDate = (str?: string): Date => {
   return getVietnamToday();
 };
 
+/** Định dạng đối tượng `Date` sang chuỗi hiển thị `dd/MM/yyyy`. */
 const formatDateStr = (d: Date): string => {
   const dd = String(d.getDate()).padStart(2, '0');
   const mm = String(d.getMonth() + 1).padStart(2, '0');
@@ -59,6 +64,7 @@ const formatDateStr = (d: Date): string => {
   return `${dd}/${mm}/${yyyy}`;
 };
 
+/** Định dạng đối tượng `Date` sang chuỗi ISO `YYYY-MM-DD`. */
 const formatIsoStr = (d: Date): string => {
   const dd = String(d.getDate()).padStart(2, '0');
   const mm = String(d.getMonth() + 1).padStart(2, '0');
@@ -66,10 +72,12 @@ const formatIsoStr = (d: Date): string => {
   return `${yyyy}-${mm}-${dd}`;
 };
 
+/** Trả về đối tượng `Date` ứng với ngày cuối cùng trong tháng của ngày truyền vào. */
 const getEndOfMonth = (d: Date): Date => {
   return new Date(d.getFullYear(), d.getMonth() + 1, 0);
 };
 
+/** Trích xuất đối tượng `Date` từ trường `workDate` hoặc `dateStr` của bản ghi lịch làm việc. */
 const parseWorkDate = (s: { workDate?: string; dateStr?: string }): Date | null => {
   if (s.workDate) {
     const raw = s.workDate.includes('T') ? s.workDate.split('T')[0] : s.workDate;
@@ -91,6 +99,10 @@ const parseWorkDate = (s: { workDate?: string; dateStr?: string }): Date | null 
   return null;
 };
 
+/**
+ * Modal xác nhận phạm vi áp dụng khi cập nhật hoặc xóa ca làm việc
+ * (chỉ ngày hiện tại, từ ngày mai đến hết tháng, tất cả các tuần theo lịch, hoặc toàn bộ ca chưa chấm công).
+ */
 export const ScheduleScopeConfirmModal: React.FC<ScheduleScopeConfirmModalProps> = ({
   isOpen,
   onClose,
@@ -117,6 +129,7 @@ export const ScheduleScopeConfirmModal: React.FC<ScheduleScopeConfirmModalProps>
     setSelectedScope('single');
 
     let isMounted = true;
+    /** Tải toàn bộ lịch làm việc của nhân viên để xác định ngày phân ca cuối cùng cho tùy chọn phạm vi `all`. */
     const fetchEmployeeSchedules = async () => {
       if (!employeeId) return;
 
@@ -195,6 +208,7 @@ export const ScheduleScopeConfirmModal: React.FC<ScheduleScopeConfirmModalProps>
   );
   const endOfLastMonthFormatted = formatDateStr(endOfLastMonth);
 
+  /** Tính khoảng ngày (`ScheduleScopeDateRange`) ứng với phạm vi đã chọn rồi gọi `onConfirm` và đóng modal. */
   const handleConfirm = () => {
     let dateRange: ScheduleScopeDateRange;
 

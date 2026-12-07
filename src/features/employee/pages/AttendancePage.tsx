@@ -103,6 +103,7 @@ const LEGEND_ITEMS = [
   { modifier: 'absent', label: 'Nghỉ làm' },
 ];
 
+/** Chuẩn hóa chuỗi thời gian ISO hoặc `HH:mm:ss` từ API sang định dạng `HH:mm`. */
 const formatAttendanceTime = (isoOrTime?: string | null): string | undefined => {
   if (!isoOrTime) return undefined;
   if (isoOrTime.includes('T') || isoOrTime.includes(' ')) {
@@ -125,6 +126,7 @@ const formatAttendanceTime = (isoOrTime?: string | null): string | undefined => 
   return isoOrTime;
 };
 
+/** Chuyển chuỗi giờ `HH:mm` thành tổng số phút tính từ 00:00 để so sánh ngưỡng chấm công. */
 const parseMinutesFromHHmm = (hhmm?: string | null): number | null => {
   if (!hhmm || hhmm === '--:--') return null;
   const parts = hhmm.split(':');
@@ -135,6 +137,7 @@ const parseMinutesFromHHmm = (hhmm?: string | null): number | null => {
   return h * 60 + m;
 };
 
+/** Tính số phút đi muộn và về sớm thực tế sau khi áp dụng chính sách ngưỡng của chi nhánh. */
 const evaluateAttendanceThresholds = (
   s: ScheduleResponse,
   checkInTime?: string | null,
@@ -178,6 +181,7 @@ const evaluateAttendanceThresholds = (
   return { effectiveLateMinutes, effectiveEarlyLeaveMinutes };
 };
 
+/** Ánh xạ bản ghi lịch phân ca từ Backend sang `AttendanceRecord` kèm trạng thái chấm công đã tính ngưỡng. */
 const mapScheduleToAttendanceRecord = (
   s: ScheduleResponse,
   policyMap?: Map<string, AttendancePolicyDto>
@@ -269,6 +273,7 @@ const mapScheduleToAttendanceRecord = (
   };
 };
 
+/** Gộp danh sách cấu hình ca mẫu và các ca phát sinh từ lịch phân ca thành các dòng ca duy nhất trên bảng. */
 function mergeShiftRows(
   shiftConfigs: ShiftConfigDto[],
   rawSchedules: ScheduleResponse[],
@@ -276,6 +281,7 @@ function mergeShiftRows(
 ): ShiftRowItem[] {
   const shiftRows: ShiftRowItem[] = [];
 
+  /** Gộp ca ứng viên vào dòng đã tồn tại (trùng ID, tên hoặc mã) hoặc thêm dòng ca mới vào bảng. */
   const mergeOrPushShiftRow = (candidate: {
     id: string;
     code?: string;
@@ -345,6 +351,7 @@ function mergeShiftRows(
   return shiftRows;
 }
 
+/** Render nhãn trạng thái chấm công dạng pill (đúng giờ, muộn/về sớm, thiếu, chưa chấm công, nghỉ). */
 const renderStatusPill = (att: AttendanceRecord) => {
   if (att.status === 'ontime') {
     return (
@@ -409,6 +416,7 @@ const renderStatusPill = (att: AttendanceRecord) => {
 // MAIN PAGE COMPONENT
 // ============================================================================
 
+/** Component trang Bảng chấm công theo ma trận ca × 7 ngày, hỗ trợ cả vai trò Chủ cửa hàng và Nhân viên. */
 export const AttendancePage: React.FC = () => {
   const { user } = useAuthStore();
   const location = useLocation();

@@ -18,6 +18,10 @@ interface CreatePayslipModalProps {
   onCreateSuccess?: (periodMonth: string, branchName: string) => void;
 }
 
+/**
+ * Modal khởi tạo bảng lương hàng loạt theo kỳ tháng, chi nhánh và hình thức lương,
+ * hỗ trợ mở nhanh cấu hình chính sách chấm công chi nhánh trước khi tính lương.
+ */
 export const CreatePayslipModal: React.FC<CreatePayslipModalProps> = ({
   isOpen,
   onClose,

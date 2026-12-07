@@ -29,6 +29,10 @@ export interface ReviewActionConfirmModalProps {
   onSubmit: (e: React.FormEvent) => void;
 }
 
+/**
+ * Modal xác nhận Duyệt hoặc Từ chối phiếu yêu cầu ca làm việc, hỗ trợ nhập ghi chú phản hồi,
+ * số phút OT phê duyệt (với đơn OT) và tùy chọn nghỉ hưởng lương (với đơn nghỉ phép).
+ */
 export const ReviewActionConfirmModal: React.FC<ReviewActionConfirmModalProps> = ({
   isOpen,
   request,

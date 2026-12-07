@@ -70,6 +70,9 @@ export const normalizeVietnameseComparison = (input?: string | null): string => 
     .toLowerCase();
 };
 
+/**
+ * Chuẩn hóa chuỗi tiếng Việt giữ nguyên dấu (NFC), gộp khoảng trắng thừa và chuyển về chữ thường.
+ */
 const normalizeCaseAndSpace = (input?: string | null): string => {
   if (!input) return '';
   return input

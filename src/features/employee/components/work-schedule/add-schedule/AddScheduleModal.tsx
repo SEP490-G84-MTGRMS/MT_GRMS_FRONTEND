@@ -240,6 +240,7 @@ export const AddScheduleModal: React.FC<AddScheduleModalProps> = ({
 
   /** Đóng dropdown chọn ca khi người dùng click ra ngoài vùng dropdown. */
   useEffect(() => {
+    /** Kiểm tra mục tiêu click nằm ngoài vùng dropdown chọn ca để tự động đóng menu. */
     const handleClickOutside = (event: MouseEvent) => {
       if (shiftDropdownRef.current && !shiftDropdownRef.current.contains(event.target as Node)) {
         setIsShiftDropdownOpen(false);
@@ -258,6 +259,7 @@ export const AddScheduleModal: React.FC<AddScheduleModalProps> = ({
     if (!isOpen) return;
     let isSubscribed = true;
 
+    /** Gọi API tải danh sách ca mẫu đang hoạt động theo chi nhánh của nhân viên, có fallback về `shifts`. */
     const fetchShiftConfigs = async () => {
       setIsLoadingShifts(true);
       try {

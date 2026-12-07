@@ -15,6 +15,10 @@ interface EmployeeDetailModalProps {
   initialTab?: 'info' | 'schedule' | 'salary' | 'payslip' | 'debt';
 }
 
+/**
+ * Modal hiển thị chi tiết hồ sơ nhân viên (Thông tin cá nhân, công việc, ngân hàng và thiết lập lương).
+ * Hỗ trợ đồng bộ dữ liệu mới nhất từ API, cấp tài khoản đăng nhập, đổi trạng thái làm việc và chỉnh sửa/xóa hồ sơ.
+ */
 export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
   isOpen,
   onClose,

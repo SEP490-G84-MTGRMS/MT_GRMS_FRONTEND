@@ -82,6 +82,7 @@ export interface PayslipConfirmModalState {
   isLoading?: boolean;
   onConfirm: () => Promise<void> | void;
 }
+/** Component trang Quản lý Bảng tính lương & Phiếu lương, điều phối lọc kỳ lương, tính lại, chi trả và xuất Excel. */
 export const PayslipManagementPage: React.FC = () => {
   const { user } = useAuthStore();
   const location = useLocation();
@@ -140,6 +141,7 @@ export const PayslipManagementPage: React.FC = () => {
 
   // Đóng menu dropdown khi bấm ra ngoài
   useEffect(() => {
+    /** Đóng menu thao tác mở rộng khi người dùng bấm ra ngoài vùng dropdown. */
     const handleClickOutside = (event: MouseEvent) => {
       if (actionDropdownRef.current && !actionDropdownRef.current.contains(event.target as Node)) {
         setShowActionDropdown(false);

@@ -74,6 +74,7 @@ interface ApprovalRequestsToolbarProps {
   onResetFilters: () => void;
 }
 
+/** Thanh tiêu đề và bộ lọc (từ khóa, loại đơn, trạng thái, đặt lại) của trang Duyệt đơn yêu cầu. */
 const ApprovalRequestsToolbar: React.FC<ApprovalRequestsToolbarProps> = ({
   isLoading,
   searchTerm,
@@ -224,6 +225,7 @@ const renderStatusPill = (status: ScheduleApprovalStatus) => {
   return <span className={className}>{meta.label}</span>;
 };
 
+/** Bảng hiển thị danh sách phiếu yêu cầu kèm trạng thái tải/rỗng/lỗi, xem minh chứng và phân trang. */
 const ApprovalRequestsTable: React.FC<ApprovalRequestsTableProps> = ({
   isLoading,
   errorMessage,
@@ -421,6 +423,7 @@ const ApprovalRequestsTable: React.FC<ApprovalRequestsTableProps> = ({
   );
 };
 
+/** Component trang Quản lý Duyệt đơn yêu cầu, điều phối lọc dữ liệu, duyệt/từ chối phiếu và các modal chi tiết. */
 export const ApprovalRequestsPage: React.FC = () => {
   const [page, setPage] = useState<number>(1);
   const [pageSize, setPageSize] = useState<number>(10);

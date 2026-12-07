@@ -55,6 +55,9 @@ interface EmployeeFormModalProps {
   existingEmployees?: Employee[];
 }
 
+/**
+ * Modal thêm mới hoặc cập nhật hồ sơ nhân viên gồm 2 tab: Thông tin cá nhân/công việc và Thiết lập lương/OT/phụ cấp.
+ */
 export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
   isOpen,
   onClose,

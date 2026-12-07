@@ -114,6 +114,7 @@ const ScheduleItemContextMenu: React.FC<ScheduleItemContextMenuProps> = ({
   onEditAssignment,
   onSwapAssignment,
 }) => {
+  /** Đóng menu ngữ cảnh và mở modal tạo phiếu yêu cầu với loại yêu cầu tương ứng. */
   const triggerRequest = (type: ScheduleRequestType) => {
     onClose();
     onCreateRequest(item, type);
@@ -255,6 +256,7 @@ const ScheduleItemContextMenu: React.FC<ScheduleItemContextMenuProps> = ({
   );
 };
 
+/** Component trang Quản lý Lịch làm việc theo tuần (xem theo nhân viên hoặc theo ca) và điều phối các modal phân ca. */
 export const WorkSchedulePage: React.FC = () => {
   const navigate = useNavigate();
   const { user } = useAuthStore();
@@ -325,6 +327,7 @@ export const WorkSchedulePage: React.FC = () => {
 
   // Đóng context menu khi click ngoài / scroll / resize
   useEffect(() => {
+    /** Đóng menu ngữ cảnh đang mở khi người dùng click ngoài, cuộn trang hoặc thay đổi kích thước cửa sổ. */
     const handleGlobalClose = () => {
       setOpenMenuScheduleId(null);
       setMenuPosition(null);
@@ -763,6 +766,7 @@ export const WorkSchedulePage: React.FC = () => {
     scope?: ScheduleScopeType,
     dateRange?: ScheduleScopeDateRange
   ) => {
+    /** Trích xuất thông điệp lỗi dễ đọc từ response API hoặc trả về thông điệp mặc định. */
     const extractErrorMessage = (err: any, fallback: string): string =>
       err?.response?.data?.message || err?.message || fallback;
 

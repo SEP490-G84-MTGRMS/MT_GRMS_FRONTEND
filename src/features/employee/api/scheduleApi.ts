@@ -65,6 +65,9 @@ export type {
   SyncRecurringScheduleResponse,
 };
 
+/**
+ * Trả về mã màu đại diện cho ca làm việc dựa theo tên hoặc mã ca (sáng, chiều, đêm/tối, mặc định).
+ */
 export const getShiftColor = (nameOrCode: string = ''): string => {
   const lower = nameOrCode.toLowerCase();
   if (lower.includes('sáng') || lower.includes('sang')) return '#3B82F6';
@@ -83,6 +86,9 @@ const DAY_KEYS: Array<'CN' | 'T2' | 'T3' | 'T4' | 'T5' | 'T6' | 'T7'> = [
   'T7',
 ];
 
+/**
+ * Kiểm tra bản ghi lịch làm việc có phải là ca nghỉ phép (có lương hoặc không lương) hay không.
+ */
 export const isLeaveSchedule = (s: {
   status?: string | null;
   approvalType?: string | null;
@@ -102,6 +108,9 @@ export const isLeaveSchedule = (s: {
   );
 };
 
+/**
+ * Kiểm tra một ca làm việc có thể xóa được không (không phải ca nghỉ phép, chưa chấm công và chưa hoàn thành/đang diễn ra).
+ */
 export const isScheduleDeletable = (s: {
   status?: string | null;
   approvalType?: string | null;
@@ -117,6 +126,9 @@ export const isScheduleDeletable = (s: {
   return true;
 };
 
+/**
+ * Chuyển đổi DTO `ScheduleResponse` từ Backend sang ViewModel `ScheduleAssignment` phục vụ hiển thị lịch.
+ */
 export const mapScheduleResponseToAssignment = (s: ScheduleResponse): ScheduleAssignment => {
   const d = new Date(s.workDate);
   const dayOfWeek = DAY_KEYS[d.getDay()] || 'T2';
@@ -169,6 +181,9 @@ export const mapScheduleResponseToAssignment = (s: ScheduleResponse): ScheduleAs
   };
 };
 
+/**
+ * Tạo đối tượng query params cho API tra cứu lịch làm việc từ bộ lọc `ScheduleQueryFilter`.
+ */
 function buildScheduleFilterParams(filter: ScheduleQueryFilter): Record<string, string | number> {
   const params: Record<string, string | number> = {};
 
