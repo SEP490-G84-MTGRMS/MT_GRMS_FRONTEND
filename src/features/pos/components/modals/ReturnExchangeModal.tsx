@@ -90,7 +90,11 @@ export const ReturnExchangeModal: FC<ReturnExchangeModalProps> = ({
     setReturnSearchQuery('');
     setShowOnlySelectedReturns(false);
     setNewItems([]);
-    setSettlementMethod(invoice.paymentMethod === 'CREDIT' ? 'REDUCE_DEBT' : 'CASH');
+    const hasOrderDebt =
+      invoice.paymentMethod === 'CREDIT' ||
+      invoice.paymentMethod === 'DEBT' ||
+      (invoice.debtAmount || 0) > 0;
+    setSettlementMethod(hasOrderDebt ? 'REDUCE_DEBT' : 'CASH');
     setReturnReason('DEFECTIVE');
     setNote('');
     setFormError(null);
@@ -143,7 +147,10 @@ export const ReturnExchangeModal: FC<ReturnExchangeModalProps> = ({
   const totalNewAmount = newItems.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
   const netAmount = totalNewAmount - totalReturnAmount;
   const refundAmount = Math.max(0, -netAmount);
-  const isCreditReturn = invoice.paymentMethod === 'CREDIT';
+  const isCreditReturn =
+    invoice.paymentMethod === 'CREDIT' ||
+    invoice.paymentMethod === 'DEBT' ||
+    (invoice.debtAmount || 0) > 0;
   const isDrawerCashInsufficient = netAmount < 0 && !isCreditReturn && currentDrawerCash !== undefined && refundAmount > currentDrawerCash;
   const hasAnySelection = Object.values(returnQtys).some((q) => q > 0) || newItems.length > 0;
   const isConfirmDisabled = isSubmitting || !hasAnySelection || isDrawerCashInsufficient;
@@ -317,7 +324,7 @@ export const ReturnExchangeModal: FC<ReturnExchangeModalProps> = ({
       const payload = {
         returnedItems: returnedItemsList,
         newItems: newItemsList,
-        settlementMethod: netAmount < 0 && invoice.paymentMethod !== 'CREDIT' ? 'CASH' : settlementMethod,
+        settlementMethod: netAmount < 0 ? (isCreditReturn ? 'REDUCE_DEBT' : 'CASH') : settlementMethod,
         reason: returnReason,
         note,
         cashFundSource: cashFundSource ?? (isStoreOwner ? 'SAFE' : 'SHIFT'),

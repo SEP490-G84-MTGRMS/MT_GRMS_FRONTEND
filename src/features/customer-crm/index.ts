@@ -1,7 +1,6 @@
 ﻿export * from './types/customer.types';
 export * from './api/customerApi';
 export * from './hooks/useCustomerCrm';
-export * from './components/CustomerKpiCards';
 export * from './components/CustomerFilterBar';
 export * from './components/CustomerTable';
 export * from './components/CustomerDrawerDetail';

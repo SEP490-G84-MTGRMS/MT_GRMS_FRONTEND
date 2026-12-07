@@ -144,7 +144,7 @@ describe('customerApi Live Neon Integration Tests', () => {
       customerId: 'customer-1',
       amount: 500000,
       method: 'Cash' as const,
-      targetAccountId: 'till-1',
+      targetAccountId: 'safe-1',
     };
     const getKey = () => 'repayment-key';
 
@@ -154,16 +154,18 @@ describe('customerApi Live Neon Integration Tests', () => {
       expect(financeHttpClient.post).not.toHaveBeenCalled();
     });
 
-    it('completes from the repayment receipt without requesting the customer again', async () => {
-      const receipt = { debtEntryId: 'receipt-1', remainingDebt: 0 };
+    it('completes from the repayment receipt without sending dead paymentSourceType field', async () => {
+      const receipt = { cashbookEntryId: 'receipt-1', entryCode: 'CB-1', repaidAmount: 500000, balanceBefore: 500000, remainingDebt: 0 };
       vi.mocked(financeHttpClient.post).mockResolvedValueOnce({ data: { success: true, data: receipt } });
 
       await expect(customerApi.collectDebt(input, getKey)).resolves.toEqual(receipt);
       expect(financeHttpClient.get).not.toHaveBeenCalled();
       expect(financeHttpClient.post).toHaveBeenCalledWith('/customers/debt/repay',
-        expect.objectContaining({ paymentSourceType: 1, paymentSourceAccountId: 'till-1' }),
+        expect.objectContaining({ paymentSourceAccountId: 'safe-1', customerId: 'customer-1', amount: 500000 }),
         { headers: { 'Idempotency-Key': 'repayment-key' } },
       );
+      const postedPayload = vi.mocked(financeHttpClient.post).mock.calls[0][1] as Record<string, unknown>;
+      expect(postedPayload).not.toHaveProperty('paymentSourceType');
     });
 
     it('reuses the exact repayment payload and key after an ambiguous failure', async () => {
@@ -182,7 +184,7 @@ describe('customerApi Live Neon Integration Tests', () => {
       vi.mocked(financeHttpClient.post).mockResolvedValueOnce({ data: { success: true, data: { remainingDebt: 1 } } });
       await customerApi.collectDebt({ ...input, method: 'VietQR', targetAccountId: 'bank-1', transactionRef: '  FT-01 ' }, getKey);
       expect(financeHttpClient.post).toHaveBeenCalledWith('/customers/debt/repay',
-        expect.objectContaining({ paymentSourceType: 3, paymentSourceAccountId: 'bank-1', referenceCode: 'FT-01' }),
+        expect.objectContaining({ paymentSourceAccountId: 'bank-1', referenceCode: 'FT-01' }),
         expect.anything(),
       );
     });

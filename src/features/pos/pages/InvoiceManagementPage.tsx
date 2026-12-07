@@ -16,6 +16,10 @@ import {
 } from '../api/posOrderApi';
 import { posShiftApi } from '../api/posShiftApi';
 import { employeeApi } from '../../employee/api/employeeApi';
+import { customerApi } from '../../customer-crm/api/customerApi';
+import { DebtCollectionModal, type DebtSepaySettledEvent } from '../../customer-crm/components/DebtCollectionModal';
+import type { CollectDebtInput, CustomerDto } from '../../customer-crm/types/customer.types';
+import { useIdempotentAction } from '../../../hooks/useIdempotentAction';
 import { useAuthStore } from '../../../stores/useAuthStore';
 import { PosReceiptModal } from '../components/PosReceiptModal';
 import { PosSelectDropdown } from '../components/PosSelectDropdown';
@@ -212,6 +216,10 @@ export const InvoiceManagementPage: FC = () => {
   const [cancelModalInvoice, setCancelModalInvoice] = useState<InvoiceDTO | null>(null);
   const [returnExchangeModalInvoice, setReturnExchangeModalInvoice] = useState<InvoiceDTO | null>(null);
   const [detailReturnRecord, setDetailReturnRecord] = useState<ReturnRecord | null>(null);
+  const [collectingDebtCustomer, setCollectingDebtCustomer] = useState<CustomerDto | null>(null);
+  const [loadingDebtOrderId, setLoadingDebtOrderId] = useState<string | null>(null);
+  const [isCollectingDebt, setIsCollectingDebt] = useState(false);
+  const { getOrRotateKey, resetKey } = useIdempotentAction();
   const [toast, setToast] = useState<ToastState | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -419,6 +427,57 @@ export const InvoiceManagementPage: FC = () => {
     }
   };
 
+  /** Mở phiếu thu nợ trực tiếp từ hóa đơn bán nợ theo dư nợ hiện tại của khách hàng. */
+  const handleOpenCollectDebt = async (invoice: InvoiceDTO) => {
+    if (!isStoreOwner || !invoice.customerId || loadingDebtOrderId) return;
+    const key = invoice.orderUuid || invoice.invoiceId;
+    try {
+      setLoadingDebtOrderId(key);
+      const customer = await customerApi.getCustomerById(invoice.customerId);
+      if (!customer) {
+        showToast('Không tìm thấy hồ sơ khách hàng của hóa đơn này.', 'error');
+        return;
+      }
+      if ((customer.currentDebtAR || 0) <= 0) {
+        showToast(`Khách hàng ${customer.fullName} đã thanh toán hết công nợ.`, 'success');
+        return;
+      }
+      setCollectingDebtCustomer(customer);
+    } catch (err) {
+      showToast(extractPosApiError(err, 'Không thể tải thông tin công nợ của khách hàng.'), 'error');
+    } finally {
+      setLoadingDebtOrderId(null);
+    }
+  };
+
+  const handleConfirmCollectDebt = async (data: CollectDebtInput) => {
+    try {
+      setIsCollectingDebt(true);
+      await customerApi.collectDebt(data, getOrRotateKey);
+      resetKey();
+      setCollectingDebtCustomer(null);
+      window.dispatchEvent(new Event('mtgrms:customer-debt-changed'));
+      showToast(
+        `Đã thu nợ ${data.amount.toLocaleString('vi-VN')} đ qua ${data.method === 'VietQR' ? 'VietQR' : 'Tiền mặt (Két sắt)'} và đồng bộ Sổ quỹ thành công!`,
+        'success'
+      );
+    } catch (err) {
+      showToast(extractPosApiError(err, 'Không thể lập phiếu thu nợ khách hàng.'), 'error');
+    } finally {
+      setIsCollectingDebt(false);
+    }
+  };
+
+  const handleSepayDebtSettled = (event: DebtSepaySettledEvent) => {
+    resetKey();
+    setCollectingDebtCustomer(null);
+    window.dispatchEvent(new Event('mtgrms:customer-debt-changed'));
+    showToast(
+      `SePay đã tự động gạch nợ ${event.appliedAmount.toLocaleString('vi-VN')} đ cho khách hàng ${event.customerName || event.customerCode || ''}!`,
+      'success'
+    );
+  };
+
   const invoiceFilterKey = `${branchFilter}|${searchQuery}|${customerQuery}|${timePreset}|${paymentMethodFilter}|${statusFilter}`;
 
   return (
@@ -522,11 +581,13 @@ export const InvoiceManagementPage: FC = () => {
             isStoreOwner={isStoreOwner}
             filterKey={invoiceFilterKey}
             refundingOrderId={refundingOrderId}
+            loadingDebtOrderId={loadingDebtOrderId}
             onPrintInvoice={handleOpenPrintModal}
             onOpenReturnExchange={(inv) => setReturnExchangeModalInvoice(inv)}
             onOpenCancelInvoice={(inv) => setCancelModalInvoice(inv)}
             onOpenReturnDetail={(rec) => setDetailReturnRecord(rec)}
             onRefundOverpayment={handleRefundOverpayment}
+            onCollectDebt={isStoreOwner ? handleOpenCollectDebt : undefined}
           />
         </div>
       </main>
@@ -565,6 +626,15 @@ export const InvoiceManagementPage: FC = () => {
         refundSourceLabel={returnCashFundSource === 'SHIFT' ? 'Két quầy của ca đang tham gia' : 'Két sắt của chi nhánh hóa đơn'}
         onClose={() => setReturnExchangeModalInvoice(null)}
         onSaved={handleReturnExchangeSaved}
+      />
+
+      <DebtCollectionModal
+        isOpen={isStoreOwner && Boolean(collectingDebtCustomer)}
+        onClose={() => setCollectingDebtCustomer(null)}
+        customer={collectingDebtCustomer}
+        onConfirm={handleConfirmCollectDebt}
+        onSepaySettled={handleSepayDebtSettled}
+        isSubmitting={isCollectingDebt}
       />
     </div>
   );
