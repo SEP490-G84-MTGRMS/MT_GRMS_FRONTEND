@@ -7,6 +7,7 @@ import type { CashAccount } from '../../cashbook/types/cashbook.types';
 import { VietQrDisplayCard } from './VietQrDisplayCard';
 import { cashbookService } from '../../cashbook/services/cashbookService';
 import { MoneyInput } from '../../../components/common/MoneyInput';
+import { SelectDropdown, type SelectDropdownOption } from '../../../components/common/SelectDropdown/SelectDropdown';
 import { formatMoney } from '../../../utils/formatters';
 import { buildVietQrUrl, normalizeVietQrContent, resolveBankDisplayName } from '../../../utils/vietQrHelper';
 
@@ -119,6 +120,34 @@ export const DebtCollectionModal: FC<DebtCollectionModalProps> = ({
     method === 'VietQR' &&
     String(selectedAccount?.sepayConnectionStatus || '').toUpperCase() === 'CONNECTED';
 
+  const accountLabel =
+    method === 'Cash' ? 'Két sắt chi nhánh nhận tiền:' : 'Tài khoản ngân hàng nhận tiền:';
+
+  const accountOptions: SelectDropdownOption[] = useMemo(() => {
+    if (isLoadingAccounts) {
+      return [{ value: '', label: 'Đang tải danh sách tài khoản...' }];
+    }
+    if (filteredAccounts.length === 0) {
+      return [
+        {
+          value: '',
+          label:
+            method === 'Cash'
+              ? '-- Không có két sắt chi nhánh khả dụng --'
+              : '-- Không có tài khoản ngân hàng khả dụng --',
+        },
+      ];
+    }
+    return filteredAccounts.map((acc) => ({
+      value: acc.id,
+      label: `${acc.accountName}${acc.branchName ? ` — ${acc.branchName}` : ''}${
+        String(acc.sepayConnectionStatus || '').toUpperCase() === 'CONNECTED'
+          ? ' (SePay tự động)'
+          : ''
+      }`,
+    }));
+  }, [isLoadingAccounts, filteredAccounts, method]);
+
   // Lắng nghe SignalR DebtPaymentReceived khi dùng tài khoản Bank đang bật SePay tự động
   useEffect(() => {
     if (!isOpen || !customer?.id || !isSepayAutoBank) return;
@@ -181,9 +210,8 @@ export const DebtCollectionModal: FC<DebtCollectionModalProps> = ({
   const canSubmit = !isSubmitting && !isSepayAutoBank && amount > 0 && !isOverpaying && Boolean(selectedAccount) &&
     (method === 'Cash' || (Boolean(qrUrl) && bankPaymentConfirmed));
 
-  const handleSetQuickAmount = (pct: number) => {
-    const calculated = Math.round(currentDebt * pct);
-    setAmount(calculated);
+  const handleCollectFullDebt = () => {
+    setAmount(Math.round(currentDebt));
     setErrorMsg('');
   };
 
@@ -257,9 +285,9 @@ export const DebtCollectionModal: FC<DebtCollectionModalProps> = ({
             </div>
           )}
 
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-6 dcm-body-grid">
             {/* Left Column (5/12): Amount & Customer Info */}
-            <div className="md:col-span-5 space-y-5">
+            <div className="md:col-span-5 dcm-left-col">
               {/* Customer Info Card */}
               <div className="p-4 rounded-xl bg-gray-50 border border-gray-200 space-y-1">
                 <span className="text-xs text-gray-500 font-semibold block uppercase">
@@ -276,37 +304,30 @@ export const DebtCollectionModal: FC<DebtCollectionModalProps> = ({
                 </div>
               </div>
 
-              {/* Amount Input */}
+              {/* Amount Input + Inline Full-Collect Button */}
               <div className="space-y-2">
-                <label className="block text-sm font-bold text-gray-900">
+                <label htmlFor="debt-collect-amount" className="block text-sm font-bold text-gray-900">
                   Thu bao nhiêu?
                 </label>
 
-                <MoneyInput
-                  value={amount}
-                  onChange={(val) => {
-                    setAmount(val);
-                    setErrorMsg('');
-                  }}
-                  placeholder="0"
-                  className="w-full text-2xl h-14 font-extrabold text-teal-800"
-                />
-
-                {/* Quick Selection Chips */}
-                <div className="grid grid-cols-2 gap-2 pt-1">
+                <div className="dcm-amount-row">
+                  <div className="dcm-amount-input-wrap">
+                    <MoneyInput
+                      id="debt-collect-amount"
+                      value={amount}
+                      onChange={(val) => {
+                        setAmount(val);
+                        setErrorMsg('');
+                      }}
+                      placeholder="0"
+                    />
+                  </div>
                   <button
                     type="button"
-                    onClick={() => handleSetQuickAmount(0.5)}
-                    className="dcm-quick-btn dcm-quick-btn--half"
-                  >
-                    Thu một nửa ({formatMoney(Math.round(currentDebt * 0.5))})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleSetQuickAmount(1)}
+                    onClick={handleCollectFullDebt}
                     className="dcm-quick-btn dcm-quick-btn--full"
                   >
-                    Thu hết ({formatMoney(currentDebt)})
+                    Thu hết
                   </button>
                 </div>
               </div>
@@ -319,16 +340,16 @@ export const DebtCollectionModal: FC<DebtCollectionModalProps> = ({
 
               {/* Note */}
               {!isSepayAutoBank && (
-                <div>
-                  <label className="block text-xs font-semibold text-gray-700 mb-1">
+                <div className="dcm-note-group">
+                  <label htmlFor="debt-collect-note" className="block text-xs font-semibold text-gray-700 mb-1">
                     Ghi chú phiếu thu:
                   </label>
-                  <input
-                    type="text"
+                  <textarea
+                    id="debt-collect-note"
                     value={note}
                     onChange={(e) => setNote(e.target.value)}
                     placeholder="Ghi chú thêm..."
-                    className="w-full h-10 px-3 text-sm rounded-xl border border-gray-300 focus:border-teal-600 outline-none"
+                    className="dcm-note-textarea"
                   />
                 </div>
               )}
@@ -362,32 +383,17 @@ export const DebtCollectionModal: FC<DebtCollectionModalProps> = ({
                   htmlFor="target-account-select"
                   className="block text-xs font-bold text-gray-700"
                 >
-                  {method === 'Cash' ? 'Két sắt chi nhánh nhận tiền:' : 'Tài khoản ngân hàng nhận tiền:'}
+                  {accountLabel}
                 </label>
-                <select
+                <SelectDropdown
                   id="target-account-select"
+                  ariaLabel={accountLabel}
                   value={selectedAccountId}
-                  onChange={(e) => setSelectedAccountId(e.target.value)}
-                  disabled={isLoadingAccounts}
-                  className="w-full h-10 px-3 text-sm font-medium rounded-xl border border-gray-300 bg-white text-gray-800 focus:border-teal-600 focus:ring-1 focus:ring-teal-500 outline-none transition-colors"
-                >
-                  {isLoadingAccounts ? (
-                    <option value="">Đang tải danh sách tài khoản...</option>
-                  ) : filteredAccounts.length === 0 ? (
-                    <option value="" disabled>
-                      {method === 'Cash'
-                        ? '-- Không có két sắt chi nhánh khả dụng --'
-                        : '-- Không có tài khoản ngân hàng khả dụng --'}
-                    </option>
-                  ) : (
-                    filteredAccounts.map((acc) => (
-                      <option key={acc.id} value={acc.id}>
-                        {acc.accountName}{acc.branchName ? ` — ${acc.branchName}` : ''}
-                        {String(acc.sepayConnectionStatus || '').toUpperCase() === 'CONNECTED' ? ' (SePay tự động)' : ''}
-                      </option>
-                    ))
-                  )}
-                </select>
+                  options={accountOptions}
+                  onChange={setSelectedAccountId}
+                  fullWidth
+                  disabled={isLoadingAccounts || filteredAccounts.length === 0}
+                />
               </div>
 
               {/* VietQR View */}

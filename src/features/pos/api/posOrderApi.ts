@@ -1192,23 +1192,28 @@ export const mapBackendOrderToInvoice = (o: RawOrderDto): InvoiceDTO => {
     }
   }
 
-  let finalPaidAmount = o.finalAmount || 0;
-  if (o.status === 'PendingPayment') {
-    finalPaidAmount = 0;
-  } else if (isMixedMethod) {
-    finalPaidAmount = mixedPaidAmount;
-  } else if (isDebtMethod) {
-    finalPaidAmount = o.depositAmount || 0;
-  }
+  const backendDebtAmount = typeof o.debtAmount === 'number' && o.debtAmount >= 0 ? o.debtAmount : undefined;
 
   let debtAmount = 0;
   let paidDebtAmount = 0;
   if (isMixedMethod) {
-    debtAmount = mixedDebtAmount;
-    paidDebtAmount = mixedPaidAmount;
+    debtAmount = backendDebtAmount !== undefined ? backendDebtAmount : mixedDebtAmount;
+    paidDebtAmount = mixedPaidAmount > 0 ? mixedPaidAmount : Math.max(0, (o.finalAmount || 0) - debtAmount);
   } else if (isDebtMethod) {
-    debtAmount = Math.max(0, (o.finalAmount || 0) - (o.depositAmount || 0));
-    paidDebtAmount = o.depositAmount || 0;
+    debtAmount =
+      backendDebtAmount !== undefined
+        ? backendDebtAmount
+        : Math.max(0, (o.finalAmount || 0) - (o.depositAmount || 0));
+    paidDebtAmount = Math.max(0, (o.finalAmount || 0) - debtAmount);
+  }
+
+  let finalPaidAmount = o.finalAmount || 0;
+  if (o.status === 'PendingPayment') {
+    finalPaidAmount = 0;
+  } else if (isMixedMethod) {
+    finalPaidAmount = paidDebtAmount;
+  } else if (isDebtMethod) {
+    finalPaidAmount = paidDebtAmount;
   }
 
   const { status, statusLabel } = resolveInvoiceStatus(o.status);

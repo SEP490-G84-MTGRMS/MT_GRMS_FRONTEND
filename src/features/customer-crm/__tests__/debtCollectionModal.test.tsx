@@ -105,18 +105,28 @@ describe('DebtCollectionModal - Two-Drawer Rule & SePay Auto Reconciliation', ()
     vi.spyOn(cashbookService, 'getCashAccounts').mockResolvedValue(mockAccounts);
   });
 
+  const selectAccountOption = (comboboxPattern: RegExp, optionPattern: RegExp) => {
+    fireEvent.click(screen.getByRole('combobox', { name: comboboxPattern }));
+    fireEvent.click(screen.getByRole('option', { name: optionPattern }));
+  };
+
   it('waits for a positive amount, then uses the selected real account and encoded payment details', async () => {
     openModal();
-    await waitFor(() => expect(screen.getByLabelText(/Tài khoản ngân hàng nhận tiền/)).toHaveProperty('value', 'acc-bank-1'));
+    await waitFor(() =>
+      expect(screen.getByRole('combobox', { name: /Tài khoản ngân hàng nhận tiền/ }).textContent).toContain(
+        'Vietcombank Doanh Nghiệp'
+      )
+    );
     expect(screen.queryByRole('img')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /Thu hết/ }));
+    expect(screen.queryByRole('button', { name: /Thu một nửa/i })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^Thu hết$/ }));
     let url = new URL((screen.getByRole('img') as HTMLImageElement).src);
     expect(url.hostname).toBe('img.vietqr.io');
     expect(url.pathname).toBe('/image/VCB-0071001234567-compact2.svg');
     expect(url.searchParams.get('amount')).toBe('5000000');
     expect(url.searchParams.get('accountName')).toBe('NGUYEN VAN TEST');
     expect(url.searchParams.get('addInfo')).toBe('THU NO KH NGUYEN VAN TEST');
-    fireEvent.change(screen.getByLabelText(/Tài khoản ngân hàng nhận tiền/), { target: { value: 'acc-bank-2' } });
+    selectAccountOption(/Tài khoản ngân hàng nhận tiền/, /MBBank Số Đẹp/);
     url = new URL((screen.getByRole('img') as HTMLImageElement).src);
     expect(url.pathname).toBe('/image/MB-999988887777-compact2.svg');
     expect(url.searchParams.get('accountName')).toBe('CONG TY TEST');
@@ -128,8 +138,12 @@ describe('DebtCollectionModal - Two-Drawer Rule & SePay Auto Reconciliation', ()
   it('never substitutes a demo account when bank configuration is missing', async () => {
     vi.mocked(cashbookService.getCashAccounts).mockResolvedValue(mockAccounts.map((a) => ({ ...a, bankCode: undefined })));
     openModal();
-    await waitFor(() => expect(screen.getByLabelText(/Tài khoản ngân hàng nhận tiền/)).toHaveProperty('value', 'acc-bank-1'));
-    fireEvent.click(screen.getByRole('button', { name: /Thu hết/ }));
+    await waitFor(() =>
+      expect(screen.getByRole('combobox', { name: /Tài khoản ngân hàng nhận tiền/ }).textContent).toContain(
+        'Vietcombank Doanh Nghiệp'
+      )
+    );
+    fireEvent.click(screen.getByRole('button', { name: /^Thu hết$/ }));
     expect(screen.queryByRole('img')).toBeNull();
     expect(screen.getByRole('status').textContent).toContain('chưa đủ thông tin');
     expect((screen.getByRole('button', { name: /Thu 5.000.000/ }) as HTMLButtonElement).disabled).toBe(true);
@@ -143,20 +157,25 @@ describe('DebtCollectionModal - Two-Drawer Rule & SePay Auto Reconciliation', ()
 
     fireEvent.click(screen.getByRole('button', { name: /Tiền mặt/i }));
 
-    const select = screen.getByLabelText(/Két sắt chi nhánh nhận tiền/i) as HTMLSelectElement;
-    const options = Array.from(select.querySelectorAll('option'));
+    const combobox = screen.getByRole('combobox', { name: /Két sắt chi nhánh nhận tiền/i });
+    expect(combobox.textContent).toContain('Két sắt chủ tiệm');
+    fireEvent.click(combobox);
+    const options = screen.getAllByRole('option');
     expect(options.length).toBe(1);
     expect(options[0].textContent).toContain('Két sắt chủ tiệm');
     expect(options[0].textContent).not.toContain('Két tiền quầy');
-    expect(select.value).toBe('acc-cash-safe');
   });
 
   it('uses THUNO customerCode QR content and disables manual submit when SePay Connected bank is selected', async () => {
     openModal();
-    await waitFor(() => expect(screen.getByLabelText(/Tài khoản ngân hàng nhận tiền/)).toHaveProperty('value', 'acc-bank-1'));
+    await waitFor(() =>
+      expect(screen.getByRole('combobox', { name: /Tài khoản ngân hàng nhận tiền/ }).textContent).toContain(
+        'Vietcombank Doanh Nghiệp'
+      )
+    );
 
-    fireEvent.click(screen.getByRole('button', { name: /Thu hết/ }));
-    fireEvent.change(screen.getByLabelText(/Tài khoản ngân hàng nhận tiền/), { target: { value: 'acc-bank-sepay' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Thu hết$/ }));
+    selectAccountOption(/Tài khoản ngân hàng nhận tiền/, /ACB SePay Tự Động/);
 
     const img = screen.getByRole('img') as HTMLImageElement;
     const url = new URL(img.src);
@@ -184,7 +203,7 @@ describe('DebtCollectionModal - Two-Drawer Rule & SePay Auto Reconciliation', ()
     });
 
     fireEvent.click(screen.getByRole('button', { name: /Tiền mặt/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Thu hết/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Thu hết$/ }));
     fireEvent.click(screen.getByRole('button', { name: /Thu 5.000.000/i }));
 
     await waitFor(() => {
@@ -201,15 +220,19 @@ describe('DebtCollectionModal - Two-Drawer Rule & SePay Auto Reconciliation', ()
 
   it('requires manual bank confirmation and clears it when the amount changes for manual VietQR bank', async () => {
     openModal();
-    await waitFor(() => expect((screen.getByLabelText(/Tài khoản ngân hàng nhận tiền/i) as HTMLSelectElement).value).toBeTruthy());
-    fireEvent.click(screen.getByRole('button', { name: /Thu hết/i }));
+    await waitFor(() =>
+      expect(screen.getByRole('combobox', { name: /Tài khoản ngân hàng nhận tiền/i }).textContent).toContain(
+        'Vietcombank Doanh Nghiệp'
+      )
+    );
+    fireEvent.click(screen.getByRole('button', { name: /^Thu hết$/ }));
     const confirmation = screen.getByRole('checkbox', { name: /đã kiểm tra tiền vào tài khoản/i });
     const submit = screen.getByRole('button', { name: /^Thu 5.000.000/ });
     expect((submit as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(confirmation);
     expect((submit as HTMLButtonElement).disabled).toBe(false);
-    fireEvent.click(screen.getByRole('button', { name: /Thu một nửa/i }));
+    fireEvent.change(screen.getByLabelText(/Thu bao nhiêu/i), { target: { value: '2500000' } });
     expect((confirmation as HTMLInputElement).checked).toBe(false);
-    expect((submit as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: /^Thu 2.500.000/ }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

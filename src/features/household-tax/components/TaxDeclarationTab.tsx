@@ -217,6 +217,11 @@ export const TaxDeclarationTab: FC<TaxDeclarationTabProps> = ({
                         <button
                           type="button"
                           disabled={isBusy}
+                          title={
+                            summary.annualFiling.status === 'Submitted'
+                              ? 'Chuyển về trạng thái chưa nộp'
+                              : 'Đánh dấu đã nộp tờ khai'
+                          }
                           className={`tax-btn tax-btn--sm ${
                             summary.annualFiling.status === 'Submitted' ? 'tax-btn--secondary' : 'tax-btn--primary'
                           }`}
@@ -228,7 +233,7 @@ export const TaxDeclarationTab: FC<TaxDeclarationTabProps> = ({
                             )
                           }
                         >
-                          {summary.annualFiling.status === 'Submitted' ? 'Mở lại chưa nộp' : 'Đánh dấu đã nộp'}
+                          {summary.annualFiling.status === 'Submitted' ? 'Chưa nộp' : 'Đã nộp'}
                         </button>
                       )}
                       <button
@@ -272,6 +277,11 @@ export const TaxDeclarationTab: FC<TaxDeclarationTabProps> = ({
                           <button
                             type="button"
                             disabled={isBusy}
+                            title={
+                              q.filingStatus === 'Submitted'
+                                ? 'Chuyển về trạng thái chưa nộp'
+                                : 'Đánh dấu đã nộp tờ khai'
+                            }
                             className={`tax-btn tax-btn--sm ${
                               q.filingStatus === 'Submitted' ? 'tax-btn--secondary' : 'tax-btn--primary'
                             }`}
@@ -283,7 +293,7 @@ export const TaxDeclarationTab: FC<TaxDeclarationTabProps> = ({
                               )
                             }
                           >
-                            {q.filingStatus === 'Submitted' ? 'Mở lại chưa nộp' : 'Đánh dấu đã nộp'}
+                            {q.filingStatus === 'Submitted' ? 'Chưa nộp' : 'Đã nộp'}
                           </button>
                         )}
                         <button

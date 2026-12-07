@@ -58,6 +58,7 @@ Admin / PM chỉ cần thực hiện 2 thao tác để kiểm tra trước khi b
    - [x] 100% tasks trong `tasks.md` đã tick `[x]`.
    - [x] `test-report.md` đạt `verdict: PASS`.
    - [x] Giao diện tuân thủ quy chuẩn thiết kế, không có hiệu ứng rung lắc/nhún nhảy.
+   - [x] Toàn bộ dropdown/select trong toolbar, form và modal đã được CSS đồng bộ (dùng `SelectDropdown`, không để `<select>` mặc định của trình duyệt hoặc bảng danh sách option chưa CSS).
 4. **Sau khi Merge**: Chạy `/sep-archive <tên-change>` để đóng change và lưu spec vào `openspec/specs/`.
 
 <!-- sep-kit:start -->

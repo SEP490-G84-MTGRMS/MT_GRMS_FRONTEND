@@ -164,8 +164,8 @@ describe('CashbookPage (Giao diện Sổ quỹ thu chi chuẩn thiết kế)', (
     expect(accountsSpy).toHaveBeenCalledTimes(1);
     expect(txSpy).toHaveBeenCalledTimes(1);
 
-    // Bấm sang trang 2: chỉ gọi lại getTransactions(filter, 2, 10)
-    fireEvent.click(screen.getByRole('button', { name: /Sau/i }));
+    // Bấm sang trang 2 (dùng TablePagination dùng chung): chỉ gọi lại getTransactions(filter, 2, 10)
+    fireEvent.click(screen.getByRole('button', { name: 'Next Page' }));
 
     await waitFor(() =>
       expect(txSpy).toHaveBeenCalledWith(expect.any(Object), 2, 10)

@@ -64,8 +64,10 @@
 }
 
 .app-select-label {
-  display: inline-flex;
-  align-items: center;
+  display: block;
+  flex: 1 1 auto;
+  text-align: left;
+  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   min-width: 0;
@@ -143,4 +145,17 @@
   background: #f0fdfa;
   color: #0f766e;
   font-weight: 600;
+}
+
+.app-select-option-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+
+.app-select-option-check {
+  flex-shrink: 0;
 }

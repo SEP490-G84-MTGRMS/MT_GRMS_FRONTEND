@@ -1,20 +1,39 @@
 import { useState, useEffect, type FC, type KeyboardEvent } from 'react';
 import { Search, RotateCcw, X } from 'lucide-react';
+import { SelectDropdown, type SelectDropdownOption } from '../../../components/common/SelectDropdown/SelectDropdown';
 import type { DebtFilterStatus } from '../types/customer.types';
+
+const DEBT_STATUS_OPTIONS: readonly SelectDropdownOption[] = [
+  { value: 'ALL', label: 'Tất cả trạng thái' },
+  { value: 'DEBT', label: 'Có công nợ' },
+  { value: 'NO_DEBT', label: 'Không có nợ' },
+];
+
+const SORT_ORDER_OPTIONS: readonly SelectDropdownOption[] = [
+  { value: 'name_asc', label: 'Tên A - Z' },
+  { value: 'name_desc', label: 'Tên Z - A' },
+  { value: 'debt_desc', label: 'Công nợ giảm dần' },
+  { value: 'debt_asc', label: 'Công nợ tăng dần' },
+  { value: 'points_desc', label: 'Điểm tích lũy cao nhất' },
+  { value: 'created_desc', label: 'Mới tạo gần đây' },
+];
+
+const TIME_RANGE_OPTIONS: readonly SelectDropdownOption[] = [
+  { value: 'ALL', label: 'Tất cả thời gian' },
+  { value: 'this_month', label: 'Tháng này' },
+  { value: 'last_month', label: 'Tháng trước' },
+  { value: 'this_year', label: 'Năm nay' },
+];
 
 export interface CustomerFilterBarProps {
   searchTerm: string;
   onSearchChange: (val: string) => void;
-  selectedTier?: string;
-  onTierChange?: (val: string) => void;
   selectedDebtStatus: DebtFilterStatus;
   onDebtStatusChange: (val: DebtFilterStatus) => void;
   sortOrder?: string;
   onSortOrderChange?: (sort: string) => void;
   timeRange?: string;
   onTimeRangeChange?: (range: string) => void;
-  onRefresh?: () => void;
-  isRefreshing?: boolean;
   onSearchSubmit?: () => void;
   onResetFilters?: () => void;
 }
@@ -22,7 +41,6 @@ export interface CustomerFilterBarProps {
 export const CustomerFilterBar: FC<CustomerFilterBarProps> = ({
   searchTerm,
   onSearchChange,
-  onTierChange,
   selectedDebtStatus,
   onDebtStatusChange,
   sortOrder = 'name_asc',
@@ -58,7 +76,6 @@ export const CustomerFilterBar: FC<CustomerFilterBarProps> = ({
       return;
     }
     onSearchChange('');
-    onTierChange?.('ALL');
     onDebtStatusChange('ALL');
     onSortOrderChange?.('name_asc');
     onTimeRangeChange?.('ALL');
@@ -128,36 +145,29 @@ export const CustomerFilterBar: FC<CustomerFilterBarProps> = ({
         {/* Col 2: Debt status dropdown */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
           <span className="so-list-filter-label" style={{ minWidth: 65 }}>Công nợ:</span>
-          <select
-            className={`so-list-filter-select ${selectedDebtStatus !== 'ALL' ? 'so-list-filter-select--active' : ''}`}
-            style={{ width: '100%', minWidth: 0 }}
-            value={selectedDebtStatus}
-            onChange={(e) => onDebtStatusChange(e.target.value as DebtFilterStatus)}
-            title="Lọc theo trạng thái công nợ"
-          >
-            <option value="ALL">Tất cả trạng thái</option>
-            <option value="DEBT">Có công nợ</option>
-            <option value="NO_DEBT">Không có nợ</option>
-          </select>
+          <div className={`crm-filter-select${selectedDebtStatus !== 'ALL' ? ' crm-filter-select--active' : ''}`}>
+            <SelectDropdown
+              ariaLabel="Lọc theo trạng thái công nợ"
+              value={selectedDebtStatus}
+              options={DEBT_STATUS_OPTIONS}
+              onChange={(val) => onDebtStatusChange(val as DebtFilterStatus)}
+              fullWidth
+            />
+          </div>
         </div>
 
         {/* Col 3: Sort order */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
           <span className="so-list-filter-label" style={{ minWidth: 65 }}>Sắp xếp:</span>
-          <select
-            className={`so-list-filter-select ${sortOrder && sortOrder !== 'name_asc' ? 'so-list-filter-select--active' : ''}`}
-            style={{ width: '100%', minWidth: 0 }}
-            value={sortOrder}
-            onChange={(e) => onSortOrderChange?.(e.target.value)}
-            title="Sắp xếp danh sách khách hàng"
-          >
-            <option value="name_asc">Tên A - Z</option>
-            <option value="name_desc">Tên Z - A</option>
-            <option value="debt_desc">Công nợ giảm dần</option>
-            <option value="debt_asc">Công nợ tăng dần</option>
-            <option value="points_desc">Điểm tích lũy cao nhất</option>
-            <option value="created_desc">Mới tạo gần đây</option>
-          </select>
+          <div className={`crm-filter-select${sortOrder && sortOrder !== 'name_asc' ? ' crm-filter-select--active' : ''}`}>
+            <SelectDropdown
+              ariaLabel="Sắp xếp danh sách khách hàng"
+              value={sortOrder}
+              options={SORT_ORDER_OPTIONS}
+              onChange={(val) => onSortOrderChange?.(val)}
+              fullWidth
+            />
+          </div>
         </div>
       </div>
 
@@ -166,18 +176,15 @@ export const CustomerFilterBar: FC<CustomerFilterBarProps> = ({
         {/* Col 1: Created time range */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
           <span className="so-list-filter-label" style={{ minWidth: 65 }}>Thời gian:</span>
-          <select
-            className={`so-list-filter-select ${timeRange && timeRange !== 'ALL' ? 'so-list-filter-select--active' : ''}`}
-            style={{ width: '100%', minWidth: 0 }}
-            value={timeRange}
-            onChange={(e) => onTimeRangeChange?.(e.target.value)}
-            title="Khoảng thời gian tạo khách hàng"
-          >
-            <option value="ALL">Tất cả thời gian</option>
-            <option value="this_month">Tháng này</option>
-            <option value="last_month">Tháng trước</option>
-            <option value="this_year">Năm nay</option>
-          </select>
+          <div className={`crm-filter-select${timeRange && timeRange !== 'ALL' ? ' crm-filter-select--active' : ''}`}>
+            <SelectDropdown
+              ariaLabel="Khoảng thời gian tạo khách hàng"
+              value={timeRange}
+              options={TIME_RANGE_OPTIONS}
+              onChange={(val) => onTimeRangeChange?.(val)}
+              fullWidth
+            />
+          </div>
         </div>
 
         {/* Col 2: Indicator badge */}
@@ -199,25 +206,25 @@ export const CustomerFilterBar: FC<CustomerFilterBarProps> = ({
           )}
         </div>
 
-        {/* Col 3: Action buttons */}
-        <div className="so-list-filter-actions" style={{ justifyContent: 'flex-end', width: '100%', gap: 8 }}>
+        {/* Col 3: Action buttons (icon-only) */}
+        <div className="so-list-filter-actions" style={{ justifyContent: 'flex-end', width: '100%', gap: 6 }}>
           <button
             type="button"
-            className="so-list-filter-search"
+            className="so-list-filter-search crm-filter-icon-btn"
             onClick={handleManualSearch}
+            aria-label="Tìm kiếm"
             title="Tìm kiếm theo điều kiện đã nhập"
           >
-            <Search size={14} />
-            <span>Tìm kiếm</span>
+            <Search size={15} />
           </button>
           <button
             type="button"
-            className="so-list-filter-reset"
+            className="so-list-filter-reset crm-filter-icon-btn"
             onClick={handleReset}
+            aria-label="Đặt lại"
             title="Đặt lại toàn bộ bộ lọc"
           >
-            <RotateCcw size={13} />
-            <span>Đặt lại</span>
+            <RotateCcw size={14} />
           </button>
         </div>
       </div>

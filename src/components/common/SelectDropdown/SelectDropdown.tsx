@@ -70,6 +70,7 @@ export const SelectDropdown: FC<SelectDropdownProps> = ({
         aria-label={ariaLabel}
         aria-expanded={isOpen}
         aria-haspopup="listbox"
+        title={activeOption?.label}
         style={minWidth ? { minWidth } : undefined}
         className={`app-select-trigger${compact ? ' app-select-trigger--compact' : ''}${
           fullWidth ? ' app-select-trigger--full' : ''
@@ -101,14 +102,15 @@ export const SelectDropdown: FC<SelectDropdownProps> = ({
                 key={opt.value}
                 role="option"
                 aria-selected={isSelected}
+                title={opt.label}
                 className={`app-select-option${isSelected ? ' app-select-option--active' : ''}`}
                 onClick={() => {
                   onChange(opt.value);
                   setIsOpen(false);
                 }}
               >
-                <span>{opt.label}</span>
-                {isSelected && <Check size={13} />}
+                <span className="app-select-option-label">{opt.label}</span>
+                {isSelected && <Check size={13} className="app-select-option-check" />}
               </button>
             );
           })}

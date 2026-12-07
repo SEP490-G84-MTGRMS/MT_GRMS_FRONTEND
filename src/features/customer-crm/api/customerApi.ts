@@ -5,9 +5,7 @@ import type {
   CreateCustomerInput,
   UpdateCustomerInput,
   CollectDebtInput,
-  CustomerKpiSummary,
   DebtFilterStatus,
-  CustomerDebtLedgerDto,
 } from '../types/customer.types';
 
 export interface DebtRepaymentResult {
@@ -18,39 +16,19 @@ export interface DebtRepaymentResult {
   remainingDebt: number;
 }
 
-interface BackendCustomerDebtLedgerItem {
-  id: string;
-  entryCode: string;
-  customerId: string;
-  entryType: string;
-  amount: number;
-  balanceBefore: number | null;
-  balanceAfter: number | null;
-  referenceCode: string;
-  description: string;
-  occurredAtUtc: string;
-  paymentMethod?: string | null;
-  totalIncreased?: number | null;
-  totalDecreased?: number | null;
-  currentBalance?: number | null;
-  totalCount?: number | null;
-}
-
 /**
  * Customer CRM & Accounts Receivable (FE-08) API Service.
- * Khớp 1-1 với CustomersController & CustomerDebtController.
+ * Khớp 1-1 với 5 endpoint cốt lõi của CustomersController & CustomerDebtController.
  */
 export const customerApi = {
-  /** Lấy danh sách khách hàng theo từ khóa, hạng thành viên và trạng thái công nợ. */
+  /** Lấy danh sách khách hàng theo từ khóa (tên/SĐT/mã KH/mã đơn nợ gồm MIXED) và trạng thái công nợ. */
   async getCustomers(params?: {
     search?: string;
-    tier?: string;
     debtStatus?: DebtFilterStatus;
   }): Promise<CustomerDto[]> {
     const res = await financeHttpClient.get<ApiResponse<CustomerDto[]>>('/customers', {
       params: {
         search: params?.search || undefined,
-        tier: params?.tier && params.tier !== 'ALL' ? params.tier : undefined,
         debtStatus:
           params?.debtStatus && params.debtStatus !== 'ALL'
             ? params.debtStatus
@@ -65,7 +43,7 @@ export const customerApi = {
     return res.data.data;
   },
 
-  /** Lấy chi tiết hồ sơ khách hàng kèm hóa đơn nợ và lịch sử thu nợ gần đây. */
+  /** Lấy chi tiết hồ sơ khách hàng kèm danh sách hóa đơn ghi nợ (DEBT/CREDIT/MIXED) và lịch sử thu nợ. */
   async getCustomerById(id: string): Promise<CustomerDto | null> {
     const res = await financeHttpClient.get<ApiResponse<CustomerDto>>(`/customers/${id}`);
     if (!res.data.success || !res.data.data) {
@@ -97,7 +75,6 @@ export const customerApi = {
       fullName: input.fullName !== undefined ? input.fullName.trim() : undefined,
       email: input.email !== undefined ? input.email.trim() : undefined,
       address: input.address !== undefined ? input.address.trim() : undefined,
-      membershipTier: input.membershipTier,
     });
 
     if (!res.data.success || !res.data.data) {
@@ -151,54 +128,5 @@ export const customerApi = {
     }
 
     return res.data.data;
-  },
-
-  /** Lấy tổng hợp KPI công nợ khách hàng (tổng hợp tại SQL). */
-  async getKpiSummary(): Promise<CustomerKpiSummary> {
-    const res = await financeHttpClient.get<ApiResponse<CustomerKpiSummary>>('/customers/debts/summary');
-    if (!res.data.success || !res.data.data) {
-      throw new Error(res.data.message || 'Không thể tải thống kê KPI công nợ');
-    }
-    return res.data.data;
-  },
-
-  /** Lấy lịch sử biến động công nợ (phát sinh mua nợ, thu nợ, trả hàng trừ nợ). */
-  async getCustomerDebtLedger(customerId: string): Promise<CustomerDebtLedgerDto[]> {
-    const res = await financeHttpClient.get<ApiResponse<BackendCustomerDebtLedgerItem[]>>(
-      `/customers/debt/ledger/${customerId}`
-    );
-
-    if (!res.data.success || !res.data.data) {
-      throw new Error(res.data.message || 'Không thể tải sổ biến động công nợ');
-    }
-
-    return res.data.data.map((entry) => {
-      const isRepayment =
-        entry.entryType === 'DebtRepayment' || entry.entryType === 'DEBT_REPAYMENT';
-      const isReturnOffset =
-        entry.entryType === 'GoodsReturnOffset' || entry.entryType === 'RETURN_OFFSET';
-      const isDecrease = isRepayment || isReturnOffset;
-      const pmUpper = (entry.paymentMethod || '').toUpperCase();
-      const isBankMethod = pmUpper === 'BANK' || pmUpper === 'VIETQR' || pmUpper === 'TENANTBANK';
-
-      return {
-        id: entry.id,
-        customerId: entry.customerId,
-        entryType: entry.entryType,
-        transactionType: isDecrease ? 'DEBT_DECREASE' : 'DEBT_INCREASE',
-        amount: entry.amount,
-        balanceBefore: entry.balanceBefore ?? undefined,
-        balanceAfter: entry.balanceAfter ?? undefined,
-        totalIncreased: entry.totalIncreased ?? undefined,
-        totalDecreased: entry.totalDecreased ?? undefined,
-        currentBalance: entry.currentBalance ?? undefined,
-        totalCount: entry.totalCount ?? undefined,
-        referenceDocId: isRepayment ? undefined : entry.referenceCode,
-        paymentMethod: isRepayment ? (isBankMethod ? 'VietQR' : 'Cash') : undefined,
-        cashTransactionCode: isRepayment ? entry.referenceCode || entry.entryCode : undefined,
-        note: entry.description,
-        createdAt: entry.occurredAtUtc,
-      };
-    });
   },
 };

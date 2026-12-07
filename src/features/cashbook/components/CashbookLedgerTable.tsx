@@ -1,12 +1,12 @@
 import type { FC } from 'react';
-import { ChevronLeft, ChevronRight, CornerUpLeft } from 'lucide-react';
+import { CornerUpLeft } from 'lucide-react';
+import { TablePagination } from '../../../components/common';
 import type { LedgerTransaction } from '../types/cashbook.types';
 import {
   formatDateTimeShort,
   formatVnd,
   resolveTaxTreatmentMeta,
 } from '../utils/cashbookFormatters';
-import { CashbookFilterSelect } from './CashbookFilterSelect';
 
 interface CashbookLedgerTableProps {
   transactions: LedgerTransaction[];
@@ -19,15 +19,10 @@ interface CashbookLedgerTableProps {
   onViewDetail: (tx: LedgerTransaction) => void;
 }
 
-const PAGE_SIZE_OPTIONS = [
-  { value: '10', label: '10' },
-  { value: '20', label: '20' },
-  { value: '30', label: '30' },
-  { value: '50', label: '50' },
-];
+const PAGE_SIZE_OPTIONS = [10, 20, 30, 50];
 
 /**
- * Bảng danh sách chứng từ Sổ quỹ 6 cột + chân trang phân trang neo đáy (bấm trực tiếp vào dòng để xem chi tiết):
+ * Bảng danh sách chứng từ Sổ quỹ 6 cột + chân trang phân trang dùng chung TablePagination:
  * 1. Mã phiếu (gạch ngang khi phiếu gốc đã bị đảo sổ)
  * 2. Thời gian phát sinh
  * 3. Quỹ / tài khoản (lấy trực tiếp accountName do Backend trả về)
@@ -45,20 +40,16 @@ export const CashbookLedgerTable: FC<CashbookLedgerTableProps> = ({
   onChangePageSize,
   onViewDetail,
 }) => {
-  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
-  const startItem = totalItems === 0 ? 0 : (pageIndex - 1) * pageSize + 1;
-  const endItem = Math.min(pageIndex * pageSize, totalItems);
-
   return (
     <div className="cb-table-card">
       <div className="cb-table-scroll">
         <table className="cb-table">
           <colgroup>
-            <col style={{ width: '17%' }} />
+            <col style={{ width: '16%' }} />
+            <col style={{ width: '14%' }} />
+            <col style={{ width: '21%' }} />
+            <col style={{ width: '23%' }} />
             <col style={{ width: '13%' }} />
-            <col style={{ width: '19%' }} />
-            <col style={{ width: '26%' }} />
-            <col style={{ width: '12%' }} />
             <col style={{ width: '13%' }} />
           </colgroup>
           <thead>
@@ -66,7 +57,7 @@ export const CashbookLedgerTable: FC<CashbookLedgerTableProps> = ({
               <th className="cb-align-left">Mã phiếu</th>
               <th className="cb-align-center">Thời gian</th>
               <th className="cb-align-left">Quỹ / tài khoản</th>
-              <th className="cb-align-left">Loại thu chi &amp; diễn giải</th>
+              <th className="cb-align-left">Loại thu chi</th>
               <th className="cb-align-center">Phân loại thuế</th>
               <th className="cb-align-right">Giá trị</th>
             </tr>
@@ -89,51 +80,17 @@ export const CashbookLedgerTable: FC<CashbookLedgerTableProps> = ({
         </table>
       </div>
 
-      {/* Chân trang phân trang: đổi trang chỉ gọi lại Luồng 2 (/cashbook/entries) */}
-      <div className="cb-table-footer">
-        <div className="cb-pager-info">
-          <span>
-            Hiển thị <strong>{startItem}</strong> - <strong>{endItem}</strong> trên{' '}
-            <strong>{totalItems}</strong> phiếu
-          </span>
-          <div className="cb-pager-size">
-            <span className="cb-pager-size-label">Bản ghi/trang:</span>
-            <CashbookFilterSelect
-              ariaLabel="Bản ghi mỗi trang"
-              direction="up"
-              compact
-              minWidth={56}
-              value={String(pageSize)}
-              options={PAGE_SIZE_OPTIONS}
-              onChange={(val) => onChangePageSize(Number(val))}
-            />
-          </div>
-        </div>
-
-        <div className="cb-pager-nav">
-          <button
-            type="button"
-            className="cb-pager-btn"
-            disabled={pageIndex <= 1}
-            onClick={() => onChangePageIndex(Math.max(1, pageIndex - 1))}
-          >
-            <ChevronLeft size={14} />
-            <span>Trước</span>
-          </button>
-          <span className="cb-pager-status">
-            Trang {pageIndex} / {totalPages}
-          </span>
-          <button
-            type="button"
-            className="cb-pager-btn"
-            disabled={pageIndex >= totalPages}
-            onClick={() => onChangePageIndex(Math.min(totalPages, pageIndex + 1))}
-          >
-            <span>Sau</span>
-            <ChevronRight size={14} />
-          </button>
-        </div>
-      </div>
+      {/* Chân trang phân trang dùng chung (đồng nhất với trang Khách hàng & toàn hệ thống) */}
+      <TablePagination
+        currentPage={pageIndex}
+        pageSize={pageSize}
+        totalItems={totalItems}
+        pageSizeOptions={PAGE_SIZE_OPTIONS}
+        itemLabel="phiếu"
+        isLoading={isLoading}
+        onPageChange={onChangePageIndex}
+        onPageSizeChange={onChangePageSize}
+      />
     </div>
   );
 };
@@ -183,16 +140,15 @@ const CashbookLedgerRow: FC<CashbookLedgerRowProps> = ({ transaction: tx, onView
       }}
     >
       <td>
-        <span className="cb-code-badge">{tx.transactionCode}</span>
+        <span className="cb-code-badge" title={tx.transactionCode}>
+          {tx.transactionCode}
+        </span>
       </td>
 
       <td className="cb-cell-time">{formatDateTimeShort(tx.createdAt)}</td>
 
       <td>
         <div className="cb-cell-primary">{tx.accountName}</div>
-        {tx.referenceDocId && (
-          <div className="cb-subtext">Chứng từ: {tx.referenceDocId}</div>
-        )}
       </td>
 
       <td>
@@ -205,9 +161,6 @@ const CashbookLedgerRow: FC<CashbookLedgerRowProps> = ({ transaction: tx, onView
           ) : (
             tx.category
           )}
-        </div>
-        <div title={tx.description} className="cb-cell-desc">
-          {tx.description}
         </div>
       </td>
 
@@ -224,7 +177,6 @@ const CashbookLedgerRow: FC<CashbookLedgerRowProps> = ({ transaction: tx, onView
           {isReceipt ? '+' : '−'}
           {formatVnd(Math.abs(tx.amount))}
         </div>
-        <div className="cb-subtext">Tồn: {formatVnd(tx.balanceAfter)}</div>
       </td>
     </tr>
   );

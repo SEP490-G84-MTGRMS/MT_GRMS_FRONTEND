@@ -11,7 +11,6 @@ export interface CustomerTableProps {
   onSelect: (customer: CustomerDto) => void;
   onEdit: (customer: CustomerDto) => void;
   onCollect?: (customer: CustomerDto) => void;
-  onViewLedger?: (customer: CustomerDto) => void;
   currentPage?: number;
   pageSize?: number;
   onPageChange?: (page: number) => void;
@@ -24,7 +23,6 @@ export const CustomerTable: FC<CustomerTableProps> = ({
   onSelect,
   onEdit,
   onCollect,
-  onViewLedger,
   currentPage = 1,
   pageSize = 15,
   onPageChange,
@@ -214,16 +212,6 @@ export const CustomerTable: FC<CustomerTableProps> = ({
                             title="Lập phiếu thu nợ & tạo mã VietQR SePay"
                           >
                             Thu nợ
-                          </button>
-                        )}
-                        {onViewLedger && (
-                          <button
-                            type="button"
-                            className="so-list-action-btn"
-                            onClick={() => onViewLedger(c)}
-                            title="Xem sổ chi tiết biến động công nợ"
-                          >
-                            Sổ nợ
                           </button>
                         )}
                         <button
