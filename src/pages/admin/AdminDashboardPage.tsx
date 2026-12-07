@@ -58,7 +58,7 @@ export const AdminDashboardPage = () => {
     {errors.length > 0 && <div className="admin-dash-error" role="alert">Không tải được {errors.join(", ")}. Hãy bấm làm mới để thử lại.</div>}
     {loading && <p role="status">Đang tải dữ liệu...</p>}
     {!loading && errors.length === 0 && kpis.length === 0 && <p>Chưa có dữ liệu thống kê.</p>}
-    <div className="admin-dash-kpis admin-kpi-grid">{kpis.map(k => <KpiCard key={k.id} metric={k}/>)}</div>
+    <div className="admin-dash-kpis admin-kpi-grid">{kpis.map(k => <KpiCard key={k.id} metric={{ ...k, subText: "" }}/>)}</div>
     <div className="admin-dash-primary-grid">
       <section className="admin-dash-card">
         <div className="admin-dash-section-heading"><h2>Lịch sử mua gói SaaS</h2></div>
@@ -66,17 +66,34 @@ export const AdminDashboardPage = () => {
         {overview ? <>
           <div className="admin-dash-metric"><span>Tổng thanh toán trong kỳ</span><strong>{money(overview.purchaseAmount)} · {overview.purchaseCount} giao dịch</strong></div>
           <div className="admin-purchase-chart" role="group" aria-label="Thanh toán mua gói theo ngày">
-            {overview.points.map(p => <div className="admin-purchase-column" key={p.date} title={p.date + ": " + money(p.amount)} aria-label={p.date + ": " + money(p.amount)}><div className="admin-purchase-bar" style={{height: p.amount ? Math.max(2, p.amount / peak * 175) : 0}}/><small>{p.date.slice(8)}/{p.date.slice(5,7)}</small></div>)}
+            {overview.points.map(p => <div className="admin-purchase-column" key={p.date} title={p.date + ": " + money(p.amount)} aria-label={p.date + ": " + money(p.amount)}><div className="admin-purchase-bar-track"><div className="admin-purchase-bar" style={{height: p.amount ? Math.max(4, p.amount / peak * 92) + "%" : "0%"}}/></div><small>{p.date.slice(8)}/{p.date.slice(5,7)}</small></div>)}
           </div>
           {overview.purchaseCount === 0 && <p className="admin-dash-card-caption">Chưa có giao dịch mua gói thành công trong kỳ.</p>}
         </> : <div className="admin-dash-empty">{loading ? "Đang tải..." : "Không có dữ liệu xác nhận."}</div>}
       </section>
       <section className="admin-dash-card">
         <div className="admin-dash-section-heading"><h2>Cơ cấu gói dịch vụ</h2><Link to="/admin/subscriptions">Quản lý gói <ArrowRight size={15}/></Link></div>
-        {plans.map(p => <div className="admin-dash-plan-row" key={p.id}><div className="admin-dash-plan-info"><b>{p.planName}</b><span>{p.tenantCount} khách ({p.percentage}%)</span></div><div className="admin-dash-progress-track"><div className="admin-dash-progress-fill" style={{width: Math.min(100, Math.max(0,p.percentage)) + "%", backgroundColor: "#0f766e"}}/></div></div>)}
-        {plans.length === 0 && <p className="admin-dash-card-caption">Chưa có dữ liệu cơ cấu gói.</p>}
+        <div className="admin-dash-plan-list">
+          {plans.map(p => (
+            <div className="admin-dash-plan-row" key={p.id}>
+              <div className="admin-dash-plan-info">
+                <div>
+                  <b>{p.planName}</b>
+                  {p.subtitle && <small className="admin-dash-plan-sub">{p.subtitle}</small>}
+                </div>
+                <div className="admin-dash-plan-stats">
+                  <span>{p.tenantCount} khách ({p.percentage}%)</span>
+                  {p.revenueText && <small>{p.revenueText}</small>}
+                </div>
+              </div>
+              <div className="admin-dash-progress-track">
+                <div className="admin-dash-progress-fill" style={{width: Math.min(100, Math.max(0,p.percentage)) + "%", backgroundColor: "#0f766e"}}/>
+              </div>
+            </div>
+          ))}
+          {plans.length === 0 && <p className="admin-dash-card-caption">Chưa có dữ liệu cơ cấu gói.</p>}
+        </div>
         <div className="admin-dash-metric admin-dash-metric-total"><span>MRR ước tính hiện tại</span><strong>{mrr ? mrr.value + " " + mrr.unit : "—"}</strong></div>
-        <p className="admin-dash-card-caption">Tính từ giá tháng của gói còn hiệu lực, không phải tiền thực thu. {mrr?.subText}</p>
       </section>
     </div>
   </div>;
