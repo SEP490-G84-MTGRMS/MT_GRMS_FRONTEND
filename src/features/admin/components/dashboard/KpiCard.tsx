@@ -62,14 +62,16 @@ export const KpiCard: FC<KpiCardProps> = ({ metric, onClick }) => {
         )}
       </div>
 
-      <div className="admin-kpi-sub admin-dash-kpi-sub">
-        {metric.trendText && (
-          <span className={`admin-badge ${metric.trendType === 'down' ? 'admin-badge-warning admin-dash-badge-warning' : 'admin-badge-active admin-dash-badge-active'}`}>
-            {metric.trendText}
-          </span>
-        )}
-        <span>{metric.subText}</span>
-      </div>
+      {(metric.trendText || metric.subText) && (
+        <div className="admin-kpi-sub admin-dash-kpi-sub">
+          {metric.trendText && (
+            <span className={`admin-badge ${metric.trendType === 'down' ? 'admin-badge-warning admin-dash-badge-warning' : 'admin-badge-active admin-dash-badge-active'}`}>
+              {metric.trendText}
+            </span>
+          )}
+          {metric.subText && <span>{metric.subText}</span>}
+        </div>
+      )}
     </div>
   );
 };

@@ -34,7 +34,7 @@ import {
   validateReason,
   type ScheduleSelectionItem,
 } from './scheduleRequestValidators';
-import './CreateScheduleRequestModal.css';
+import '../../../css/components/CreateScheduleRequestModal.css';
 
 export type { ScheduleSelectionItem };
 

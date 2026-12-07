@@ -4,21 +4,37 @@
  * và điều phối 4 modal: `ShiftConfigModal`, `ConfirmModal`, `AttendanceConfigModal`, `NotificationModal`.
  */
 import React, { useState, useEffect, useCallback } from 'react';
-import { AlertTriangle } from 'lucide-react';
+import {
+  AlertTriangle,
+  Search,
+  Plus,
+  RotateCw,
+  Sliders,
+  Clock,
+  Edit2,
+  Trash2,
+} from 'lucide-react';
 import type { Branch } from '../types';
 import { employeeApi } from '../api/employeeApi';
 import { shiftConfigApi, type ShiftConfigDto } from '../api/shiftConfigApi';
 import { matchesAnyVietnameseSearch } from '../lib/vietnamTime';
-import { ConfirmModal, NotificationModal } from '../../../components/common';
+import { ConfirmModal, NotificationModal, TablePagination } from '../../../components/common';
 import { useActiveBranchStore } from '../../../stores/useActiveBranchStore';
 import {
-  ShiftConfigToolbar,
-  ShiftConfigTable,
   ShiftConfigModal,
   AttendanceConfigModal,
 } from '../components/shift-config';
-import type { ShiftStatusFilter } from '../components/shift-config/list/ShiftConfigList';
-import '../employee.css';
+import { calculateShiftDuration, formatTimeHHmm } from '../components/shift-config/shared/shiftTimeUtils';
+import '../css/employee.css';
+import '../css/pages/ShiftConfigPage.css';
+
+/**
+ * Kiểu giá trị bộ lọc trạng thái hoạt động của ca làm việc trên thanh công cụ.
+ * - `'all'`: Tất cả trạng thái.
+ * - `'active'`: Chỉ các ca đang hoạt động.
+ * - `'inactive'`: Chỉ các ca đã ngừng hoạt động.
+ */
+export type ShiftStatusFilter = 'all' | 'active' | 'inactive';
 
 export interface ShiftNotificationState {
   isOpen: boolean;
@@ -27,6 +43,7 @@ export interface ShiftNotificationState {
   message: string | React.ReactNode;
 }
 
+/** Component trang Cấu hình ca làm việc, quản lý danh sách ca mẫu, trạng thái hoạt động và chính sách chấm công. */
 export const ShiftConfigPage: React.FC = () => {
   const [shifts, setShifts] = useState<ShiftConfigDto[]>([]);
   const [allBranchShifts, setAllBranchShifts] = useState<ShiftConfigDto[]>([]);
@@ -267,6 +284,9 @@ export const ShiftConfigPage: React.FC = () => {
   const defaultBranchId =
     activeBranch && activeBranch.id !== 'ALL' ? activeBranch.id : branches[0]?.id;
 
+  /** Cờ xác định có ít nhất một điều kiện lọc/tìm kiếm đang bật để kích hoạt nút Đặt lại */
+  const hasActiveFilters = Boolean(searchTerm.trim()) || filterStatus !== 'all';
+
   return (
     <div className="emp-page-container">
       {/* Header tiêu đề trang */}
@@ -277,16 +297,78 @@ export const ShiftConfigPage: React.FC = () => {
       </div>
 
       {/* Thanh công cụ & bộ lọc */}
-      <ShiftConfigToolbar
-        searchTerm={searchTerm}
-        activeBranch={activeBranch}
-        filterStatus={filterStatus}
-        onSearchChange={handleSearchChange}
-        onStatusFilterChange={handleStatusFilterChange}
-        onResetFilters={handleResetFilters}
-        onOpenCreate={handleOpenCreate}
-        onOpenAttendanceConfig={() => setShowAttendanceConfigModal(true)}
-      />
+      <div className="scl-toolbar">
+        <div className="scl-filters">
+          {/* 1. Ô tìm kiếm theo tên/mã ca làm việc */}
+          <div className="emp-search-box scl-search-box">
+            <span className="emp-search-icon">
+              <Search size={16} />
+            </span>
+            <input
+              type="text"
+              placeholder="Tìm theo ca làm việc..."
+              value={searchTerm}
+              onChange={(e) => handleSearchChange(e.target.value)}
+              className={`scl-search-input${searchTerm ? ' scl-search-input--has-value' : ''}`}
+            />
+            {searchTerm && (
+              <button
+                type="button"
+                onClick={() => handleSearchChange('')}
+                className="scl-search-clear"
+                title="Xóa tìm kiếm"
+              >
+                &times;
+              </button>
+            )}
+          </div>
+
+          {/* 2. Dropdown lọc trạng thái hoạt động */}
+          <div className="scl-status-wrap">
+            <select
+              className="emp-form-select scl-status-select"
+              value={filterStatus}
+              onChange={(e) => handleStatusFilterChange(e.target.value as ShiftStatusFilter)}
+            >
+              <option value="all">Tất cả hoạt động</option>
+              <option value="active">Đang hoạt động</option>
+              <option value="inactive">Ngừng hoạt động</option>
+            </select>
+          </div>
+
+          {/* 4. Nút Đặt lại bộ lọc */}
+          <button
+            type="button"
+            disabled={!hasActiveFilters}
+            onClick={handleResetFilters}
+            className={`scl-reset-btn${hasActiveFilters ? ' scl-reset-btn--active' : ''}`}
+            title="Xóa toàn bộ bộ lọc và từ khóa"
+          >
+            <RotateCw size={13} />
+            <span>Đặt lại bộ lọc</span>
+          </button>
+        </div>
+
+        {/* Nhóm nút thao tác chính: Thêm ca làm việc & Cài đặt chấm công */}
+        <div className="emp-header-actions">
+          <button
+            type="button"
+            className="emp-btn emp-btn-primary scl-primary-btn"
+            onClick={handleOpenCreate}
+          >
+            <Plus size={16} />
+            <span>Thêm ca làm việc</span>
+          </button>
+          <button
+            type="button"
+            className="emp-btn emp-btn-secondary scl-config-btn"
+            onClick={() => setShowAttendanceConfigModal(true)}
+          >
+            <Sliders size={16} />
+            <span>Cài đặt chấm công</span>
+          </button>
+        </div>
+      </div>
 
       {/* Thông báo lỗi tải danh sách */}
       {errorMessage && (
@@ -326,20 +408,150 @@ export const ShiftConfigPage: React.FC = () => {
       )}
 
       {/* Bảng danh sách ca làm việc + phân trang */}
-      <ShiftConfigTable
-        shifts={shifts}
-        isLoading={isLoading}
-        currentPage={currentPage}
-        pageSize={pageSize}
-        totalItems={totalItems}
-        getBranchNamesDisplay={getBranchNamesDisplay}
-        onPageChange={setCurrentPage}
-        onPageSizeChange={handlePageSizeChange}
-        onOpenCreate={handleOpenCreate}
-        onOpenEdit={handleOpenEdit}
-        onToggleStatus={handleToggleStatus}
-        onRequestDelete={setDeletingShift}
-      />
+      <div className="emp-table-container">
+        {isLoading ? (
+          /* Trạng thái đang tải dữ liệu */
+          <div className="scl-loading">
+            <RotateCw size={32} className="spin-icon scl-loading-icon" />
+            <div>Đang tải danh sách ca làm việc...</div>
+          </div>
+        ) : totalItems === 0 ? (
+          /* Trạng thái danh sách trống kèm nút CTA thêm ca nhanh */
+          <div className="emp-empty-state scl-empty-state">
+            <Clock size={48} color="#94A3B8" className="scl-empty-icon" />
+            <h4 className="scl-empty-title">
+              Không tìm thấy ca làm việc nào
+            </h4>
+            <button
+              type="button"
+              className="emp-btn emp-btn-primary scl-empty-cta"
+              onClick={handleOpenCreate}
+            >
+              <Plus size={16} />
+              <span>Thêm ca làm việc</span>
+            </button>
+          </div>
+        ) : (
+          /* Bảng dữ liệu 7 cột danh sách ca làm việc */
+          <table className="emp-table">
+            <thead>
+              <tr>
+                <th className="scl-col-stt">STT</th>
+                <th className="scl-col-name">Ca làm việc</th>
+                <th className="scl-col-time">Thời gian</th>
+                <th className="scl-col-duration">Tổng giờ làm việc</th>
+                <th className="scl-col-branch">Chi nhánh làm việc</th>
+                <th className="scl-col-status">Hoạt động</th>
+                <th className="align-right scl-col-actions">
+                  Thao tác
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {shifts.map((s, index) => {
+                const stt = (currentPage - 1) * pageSize + index + 1;
+                const branchNames = getBranchNamesDisplay(s);
+                const durText = `${s.durationHours || calculateShiftDuration(s.startTime, s.endTime).hours}h`;
+
+                return (
+                  <tr key={s.id} onClick={() => handleOpenEdit(s)}>
+                    {/* 1. STT */}
+                    <td className="scl-cell-stt">{stt}</td>
+
+                    {/* 2. Ca làm việc */}
+                    <td>
+                      <span className="scl-shift-name">
+                        {s.shiftName}
+                      </span>
+                    </td>
+
+                    {/* 3. Thời gian */}
+                    <td>
+                      <div className="scl-time-wrap">
+                        <Clock size={14} color="#64748B" />
+                        <span>
+                          {formatTimeHHmm(s.startTime)} - {formatTimeHHmm(s.endTime)}
+                        </span>
+                      </div>
+                    </td>
+
+                    {/* 4. Tổng giờ làm việc */}
+                    <td>
+                      <span className="scl-duration">{durText}</span>
+                    </td>
+
+                    {/* 5. Chi nhánh làm việc */}
+                    <td className="scl-cell-branch">
+                      <span
+                        title={branchNames.join(', ')}
+                        className="scl-branch-text"
+                      >
+                        {branchNames.length > 0 ? branchNames.join(', ') : '---'}
+                      </span>
+                    </td>
+
+                    {/* 6. Hoạt động (Switch / Toggle - chặn nổi bọt click để không mở modal Sửa) */}
+                    <td className="scl-cell-status" onClick={(e) => e.stopPropagation()}>
+                      <label className="scl-switch">
+                        <input
+                          type="checkbox"
+                          checked={s.isActive}
+                          onChange={() => handleToggleStatus(s)}
+                          className="scl-switch-input"
+                        />
+                        <span
+                          className={`scl-switch-track${s.isActive ? ' scl-switch-track--active' : ''}`}
+                        >
+                          <span
+                            className={`scl-switch-thumb${s.isActive ? ' scl-switch-thumb--active' : ''}`}
+                          />
+                        </span>
+                      </label>
+                    </td>
+
+                    {/* 7. Thao tác (Sửa / Xóa - chặn nổi bọt click dòng) */}
+                    <td className="align-right" onClick={(e) => e.stopPropagation()}>
+                      <div className="scl-actions">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenEdit(s)}
+                          className="scl-action-btn scl-action-btn--edit"
+                          title="Chỉnh sửa ca"
+                        >
+                          <Edit2 size={14} />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setDeletingShift(s)}
+                          className="scl-action-btn scl-action-btn--delete"
+                          title="Xóa ca"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+
+        {/* Thanh phân trang */}
+        {!isLoading && totalItems > 0 && (
+          <TablePagination
+            currentPage={currentPage}
+            pageSize={pageSize}
+            totalItems={totalItems}
+            pageSizeOptions={[10, 20, 50]}
+            onPageChange={setCurrentPage}
+            onPageSizeChange={handlePageSizeChange}
+            itemLabel="ca làm việc"
+            isLoading={isLoading}
+          />
+        )}
+      </div>
 
       {/* Modal Tạo mới / Chỉnh sửa ca làm việc (dùng chung với WorkSchedulePage) */}
       <ShiftConfigModal

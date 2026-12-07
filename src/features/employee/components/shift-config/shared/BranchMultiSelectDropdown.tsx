@@ -6,7 +6,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { ChevronDown, Check } from 'lucide-react';
 import type { Branch } from '../../../types';
 import { matchesAnyVietnameseSearch } from '../../../lib/vietnamTime';
-import './BranchMultiSelectDropdown.css';
+import '../../../css/components/BranchMultiSelectDropdown.css';
 
 interface BranchMultiSelectDropdownProps {
   branches: Branch[];
@@ -20,6 +20,10 @@ interface BranchMultiSelectDropdownProps {
   showError?: boolean;
 }
 
+/**
+ * Component dropdown chọn nhiều chi nhánh áp dụng dạng chips, hỗ trợ tìm kiếm không dấu
+ * và thao tác chọn/bỏ chọn toàn bộ.
+ */
 export const BranchMultiSelectDropdown: React.FC<BranchMultiSelectDropdownProps> = ({
   branches,
   selectedBranchIds,
@@ -36,6 +40,7 @@ export const BranchMultiSelectDropdown: React.FC<BranchMultiSelectDropdownProps>
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    /** Đóng menu dropdown khi người dùng click ra ngoài vùng chứa component. */
     const handleClickOutside = (e: MouseEvent) => {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
         setIsOpen(false);

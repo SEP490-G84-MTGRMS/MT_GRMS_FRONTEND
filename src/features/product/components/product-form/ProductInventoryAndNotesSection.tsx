@@ -53,6 +53,20 @@ export const ToggleSwitch: React.FC<{
   </button>
 );
 
+const getLocalTodayIso = (): string => {
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+};
+
+const openNativeDatePicker = (input: HTMLInputElement) => {
+  try {
+    (input as HTMLInputElement & { showPicker?: () => void }).showPicker?.();
+  } catch {
+    // Ignore when browser blocks programmatic picker outside direct gesture
+  }
+};
+
 const sanitizeNonNegativeQty = (raw: string, allowDecimal: boolean): string => {
   const cleaned = allowDecimal
     ? raw.replace(/[^0-9.]/g, "").replace(/(\..*)\./g, "$1")
@@ -265,15 +279,29 @@ export const ProductInventoryAndNotesSection: React.FC<
                 </div>
 
                 <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                  {initialLots.map((lot, idx) => {
+                  {(() => {
+                    const todayIso = getLocalTodayIso();
+                    return initialLots.map((lot, idx) => {
                     const qtyNum = Number(lot.quantity);
+                    const trimmedExpiry = lot.expiryDate.trim();
+                    const isPastExpiry =
+                      Boolean(trimmedExpiry) && trimmedExpiry < todayIso;
+                    const isDuplicateExpiry =
+                      Boolean(trimmedExpiry) &&
+                      initialLots.some(
+                        (other) =>
+                          other.id !== lot.id &&
+                          other.expiryDate.trim() === trimmedExpiry,
+                      );
                     const missingExpiry =
-                      Boolean(initialStockError) && !lot.expiryDate.trim();
+                      Boolean(initialStockError) && !trimmedExpiry;
+                    const invalidExpiry =
+                      missingExpiry || isPastExpiry || isDuplicateExpiry;
                     const invalidQty =
                       Boolean(initialStockError) &&
                       (!Number.isFinite(qtyNum) ||
                         qtyNum < 0 ||
-                        (lot.expiryDate.trim() !== "" && qtyNum <= 0));
+                        (trimmedExpiry !== "" && qtyNum <= 0));
 
                     return (
                       <div
@@ -319,9 +347,15 @@ export const ProductInventoryAndNotesSection: React.FC<
                           </label>
                           <input
                             type="date"
+                            min={todayIso}
                             className="filter-input"
                             value={lot.expiryDate}
                             disabled={isSubmitting}
+                            onClick={(e) => {
+                              if (!isSubmitting) {
+                                openNativeDatePicker(e.currentTarget);
+                              }
+                            }}
                             onChange={(e) =>
                               onUpdateInitialLot?.(
                                 lot.id,
@@ -334,7 +368,8 @@ export const ProductInventoryAndNotesSection: React.FC<
                               height: 34,
                               borderRadius: 8,
                               fontWeight: 600,
-                              ...(missingExpiry ? errorBorderStyle : {}),
+                              cursor: isSubmitting ? "not-allowed" : "pointer",
+                              ...(invalidExpiry ? errorBorderStyle : {}),
                             }}
                           />
                         </div>
@@ -431,7 +466,8 @@ export const ProductInventoryAndNotesSection: React.FC<
                         )}
                       </div>
                     );
-                  })}
+                  });
+                  })()}
                 </div>
               </>
             )}

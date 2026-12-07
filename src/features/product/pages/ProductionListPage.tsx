@@ -8,6 +8,8 @@ import {
   ChevronRight,
   Package,
   RefreshCw,
+  Pencil,
+  Trash2,
 } from 'lucide-react';
 import type { ProductResponse } from '../types';
 import type { ProductionOrderItem } from '../types/production.types';
@@ -15,15 +17,18 @@ import { productApi } from '../api/productApi';
 import { productionApi } from '../api/productionApi';
 import { branchApi } from '../../purchase-order/api/branchApi';
 import { useBranchScope } from '../../../hooks/useBranchScope';
-import { TablePagination } from '../../../components/common';
+import { TablePagination, ConfirmModal } from '../../../components/common';
 import { AdminToast, type ToastState } from '../../admin/components';
 import {
   CreateProductionOrderModal,
+  EditProductionOrderModal,
   type ProductionBranchOption,
-} from '../components/CreateProductionOrderModal';
+} from '../components/production';
 import '../../purchase-order/purchase-order.css';
 import '../product.css';
+import './ProductionListPage.css';
 
+/** Định dạng số lượng sản xuất/nguyên liệu (tối đa 3 chữ số thập phân, bỏ phần thập phân nếu là số nguyên). */
 const formatQty = (num: number): string => {
   if (!Number.isFinite(num)) return '0';
   const rounded = Math.round(num * 1000) / 1000;
@@ -31,6 +36,7 @@ const formatQty = (num: number): string => {
   return rounded.toFixed(3);
 };
 
+/** Định dạng chuỗi thời gian ISO sang ngày giờ Việt Nam (`dd/MM/yyyy HH:mm`). */
 const formatDateTime = (iso?: string): string => {
   if (!iso) return '—';
   const d = new Date(iso);
@@ -44,6 +50,10 @@ const formatDateTime = (iso?: string): string => {
   });
 };
 
+/**
+ * Trang quản lý danh sách phiếu sản xuất (`ProductionListPage`).
+ * Cho phép tra cứu phiếu sản xuất theo chi nhánh/từ khóa, xem chi tiết nguyên liệu đã trừ kho và tạo phiếu sản xuất mới.
+ */
 export const ProductionListPage: React.FC = () => {
   const { scopedBranchId } = useBranchScope('store_owner');
 
@@ -61,18 +71,23 @@ export const ProductionListPage: React.FC = () => {
 
   const [expandedOrderIds, setExpandedOrderIds] = useState<Record<string, boolean>>({});
   const [isCreateModalOpen, setIsCreateModalOpen] = useState<boolean>(false);
+  const [editingOrder, setEditingOrder] = useState<ProductionOrderItem | null>(null);
+  const [orderToDelete, setOrderToDelete] = useState<ProductionOrderItem | null>(null);
+  const [isDeleting, setIsDeleting] = useState<boolean>(false);
   const [toast, setToast] = useState<ToastState | null>(null);
 
+  /** Hiển thị thông báo toast nổi góc màn hình và tự đóng sau 3.5 giây. */
   const showToast = (message: string, type: ToastState['type'] = 'success') => {
     setToast({ id: Date.now().toString(), message, type });
     setTimeout(() => setToast(null), 3500);
   };
 
+  /** Tải song song danh sách chi nhánh đang hoạt động và toàn bộ hàng hóa Active để phục vụ modal tạo phiếu sản xuất. */
   const fetchReferenceData = useCallback(async () => {
     try {
       const [branchRes, productsRes] = await Promise.all([
         branchApi.getBranches({ status: 'active', pageIndex: 1, pageSize: 100 }),
-        productApi.getAllProducts({ status: 'Active' }),
+        productApi.getAllManageProducts({ status: 'Active' }),
       ]);
       setBranches(
         (branchRes.items ?? []).map((b) => ({
@@ -87,6 +102,7 @@ export const ProductionListPage: React.FC = () => {
     }
   }, []);
 
+  /** Tải danh sách phiếu sản xuất có phân trang theo chi nhánh và từ khóa tìm kiếm hiện tại. */
   const fetchOrders = useCallback(async () => {
     setIsLoading(true);
     try {
@@ -120,10 +136,12 @@ export const ProductionListPage: React.FC = () => {
     void fetchOrders();
   }, [fetchOrders]);
 
+  /** Mở rộng hoặc thu gọn dòng chi tiết nguyên liệu đã trừ kho của một phiếu sản xuất. */
   const toggleExpand = (id: string) => {
     setExpandedOrderIds((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
+  /** Callback sau khi tạo phiếu sản xuất thành công: đưa về trang 1, tải lại danh sách và hiển thị thông báo kết quả. */
   const handleOrderCreated = async (order: ProductionOrderItem) => {
     setPageIndex(1);
     await fetchOrders();
@@ -133,25 +151,33 @@ export const ProductionListPage: React.FC = () => {
     );
   };
 
+  /** Callback sau khi cập nhật ngày tạo/ghi chú phiếu sản xuất thành công: tải lại danh sách và thông báo. */
+  const handleOrderUpdated = async (order: ProductionOrderItem) => {
+    await fetchOrders();
+    showToast(`Đã cập nhật phiếu sản xuất ${order.code}.`, 'success');
+  };
+
+  /** Xác nhận xóa mềm phiếu sản xuất (`DELETE /api/productions/{id}`), tải lại danh sách và thông báo kết quả. */
+  const handleConfirmSoftDelete = async () => {
+    if (!orderToDelete) return;
+    const target = orderToDelete;
+    setIsDeleting(true);
+    try {
+      await productionApi.softDeleteProductionOrder(target.id);
+      setOrderToDelete(null);
+      await fetchOrders();
+      showToast(`Đã xóa phiếu sản xuất ${target.code}.`, 'success');
+    } catch (err: any) {
+      showToast(err?.response?.data?.message || err?.message || 'Không thể xóa phiếu sản xuất.', 'error');
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
   const activeBranchId = scopedBranchId || branches[0]?.id || '';
 
   return (
-    <div
-      className="po-matrix-container"
-      style={{
-        width: '100%',
-        maxWidth: '100%',
-        height: '100%',
-        maxHeight: '100%',
-        display: 'flex',
-        flexDirection: 'column',
-        minHeight: 0,
-        minWidth: 0,
-        flex: 1,
-        overflow: 'hidden',
-        boxSizing: 'border-box',
-      }}
-    >
+    <div className="po-matrix-container plp-page-container">
       <AdminToast toast={toast} onClose={() => setToast(null)} />
 
       {/* Header */}
@@ -161,7 +187,7 @@ export const ProductionListPage: React.FC = () => {
             <Factory size={22} color="var(--blue-primary, #0f766e)" />
             <span>Sản xuất</span>
             {isLoading && (
-              <Loader2 size={16} className="animate-spin" style={{ color: 'var(--blue-primary, #0f766e)' }} />
+              <Loader2 size={16} className="animate-spin plp-header-spinner" />
             )}
           </h1>
         </div>
@@ -188,53 +214,27 @@ export const ProductionListPage: React.FC = () => {
       </div>
 
       {/* KPI Strip + Filter */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 12,
-          flexWrap: 'wrap',
-          padding: '10px 14px',
-          backgroundColor: '#FFFFFF',
-          border: '1px solid #E2E8F0',
-          borderRadius: 10,
-          marginBottom: 10,
-          flexShrink: 0,
-        }}
-      >
+      <div className="plp-filter-bar">
         <form
           onSubmit={(e) => {
             e.preventDefault();
             setAppliedSearch(searchInput.trim());
             setPageIndex(1);
           }}
-          style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', flex: 1, minWidth: 260 }}
+          className="plp-search-form"
         >
-          <div style={{ position: 'relative', flex: '1 1 240px', maxWidth: 360 }}>
-            <Search
-              size={15}
-              color="#94A3B8"
-              style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }}
-            />
+          <div className="plp-search-box">
+            <Search size={15} color="#94A3B8" className="plp-search-icon" />
             <input
               type="text"
               placeholder="Tìm mã phiếu, mã hàng, tên sản phẩm đã sản xuất..."
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
-              style={{
-                width: '100%',
-                height: 34,
-                padding: '5px 10px 5px 32px',
-                borderRadius: 6,
-                border: '1px solid #CBD5E1',
-                fontSize: 13,
-                boxSizing: 'border-box',
-              }}
+              className="plp-search-input"
             />
           </div>
 
-          <button type="submit" className="po-btn po-btn-secondary" style={{ height: 34 }}>
+          <button type="submit" className="po-btn po-btn-secondary plp-search-btn">
             <Search size={13} />
             <span>Tìm kiếm</span>
           </button>
@@ -242,57 +242,46 @@ export const ProductionListPage: React.FC = () => {
       </div>
 
       {/* Table Card */}
-      <div className="so-list-table-card so-list-table-card--fit" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-        <div style={{ flex: 1, overflow: 'auto' }}>
-          <table className="so-list-table" style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
+      <div className="so-list-table-card so-list-table-card--fit plp-table-card">
+        <div className="plp-table-scroll">
+          <table className="so-list-table plp-table">
             <colgroup>
-              <col style={{ width: '36px' }} />
-              <col style={{ width: '16%' }} />
-              <col style={{ width: '16%' }} />
-              <col style={{ width: '15%' }} />
-              <col style={{ width: '29%' }} />
-              <col style={{ width: '12%' }} />
-              <col style={{ width: '12%' }} />
+              <col className="plp-col-expand" />
+              <col className="plp-col-code" />
+              <col className="plp-col-time" />
+              <col className="plp-col-sku" />
+              <col className="plp-col-name" />
+              <col className="plp-col-qty" />
+              <col className="plp-col-status" />
+              <col className="plp-col-action" />
             </colgroup>
             <thead>
-              <tr style={{ backgroundColor: '#F8FAFC', borderBottom: '1px solid #CBD5E1' }}>
-                <th style={{ padding: '10px 6px' }} />
-                <th style={{ padding: '10px 12px', textAlign: 'left', fontSize: 11.5, fontWeight: 700, color: '#334155', textTransform: 'uppercase' }}>
-                  Mã sản xuất
-                </th>
-                <th style={{ padding: '10px 12px', textAlign: 'left', fontSize: 11.5, fontWeight: 700, color: '#334155', textTransform: 'uppercase' }}>
-                  Thời gian
-                </th>
-                <th style={{ padding: '10px 12px', textAlign: 'left', fontSize: 11.5, fontWeight: 700, color: '#334155', textTransform: 'uppercase' }}>
-                  Mã hàng
-                </th>
-                <th style={{ padding: '10px 12px', textAlign: 'left', fontSize: 11.5, fontWeight: 700, color: '#334155', textTransform: 'uppercase' }}>
-                  Tên hàng
-                </th>
-                <th style={{ padding: '10px 12px', textAlign: 'right', fontSize: 11.5, fontWeight: 700, color: '#334155', textTransform: 'uppercase' }}>
-                  Số lượng
-                </th>
-                <th style={{ padding: '10px 12px', textAlign: 'center', fontSize: 11.5, fontWeight: 700, color: '#334155', textTransform: 'uppercase' }}>
-                  Trạng thái
-                </th>
+              <tr className="plp-thead-row">
+                <th className="plp-th-expand" />
+                <th className="plp-th">Mã sản xuất</th>
+                <th className="plp-th">Thời gian</th>
+                <th className="plp-th">Mã hàng</th>
+                <th className="plp-th">Tên hàng</th>
+                <th className="plp-th plp-th--right">Số lượng</th>
+                <th className="plp-th plp-th--center">Trạng thái</th>
+                <th className="plp-th plp-th--center">Thao tác</th>
               </tr>
             </thead>
             <tbody>
               {!isLoading && orders.length === 0 ? (
                 <tr>
-                  <td colSpan={7} style={{ padding: '48px 20px', textAlign: 'center' }}>
-                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
+                  <td colSpan={8} className="plp-empty-cell">
+                    <div className="plp-empty-inner">
                       <Package size={38} color="#CBD5E1" />
-                      <div style={{ fontSize: 14, fontWeight: 600, color: '#475569' }}>
+                      <div className="plp-empty-title">
                         Chưa có sản phẩm nào được sản xuất
                       </div>
-                      <div style={{ fontSize: 12.5, color: '#64748B' }}>
+                      <div className="plp-empty-subtitle">
                         Tạo phiếu sản xuất để cộng tồn kho thành phẩm và tự động trừ tồn kho hàng nguyên liệu.
                       </div>
                       <button
                         type="button"
-                        className="po-btn po-btn-primary"
-                        style={{ marginTop: 4 }}
+                        className="po-btn po-btn-primary plp-empty-btn"
                         onClick={() => setIsCreateModalOpen(true)}
                       >
                         <Plus size={14} />
@@ -308,83 +297,81 @@ export const ProductionListPage: React.FC = () => {
                     <React.Fragment key={order.id}>
                       <tr
                         onClick={() => toggleExpand(order.id)}
-                        style={{
-                          borderBottom: '1px solid #F1F5F9',
-                          cursor: 'pointer',
-                          backgroundColor: isExpanded ? '#F8FAFC' : '#FFFFFF',
-                        }}
+                        className={`plp-row ${isExpanded ? 'plp-row--expanded' : ''}`}
                       >
-                        <td style={{ padding: '10px 6px', textAlign: 'center', color: '#64748B' }}>
+                        <td className="plp-cell-expand">
                           {isExpanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
                         </td>
-                        <td style={{ padding: '10px 12px', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontWeight: 600, color: '#0F766E', fontSize: 13 }}>
-                          {order.code}
-                        </td>
-                        <td style={{ padding: '10px 12px', fontSize: 12.5, color: '#475569', whiteSpace: 'nowrap' }}>
-                          {formatDateTime(order.createdAt)}
-                        </td>
-                        <td style={{ padding: '10px 12px', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', color: '#334155', fontSize: 13 }}>
-                          {order.productCode || '—'}
-                        </td>
-                        <td style={{ padding: '10px 12px', fontWeight: 600, color: '#0F172A', fontSize: 13 }}>
+                        <td className="plp-cell-code">{order.code}</td>
+                        <td className="plp-cell-time">{formatDateTime(order.createdAt)}</td>
+                        <td className="plp-cell-sku">{order.productCode || '—'}</td>
+                        <td className="plp-cell-name">
                           {order.productName}
                           {order.baseUnit ? ` (${order.baseUnit})` : ''}
                         </td>
-                        <td style={{ padding: '10px 12px', textAlign: 'right', fontSize: 13, fontWeight: 500, color: '#0F172A' }}>
-                          {formatQty(order.quantity)}
-                        </td>
-                        <td style={{ padding: '10px 12px', textAlign: 'center' }}>
-                          <span
-                            style={{
-                              display: 'inline-block',
-                              padding: '2px 10px',
-                              borderRadius: 9999,
-                              backgroundColor: '#F0FDFA',
-                              color: '#0F766E',
-                              border: '1px solid #CCFBF1',
-                              fontSize: 11.5,
-                              fontWeight: 600,
-                              whiteSpace: 'nowrap',
-                            }}
-                          >
+                        <td className="plp-cell-qty">{formatQty(order.quantity)}</td>
+                        <td className="plp-cell-status">
+                          <span className="plp-status-badge">
                             {order.status === 'Cancelled' ? 'Đã hủy' : 'Hoàn thành'}
                           </span>
+                        </td>
+                        <td
+                          className="plp-cell-action"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <div className="plp-action-group">
+                            <button
+                              type="button"
+                              className="plp-icon-btn plp-icon-btn--edit"
+                              title="Sửa ngày tạo / ghi chú"
+                              onClick={() => setEditingOrder(order)}
+                            >
+                              <Pencil size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              className="plp-icon-btn plp-icon-btn--delete"
+                              title="Xóa phiếu sản xuất"
+                              onClick={() => setOrderToDelete(order)}
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
                         </td>
                       </tr>
 
                       {isExpanded && (
-                        <tr style={{ backgroundColor: '#F8FAFC', borderBottom: '1px solid #E2E8F0' }}>
-                          <td colSpan={7} style={{ padding: '12px 24px 16px 44px' }}>
-                            <div style={{ fontSize: 12.5, fontWeight: 700, color: '#334155', marginBottom: 8 }}>
+                        <tr className="plp-detail-row">
+                          <td colSpan={8} className="plp-detail-cell">
+                            {order.note && (
+                              <div className="plp-detail-note">
+                                <strong>Ghi chú:</strong> {order.note}
+                              </div>
+                            )}
+                            <div className="plp-detail-heading">
                               Chi tiết nguyên liệu đã trừ kho ({order.components.length} thành phần)
                             </div>
-                            <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, overflow: 'hidden', backgroundColor: '#FFFFFF' }}>
-                              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
+                            <div className="plp-detail-card">
+                              <table className="plp-detail-table">
                                 <thead>
-                                  <tr style={{ backgroundColor: '#F1F5F9', color: '#334155' }}>
-                                    <th style={{ padding: '7px 10px', textAlign: 'left', fontWeight: 700 }}>Mã thành phần</th>
-                                    <th style={{ padding: '7px 10px', textAlign: 'left', fontWeight: 700 }}>Tên thành phần</th>
-                                    <th style={{ padding: '7px 10px', textAlign: 'right', fontWeight: 700 }}>Định mức / 1 SP</th>
-                                    <th style={{ padding: '7px 10px', textAlign: 'right', fontWeight: 700 }}>Đã trừ kho</th>
-                                    <th style={{ padding: '7px 10px', textAlign: 'right', fontWeight: 700 }}>Tồn trước → Sau</th>
+                                  <tr>
+                                    <th>Mã thành phần</th>
+                                    <th>Tên thành phần</th>
+                                    <th className="plp-detail-th--right">Định mức / 1 SP</th>
+                                    <th className="plp-detail-th--right">Đã trừ kho</th>
+                                    <th className="plp-detail-th--right">Tồn trước → Sau</th>
                                   </tr>
                                 </thead>
                                 <tbody>
                                   {order.components.map((comp) => (
-                                    <tr key={comp.productId} style={{ borderTop: '1px solid #F1F5F9' }}>
-                                      <td style={{ padding: '7px 10px', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', color: '#0066FF' }}>
-                                        {comp.productCode}
-                                      </td>
-                                      <td style={{ padding: '7px 10px', color: '#0F172A', fontWeight: 500 }}>
+                                    <tr key={comp.productId}>
+                                      <td className="plp-detail-code">{comp.productCode}</td>
+                                      <td className="plp-detail-name">
                                         {comp.productName} ({comp.baseUnit})
                                       </td>
-                                      <td style={{ padding: '7px 10px', textAlign: 'right', color: '#475569' }}>
-                                        {formatQty(comp.perUnitQty)}
-                                      </td>
-                                      <td style={{ padding: '7px 10px', textAlign: 'right', fontWeight: 700, color: '#DC2626' }}>
-                                        -{formatQty(comp.requiredQty)}
-                                      </td>
-                                      <td style={{ padding: '7px 10px', textAlign: 'right', color: '#334155' }}>
+                                      <td className="plp-detail-num">{formatQty(comp.perUnitQty)}</td>
+                                      <td className="plp-detail-deducted">-{formatQty(comp.requiredQty)}</td>
+                                      <td className="plp-detail-stock">
                                         {formatQty(comp.stockBefore)} → <strong>{formatQty(comp.stockAfter)}</strong>
                                       </td>
                                     </tr>
@@ -423,6 +410,34 @@ export const ProductionListPage: React.FC = () => {
         products={allProducts}
         onClose={() => setIsCreateModalOpen(false)}
         onCreated={handleOrderCreated}
+      />
+
+      <EditProductionOrderModal
+        order={editingOrder}
+        onClose={() => setEditingOrder(null)}
+        onUpdated={handleOrderUpdated}
+      />
+
+      <ConfirmModal
+        isOpen={Boolean(orderToDelete)}
+        onClose={() => setOrderToDelete(null)}
+        onConfirm={handleConfirmSoftDelete}
+        title="Xác nhận xóa phiếu sản xuất"
+        itemName={orderToDelete?.productName}
+        itemCode={orderToDelete?.code}
+        message={
+          <>
+            <p style={{ margin: 0 }}>
+              Bạn có chắc chắn muốn xóa phiếu sản xuất <b>"{orderToDelete?.code}"</b> khỏi danh sách?
+            </p>
+            <p className="plp-delete-warning">
+              Lưu ý: Hệ thống sẽ xóa mềm phiếu sản xuất, trừ lại tồn kho thành phẩm đã sản xuất và hoàn trả tồn kho nguyên liệu đã sử dụng.
+            </p>
+          </>
+        }
+        isLoading={isDeleting}
+        confirmText="Đồng ý xóa"
+        cancelText="Hủy bỏ"
       />
     </div>
   );

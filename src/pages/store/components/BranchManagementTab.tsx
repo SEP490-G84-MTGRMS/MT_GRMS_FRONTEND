@@ -9,7 +9,6 @@ import {
   RefreshCw,
   MapPin,
   Phone,
-  User,
   Trash2,
   Eye,
 } from 'lucide-react';
@@ -26,12 +25,16 @@ import { TablePagination } from '../../../components/common/TablePagination/Tabl
 
 interface BranchManagementTabProps {
   onGoToSubscriptions: () => void;
+  onBuyBranchAddon?: () => void;
   onBranchesChanged?: () => void;
+  quotaRefreshKey?: number;
 }
 
 export const BranchManagementTab: FC<BranchManagementTabProps> = ({
   onGoToSubscriptions,
+  onBuyBranchAddon,
   onBranchesChanged,
+  quotaRefreshKey = 0,
 }) => {
   const queryClient = useContext(QueryClientContext) ?? sharedQueryClient;
   const [branches, setBranches] = useState<BranchItemResponse[]>([]);
@@ -83,10 +86,10 @@ export const BranchManagementTab: FC<BranchManagementTabProps> = ({
     }
   };
 
-  // Tải quota ban đầu khi vào màn hình
+  // Tải quota ban đầu khi vào màn hình hoặc khi vừa mua thêm chi nhánh
   useEffect(() => {
     fetchQuota();
-  }, []);
+  }, [quotaRefreshKey]);
 
   // Tải danh sách chi nhánh với Debounce 350ms khi gõ tìm kiếm hoặc đổi bộ lọc / trang
   useEffect(() => {
@@ -208,6 +211,7 @@ export const BranchManagementTab: FC<BranchManagementTabProps> = ({
         }}
         onOpenUpgradeModal={() => setActiveModal('upgrade')}
         onGoToSubscriptions={onGoToSubscriptions}
+        onBuyBranchAddon={onBuyBranchAddon}
       />
 
       {/* 2. Filter Bar */}
@@ -237,11 +241,11 @@ export const BranchManagementTab: FC<BranchManagementTabProps> = ({
                 setKeyword(e.target.value);
                 setPageIndex(1);
               }}
-              placeholder="Tìm kiếm theo mã, tên, địa chỉ, người quản lý..."
+              placeholder="Tìm kiếm theo mã, tên, địa chỉ..."
               style={{
                 width: '100%',
                 padding: '8px 12px 8px 36px',
-                borderRadius: 'var(--radius-pill)',
+                borderRadius: 8,
                 border: '1px solid #CBD5E1',
                 fontSize: 13,
                 backgroundColor: '#FFFFFF',
@@ -260,7 +264,7 @@ export const BranchManagementTab: FC<BranchManagementTabProps> = ({
             }}
             style={{
               padding: '8px 14px',
-              borderRadius: 'var(--radius-pill)',
+              borderRadius: 8,
               border: '1px solid #CBD5E1',
               fontSize: 13,
               backgroundColor: '#FFFFFF',
@@ -284,7 +288,7 @@ export const BranchManagementTab: FC<BranchManagementTabProps> = ({
             alignItems: 'center',
             gap: 6,
             padding: '7px 14px',
-            borderRadius: 'var(--radius-pill)',
+            borderRadius: 8,
             border: '1px solid #CBD5E1',
             background: '#FFFFFF',
             color: '#475569',
@@ -306,12 +310,12 @@ export const BranchManagementTab: FC<BranchManagementTabProps> = ({
             <thead>
               <tr style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #cbd5e1' }}>
                 <th className="so-list-th" style={{ width: 52, textAlign: 'center', position: 'sticky', top: 0, zIndex: 10 }}>#</th>
-                <th className="so-list-th" style={{ width: 150, position: 'sticky', top: 0, zIndex: 10 }}>Mã chi nhánh</th>
-                <th className="so-list-th" style={{ position: 'sticky', top: 0, zIndex: 10 }}>Tên & Địa chỉ chi nhánh</th>
-                <th className="so-list-th" style={{ width: 160, position: 'sticky', top: 0, zIndex: 10 }}>Hotline</th>
-                <th className="so-list-th" style={{ width: 170, position: 'sticky', top: 0, zIndex: 10 }}>Quản lý phụ trách</th>
-                <th className="so-list-th" style={{ width: 135, textAlign: 'center', position: 'sticky', top: 0, zIndex: 10 }}>Trạng thái</th>
-                <th className="so-list-th" style={{ width: 130, textAlign: 'center', position: 'sticky', top: 0, zIndex: 10 }}>Thao tác</th>
+                <th className="so-list-th" style={{ width: 140, position: 'sticky', top: 0, zIndex: 10 }}>Mã chi nhánh</th>
+                <th className="so-list-th" style={{ position: 'sticky', top: 0, zIndex: 10 }}>Tên chi nhánh</th>
+                <th className="so-list-th" style={{ position: 'sticky', top: 0, zIndex: 10 }}>Địa chỉ</th>
+                <th className="so-list-th" style={{ width: 150, position: 'sticky', top: 0, zIndex: 10 }}>Hotline</th>
+                <th className="so-list-th" style={{ width: 140, textAlign: 'center', position: 'sticky', top: 0, zIndex: 10 }}>Trạng thái</th>
+                <th className="so-list-th" style={{ width: 120, textAlign: 'center', position: 'sticky', top: 0, zIndex: 10 }}>Thao tác</th>
               </tr>
             </thead>
             <tbody>
@@ -366,7 +370,7 @@ export const BranchManagementTab: FC<BranchManagementTabProps> = ({
                         </span>
                       </td>
 
-                      {/* Tên & Địa chỉ */}
+                      {/* Tên chi nhánh */}
                       <td className="so-list-td" style={{ whiteSpace: 'normal' }}>
                         <div
                           style={{
@@ -375,6 +379,7 @@ export const BranchManagementTab: FC<BranchManagementTabProps> = ({
                             fontSize: 13,
                             display: 'flex',
                             alignItems: 'center',
+                            flexWrap: 'wrap',
                             gap: 6,
                           }}
                         >
@@ -388,26 +393,25 @@ export const BranchManagementTab: FC<BranchManagementTabProps> = ({
                                 backgroundColor: '#FEF3C7',
                                 border: '1px solid #FDE68A',
                                 padding: '1px 7px',
-                                borderRadius: 9999,
+                                borderRadius: 6,
                               }}
                             >
                               Trụ sở chính
                             </span>
                           )}
                         </div>
-                        <div
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: 4,
-                            fontSize: 12,
-                            color: '#64748B',
-                            marginTop: 2,
-                          }}
-                        >
-                          <MapPin size={12} color="#94A3B8" style={{ flexShrink: 0 }} />
-                          <span>{b.address || 'Chưa cập nhật địa chỉ'}</span>
-                        </div>
+                      </td>
+
+                      {/* Địa chỉ */}
+                      <td className="so-list-td" style={{ whiteSpace: 'normal', color: '#475569' }}>
+                        {b.address ? (
+                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12.5 }}>
+                            <MapPin size={12.5} color="#94A3B8" style={{ flexShrink: 0 }} />
+                            <span>{b.address}</span>
+                          </div>
+                        ) : (
+                          <span style={{ color: '#94A3B8', fontStyle: 'italic' }}>Chưa cập nhật địa chỉ</span>
+                        )}
                       </td>
 
                       {/* Hotline */}
@@ -419,18 +423,6 @@ export const BranchManagementTab: FC<BranchManagementTabProps> = ({
                           </div>
                         ) : (
                           <span style={{ color: '#94A3B8', fontStyle: 'italic' }}>—</span>
-                        )}
-                      </td>
-
-                      {/* Quản lý */}
-                      <td className="so-list-td" style={{ color: '#334155' }}>
-                        {b.managerName ? (
-                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                            <User size={13} color="#94A3B8" />
-                            <span>{b.managerName}</span>
-                          </div>
-                        ) : (
-                          <span style={{ color: '#94A3B8', fontStyle: 'italic' }}>Chưa phân công</span>
                         )}
                       </td>
 
@@ -639,7 +631,7 @@ export const BranchManagementTab: FC<BranchManagementTabProps> = ({
                 onClick={() => setBranchToDelete(null)}
                 style={{
                   padding: '9px 18px',
-                  borderRadius: 9999,
+                  borderRadius: 8,
                   border: '1px solid #CBD5E1',
                   backgroundColor: '#FFFFFF',
                   color: '#475569',
@@ -656,7 +648,7 @@ export const BranchManagementTab: FC<BranchManagementTabProps> = ({
                 onClick={confirmDeleteBranch}
                 style={{
                   padding: '9px 20px',
-                  borderRadius: 9999,
+                  borderRadius: 8,
                   border: 'none',
                   backgroundColor: '#DC2626',
                   color: '#FFFFFF',

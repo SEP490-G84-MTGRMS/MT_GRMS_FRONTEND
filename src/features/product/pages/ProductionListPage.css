@@ -1,0 +1,390 @@
+/* ==========================================================================
+   ProductionListPage Stylesheet (prefix: plp-)
+   ========================================================================== */
+
+.plp-page-container {
+  width: 100%;
+  max-width: 100%;
+  height: 100%;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.plp-header-spinner {
+  color: var(--blue-primary, #0f766e);
+}
+
+.plp-filter-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  background-color: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 10px;
+  margin-bottom: 10px;
+  flex-shrink: 0;
+}
+
+.plp-search-form {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  flex: 1;
+  min-width: 260px;
+}
+
+.plp-search-box {
+  position: relative;
+  flex: 1 1 240px;
+  max-width: 360px;
+}
+
+.plp-search-icon {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.plp-search-input {
+  width: 100%;
+  height: 34px;
+  padding: 5px 10px 5px 32px;
+  border-radius: 6px;
+  border: 1px solid #CBD5E1;
+  font-size: 13px;
+  box-sizing: border-box;
+}
+
+.plp-search-btn {
+  height: 34px;
+}
+
+.plp-table-card {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.plp-table-scroll {
+  flex: 1;
+  overflow: auto;
+}
+
+.plp-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.plp-col-expand {
+  width: 36px;
+}
+
+.plp-col-code {
+  width: 15%;
+}
+
+.plp-col-time {
+  width: 14%;
+}
+
+.plp-col-sku {
+  width: 13%;
+}
+
+.plp-col-name {
+  width: 24%;
+}
+
+.plp-col-qty {
+  width: 10%;
+}
+
+.plp-col-status {
+  width: 12%;
+}
+
+.plp-col-action {
+  width: 12%;
+}
+
+.plp-thead-row {
+  background-color: #F8FAFC;
+  border-bottom: 1px solid #CBD5E1;
+}
+
+.plp-th-expand {
+  padding: 10px 6px;
+}
+
+.plp-th {
+  padding: 10px 12px;
+  text-align: left;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #334155;
+  text-transform: uppercase;
+}
+
+.plp-th--right {
+  text-align: right;
+}
+
+.plp-th--center {
+  text-align: center;
+}
+
+.plp-empty-cell {
+  padding: 48px 20px;
+  text-align: center;
+}
+
+.plp-empty-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.plp-empty-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #475569;
+}
+
+.plp-empty-subtitle {
+  font-size: 12.5px;
+  color: #64748B;
+}
+
+.plp-empty-btn {
+  margin-top: 4px;
+}
+
+.plp-row {
+  border-bottom: 1px solid #F1F5F9;
+  cursor: pointer;
+  background-color: #FFFFFF;
+}
+
+.plp-row--expanded {
+  background-color: #F8FAFC;
+}
+
+.plp-cell-expand {
+  padding: 10px 6px;
+  text-align: center;
+  color: #64748B;
+}
+
+.plp-cell-code {
+  padding: 10px 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-weight: 600;
+  color: #0F766E;
+  font-size: 13px;
+}
+
+.plp-cell-time {
+  padding: 10px 12px;
+  font-size: 12.5px;
+  color: #475569;
+  white-space: nowrap;
+}
+
+.plp-cell-sku {
+  padding: 10px 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: #334155;
+  font-size: 13px;
+}
+
+.plp-cell-name {
+  padding: 10px 12px;
+  font-weight: 600;
+  color: #0F172A;
+  font-size: 13px;
+}
+
+.plp-cell-qty {
+  padding: 10px 12px;
+  text-align: right;
+  font-size: 13px;
+  font-weight: 500;
+  color: #0F172A;
+}
+
+.plp-cell-status {
+  padding: 10px 12px;
+  text-align: center;
+}
+
+.plp-cell-action {
+  padding: 10px 8px;
+  text-align: center;
+}
+
+.plp-action-group {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.plp-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  border: 1px solid #E2E8F0;
+  background-color: #FFFFFF;
+  color: #334155;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.plp-icon-btn--edit:hover {
+  background-color: #F0FDFA;
+  border-color: #99F6E4;
+  color: #0F766E;
+}
+
+.plp-icon-btn--delete {
+  color: #DC2626;
+}
+
+.plp-icon-btn--delete:hover {
+  background-color: #FEF2F2;
+  border-color: #FECACA;
+  color: #B91C1C;
+}
+
+.plp-detail-note {
+  margin-bottom: 10px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background-color: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  font-size: 12.5px;
+  color: #334155;
+}
+
+.plp-detail-note strong {
+  color: #0F172A;
+}
+
+.plp-delete-warning {
+  margin: 10px 0 0;
+  font-size: 12.5px;
+  color: #B45309;
+  background-color: #FEF3C7;
+  padding: 8px 12px;
+  border-radius: 6px;
+  line-height: 1.5;
+}
+
+.plp-status-badge {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 9999px;
+  background-color: #F0FDFA;
+  color: #0F766E;
+  border: 1px solid #CCFBF1;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.plp-detail-row {
+  background-color: #F8FAFC;
+  border-bottom: 1px solid #E2E8F0;
+}
+
+.plp-detail-cell {
+  padding: 12px 24px 16px 44px;
+}
+
+.plp-detail-heading {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #334155;
+  margin-bottom: 8px;
+}
+
+.plp-detail-card {
+  border: 1px solid #E2E8F0;
+  border-radius: 8px;
+  overflow: hidden;
+  background-color: #FFFFFF;
+}
+
+.plp-detail-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.plp-detail-table thead tr {
+  background-color: #F1F5F9;
+  color: #334155;
+}
+
+.plp-detail-table th {
+  padding: 7px 10px;
+  text-align: left;
+  font-weight: 700;
+}
+
+.plp-detail-table th.plp-detail-th--right {
+  text-align: right;
+}
+
+.plp-detail-table tbody tr {
+  border-top: 1px solid #F1F5F9;
+}
+
+.plp-detail-code {
+  padding: 7px 10px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: #0066FF;
+}
+
+.plp-detail-name {
+  padding: 7px 10px;
+  color: #0F172A;
+  font-weight: 500;
+}
+
+.plp-detail-num {
+  padding: 7px 10px;
+  text-align: right;
+  color: #475569;
+}
+
+.plp-detail-deducted {
+  padding: 7px 10px;
+  text-align: right;
+  font-weight: 700;
+  color: #DC2626;
+}
+
+.plp-detail-stock {
+  padding: 7px 10px;
+  text-align: right;
+  color: #334155;
+}

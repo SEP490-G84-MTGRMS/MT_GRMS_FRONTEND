@@ -470,8 +470,8 @@ export const GrnProductEntryTable: FC<GrnProductEntryTableProps> = ({
                   height: 32,
                   padding: '0 14px',
                   borderRadius: 6,
-                  border: '1px solid #0066FF',
-                  backgroundColor: '#0066FF',
+                  border: '1px solid var(--blue-primary, #0f766e)',
+                  backgroundColor: 'var(--blue-primary, #0f766e)',
                   color: '#ffffff',
                   fontSize: 12,
                   fontWeight: 600,
@@ -552,11 +552,11 @@ export const GrnProductEntryTable: FC<GrnProductEntryTableProps> = ({
               }}
             >
               <th style={{ padding: '9px 4px', textAlign: 'center', width: '4%', position: 'sticky', top: 0, zIndex: 2, backgroundColor: '#f8fafc' }}>STT</th>
-              <th style={{ padding: '9px 6px', width: '12%', position: 'sticky', top: 0, zIndex: 2, backgroundColor: '#f8fafc' }}>MÃ HÀNG</th>
-              <th style={{ padding: '9px 6px', width: readOnly ? '30%' : '22%', position: 'sticky', top: 0, zIndex: 2, backgroundColor: '#f8fafc' }}>
+              <th style={{ padding: '9px 6px', width: '11%', position: 'sticky', top: 0, zIndex: 2, backgroundColor: '#f8fafc' }}>MÃ HÀNG</th>
+              <th style={{ padding: '9px 6px', width: readOnly ? '29%' : '21%', position: 'sticky', top: 0, zIndex: 2, backgroundColor: '#f8fafc' }}>
                 TÊN SẢN PHẨM
               </th>
-              <th style={{ padding: '9px 4px', textAlign: 'center', width: '9%', position: 'sticky', top: 0, zIndex: 2, backgroundColor: '#f8fafc' }} title={isReturnMode ? 'Đơn vị trả hàng' : 'Đơn vị nhập'}>
+              <th style={{ padding: '9px 4px', textAlign: 'center', width: '11%', position: 'sticky', top: 0, zIndex: 2, backgroundColor: '#f8fafc' }} title={isReturnMode ? 'Đơn vị trả hàng' : 'Đơn vị nhập'}>
                 {isReturnMode ? 'ĐVT trả' : 'ĐVT nhập'}
               </th>
               {isReturnMode ? (
@@ -670,13 +670,38 @@ export const GrnProductEntryTable: FC<GrnProductEntryTableProps> = ({
                         {row.productName}
                       </td>
 
-                      {/* 4. ĐVT — cho đổi đơn vị nếu SP có >1 ĐVT và hiện chỉ có 1 dòng của SP này; nếu đã chọn thêm ĐVT khác thì khóa cố định */}
+                      {/* 4. ĐVT — cho đổi đơn vị nếu SP có >1 ĐVT và hiện chỉ có 1 dòng của SP này; kèm chú thích quy đổi khi không phải ĐVT cơ bản */}
                       <td style={{ padding: '6px 6px', textAlign: 'center', color: '#475569' }}>
                         {(() => {
                           const prod = row.productId
                             ? catalogProducts.find((p) => p.id === row.productId)
                             : undefined;
                           const unitOptions = prod ? getSelectableProductUnits(prod) : [];
+                          const matchedUnit = unitOptions.find(
+                            (u) =>
+                              (row.unitId && u.unitId === row.unitId) ||
+                              u.unitName.trim().toLowerCase() === row.unit.trim().toLowerCase()
+                          );
+                          const effectiveRate =
+                            Number(row.conversionRate) > 0
+                              ? Number(row.conversionRate)
+                              : Number(matchedUnit?.conversionRate) > 0
+                                ? Number(matchedUnit?.conversionRate)
+                                : 1;
+                          const baseUnitLabel = (
+                            prod?.baseUnit ||
+                            unitOptions.find((u) => u.isBaseUnit)?.unitName ||
+                            ''
+                          ).trim();
+                          const isNonBaseUnit =
+                            effectiveRate !== 1 &&
+                            Boolean(baseUnitLabel) &&
+                            row.unit.trim().toLowerCase() !== baseUnitLabel.toLowerCase();
+                          const formattedRate = Number(effectiveRate.toFixed(3));
+                          const conversionHint = isNonBaseUnit
+                            ? `1 ${row.unit} = ${formattedRate} ${baseUnitLabel}`
+                            : null;
+
                           const sameProductRowsCount = row.productId
                             ? items.filter((it) => it.productId === row.productId).length
                             : 1;
@@ -686,42 +711,67 @@ export const GrnProductEntryTable: FC<GrnProductEntryTableProps> = ({
                             unitOptions.length > 1 &&
                             sameProductRowsCount === 1;
 
-                          if (!canSwitchUnit) {
-                            return <span>{row.unit}</span>;
-                          }
-
                           return (
-                            <select
-                              value={row.unit}
-                              aria-label={`Đơn vị nhập ${row.productName}`}
-                              onChange={(e) => {
-                                const picked = unitOptions.find(
-                                  (u) => u.unitName === e.target.value
-                                );
-                                if (picked) {
-                                  onChangeItemUnit?.(row.id, picked);
-                                }
-                              }}
+                            <div
                               style={{
-                                maxWidth: '100%',
-                                height: 28,
-                                padding: '0 6px',
-                                borderRadius: 6,
-                                border: '1px solid #cbd5e1',
-                                backgroundColor: '#f8fafc',
-                                color: '#0f172a',
-                                fontSize: 12,
-                                fontWeight: 600,
-                                cursor: 'pointer',
-                                outline: 'none',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                alignItems: 'center',
+                                gap: 2,
                               }}
                             >
-                              {unitOptions.map((u) => (
-                                <option key={u.unitName} value={u.unitName}>
-                                  {u.unitName}
-                                </option>
-                              ))}
-                            </select>
+                              {!canSwitchUnit ? (
+                                <span style={{ fontWeight: 600, color: '#0f172a' }}>{row.unit}</span>
+                              ) : (
+                                <select
+                                  value={row.unit}
+                                  aria-label={`Đơn vị nhập ${row.productName}`}
+                                  onChange={(e) => {
+                                    const picked = unitOptions.find(
+                                      (u) => u.unitName === e.target.value
+                                    );
+                                    if (picked) {
+                                      onChangeItemUnit?.(row.id, picked);
+                                    }
+                                  }}
+                                  style={{
+                                    maxWidth: '100%',
+                                    height: 28,
+                                    padding: '0 6px',
+                                    borderRadius: 6,
+                                    border: '1px solid #cbd5e1',
+                                    backgroundColor: '#f8fafc',
+                                    color: '#0f172a',
+                                    fontSize: 12,
+                                    fontWeight: 600,
+                                    cursor: 'pointer',
+                                    outline: 'none',
+                                  }}
+                                >
+                                  {unitOptions.map((u) => (
+                                    <option key={u.unitName} value={u.unitName}>
+                                      {u.unitName}
+                                    </option>
+                                  ))}
+                                </select>
+                              )}
+
+                              {conversionHint && (
+                                <span
+                                  title={conversionHint}
+                                  style={{
+                                    fontSize: 10.5,
+                                    fontWeight: 600,
+                                    color: '#0369a1',
+                                    lineHeight: 1.25,
+                                    whiteSpace: 'normal',
+                                    wordBreak: 'break-word',
+                                  }}
+                                >
+                                  {conversionHint}
+                                </span>
+                              )}
+                            </div>
                           );
                         })()}
                       </td>

@@ -3,7 +3,7 @@ import { Pencil, Loader2 } from 'lucide-react';
 import type { Employee } from '../../../types';
 import { employeeApi } from '../../../api/employeeApi';
 import { CreateUserModal } from '../identity-account/CreateUserModal';
-import './EmployeeDetailModal.css';
+import '../../../css/components/EmployeeDetailModal.css';
 
 interface EmployeeDetailModalProps {
   isOpen: boolean;
@@ -15,6 +15,10 @@ interface EmployeeDetailModalProps {
   initialTab?: 'info' | 'schedule' | 'salary' | 'payslip' | 'debt';
 }
 
+/**
+ * Modal hiển thị chi tiết hồ sơ nhân viên (Thông tin cá nhân, công việc, ngân hàng và thiết lập lương).
+ * Hỗ trợ đồng bộ dữ liệu mới nhất từ API, cấp tài khoản đăng nhập, đổi trạng thái làm việc và chỉnh sửa/xóa hồ sơ.
+ */
 export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
   isOpen,
   onClose,

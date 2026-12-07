@@ -980,6 +980,11 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
 
       const parsedInitialStock = initialStock.trim() === "" ? 0 : Number(initialStock);
       const validInitialLots: Array<{ expiryDate: string; quantity: number }> = [];
+      const todayIso = (() => {
+        const now = new Date();
+        const pad = (n: number) => String(n).padStart(2, "0");
+        return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+      })();
       if (!isEditing) {
         if (!hasBatches) {
           if (!Number.isFinite(parsedInitialStock) || parsedInitialStock < 0) {
@@ -987,11 +992,23 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
             return;
           }
         } else {
+          const seenLotExpiries = new Set<string>();
           for (let i = 0; i < initialLots.length; i++) {
             const lot = initialLots[i];
             const rawQty = lot.quantity.trim();
             const rawExp = lot.expiryDate.trim();
             if (!rawQty && !rawExp) continue;
+            if (rawExp) {
+              if (rawExp < todayIso) {
+                triggerValidationError(`Lô ${i + 1}: hạn sử dụng không được nhỏ hơn ngày hiện tại.`);
+                return;
+              }
+              if (seenLotExpiries.has(rawExp)) {
+                triggerValidationError(`Lô ${i + 1}: không được chọn trùng hạn sử dụng đã tạo ở trên.`);
+                return;
+              }
+              seenLotExpiries.add(rawExp);
+            }
             const qty = rawQty === "" ? 0 : Number(rawQty);
             if (!Number.isFinite(qty) || qty < 0) {
               triggerValidationError(`Lô ${i + 1}: số lượng tồn ban đầu phải là số không âm.`);
@@ -2706,15 +2723,33 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
               }}
               initialLots={initialLots}
               onAddInitialLot={() => {
-                const incompleteIdx = initialLots.findIndex((lot) => {
+                const now = new Date();
+                const pad = (n: number) => String(n).padStart(2, "0");
+                const todayIso = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+                const seen = new Set<string>();
+                for (let i = 0; i < initialLots.length; i++) {
+                  const lot = initialLots[i];
+                  const exp = lot.expiryDate.trim();
                   const qty = Number(lot.quantity);
-                  return !lot.expiryDate.trim() || !Number.isFinite(qty) || qty <= 0;
-                });
-                if (incompleteIdx !== -1) {
-                  setLotAddError(
-                    `Vui lòng nhập đầy đủ HSD và số lượng > 0 cho Lô ${incompleteIdx + 1} trước khi thêm lô mới.`,
-                  );
-                  return;
+                  if (!exp || !Number.isFinite(qty) || qty <= 0) {
+                    setLotAddError(
+                      `Vui lòng nhập đầy đủ HSD và số lượng > 0 cho Lô ${i + 1} trước khi thêm lô mới.`,
+                    );
+                    return;
+                  }
+                  if (exp < todayIso) {
+                    setLotAddError(
+                      `Lô ${i + 1}: hạn sử dụng không được nhỏ hơn ngày hiện tại.`,
+                    );
+                    return;
+                  }
+                  if (seen.has(exp)) {
+                    setLotAddError(
+                      `Lô ${i + 1}: không được chọn trùng hạn sử dụng đã tạo ở trên.`,
+                    );
+                    return;
+                  }
+                  seen.add(exp);
                 }
                 setLotAddError(null);
                 setInitialLots((prev) => [...prev, createInitialLotRow()]);
@@ -2733,7 +2768,25 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
               }}
               initialStockError={(() => {
                 if (lotAddError) return lotAddError;
-                if (!hasSubmitted || isEditing) return null;
+                if (isEditing) return null;
+                if (hasBatches) {
+                  const now = new Date();
+                  const pad = (n: number) => String(n).padStart(2, "0");
+                  const todayIso = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+                  const seen = new Set<string>();
+                  for (let i = 0; i < initialLots.length; i++) {
+                    const exp = initialLots[i].expiryDate.trim();
+                    if (!exp) continue;
+                    if (exp < todayIso) {
+                      return `Lô ${i + 1}: hạn sử dụng không được nhỏ hơn ngày hiện tại.`;
+                    }
+                    if (seen.has(exp)) {
+                      return `Lô ${i + 1}: không được chọn trùng hạn sử dụng đã tạo ở trên.`;
+                    }
+                    seen.add(exp);
+                  }
+                }
+                if (!hasSubmitted) return null;
                 if (!hasBatches) {
                   if (
                     initialStock.trim() !== "" &&

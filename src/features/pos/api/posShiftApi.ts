@@ -2,31 +2,17 @@ import { httpClient } from '../../../api/httpClient';
 import { generateUuidV7 } from '../../../utils/uuid';
 import type {
   ShiftDetailResponse,
-  OpenShiftRequest,
   CashMovementRequest,
   ShiftCashMovementDto,
   ConfirmHandoverRequest,
   CashMovementSettingsDto,
   UpdateCashMovementSettingsRequest,
   PendingMovementsSummaryResponse,
-  StartClosingShiftRequest,
-  CancelClosingShiftRequest,
-  ConfirmCloseShiftRequest,
   ForceCloseShiftRequest,
   CashierShiftEligibilityDto,
 } from '../types/posShift.types';
 
 export const posShiftApi = {
-  /**
-   * Mở ca làm việc POS mới (Yêu cầu Idempotency-Key UUIDv7)
-   */
-  async openShift(request: OpenShiftRequest): Promise<ShiftDetailResponse> {
-    const res = await httpClient.post('/pos/shifts/open', request, {
-      headers: { 'Idempotency-Key': generateUuidV7() },
-    });
-    return res.data?.data || res.data;
-  },
-
   /**
    * Lấy ca làm việc đang mở của chi nhánh / quầy thu ngân
    */
@@ -153,36 +139,6 @@ export const posShiftApi = {
    */
   async updateCashMovementSettings(request: UpdateCashMovementSettingsRequest): Promise<CashMovementSettingsDto> {
     const res = await httpClient.put('/pos/settings/cash-movement', request, {
-      headers: { 'Idempotency-Key': generateUuidV7() },
-    });
-    return res.data?.data || res.data;
-  },
-
-  /**
-   * Bắt đầu kiểm đếm chốt ca (chuyển sang Closing và khóa bán hàng toàn chi nhánh)
-   */
-  async startClosingShift(shiftId: string, request?: StartClosingShiftRequest): Promise<ShiftDetailResponse> {
-    const res = await httpClient.post(`/pos/shifts/${shiftId}/start-closing`, request || {}, {
-      headers: { 'Idempotency-Key': generateUuidV7() },
-    });
-    return res.data?.data || res.data;
-  },
-
-  /**
-   * Hủy kiểm đếm chốt ca (trả ca về Open để tiếp tục bán hàng)
-   */
-  async cancelClosingShift(shiftId: string, request?: CancelClosingShiftRequest): Promise<ShiftDetailResponse> {
-    const res = await httpClient.post(`/pos/shifts/${shiftId}/cancel-closing`, request || {}, {
-      headers: { 'Idempotency-Key': generateUuidV7() },
-    });
-    return res.data?.data || res.data;
-  },
-
-  /**
-   * Nhân viên xác nhận số đếm và đóng ca chung
-   */
-  async confirmCloseShift(shiftId: string, request: ConfirmCloseShiftRequest): Promise<ShiftDetailResponse> {
-    const res = await httpClient.post(`/pos/shifts/${shiftId}/confirm-close`, request, {
       headers: { 'Idempotency-Key': generateUuidV7() },
     });
     return res.data?.data || res.data;

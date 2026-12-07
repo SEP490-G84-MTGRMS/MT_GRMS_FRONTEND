@@ -12,8 +12,14 @@ export interface ComponentProductOption {
   sellingPrice: number;
   isRawMaterial?: boolean;
   sellRawByWeight?: boolean;
+  status?: 'Active' | 'Discontinued' | 'Inactive' | string;
   stockOnHand?: number;
 }
+
+const isComponentProductActive = (status?: string): boolean => {
+  if (!status) return true;
+  return status.toLowerCase() === 'active';
+};
 
 interface ProductComponentsSectionProps {
   components: ComboComponent[];
@@ -88,7 +94,10 @@ export const ProductComponentsSection: React.FC<ProductComponentsSectionProps> =
   const rawMaterialOptions = useMemo(
     () =>
       availableProducts.filter(
-        (item) => Boolean(item.isRawMaterial) && item.id !== excludeProductId
+        (item) =>
+          Boolean(item.isRawMaterial) &&
+          isComponentProductActive(item.status) &&
+          item.id !== excludeProductId
       ),
     [availableProducts, excludeProductId]
   );
@@ -114,7 +123,7 @@ export const ProductComponentsSection: React.FC<ProductComponentsSectionProps> =
   }, [rawMaterialOptions, searchKeyword]);
 
   const handleSelectProduct = (option: ComponentProductOption) => {
-    if (disabled || !option.isRawMaterial) return;
+    if (disabled || !option.isRawMaterial || !isComponentProductActive(option.status)) return;
     const existing = components.find((c) => c.productId === option.id);
     if (existing) {
       const nextQty = Number((existing.quantity + 1).toFixed(3));

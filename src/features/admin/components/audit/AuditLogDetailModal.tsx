@@ -29,12 +29,13 @@ export const AuditLogDetailModal = ({ log, isOpen, onClose }: AuditLogDetailModa
       </header>
       <div className="audit-dialog-body">
         <dl className="audit-detail-grid">
-          <div><dt>Người thực hiện</dt><dd>{log.actorName}<small>{log.actorRole}</small></dd></div>
+          <div><dt>Người thực hiện</dt><dd>{log.actorName}<small>{log.actorRoleLabel || log.actorRole}</small></dd></div>
           <div><dt>Thời gian Việt Nam</dt><dd>{new Date(log.timestamp).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</dd></div>
-          <div><dt>Hành động</dt><dd>{log.actionTitle}</dd></div>
+          <div><dt>Hành động</dt><dd>{log.actionTitle}{log.moduleLabel && <small>{log.moduleLabel}</small>}</dd></div>
           <div><dt>Địa chỉ IP</dt><dd>{log.ipAddress || '—'}</dd></div>
           <div><dt>Đối tượng</dt><dd>{log.targetName}<small>{log.targetId || '—'}</small></dd></div>
-          <div><dt>Mã cửa hàng</dt><dd>{log.tenantId || '—'}</dd></div>
+          <div><dt>Mã cửa hàng / Chi nhánh</dt><dd>{[log.tenantId, log.branchName].filter(Boolean).join(' · ') || '—'}</dd></div>
+          {log.description && <div className="audit-detail-wide"><dt>Nội dung thao tác</dt><dd>{log.description}</dd></div>}
           <div className="audit-detail-wide"><dt>Thiết bị và trình duyệt</dt><dd>{log.userAgent || 'Chưa được ghi nhận'}</dd></div>
         </dl>
         <div className="audit-diff">

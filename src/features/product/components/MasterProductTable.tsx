@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, FC } from 'react';
 import { ArrowUpDown, Edit3, Package, Plus } from 'lucide-react';
 import type { ProductItem } from '../types';
-import { TablePagination } from '../../../components/common';
+import { SelectDropdown, TablePagination } from '../../../components/common';
 
 interface MasterProductTableProps {
   products: ProductItem[];
@@ -197,16 +197,15 @@ export const MasterProductTable: FC<MasterProductTableProps> = ({
   const tableColGroup = (
     <colgroup>
       <col style={{ width: '3%' }} />
-      <col style={{ width: '3%' }} />
       <col style={{ width: '4.5%' }} />
       <col style={{ width: '11%' }} />
-      <col style={{ width: '22%' }} />
-      <col style={{ width: '7.5%' }} />
+      <col style={{ width: '23.5%' }} />
+      <col style={{ width: '8.5%' }} />
       <col style={{ width: '9.5%' }} />
       <col style={{ width: '9.5%' }} />
       <col style={{ width: '6.5%' }} />
       <col style={{ width: '7.5%' }} />
-      <col style={{ width: '10%' }} />
+      <col style={{ width: '10.5%' }} />
       <col style={{ width: '6%' }} />
     </colgroup>
   );
@@ -244,7 +243,6 @@ export const MasterProductTable: FC<MasterProductTableProps> = ({
                   style={{ width: 14, height: 14, accentColor: '#0066FF', cursor: 'pointer', verticalAlign: 'middle' }}
                 />
               </th>
-              <th style={{ ...thBaseStyle, textAlign: 'center' }}>#</th>
               <th style={{ ...thBaseStyle, textAlign: 'center' }}>Ảnh</th>
               <th
                 onClick={() => handleSort('sku')}
@@ -351,8 +349,7 @@ export const MasterProductTable: FC<MasterProductTableProps> = ({
           <table className="so-list-table" style={tableFitStyle}>
             {tableColGroup}
             <tbody>
-              {sortedProducts.map((p, idx) => {
-                const stt = (pageIndex - 1) * pageSize + idx + 1;
+              {sortedProducts.map((p) => {
                 const isActive = p.status === 'Active';
                 const unitOptions = getProductUnits(p);
                 const selectedUnitName = selectedUnitByProduct[p.id] || unitOptions[0].name;
@@ -391,19 +388,6 @@ export const MasterProductTable: FC<MasterProductTableProps> = ({
                         aria-label={`Chọn ${p.productName}`}
                         style={{ width: 14, height: 14, accentColor: '#0066FF', cursor: 'pointer', verticalAlign: 'middle' }}
                       />
-                    </td>
-                    <td
-                      style={{
-                        textAlign: 'center',
-                        verticalAlign: 'middle',
-                        padding: '6px 6px',
-                        color: '#64748b',
-                        fontWeight: 600,
-                        fontSize: 11,
-                        borderBottom: '1px solid #f1f5f9',
-                      }}
-                    >
-                      {stt}
                     </td>
                     <td
                       style={{
@@ -465,41 +449,44 @@ export const MasterProductTable: FC<MasterProductTableProps> = ({
                         {p.isCombo ? ' · Combo' : ''}
                       </span>
                     </td>
-                    <td style={{ padding: '6px 4px', verticalAlign: 'middle', borderBottom: '1px solid #f1f5f9' }}>
-                      <select
-                        value={activeUnit.name}
-                        title={activeUnit.name}
-                        aria-label={`Đơn vị tính ${p.productName}`}
-                        onChange={(e) =>
-                          setSelectedUnitByProduct((prev) => ({
-                            ...prev,
-                            [p.id]: e.target.value,
-                          }))
-                        }
-                        style={{
-                          width: '100%',
-                          maxWidth: 96,
-                          height: 26,
-                          padding: '0 6px',
-                          borderRadius: 6,
-                          border: '1px solid #DBE9FE',
-                          backgroundColor: '#F7FAFF',
-                          color: '#003D99',
-                          fontSize: 11,
-                          fontWeight: 600,
-                          cursor: 'pointer',
-                          outline: 'none',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          whiteSpace: 'nowrap',
-                        }}
-                      >
-                        {unitOptions.map((u) => (
-                          <option key={u.name} value={u.name}>
-                            {u.name}
-                          </option>
-                        ))}
-                      </select>
+                    <td style={{ padding: '6px 4px', verticalAlign: 'middle', borderBottom: '1px solid #f1f5f9', overflow: 'visible' }}>
+                      {unitOptions.length > 1 ? (
+                        <SelectDropdown
+                          ariaLabel={`Đơn vị tính ${p.productName}`}
+                          value={activeUnit.name}
+                          options={unitOptions.map((u) => ({ value: u.name, label: u.name }))}
+                          compact
+                          portal
+                          menuMinWidth={112}
+                          triggerStyle={{
+                            width: '100%',
+                            maxWidth: 96,
+                            height: 26,
+                            padding: '0 7px',
+                            fontSize: 11.5,
+                            fontWeight: 600,
+                          }}
+                          onChange={(nextUnit) =>
+                            setSelectedUnitByProduct((prev) => ({
+                              ...prev,
+                              [p.id]: nextUnit,
+                            }))
+                          }
+                        />
+                      ) : (
+                        <span
+                          title={activeUnit.name}
+                          style={{
+                            ...cellTextStyle,
+                            fontSize: 11.5,
+                            fontWeight: 600,
+                            color: '#334155',
+                            paddingLeft: 4,
+                          }}
+                        >
+                          {activeUnit.name}
+                        </span>
+                      )}
                     </td>
                     <td
                       style={{
@@ -590,28 +577,51 @@ export const MasterProductTable: FC<MasterProductTableProps> = ({
                         borderBottom: '1px solid #f1f5f9',
                       }}
                     >
-                      <select
-                        value={isActive ? 'Active' : 'Discontinued'}
-                        aria-label={`Trạng thái ${p.productName}`}
-                        onChange={(e) =>
-                          onChangeStatus?.(p, e.target.value as 'Active' | 'Discontinued')
-                        }
-                        style={{
-                          height: 26,
-                          padding: '0 8px',
-                          borderRadius: 6,
-                          fontSize: 11,
-                          fontWeight: 600,
-                          backgroundColor: isActive ? '#E8F9EE' : '#F1F5F9',
-                          color: isActive ? '#15803d' : '#475569',
-                          border: isActive ? '1px solid #BBF7D0' : '1px solid #CBD5E1',
-                          cursor: 'pointer',
-                          outline: 'none',
-                        }}
-                      >
-                        <option value="Active">Đang bán</option>
-                        <option value="Discontinued">Ngừng KD</option>
-                      </select>
+                      {p.isRawMaterial ? (
+                        <span
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            height: 26,
+                            padding: '0 8px',
+                            borderRadius: 6,
+                            fontSize: 11,
+                            fontWeight: 600,
+                            backgroundColor: '#F0FDFA',
+                            color: '#0F766E',
+                            border: '1px solid #CCFBF1',
+                            whiteSpace: 'nowrap',
+                          }}
+                          title="Hàng nguyên liệu sản xuất"
+                        >
+                          Hàng sản xuất
+                        </span>
+                      ) : (
+                        <SelectDropdown
+                          ariaLabel={`Trạng thái ${p.productName}`}
+                          value={isActive ? 'Active' : 'Discontinued'}
+                          options={[
+                            { value: 'Active', label: 'Đang bán' },
+                            { value: 'Discontinued', label: 'Ngừng KD' },
+                          ]}
+                          compact
+                          portal
+                          menuMinWidth={118}
+                          triggerStyle={{
+                            height: 26,
+                            padding: '0 8px',
+                            borderRadius: 6,
+                            fontSize: 11,
+                            fontWeight: 600,
+                            backgroundColor: isActive ? '#E8F9EE' : '#F1F5F9',
+                            color: isActive ? '#15803d' : '#475569',
+                            border: isActive ? '1px solid #BBF7D0' : '1px solid #CBD5E1',
+                          }}
+                          onChange={(nextStatus) =>
+                            onChangeStatus?.(p, nextStatus as 'Active' | 'Discontinued')
+                          }
+                        />
+                      )}
                     </td>
                     <td
                       className="so-list-td--actions"

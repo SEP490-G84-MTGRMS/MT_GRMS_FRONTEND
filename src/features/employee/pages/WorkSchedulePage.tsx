@@ -5,6 +5,21 @@
  */
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
+import {
+  Search,
+  Plus,
+  RefreshCw,
+  RotateCw,
+  Clock,
+  User,
+  X,
+  CalendarX,
+  ArrowLeftRight,
+  History,
+  Edit3,
+  LogIn,
+  LogOut,
+} from 'lucide-react';
 import type {
   Employee,
   EmployeeStatus,
@@ -19,21 +34,23 @@ import { scheduleApi, getShiftColor, isLeaveSchedule, isScheduleDeletable } from
 import { matchesAnyVietnameseSearch } from '../lib/vietnamTime';
 import { useAuthStore } from '../../../stores/useAuthStore';
 import { useActiveBranchStore } from '../../../stores/useActiveBranchStore';
-import { NotificationModal } from '../../../components/common';
+import { NotificationModal, TablePagination } from '../../../components/common';
 import {
   AddScheduleModal,
   ScheduleScopeConfirmModal,
   SwapScheduleModal,
+  isScheduleEligibleForSwap,
   type SwapScheduleInitialData,
-  WorkScheduleToolbar,
-  WorkScheduleGrid,
 } from '../components/work-schedule';
 import type {
   ScheduleScopeType,
   ScheduleScopeDateRange,
 } from '../components/work-schedule/ScheduleScopeConfirmModal';
-import type { ScheduleMenuPosition } from '../components/work-schedule/list/WorkScheduleList';
-import { getWeekDates, formatAssignmentDateVn } from '../components/work-schedule/list/weekDateUtils';
+import {
+  getWeekDates,
+  formatAssignmentDateVn,
+  type WeekDayHeader,
+} from '../lib/weekDateUtils';
 import type { DayOfWeekKey } from '../components/work-schedule/add-schedule/scheduleConflictUtils';
 import { EmployeeDetailModal } from '../components/employee-list/detail/EmployeeDetailModal';
 import { ShiftConfigModal } from '../components/shift-config';
@@ -41,7 +58,8 @@ import {
   CreateScheduleRequestModal,
   ScheduleRequestsHistoryModal,
 } from '../components/approval-requests';
-import '../employee.css';
+import '../css/employee.css';
+import '../css/pages/WorkSchedulePage.css';
 
 export interface RequestModalScheduleInfo {
   id: string;
@@ -53,6 +71,192 @@ export interface RequestModalScheduleInfo {
   employeeId: string;
 }
 
+/** Tọa độ cố định (`position: fixed`) tính theo viewport để neo menu ngữ cảnh không bị tràn màn hình. */
+export interface ScheduleMenuPosition {
+  /** Khoảng cách từ mép trên viewport (khi mở xuống dưới). */
+  top?: number;
+  /** Khoảng cách từ mép dưới viewport (khi lật mở lên trên ở các dòng cuối). */
+  bottom?: number;
+  /** Khoảng cách từ mép trái viewport (cho các cột đầu tuần). */
+  left?: number;
+  /** Khoảng cách từ mép phải viewport (cho các cột cuối tuần). */
+  right?: number;
+}
+
+interface ScheduleItemContextMenuProps {
+  item: ScheduleAssignment;
+  headerTitle: string;
+  headerTime?: string;
+  position: ScheduleMenuPosition;
+  isEmployeeRole: boolean;
+  isMyShift: boolean;
+  onClose: () => void;
+  onCreateRequest: (item: ScheduleAssignment, type: ScheduleRequestType) => void;
+  onOpenHistory: (item: ScheduleAssignment) => void;
+  onEditAssignment: (item: ScheduleAssignment) => void;
+  onSwapAssignment?: (item: ScheduleAssignment) => void;
+}
+
+/**
+ * Menu ngữ cảnh nổi khi click vào một thẻ ca làm việc trên bảng lịch (cả chế độ theo nhân viên và theo ca).
+ * Cung cấp các hành động: Xin nghỉ ca, Đổi ca, Sự cố Check-in/Check-out, OT, Lịch sử yêu cầu và Cập nhật ca.
+ */
+const ScheduleItemContextMenu: React.FC<ScheduleItemContextMenuProps> = ({
+  item,
+  headerTitle,
+  headerTime,
+  position,
+  isEmployeeRole,
+  isMyShift,
+  onClose,
+  onCreateRequest,
+  onOpenHistory,
+  onEditAssignment,
+  onSwapAssignment,
+}) => {
+  /** Đóng menu ngữ cảnh và mở modal tạo phiếu yêu cầu với loại yêu cầu tương ứng. */
+  const triggerRequest = (type: ScheduleRequestType) => {
+    onClose();
+    onCreateRequest(item, type);
+  };
+
+  return (
+    <div
+      className="wsl-context-menu"
+      style={{
+        top: position.top,
+        bottom: position.bottom,
+        left: position.left,
+        right: position.right,
+      }}
+      onClick={(e) => e.stopPropagation()}
+    >
+      <div className="wsl-context-menu-header">
+        <span className="wsl-context-menu-title">{headerTitle}</span>
+        {headerTime && <span className="wsl-context-menu-time">{headerTime}</span>}
+      </div>
+
+      <div className="wsl-context-menu-list">
+        {isMyShift ? (
+          <>
+            <button
+              type="button"
+              className="wsl-context-menu-btn"
+              onClick={() => triggerRequest(ScheduleRequestType.LeaveRequest)}
+            >
+              <CalendarX size={14} color="#0F766E" />
+              <span>Xin nghỉ ca</span>
+            </button>
+
+            <button
+              type="button"
+              className="wsl-context-menu-btn"
+              onClick={() => triggerRequest(ScheduleRequestType.ShiftSwap)}
+            >
+              <ArrowLeftRight size={14} color="#0F766E" />
+              <span>Xin đổi ca làm việc</span>
+            </button>
+
+            <button
+              type="button"
+              className="wsl-context-menu-btn"
+              onClick={() => triggerRequest(ScheduleRequestType.CheckInIncident)}
+            >
+              <LogIn size={14} color="#0F766E" />
+              <span>Yêu cầu Check-in (Vào ca)</span>
+            </button>
+
+            <button
+              type="button"
+              className="wsl-context-menu-btn"
+              onClick={() => triggerRequest(ScheduleRequestType.CheckOutIncident)}
+            >
+              <LogOut size={14} color="#D97706" />
+              <span>Yêu cầu Check-out (Ra ca)</span>
+            </button>
+
+            <button
+              type="button"
+              className="wsl-context-menu-btn"
+              onClick={() => triggerRequest(ScheduleRequestType.Overtime)}
+            >
+              <Clock size={14} color="#2563EB" />
+              <span>Làm thêm giờ (OT)</span>
+            </button>
+          </>
+        ) : (
+          <button
+            type="button"
+            className="wsl-context-menu-btn"
+            onClick={() => triggerRequest(ScheduleRequestType.ShiftSwap)}
+            title={`Đổi ca với ${item.employeeName}`}
+          >
+            <ArrowLeftRight size={14} color="#0F766E" />
+            <span>Đổi ca với {item.employeeName?.split(' ').pop()}</span>
+          </button>
+        )}
+
+        <div className="wsl-context-menu-divider" />
+
+        <button
+          type="button"
+          className="wsl-context-menu-btn"
+          onClick={() => {
+            onClose();
+            onOpenHistory(item);
+          }}
+        >
+          <History size={14} color="#64748B" />
+          <span>Lịch sử các yêu cầu</span>
+        </button>
+
+        {!isEmployeeRole && (
+          <>
+            <div className="wsl-context-menu-divider" />
+            {onSwapAssignment &&
+              (() => {
+                const canSwap = isScheduleEligibleForSwap(item);
+                return (
+                  <button
+                    type="button"
+                    className="wsl-context-menu-btn"
+                    disabled={!canSwap}
+                    style={!canSwap ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}
+                    title={
+                      canSwap
+                        ? 'Đổi ca làm việc cho nhân viên khác cùng chi nhánh'
+                        : 'Ca đã chấm công hoặc đã nghỉ, không thể đổi ca'
+                    }
+                    onClick={() => {
+                      if (!canSwap) return;
+                      onClose();
+                      onSwapAssignment(item);
+                    }}
+                  >
+                    <ArrowLeftRight size={14} color={canSwap ? '#0070F4' : '#94A3B8'} />
+                    <span>Đổi ca làm việc</span>
+                  </button>
+                );
+              })()}
+            <button
+              type="button"
+              className="wsl-context-menu-btn"
+              onClick={() => {
+                onClose();
+                onEditAssignment(item);
+              }}
+            >
+              <Edit3 size={14} color="#0F766E" />
+              <span>Cập nhật ca làm</span>
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+};
+
+/** Component trang Quản lý Lịch làm việc theo tuần (xem theo nhân viên hoặc theo ca) và điều phối các modal phân ca. */
 export const WorkSchedulePage: React.FC = () => {
   const navigate = useNavigate();
   const { user } = useAuthStore();
@@ -123,6 +327,7 @@ export const WorkSchedulePage: React.FC = () => {
 
   // Đóng context menu khi click ngoài / scroll / resize
   useEffect(() => {
+    /** Đóng menu ngữ cảnh đang mở khi người dùng click ngoài, cuộn trang hoặc thay đổi kích thước cửa sổ. */
     const handleGlobalClose = () => {
       setOpenMenuScheduleId(null);
       setMenuPosition(null);
@@ -561,6 +766,7 @@ export const WorkSchedulePage: React.FC = () => {
     scope?: ScheduleScopeType,
     dateRange?: ScheduleScopeDateRange
   ) => {
+    /** Trích xuất thông điệp lỗi dễ đọc từ response API hoặc trả về thông điệp mặc định. */
     const extractErrorMessage = (err: any, fallback: string): string =>
       err?.response?.data?.message || err?.message || fallback;
 
@@ -838,70 +1044,525 @@ export const WorkSchedulePage: React.FC = () => {
     }
   };
 
+  /**
+   * Tính toán tọa độ hiển thị (mở lên/xuống, căn trái/phải theo viewport) để mở hoặc đóng
+   * menu ngữ cảnh `ScheduleItemContextMenu` cho thẻ ca vừa được click.
+   */
+  const computeAndOpenMenu = (
+    e: React.MouseEvent<HTMLDivElement>,
+    menuKey: string,
+    isMenuOpen: boolean,
+    isRightAligned: boolean,
+    isLastRow: boolean
+  ) => {
+    if (isMenuOpen) {
+      setOpenMenuScheduleId(null);
+      setMenuPosition(null);
+      return;
+    }
+    const rect = e.currentTarget.getBoundingClientRect();
+    const estimatedMenuHeight = isEmployeeRole ? 245 : 285;
+    const openUpward =
+      (isLastRow || window.innerHeight - rect.bottom < estimatedMenuHeight + 16) &&
+      rect.top > estimatedMenuHeight;
+    setMenuPosition({
+      top: openUpward ? undefined : rect.bottom + 4,
+      bottom: openUpward ? window.innerHeight - rect.top + 4 : undefined,
+      left: isRightAligned ? undefined : Math.max(8, rect.left),
+      right: isRightAligned ? Math.max(8, window.innerWidth - rect.right) : undefined,
+    });
+    setOpenMenuScheduleId(menuKey);
+  };
+
   if (!isStoreOwnerOrAdmin) {
     return <Navigate to="/employee/attendance" replace />;
   }
 
   const deletingDateVn = formatAssignmentDateVn(deletingAssignment);
+  const hasActiveFilters = (!isEmployeeRole && Boolean(searchEmployee.trim())) || weekOffset !== 0;
+  const daysHeader: WeekDayHeader[] = weekData.days;
 
   return (
     <div className="emp-page-container">
-      <WorkScheduleToolbar
-        isEmployeeRole={isEmployeeRole}
-        isLoading={isLoading}
-        viewMode={viewMode}
-        searchEmployee={searchEmployee}
-        activeBranch={activeBranch}
-        weekLabel={weekData.label}
-        weekOffset={weekOffset}
-        onRefresh={handleRefresh}
-        onNavigateShiftHistory={handleNavigateShiftHistory}
-        onOpenAddModal={handleOpenAddModal}
-        onSearchChange={setSearchEmployee}
-        onPrevWeek={handlePrevWeek}
-        onNextWeek={handleNextWeek}
-        onCurrentWeek={handleCurrentWeek}
-        onResetFilters={handleResetFilters}
-        onViewModeChange={setViewMode}
-      />
+      {/* Header Bar */}
+      <div className="wsl-page-header">
+        <div>
+          <h2 className="emp-header-title wsl-header-title">
+            <span>Lịch làm việc</span>
+          </h2>
+        </div>
 
-      <WorkScheduleGrid
-        viewMode={viewMode}
-        isEmployeeRole={isEmployeeRole}
-        isLoading={isLoading}
-        user={user}
-        daysHeader={weekData.days}
-        assignments={assignments}
-        filteredEmployeesCount={filteredEmployees.length}
-        paginatedEmployees={paginatedEmployees}
-        currentPage={currentPage}
-        pageSize={pageSize}
-        filteredShiftsCount={filteredShifts.length}
-        paginatedShifts={paginatedShifts}
-        shiftCurrentPage={shiftCurrentPage}
-        shiftPageSize={shiftPageSize}
-        openMenuScheduleId={openMenuScheduleId}
-        menuPosition={menuPosition}
-        onSetOpenMenuScheduleId={setOpenMenuScheduleId}
-        onSetMenuPosition={setMenuPosition}
-        onSelectDetailEmployee={setSelectedDetailEmployee}
-        onOpenCell={handleOpenCell}
-        onEditAssignment={handleEditAssignment}
-        onSwapAssignment={handleSwapAssignment}
-        onDeleteAssignment={handleDeleteAssignment}
-        onOpenCreateRequest={handleOpenCreateRequest}
-        onOpenHistory={handleOpenHistory}
-        onEmployeePageChange={setCurrentPage}
-        onEmployeePageSizeChange={(newSize) => {
-          setPageSize(newSize);
-          setCurrentPage(1);
-        }}
-        onShiftPageChange={setShiftCurrentPage}
-        onShiftPageSizeChange={(newSize) => {
-          setShiftPageSize(newSize);
-          setShiftCurrentPage(1);
-        }}
-      />
+        <div className="wsl-header-right">
+          <button
+            type="button"
+            className="emp-btn emp-btn-secondary wsl-action-btn"
+            onClick={handleRefresh}
+            disabled={isLoading}
+            title="Tải lại dữ liệu"
+          >
+            <RefreshCw size={15} className={isLoading ? 'spin' : ''} />
+            <span>Tải lại</span>
+          </button>
+
+          {!isEmployeeRole && (
+            <button
+              type="button"
+              className="emp-btn emp-btn-secondary wsl-history-btn"
+              onClick={handleNavigateShiftHistory}
+              title="Xem nhật ký lịch sử ca bán hàng và bàn giao quầy thu ngân"
+            >
+              <Clock size={15} />
+              <span>Lịch sử giao ca</span>
+            </button>
+          )}
+
+          {!isEmployeeRole && (
+            <button
+              type="button"
+              className="emp-btn emp-btn-primary wsl-action-btn"
+              onClick={handleOpenAddModal}
+            >
+              <Plus size={16} />
+              <span>Phân ca</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Filter & Week Navigator Bar */}
+      <div className="emp-header-bar">
+        <div className="wsl-filter-group">
+          {!isEmployeeRole && (
+            <div className="emp-search-box wsl-search-box">
+              <span className="emp-search-icon">
+                <Search size={16} />
+              </span>
+              <input
+                type="text"
+                placeholder={
+                  viewMode === 'by_employee' ? 'Tìm theo mã, tên NV...' : 'Tìm theo tên, mã ca...'
+                }
+                value={searchEmployee}
+                onChange={(e) => setSearchEmployee(e.target.value)}
+                className={
+                  searchEmployee
+                    ? 'wsl-search-input wsl-search-input--has-clear'
+                    : 'wsl-search-input'
+                }
+              />
+              {searchEmployee && (
+                <button
+                  type="button"
+                  onClick={() => setSearchEmployee('')}
+                  className="wsl-search-clear-btn"
+                  title="Xóa tìm kiếm"
+                >
+                  ×
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* Điều hướng tuần */}
+          <div className="emp-date-navigator">
+            <button
+              type="button"
+              className="emp-date-navigator-btn"
+              onClick={handlePrevWeek}
+              title="Tuần trước"
+            >
+              &lt;
+            </button>
+            <span className="emp-date-navigator-label">{weekData.label}</span>
+            <button
+              type="button"
+              className="emp-date-navigator-btn"
+              onClick={handleNextWeek}
+              title="Tuần sau"
+            >
+              &gt;
+            </button>
+          </div>
+
+          <button
+            type="button"
+            className={
+              weekOffset === 0
+                ? 'emp-btn emp-btn-secondary wsl-current-week-btn wsl-current-week-btn--active'
+                : 'emp-btn emp-btn-secondary wsl-current-week-btn'
+            }
+            onClick={handleCurrentWeek}
+            title="Quay về tuần hiện tại (Thứ Hai - Chủ Nhật)"
+          >
+            Tuần này
+          </button>
+
+          <button
+            type="button"
+            disabled={!hasActiveFilters}
+            onClick={handleResetFilters}
+            title="Xóa toàn bộ bộ lọc và từ khóa"
+            className={
+              hasActiveFilters ? 'wsl-reset-btn wsl-reset-btn--active' : 'wsl-reset-btn'
+            }
+          >
+            <RotateCw size={13} />
+            <span>Đặt lại bộ lọc</span>
+          </button>
+        </div>
+
+        <div className="emp-header-actions">
+          <select
+            className="emp-filter-select wsl-view-mode-select"
+            value={viewMode}
+            onChange={(e) => setViewMode(e.target.value as 'by_employee' | 'by_shift')}
+          >
+            <option value="by_employee">Xem theo nhân viên</option>
+            <option value="by_shift">Xem theo ca</option>
+          </select>
+        </div>
+      </div>
+
+      {/* Work Schedule Grid */}
+      {viewMode === 'by_employee' ? (
+        <div className="emp-table-container">
+          <table className="emp-table wsl-table">
+            <thead>
+              <tr>
+                <th className="wsl-col-employee">Nhân viên</th>
+                {daysHeader.map((d) => (
+                  <th
+                    key={d.key}
+                    className={d.isToday ? 'wsl-col-day wsl-col-day--today' : 'wsl-col-day'}
+                  >
+                    <div>{d.label}</div>
+                    <div className="wsl-col-day-date">{d.date}</div>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {filteredEmployees.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="wsl-empty-cell">
+                    Không có nhân viên nào phù hợp với bộ lọc.
+                  </td>
+                </tr>
+              ) : (
+                paginatedEmployees.map((emp, empRowIndex) => (
+                  <tr key={emp.id} className="wsl-emp-row">
+                    <td
+                      className="wsl-emp-cell"
+                      onClick={() => setSelectedDetailEmployee(emp)}
+                      title="Nhấn để xem chi tiết lịch làm việc của nhân viên này"
+                    >
+                      <div className="wsl-emp-info">
+                        <div className="wsl-emp-name">{emp.fullName}</div>
+                        <div className="wsl-emp-code">{emp.employeeCode}</div>
+                      </div>
+                    </td>
+
+                    {daysHeader.map((day, dayIndex) => {
+                      const isRightAligned = dayIndex >= 4;
+                      const matched = assignments.filter(
+                        (a) =>
+                          a && (isEmployeeRole || a.employeeId === emp.id) && a.dayOfWeek === day.key
+                      );
+
+                      return (
+                        <td
+                          key={day.key}
+                          className={day.isToday ? 'wsl-day-cell wsl-day-cell--today' : 'wsl-day-cell'}
+                        >
+                          <div className="wsl-day-stack">
+                            {matched.map((item) => {
+                              const isOnLeave = isLeaveSchedule(item);
+                              const isMenuOpen = openMenuScheduleId === item.id;
+                              const isLastRow =
+                                paginatedEmployees.length > 1 &&
+                                empRowIndex === paginatedEmployees.length - 1;
+
+                              return (
+                                <div key={item.id} className="wsl-shift-chip-anchor">
+                                  <div
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      if (!isEmployeeRole) {
+                                        handleEditAssignment(item);
+                                        return;
+                                      }
+                                      computeAndOpenMenu(
+                                        e,
+                                        item.id,
+                                        isMenuOpen,
+                                        isRightAligned,
+                                        isLastRow
+                                      );
+                                    }}
+                                    className={
+                                      isOnLeave
+                                        ? 'wsl-shift-chip wsl-shift-chip--leave'
+                                        : 'wsl-shift-chip'
+                                    }
+                                    style={
+                                      isOnLeave
+                                        ? undefined
+                                        : {
+                                            background: `${item.shiftColor}18`,
+                                            color: item.shiftColor,
+                                          }
+                                    }
+                                    title={
+                                      !isEmployeeRole
+                                        ? 'Bấm để xem chi tiết và chỉnh sửa ca làm việc'
+                                        : 'Bấm để gửi yêu cầu hoặc thao tác ca làm'
+                                    }
+                                  >
+                                    <span>
+                                      {isOnLeave ? `[Nghỉ] ${item.shiftName}` : item.shiftName}
+                                      {item.approvalType === 'OVERTIME_SHIFT' && (
+                                        <span className="wsl-ot-badge">OT</span>
+                                      )}
+                                    </span>
+                                    {!isEmployeeRole && !isOnLeave && (
+                                      <button
+                                        type="button"
+                                        className="wsl-shift-chip-delete"
+                                        style={{ color: item.shiftColor }}
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          handleDeleteAssignment(item.id, e);
+                                        }}
+                                        title="Hủy ca"
+                                      >
+                                        <X size={15} strokeWidth={2.5} />
+                                      </button>
+                                    )}
+                                  </div>
+
+                                  {isMenuOpen && menuPosition && (
+                                    <ScheduleItemContextMenu
+                                      item={item}
+                                      headerTitle={item.shiftName}
+                                      headerTime={item.shiftTime}
+                                      position={menuPosition}
+                                      isEmployeeRole={isEmployeeRole}
+                                      isMyShift
+                                      onClose={() => setOpenMenuScheduleId(null)}
+                                      onCreateRequest={handleOpenCreateRequest}
+                                      onOpenHistory={handleOpenHistory}
+                                      onEditAssignment={handleEditAssignment}
+                                      onSwapAssignment={handleSwapAssignment}
+                                    />
+                                  )}
+                                </div>
+                              );
+                            })}
+
+                            <button
+                              type="button"
+                              className="wsl-add-cell-btn"
+                              onClick={() => handleOpenCell(emp.id, day.key)}
+                              title="Thêm lịch làm việc"
+                            >
+                              +
+                            </button>
+                          </div>
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+
+          <TablePagination
+            currentPage={currentPage}
+            pageSize={pageSize}
+            totalItems={filteredEmployees.length}
+            pageSizeOptions={[10, 20, 50]}
+            onPageChange={setCurrentPage}
+            onPageSizeChange={(newSize) => {
+              setPageSize(newSize);
+              setCurrentPage(1);
+            }}
+            itemLabel="nhân viên"
+            isLoading={isLoading}
+          />
+        </div>
+      ) : (
+        <div className="emp-table-container">
+          <table className="emp-table wsl-table">
+            <thead>
+              <tr>
+                <th className="wsl-col-shift">Ca làm việc</th>
+                {daysHeader.map((d) => (
+                  <th
+                    key={d.key}
+                    className={d.isToday ? 'wsl-col-day wsl-col-day--today' : 'wsl-col-day'}
+                  >
+                    <div>{d.label}</div>
+                    <div className="wsl-col-day-date">{d.date}</div>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {filteredShifts.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="wsl-empty-cell">
+                    Chưa có ca làm việc nào được cấu hình cho chi nhánh này.
+                  </td>
+                </tr>
+              ) : (
+                paginatedShifts.map((sh, shiftRowIndex) => (
+                  <tr key={sh.id} className="wsl-shift-row">
+                    <td className="wsl-shift-cell">
+                      <div className="wsl-shift-name">{sh.name}</div>
+                      <div className="wsl-shift-time">
+                        {sh.id === 'custom'
+                          ? 'Thời gian linh hoạt theo phân ca'
+                          : `${sh.startTime} - ${sh.endTime} (${sh.totalHours}h)`}
+                      </div>
+                    </td>
+
+                    {daysHeader.map((day, dayIndex) => {
+                      const isRightAligned = dayIndex >= 4;
+                      const assignedEmps = assignments.filter(
+                        (a) =>
+                          a &&
+                          (a.shiftId === sh.id ||
+                            a.shiftName.toLowerCase() === sh.name.toLowerCase()) &&
+                          a.dayOfWeek === day.key
+                      );
+
+                      return (
+                        <td
+                          key={day.key}
+                          className={
+                            day.isToday
+                              ? 'wsl-shift-day-cell wsl-shift-day-cell--today'
+                              : 'wsl-shift-day-cell'
+                          }
+                        >
+                          <div className="wsl-shift-day-stack">
+                            {assignedEmps.map((item) => {
+                              if (!item) return null;
+                              const isOnLeave = isLeaveSchedule(item);
+                              const menuKey = `shift_${item.id}`;
+                              const isMenuOpen = openMenuScheduleId === menuKey;
+                              const isLastRow =
+                                paginatedShifts.length > 1 &&
+                                shiftRowIndex === paginatedShifts.length - 1;
+                              const isMyShift =
+                                !isEmployeeRole ||
+                                Boolean(
+                                  (user?.id && item.employeeId === user.id) ||
+                                    (user?.fullName &&
+                                      item.employeeName?.trim().toLowerCase() ===
+                                        user.fullName.trim().toLowerCase()) ||
+                                    (user?.email &&
+                                      item.employeeCode?.trim().toLowerCase() ===
+                                        user.email.split('@')[0].trim().toLowerCase())
+                                );
+
+                              return (
+                                <div key={item.id} className="wsl-emp-card-anchor">
+                                  <div
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      if (!isEmployeeRole) {
+                                        handleEditAssignment(item);
+                                        return;
+                                      }
+                                      computeAndOpenMenu(
+                                        e,
+                                        menuKey,
+                                        isMenuOpen,
+                                        isRightAligned,
+                                        isLastRow
+                                      );
+                                    }}
+                                    className={
+                                      isOnLeave
+                                        ? 'wsl-emp-card wsl-emp-card--leave'
+                                        : 'wsl-emp-card'
+                                    }
+                                    title={
+                                      !isEmployeeRole
+                                        ? 'Bấm để xem chi tiết và chỉnh sửa ca làm việc'
+                                        : 'Bấm để gửi yêu cầu hoặc thao tác ca làm'
+                                    }
+                                  >
+                                    <div
+                                      className={
+                                        isOnLeave
+                                          ? 'wsl-emp-card-name wsl-emp-card-name--leave'
+                                          : 'wsl-emp-card-name'
+                                      }
+                                    >
+                                      <User size={13} color={isOnLeave ? '#7E22CE' : '#0F766E'} />
+                                      <span>
+                                        {isOnLeave
+                                          ? `[Nghỉ] ${item.employeeName || ''}`
+                                          : item.employeeName || ''}
+                                        {item.approvalType === 'OVERTIME_SHIFT' && (
+                                          <span className="wsl-ot-badge">OT</span>
+                                        )}
+                                      </span>
+                                    </div>
+                                    {sh.id === 'custom' && item.shiftTime && (
+                                      <div className="wsl-custom-time-badge">{item.shiftTime}</div>
+                                    )}
+                                  </div>
+
+                                  {isMenuOpen && menuPosition && (
+                                    <ScheduleItemContextMenu
+                                      item={item}
+                                      headerTitle={item.employeeName}
+                                      headerTime={item.shiftTime || sh.startTime}
+                                      position={menuPosition}
+                                      isEmployeeRole={isEmployeeRole}
+                                      isMyShift={isMyShift}
+                                      onClose={() => setOpenMenuScheduleId(null)}
+                                      onCreateRequest={handleOpenCreateRequest}
+                                      onOpenHistory={handleOpenHistory}
+                                      onEditAssignment={handleEditAssignment}
+                                      onSwapAssignment={handleSwapAssignment}
+                                    />
+                                  )}
+                                </div>
+                              );
+                            })}
+                            {assignedEmps.length === 0 && (
+                              <span className="wsl-empty-shift-text">Trống ca</span>
+                            )}
+                          </div>
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+
+          <TablePagination
+            currentPage={shiftCurrentPage}
+            pageSize={shiftPageSize}
+            totalItems={filteredShifts.length}
+            pageSizeOptions={[10, 20, 50]}
+            onPageChange={setShiftCurrentPage}
+            onPageSizeChange={(newSize) => {
+              setShiftPageSize(newSize);
+              setShiftCurrentPage(1);
+            }}
+            itemLabel="ca làm việc"
+            isLoading={isLoading}
+          />
+        </div>
+      )}
 
       {/* Modal Phân Ca / Cập Nhật Ca Làm Việc */}
       <AddScheduleModal

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { FC, ReactNode } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../stores/useAuthStore';
+import { useActiveBranchStore } from '../../stores/useActiveBranchStore';
 import { storeApi, type TrialStatus } from '../../pages/store/api/storeApi';
 import { SubscriptionLockOverlay } from './SubscriptionLockOverlay';
 
@@ -63,10 +64,13 @@ export const ProtectedRoute: FC<ProtectedRouteProps> = ({ children, allowedRoles
   useEffect(() => {
     let active = true;
     if (!shouldCheckSubscription) {
+      setSubscriptionCheck(null);
+      setRuntimeLock(null);
       return () => { active = false; };
     }
 
     const targetPath = location.pathname;
+    setRuntimeLock((prev) => (prev?.path === targetPath ? prev : null));
     const statusPromise = isOwnerRole
       ? storeApi.getTrialStatus()
       : storeApi.getSubscriptionAccessStatus();
@@ -74,10 +78,18 @@ export const ProtectedRoute: FC<ProtectedRouteProps> = ({ children, allowedRoles
     statusPromise
       .then((response) => {
         if (active) {
+          const nextMode = resolveGateMode(response.data);
           setSubscriptionCheck({
             path: targetPath,
-            mode: resolveGateMode(response.data),
+            mode: nextMode,
           });
+          if (nextMode === 'NONE') {
+            setRuntimeLock(null);
+            const branchState = useActiveBranchStore.getState();
+            if (isOwnerRole && branchState.hasLoadError && !branchState.isLoading) {
+              void branchState.fetchBranches();
+            }
+          }
         }
       })
       .catch((err: any) => {

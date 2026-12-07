@@ -23,6 +23,7 @@ import { WalletLedgerTab } from "./components/WalletLedgerTab";
 import { BranchManagementTab } from "./components/BranchManagementTab";
 import { storeApi, mapBackendStoreToFrontend, type TrialStatus } from "./api/storeApi";
 import { useAuthStore } from "../../stores/useAuthStore";
+import { useActiveBranchStore } from "../../stores/useActiveBranchStore";
 import { BranchAddonModal } from "./components/BranchAddonModal";
 import { StaffAddonModal } from "./components/StaffAddonModal";
 import { TrialStatusBanner } from "./components/TrialStatusBanner";
@@ -185,6 +186,7 @@ export const StoreSettingsHubPage: FC = () => {
     setWalletRefreshKey((k) => k + 1);
     setSelectedPlanForCheckout(null);
     refreshStoreAndTrialStatus();
+    void useActiveBranchStore.getState().fetchBranches();
   };
 
   const trialPlanItem =
@@ -247,7 +249,7 @@ export const StoreSettingsHubPage: FC = () => {
             />
             {isProPlan && <section style={{ marginBottom: 18, padding: 20, border: "1px solid #DDE7F3", borderRadius: 24, background: "#FFFFFF", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
               <div><strong style={{ color: "#0F172A" }}>Mở rộng chuỗi cửa hàng</strong><div style={{ marginTop: 4, color: "#64748B", fontSize: 13 }}>Gói Pro có thể mua thêm chi nhánh: 80.000 đ/chi nhánh/tháng.</div></div>
-              <button type="button" onClick={() => setShowBranchAddonModal(true)} style={{ padding: "10px 18px", border: 0, borderRadius: 9999, background: "#0066FF", color: "#FFF", fontWeight: 700 }}>Mua thêm chi nhánh</button>
+              <button type="button" onClick={() => setShowBranchAddonModal(true)} style={{ padding: "10px 18px", border: 0, borderRadius: 8, background: "var(--blue-primary, #0F766E)", color: "#FFF", fontWeight: 700, cursor: "pointer" }}>Mua thêm chi nhánh</button>
             </section>}
             <SubscriptionPricingCards
               onSelectPlan={(plan) => setSelectedPlanForCheckout(plan)}
@@ -271,7 +273,9 @@ export const StoreSettingsHubPage: FC = () => {
           >
             <BranchManagementTab
               onGoToSubscriptions={() => handleSelectTab("subscriptions")}
+              onBuyBranchAddon={() => setShowBranchAddonModal(true)}
               onBranchesChanged={refreshStoreAndTrialStatus}
+              quotaRefreshKey={walletRefreshKey}
             />
           </div>
         )}

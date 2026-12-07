@@ -17,9 +17,15 @@ export const AuditLogTable = ({ logs, onSelectLog }: AuditLogTableProps) => (
           <tr key={log.id}>
             <td><strong>{new Date(log.timestamp).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</strong>
               <small title={log.id} className="audit-id">{log.id}</small></td>
-            <td><strong>{log.actorName}</strong><small>{log.actorRole}</small></td>
-            <td><span className="plans-status is-active audit-action">{log.actionTitle}</span></td>
-            <td><strong>{log.targetName || '—'}</strong><small>{log.targetId || '—'}</small></td>
+            <td><strong>{log.actorName}</strong><small>{log.actorRoleLabel || log.actorRole}</small></td>
+            <td>
+              <span className="plans-status is-active audit-action">{log.actionTitle}</span>
+              {log.moduleLabel && <small>{log.moduleLabel}</small>}
+            </td>
+            <td>
+              <strong>{log.description || log.targetName || '—'}</strong>
+              <small>{[log.targetId, log.branchName].filter(Boolean).join(' · ') || '—'}</small>
+            </td>
             <td className="audit-ip">{log.ipAddress || '—'}</td>
             <td><div className="plans-row-actions"><button type="button" title="Xem chi tiết"
               aria-label={'Xem nhật ký ' + log.id} onClick={() => onSelectLog(log)}><Eye size={15} /></button></div></td>

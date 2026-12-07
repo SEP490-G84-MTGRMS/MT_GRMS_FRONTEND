@@ -13,6 +13,7 @@ export const AuditLogPage = () => {
   const [keyword, setKeyword] = useState('');
   const [search, setSearch] = useState('');
   const [actionType, setActionType] = useState('ALL');
+  const [scope, setScope] = useState<'ALL' | 'PLATFORM' | 'TENANT'>('ALL');
   const [dateRange, setDateRange] = useState<AuditFilterParams['dateRange']>('all');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
@@ -31,7 +32,7 @@ export const AuditLogPage = () => {
     const controller = new AbortController();
     setIsLoading(true);
     setError('');
-    auditApi.getAuditLogs({ keyword: search, actionType, dateRange, page, pageSize }, controller.signal)
+    auditApi.getAuditLogs({ keyword: search, actionType, scope, dateRange, page, pageSize }, controller.signal)
       .then(result => { if (!controller.signal.aborted) setData(result); })
       .catch(() => {
         if (!controller.signal.aborted) {
@@ -41,7 +42,7 @@ export const AuditLogPage = () => {
       })
       .finally(() => { if (!controller.signal.aborted) setIsLoading(false); });
     return () => controller.abort();
-  }, [search, actionType, dateRange, page, pageSize, refresh]);
+  }, [search, actionType, scope, dateRange, page, pageSize, refresh]);
 
   const exportPage = () => {
     // Quote all values and prevent user-controlled values from becoming spreadsheet formulas.
@@ -87,6 +88,12 @@ export const AuditLogPage = () => {
             onChange={event => setKeyword(event.target.value)}
             placeholder="Tìm người thực hiện, hành động, mã đối tượng, IP..." />
         </label>
+        <select aria-label="Phạm vi" value={scope}
+          onChange={event => { setScope(event.target.value as 'ALL' | 'PLATFORM' | 'TENANT'); setPage(1); }}>
+          <option value="ALL">Tất cả phạm vi</option>
+          <option value="PLATFORM">Nền tảng (Admin &amp; SaaS)</option>
+          <option value="TENANT">Hoạt động cửa hàng</option>
+        </select>
         <select aria-label="Loại hành động" value={actionType}
           onChange={event => { setActionType(event.target.value); setPage(1); }}>
           <option value="ALL">Tất cả hành động</option>

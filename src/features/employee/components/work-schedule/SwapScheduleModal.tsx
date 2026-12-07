@@ -4,7 +4,7 @@ import { employeeApi } from '../../api/employeeApi';
 import { scheduleApi } from '../../api/scheduleApi';
 import type { Employee } from '../../types/employeeTypes';
 import type { ScheduleAssignment, SwapScheduleResponse } from '../../types/scheduleTypes';
-import './SwapScheduleModal.css';
+import '../../css/components/SwapScheduleModal.css';
 
 export interface SwapScheduleInitialData {
   scheduleId: string;
@@ -61,6 +61,7 @@ export function isScheduleEligibleForSwap(schedule: {
   return true;
 }
 
+/** Chuẩn hóa chuỗi ngày (ISO hoặc `dd/MM/yyyy`) về định dạng `YYYY-MM-DD`, mặc định là ngày hiện tại nếu rỗng. */
 function toIsoDateOnly(rawDate?: string | null): string {
   if (!rawDate) {
     const now = new Date();
@@ -77,6 +78,7 @@ function toIsoDateOnly(rawDate?: string | null): string {
   return trimmed.slice(0, 10);
 }
 
+/** Tạo nhãn hiển thị cho tùy chọn ca làm việc trong dropdown kèm khung giờ bắt đầu - kết thúc. */
 function formatShiftOptionLabel(s: ScheduleAssignment): string {
   const start = s.plannedStartTime ? s.plannedStartTime.slice(0, 5) : '';
   const end = s.plannedEndTime ? s.plannedEndTime.slice(0, 5) : '';
@@ -89,6 +91,7 @@ function formatShiftOptionLabel(s: ScheduleAssignment): string {
   return s.shiftName || s.shiftCode || '';
 }
 
+/** Trích xuất thông báo lỗi từ phản hồi API (Axios/Error) hoặc trả về chuỗi dự phòng `fallback`. */
 function extractApiErrorMessage(err: unknown, fallback: string): string {
   const axiosErr = err as { response?: { data?: { message?: string } }; message?: string };
   if (axiosErr?.response?.data?.message) {
@@ -100,6 +103,10 @@ function extractApiErrorMessage(err: unknown, fallback: string): string {
   return fallback;
 }
 
+/**
+ * Modal đổi ca hoặc chuyển ca làm việc giữa hai nhân viên đang hoạt động trong cùng chi nhánh,
+ * chỉ cho phép thao tác với các ca chưa chấm công và không phải ca nghỉ phép.
+ */
 export const SwapScheduleModal: React.FC<SwapScheduleModalProps> = ({
   isOpen,
   onClose,
@@ -266,6 +273,7 @@ export const SwapScheduleModal: React.FC<SwapScheduleModalProps> = ({
     !isSubmitting &&
     !isLoadingSourceSchedules;
 
+  /** Kiểm tra dữ liệu nguồn/đích hợp lệ, gọi API đổi ca (`scheduleApi.swapSchedule`) và thông báo kết quả. */
   const handleSubmit = async () => {
     if (!sourceScheduleId) {
       setErrorMessage('Vui lòng chọn ca làm việc cần đổi.');

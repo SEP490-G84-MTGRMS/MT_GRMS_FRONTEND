@@ -75,7 +75,6 @@ export const StocktakeFormHeaderCard: FC<StocktakeFormHeaderCardProps> = ({
   canPickBranch,
   disabled = false,
   totalLines = 0,
-  discrepancyLines = 0,
   totalSystemQty = 0,
   totalActualQty = 0,
   totalVarianceQty = 0,
@@ -136,22 +135,24 @@ export const StocktakeFormHeaderCard: FC<StocktakeFormHeaderCardProps> = ({
         }}
       >
         <span>Thông tin phiếu kiểm kê</span>
-        <span
-          style={{
-            fontFamily: "'JetBrains Mono', Consolas, monospace",
-            fontSize: 11,
-            fontWeight: 700,
-            color: '#0f766e',
-            backgroundColor: '#f0fdfa',
-            border: '1px solid #ccfbf1',
-            borderRadius: 6,
-            padding: '2px 8px',
-            textTransform: 'none',
-            whiteSpace: 'nowrap',
-          }}
-        >
-          {stocktakeCode || 'Tự sinh khi lưu'}
-        </span>
+        {stocktakeCode ? (
+          <span
+            style={{
+              fontFamily: "'JetBrains Mono', Consolas, monospace",
+              fontSize: 11,
+              fontWeight: 700,
+              color: '#0f766e',
+              backgroundColor: '#f0fdfa',
+              border: '1px solid #ccfbf1',
+              borderRadius: 6,
+              padding: '2px 8px',
+              textTransform: 'none',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {stocktakeCode}
+          </span>
+        ) : null}
       </div>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
@@ -299,7 +300,7 @@ export const StocktakeFormHeaderCard: FC<StocktakeFormHeaderCardProps> = ({
 
           <div style={statTileStyle}>
             <span style={{ fontSize: 11, fontWeight: 600, color: '#64748b' }}>
-              Chênh lệch SL {discrepancyLines > 0 ? `(${discrepancyLines} lệch)` : ''}
+              Chênh lệch SL
             </span>
             <span
               style={{

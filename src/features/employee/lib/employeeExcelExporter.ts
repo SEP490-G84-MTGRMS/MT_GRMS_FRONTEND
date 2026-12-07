@@ -220,18 +220,27 @@ const PAYSLIP_TOTAL_COLUMNS_SPEC: readonly PayslipTotalColumnDef[] = [
 // FORMATTERS & SHARED EXCEL HELPERS
 // =========================================================================
 
+/**
+ * Định dạng chuỗi ngày ISO sang chuẩn Việt Nam `DD/MM/YYYY` (trả về chuỗi rỗng nếu không hợp lệ).
+ */
 function formatDateVN(iso?: string | null): string {
   if (!iso) return '';
   const parsed = dayjs(iso);
   return parsed.isValid() ? parsed.format(EXCEL_FORMAT.DATE_VN) : '';
 }
 
+/**
+ * Định dạng chuỗi ngày giờ ISO sang chuẩn Việt Nam `DD/MM/YYYY HH:mm` (trả về chuỗi rỗng nếu không hợp lệ).
+ */
 function formatDateTimeVN(iso?: string | null): string {
   if (!iso) return '';
   const parsed = dayjs(iso);
   return parsed.isValid() ? parsed.format(EXCEL_FORMAT.DATETIME_VN) : '';
 }
 
+/**
+ * Chuyển chuỗi kỳ lương `YYYY-MM` sang nhãn hiển thị tiếng Việt dạng `Tháng MM/YYYY`.
+ */
 function formatPeriodLabel(periodMonth?: string): string {
   if (!periodMonth) return '';
   const parts = periodMonth.split('-');
@@ -241,12 +250,18 @@ function formatPeriodLabel(periodMonth?: string): string {
   return periodMonth;
 }
 
+/**
+ * Chuyển mã giới tính (`'male' | 'female'`) sang nhãn tiếng Việt (`'Nam'` / `'Nữ'`).
+ */
 function formatGenderVN(gender?: string): string {
   if (gender === 'male') return 'Nam';
   if (gender === 'female') return 'Nữ';
   return '';
 }
 
+/**
+ * Chuyển mã loại lương (`MONTHLY`, `HOURLY`, `SHIFT`) sang nhãn tiếng Việt tương ứng.
+ */
 function formatSalaryTypeVN(salaryType?: string): string {
   switch ((salaryType || '').toUpperCase()) {
     case 'MONTHLY':
@@ -260,6 +275,9 @@ function formatSalaryTypeVN(salaryType?: string): string {
   }
 }
 
+/**
+ * Tạo chuỗi tóm tắt công thực tế / số ca / giờ làm phù hợp theo từng loại lương của phiếu lương.
+ */
 function formatActualWorkSummary(payslip: PayslipDetailedRecord): string {
   const normalizedType = (payslip.salaryType || '').toUpperCase();
   if (normalizedType === 'HOURLY') {
@@ -272,6 +290,9 @@ function formatActualWorkSummary(payslip: PayslipDetailedRecord): string {
   return `${payslip.workedDays} công (${Number(payslip.totalWorkHours || 0)} giờ)`;
 }
 
+/**
+ * Khởi tạo đối tượng ExcelJS Workbook cơ bản với metadata người tạo và ngày tạo mặc định.
+ */
 function createBaseWorkbook(): ExcelJS.Workbook {
   const workbook = new ExcelJS.Workbook();
   workbook.creator = 'MT_GRMS';
@@ -279,6 +300,9 @@ function createBaseWorkbook(): ExcelJS.Workbook {
   return workbook;
 }
 
+/**
+ * Ghi tiêu đề chính (dòng 1) và phụ đề bộ lọc/thời gian xuất (dòng 2) vào sheet Excel.
+ */
 function writeSheetTitleAndSubtitle(
   sheet: ExcelJS.Worksheet,
   lastColumnLetter: string,
@@ -300,6 +324,9 @@ function writeSheetTitleAndSubtitle(
   sheet.getRow(2).height = 20;
 }
 
+/**
+ * Ghi dòng tiêu đề bảng với định dạng nền, font chữ, căn lề và đường viền chuẩn.
+ */
 function writeTableHeaders(
   sheet: ExcelJS.Worksheet,
   headerRowNumber: number,
@@ -325,12 +352,18 @@ function writeTableHeaders(
   });
 }
 
+/**
+ * Thiết lập độ rộng cho từng cột trên sheet Excel theo danh sách độ rộng cấu hình sẵn.
+ */
 function applyColumnWidths(sheet: ExcelJS.Worksheet, widths: readonly number[]): void {
   widths.forEach((width, index) => {
     sheet.getColumn(index + 1).width = width;
   });
 }
 
+/**
+ * Xuất workbook ExcelJS ra buffer XLSX và kích hoạt trình duyệt tải file về máy.
+ */
 async function triggerWorkbookDownload(workbook: ExcelJS.Workbook, fileName: string): Promise<void> {
   const buffer = await workbook.xlsx.writeBuffer();
   const blob = new Blob([buffer], { type: EXCEL_FORMAT.MIME_XLSX });
@@ -353,6 +386,9 @@ export interface ExportEmployeesOptions {
   statusLabel?: string;
 }
 
+/**
+ * Ghi một dòng dữ liệu nhân viên vào sheet Danh sách nhân viên kèm định dạng căn lề và viền.
+ */
 function writeEmployeeDataRow(
   sheet: ExcelJS.Worksheet,
   rowNumber: number,
@@ -393,6 +429,9 @@ function writeEmployeeDataRow(
   }
 }
 
+/**
+ * Xây dựng ExcelJS Workbook chứa danh sách nhân viên cùng tiêu đề bộ lọc và định dạng chuẩn.
+ */
 export async function buildEmployeesWorkbook(
   employees: Employee[],
   options?: ExportEmployeesOptions
@@ -415,6 +454,9 @@ export async function buildEmployeesWorkbook(
   return workbook;
 }
 
+/**
+ * Tạo và tải xuống file Excel (`.xlsx`) danh sách nhân viên theo bộ lọc hiện tại.
+ */
 export async function exportEmployeesToExcel(
   employees: Employee[],
   options?: ExportEmployeesOptions
@@ -440,6 +482,9 @@ interface PayslipSummaryRowSpec {
   extraValue?: ExcelJS.CellValue;
 }
 
+/**
+ * Ghi khối thống kê tổng hợp quỹ lương (tổng nhân viên, tổng phải trả, đã/chưa thanh toán) bằng công thức Excel.
+ */
 function buildPayslipSummarySection(
   sheet: ExcelJS.Worksheet,
   payslips: PayslipDetailedRecord[],
@@ -534,6 +579,9 @@ function buildPayslipSummarySection(
   });
 }
 
+/**
+ * Ghi một dòng dữ liệu chi tiết phiếu lương vào sheet Bảng lương kèm định dạng số tiền, số thập phân và căn lề.
+ */
 function writePayslipDataRow(
   sheet: ExcelJS.Worksheet,
   rowNumber: number,
@@ -587,6 +635,9 @@ function writePayslipDataRow(
   }
 }
 
+/**
+ * Ghi dòng TỔNG CỘNG cuối bảng lương với công thức `SUM` cho các cột thu nhập, khấu trừ và thực nhận.
+ */
 function writePayslipTotalRow(
   sheet: ExcelJS.Worksheet,
   payslips: PayslipDetailedRecord[],
@@ -621,6 +672,9 @@ function writePayslipTotalRow(
   }
 }
 
+/**
+ * Xây dựng ExcelJS Workbook bảng lương nhân viên đầy đủ tiêu đề, khối tổng hợp, chi tiết phiếu lương và dòng tổng cộng.
+ */
 export async function buildPayslipsWorkbook(
   payslips: PayslipDetailedRecord[],
   options: ExportPayslipsOptions
@@ -649,6 +703,9 @@ export async function buildPayslipsWorkbook(
   return workbook;
 }
 
+/**
+ * Tạo và tải xuống file Excel (`.xlsx`) bảng lương nhân viên cho kỳ lương chỉ định.
+ */
 export async function exportPayslipsToExcel(
   payslips: PayslipDetailedRecord[],
   options: ExportPayslipsOptions

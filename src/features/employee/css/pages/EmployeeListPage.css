@@ -1,0 +1,381 @@
+/* ==========================================================================
+   EmployeeListPage Stylesheet (prefix: elv-)
+   Thanh công cụ tìm kiếm/lọc và bảng danh sách nhân viên.
+   ========================================================================== */
+
+/* ─── 1. Thanh công cụ lọc & thao tác ─── */
+.elv-toolbar {
+  background: #FFFFFF;
+  border-radius: 12px;
+  border: 1px solid #E2E8F0;
+  padding: 12px 16px;
+  margin-bottom: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.elv-filter-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  flex: 1;
+}
+
+/* ─── 2. Ô tìm kiếm nhân viên ─── */
+.emp-search-box.elv-search-box {
+  width: 320px;
+  position: relative;
+}
+
+.emp-search-box .elv-search-input {
+  padding-right: 16px;
+}
+
+.emp-search-box .elv-search-input.elv-search-input--has-clear {
+  padding-right: 36px;
+}
+
+.elv-search-clear-btn {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: none;
+  border: none;
+  color: #94A3B8;
+  cursor: pointer;
+  padding: 2px;
+  font-size: 18px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ─── 3. Huy hiệu chi nhánh, bộ lọc trạng thái & nút đặt lại ─── */
+.elv-branch-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 8px;
+  background: #F0FDFA;
+  border: 1px solid #99F6E4;
+  color: #0F766E;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.elv-branch-name {
+  font-weight: 600;
+}
+
+.elv-status-filter {
+  min-width: 170px;
+}
+
+.emp-form-select.elv-status-select {
+  height: 40px;
+  padding: 0 12px;
+  font-size: 13px;
+  background: #F8FAFC;
+}
+
+.elv-reset-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 14px;
+  font-size: 13px;
+  font-weight: 500;
+  border-radius: 8px;
+  transition: all 0.15s ease;
+}
+
+.elv-reset-btn--active {
+  color: #0F766E;
+  background: #F0FDFA;
+  border: 1px solid #99F6E4;
+  cursor: pointer;
+}
+
+.elv-reset-btn--active:hover {
+  background: #CCFBF1;
+  border-color: #5EEAD4;
+}
+
+.elv-reset-btn--disabled {
+  color: #94A3B8;
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  cursor: not-allowed;
+}
+
+/* ─── 4. Menu thao tác mở rộng ─── */
+.elv-action-dropdown {
+  position: relative;
+}
+
+.emp-btn.elv-more-btn {
+  width: 40px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.elv-action-menu {
+  position: absolute;
+  top: 46px;
+  right: 0;
+  background: #FFFFFF;
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  border: 1px solid #E2E8F0;
+  min-width: 180px;
+  z-index: 1000;
+  overflow: hidden;
+}
+
+.elv-action-menu-item {
+  width: 100%;
+  padding: 10px 16px;
+  text-align: left;
+  background: transparent;
+  border: none;
+  font-size: 13px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.elv-action-menu-item--divided {
+  border-top: 1px solid #F1F5F9;
+}
+
+/* ─── 5. Bảng danh sách nhân viên & phân bổ độ rộng cột ─── */
+.emp-table-container.elv-table-container {
+  width: 100%;
+}
+
+.emp-table.elv-table {
+  width: 100%;
+  min-width: 1100px;
+  table-layout: fixed;
+}
+
+.elv-col-checkbox {
+  width: 3.5%;
+}
+
+.elv-col-avatar {
+  width: 4.5%;
+}
+
+.elv-col-code {
+  width: 9%;
+}
+
+.elv-col-name {
+  width: 18%;
+}
+
+.elv-col-branch {
+  width: 22%;
+}
+
+.elv-col-phone {
+  width: 12%;
+}
+
+.elv-col-debt {
+  width: 11%;
+}
+
+.elv-col-status {
+  width: 12%;
+}
+
+.elv-col-action {
+  width: 8%;
+}
+
+/* ─── 6. Định dạng ô dữ liệu, checkbox, huy hiệu & nút thao tác ─── */
+.emp-table th.elv-cell-center,
+.emp-table td.elv-cell-center {
+  text-align: center;
+}
+
+.elv-checkbox {
+  accent-color: #0F766E;
+}
+
+.emp-table td.elv-code-cell {
+  font-weight: 600;
+  color: #0F766E;
+}
+
+.emp-table td.elv-branch-cell {
+  color: #475569;
+  font-size: 13px;
+}
+
+.emp-table td.elv-phone-cell {
+  color: #334155;
+}
+
+.elv-delete-btn {
+  background: transparent;
+  border: none;
+  color: #EF4444;
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 4px;
+}
+
+/* ─── 7. Trạng thái tải dữ liệu & danh sách rỗng ─── */
+.emp-table td.elv-state-cell {
+  text-align: center;
+  padding: 48px;
+}
+
+.emp-table td.elv-state-cell--loading {
+  color: #64748B;
+}
+
+.emp-table td.elv-state-cell--empty {
+  color: #94A3B8;
+}
+
+.elv-loading-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.elv-empty-title {
+  margin: 0;
+  font-weight: 500;
+  color: #475569;
+}
+
+.elv-empty-subtitle {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: #94A3B8;
+}
+
+/* ─── 8. Responsive (Tablet & Mobile) ─── */
+@media (max-width: 1024px) {
+  .elv-toolbar {
+    padding: 12px;
+  }
+
+  .emp-search-box.elv-search-box {
+    width: 100%;
+    flex: 1 1 240px;
+    min-width: 0;
+  }
+
+  .elv-status-filter {
+    flex: 0 1 180px;
+    min-width: 150px;
+  }
+
+  .emp-table-container.elv-table-container {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
+@media (max-width: 768px) {
+  .elv-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 12px;
+    gap: 10px;
+  }
+
+  .elv-filter-row {
+    width: 100%;
+    gap: 8px;
+  }
+
+  .emp-search-box.elv-search-box {
+    width: 100%;
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .elv-branch-badge {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex: 1 1 auto;
+  }
+
+  .elv-status-filter {
+    flex: 1 1 160px;
+    min-width: 0;
+  }
+
+  .emp-form-select.elv-status-select {
+    width: 100%;
+  }
+
+  .elv-reset-btn {
+    flex: 0 0 auto;
+    justify-content: center;
+  }
+
+  .elv-action-dropdown {
+    align-self: flex-end;
+  }
+
+  .elv-action-menu {
+    right: 0;
+    left: auto;
+    max-width: calc(100vw - 32px);
+  }
+
+  .emp-table td.elv-state-cell {
+    padding: 32px 16px;
+  }
+}
+
+@media (max-width: 480px) {
+  .elv-toolbar {
+    padding: 10px;
+  }
+
+  .elv-filter-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .elv-branch-badge,
+  .elv-status-filter,
+  .elv-reset-btn {
+    width: 100%;
+  }
+
+  .elv-branch-badge {
+    justify-content: flex-start;
+  }
+
+  .elv-reset-btn {
+    justify-content: center;
+  }
+
+  .elv-action-menu {
+    min-width: 160px;
+  }
+}

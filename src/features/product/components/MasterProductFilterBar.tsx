@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FC, FormEvent } from 'react';
 import { Search, RotateCcw, X, Download, Upload, Printer } from 'lucide-react';
+import { SelectDropdown } from '../../../components/common';
 import type { Category, ProductItem } from '../types';
 
 export interface MasterProductFilterValues {
@@ -167,19 +168,17 @@ export const MasterProductFilterBar: FC<MasterProductFilterBarProps> = ({
             <span style={{ fontSize: 12, fontWeight: 700, color: '#475569', whiteSpace: 'nowrap' }}>
               Nhóm hàng:
             </span>
-            <select
+            <SelectDropdown
+              ariaLabel="Lọc theo nhóm hàng"
               value={categoryId}
-              onChange={(e) => setCategoryId(e.target.value)}
-              className={`so-list-filter-select ${categoryId !== 'ALL' ? 'so-list-filter-select--active' : ''}`}
-              style={{ height: 32, minWidth: 160, fontSize: 12.5, fontWeight: 600 }}
-            >
-              <option value="ALL">Tất cả nhóm hàng ({categories.length})</option>
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
+              options={[
+                { value: 'ALL', label: `Tất cả nhóm hàng (${categories.length})` },
+                ...categories.map((c) => ({ value: c.id, label: c.name })),
+              ]}
+              minWidth={172}
+              active={categoryId !== 'ALL'}
+              onChange={(val) => setCategoryId(val)}
+            />
           </div>
 
           {/* Trạng thái */}
@@ -187,16 +186,18 @@ export const MasterProductFilterBar: FC<MasterProductFilterBarProps> = ({
             <span style={{ fontSize: 12, fontWeight: 700, color: '#475569', whiteSpace: 'nowrap' }}>
               Trạng thái:
             </span>
-            <select
+            <SelectDropdown
+              ariaLabel="Lọc theo trạng thái hàng hóa"
               value={status}
-              onChange={(e) => setStatus(e.target.value)}
-              className={`so-list-filter-select ${status !== 'ALL' ? 'so-list-filter-select--active' : ''}`}
-              style={{ height: 32, minWidth: 145, fontSize: 12.5, fontWeight: 600 }}
-            >
-              <option value="ALL">Tất cả trạng thái</option>
-              <option value="Active">Đang kinh doanh</option>
-              <option value="Discontinued">Ngừng kinh doanh</option>
-            </select>
+              options={[
+                { value: 'ALL', label: 'Tất cả trạng thái' },
+                { value: 'Active', label: 'Đang kinh doanh' },
+                { value: 'Discontinued', label: 'Ngừng kinh doanh' },
+              ]}
+              minWidth={154}
+              active={status !== 'ALL'}
+              onChange={(val) => setStatus(val)}
+            />
           </div>
         </div>
 

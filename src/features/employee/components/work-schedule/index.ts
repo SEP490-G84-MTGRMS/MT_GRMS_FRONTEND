@@ -4,4 +4,3 @@
 export * from './add-schedule/AddScheduleModal';
 export * from './ScheduleScopeConfirmModal';
 export * from './SwapScheduleModal';
-export * from './list/WorkScheduleList';

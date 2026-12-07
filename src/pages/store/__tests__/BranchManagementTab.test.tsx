@@ -32,13 +32,6 @@ describe('BranchManagementTab', () => {
       success: true,
       data: {
         ...branch,
-        totalProducts: 0,
-        totalStock: 0,
-        lowStockCount: 0,
-        totalEmployees: 0,
-        activeEmployees: 0,
-        recentEmployees: [],
-        recentProducts: [],
       },
     });
     const toggleStatus = vi.spyOn(branchManagementApi, 'toggleStatus');
@@ -92,13 +85,6 @@ describe('BranchManagementTab', () => {
       success: true,
       data: {
         ...branch,
-        totalProducts: 0,
-        totalStock: 0,
-        lowStockCount: 0,
-        totalEmployees: 0,
-        activeEmployees: 0,
-        recentEmployees: [],
-        recentProducts: [],
       },
     });
     const updateBranch = vi.spyOn(branchManagementApi, 'updateBranch').mockResolvedValue({

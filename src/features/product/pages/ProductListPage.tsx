@@ -99,9 +99,10 @@ export const ProductListPage: React.FC = () => {
 
   const fetchComponentProducts = useCallback(async () => {
     try {
-      const all = await productApi.getAllProducts(
-        scopedBranchId ? { branchId: scopedBranchId } : undefined
-      );
+      const all = await productApi.getAllManageProducts({
+        ...(scopedBranchId ? { branchId: scopedBranchId } : {}),
+        status: 'Active',
+      });
       setComponentProducts(
         all.map((product) => ({
           ...toProductSummary(product),
@@ -110,6 +111,7 @@ export const ProductListPage: React.FC = () => {
           sellingPrice: product.sellingPrice ?? 0,
           isRawMaterial: Boolean(product.isRawMaterial),
           sellRawByWeight: Boolean(product.sellRawByWeight),
+          status: product.status,
         }))
       );
     } catch (err) {
@@ -676,8 +678,14 @@ export const ProductListPage: React.FC = () => {
 
   const handleBulkChangeStatus = async (nextStatus: 'Active' | 'Discontinued') => {
     if (selectedProductIds.length === 0) return;
-    const targets = products.filter((p) => selectedProductIds.includes(p.id));
-    if (targets.length === 0) return;
+    const targets = products.filter(
+      (p) => selectedProductIds.includes(p.id) && !p.isRawMaterial
+    );
+    if (targets.length === 0) {
+      showToast('Không có hàng hóa bán hàng nào trong các dòng đã chọn (hàng nguyên liệu không đổi trạng thái bán hàng).', 'warning');
+      return;
+    }
+    const targetIds = targets.map((t) => t.id);
     try {
       await Promise.all(
         targets.map((product) =>
@@ -706,7 +714,7 @@ export const ProductListPage: React.FC = () => {
       );
       setProducts((current) =>
         current.map((item) =>
-          selectedProductIds.includes(item.id) ? { ...item, status: nextStatus } : item
+          targetIds.includes(item.id) ? { ...item, status: nextStatus } : item
         )
       );
       setSelectedProductIds([]);
@@ -1042,6 +1050,7 @@ export const ProductListPage: React.FC = () => {
                 sellingPrice: p.sellingPrice ?? 0,
                 isRawMaterial: Boolean(p.isRawMaterial),
                 sellRawByWeight: Boolean(p.sellRawByWeight),
+                status: p.status,
               }))
         }
         onClose={() => {

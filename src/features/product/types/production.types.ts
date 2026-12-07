@@ -45,6 +45,11 @@ export interface CreateProductionOrderPayload {
   }>;
 }
 
+export interface UpdateProductionOrderPayload {
+  createdAt?: string;
+  note?: string | null;
+}
+
 export interface ProductionOrderFilter {
   searchTerm?: string;
   branchId?: string;
