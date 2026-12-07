@@ -21,7 +21,7 @@ import {
   isBankMatchedInVietnamBanks,
   validatePayslipPayment,
 } from './payslipPaymentValidators';
-import './PayslipPaymentModal.css';
+import '../../../css/components/PayslipPaymentModal.css';
 
 /**
  * Thông tin tài khoản ngân hàng nhận lương của nhân viên dùng để sinh mã VietQR Napas 247.

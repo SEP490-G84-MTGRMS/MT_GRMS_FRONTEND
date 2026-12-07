@@ -47,7 +47,7 @@ import {
   validateLateThresholdMinutes,
   validateStandardDayHours,
 } from './attendancePolicyValidators';
-import './AttendanceConfigModal.css';
+import '../../../css/components/AttendanceConfigModal.css';
 
 /** Re-export các kiểu dữ liệu chính sách chấm công để giữ nguyên public API của modal */
 export type { WorkHourConversionRule, AttendanceConfig, AttendanceConfigsByBranch };

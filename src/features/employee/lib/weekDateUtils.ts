@@ -2,9 +2,9 @@
  * Các hàm thuần tính dải ngày tuần làm việc (Thứ Hai - Chủ Nhật theo giờ Việt Nam UTC+7)
  * và định dạng ngày `dd/MM/yyyy` cho popup xác nhận phạm vi lịch.
  */
-import type { ScheduleAssignment } from '../../../types';
-import { getVietnamToday } from '../../../lib/vietnamTime';
-import type { DayOfWeekKey } from '../add-schedule/scheduleConflictUtils';
+import type { ScheduleAssignment } from '../types';
+import { getVietnamToday } from './vietnamTime';
+import type { DayOfWeekKey } from '../components/work-schedule/add-schedule/scheduleConflictUtils';
 
 /** Thông tin tiêu đề một cột ngày trong bảng lịch tuần (Thứ Hai đến Chủ Nhật). */
 export interface WeekDayHeader {

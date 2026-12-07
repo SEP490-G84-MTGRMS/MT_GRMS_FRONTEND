@@ -59,6 +59,9 @@ export function extractErrorMessage(error: any, fallbackMessage: string): string
   return fallbackMessage;
 }
 
+/**
+ * Chuẩn hóa loại lương từ dữ liệu Backend (số hoặc chuỗi) sang `'MONTHLY' | 'HOURLY' | 'SHIFT'`.
+ */
 export function normalizeSalaryType(
   salaryType: number | string | undefined
 ): 'MONTHLY' | 'HOURLY' | 'SHIFT' {
@@ -74,6 +77,9 @@ export function normalizeSalaryType(
   return 'MONTHLY';
 }
 
+/**
+ * Chuẩn hóa trạng thái phiếu lương từ dữ liệu Backend sang `'UNPAID' | 'PAID'`.
+ */
 export function normalizePayslipStatus(status: number | string | undefined): 'UNPAID' | 'PAID' {
   if (
     status === 3 ||
@@ -87,6 +93,9 @@ export function normalizePayslipStatus(status: number | string | undefined): 'UN
   return 'UNPAID';
 }
 
+/**
+ * Chuyển đổi DTO tóm tắt phiếu lương từ Backend sang mô hình `PayslipDetailedRecord` để hiển thị danh sách.
+ */
 export function mapBackendSummaryToDetailedRecord(dto: PayslipSummaryDto): PayslipDetailedRecord {
   return {
     id: dto.id,
@@ -122,12 +131,18 @@ export function mapBackendSummaryToDetailedRecord(dto: PayslipSummaryDto): Paysl
   };
 }
 
+/**
+ * Chuẩn hóa loại khoản mục phụ cấp/thưởng/phạt sang `'Allowance' | 'Bonus' | 'Penalty'`.
+ */
 function normalizeAllowanceType(raw: unknown): AllowanceType {
   if (raw === 1 || String(raw ?? '').trim().toLowerCase() === 'bonus') return 'Bonus';
   if (raw === 2 || String(raw ?? '').trim().toLowerCase() === 'penalty') return 'Penalty';
   return 'Allowance';
 }
 
+/**
+ * Phân tích chuỗi JSON chi tiết phụ cấp/thưởng/phạt từ phiếu lương thành mảng `PayslipAllowanceItemDto`.
+ */
 export function parsePayslipAllowancesJson(
   allowancesDetailJson?: string | null
 ): PayslipAllowanceItemDto[] {
@@ -185,6 +200,9 @@ export function groupPayslipAllowanceItems(payslip: {
   return { allowanceItems, bonusItems, penaltyItems };
 }
 
+/**
+ * Chuyển đổi DTO chi tiết phiếu lương từ Backend sang mô hình `PayslipDetailedRecord` đầy đủ.
+ */
 export function mapBackendDetailToDetailedRecord(dto: PayslipResponse): PayslipDetailedRecord {
   const parsedAllowances = parsePayslipAllowancesJson(dto.allowancesDetailJson);
 

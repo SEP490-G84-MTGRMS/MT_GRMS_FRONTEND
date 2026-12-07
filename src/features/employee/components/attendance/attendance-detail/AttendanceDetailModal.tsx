@@ -53,7 +53,7 @@ import {
   BONUS_PRESET_OPTIONS,
   type AttendanceModeType,
 } from './attendanceDetailUtils';
-import './AttendanceDetailModal.css';
+import '../../../css/components/AttendanceDetailModal.css';
 
 /**
  * Props đầu vào của `AttendanceDetailModal`.
@@ -118,9 +118,11 @@ interface EditableAdjustmentRow {
 
 const OTHER_OPTION_VALUE = '__OTHER__';
 
+/** Định dạng số nguyên không âm theo dấu phẩy ngăn cách hàng nghìn (VD: `100,000`). */
 const formatCommaNumber = (value: number): string =>
   Math.max(0, Math.round(Number(value) || 0)).toLocaleString('en-US');
 
+/** Chuyển danh sách khoản thưởng/phạt từ API sang các dòng có thể chỉnh sửa trong bảng theo loại (`Bonus` / `Penalty`). */
 const toEditableRows = (
   items: ScheduleAdjustmentItem[],
   kind: 'Bonus' | 'Penalty'
@@ -148,6 +150,9 @@ interface ScheduleAdjustmentsSectionProps {
   onRemove?: (id: string) => void;
 }
 
+/**
+ * Bảng hiển thị và chỉnh sửa danh sách khoản phạt vi phạm hoặc thưởng gắn với ca làm việc.
+ */
 const ScheduleAdjustmentsSection: React.FC<ScheduleAdjustmentsSectionProps> = ({
   kind,
   rows,
@@ -949,14 +954,17 @@ const OwnerAttendanceDetailContent: React.FC<OwnerAttendanceDetailContentProps> 
     ]);
   };
 
+  /** Cập nhật thông tin một dòng phạt vi phạm theo `id`. */
   const handleUpdatePenalty = (id: string, patch: Partial<EditableAdjustmentRow>) => {
     setPenalties((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)));
   };
 
+  /** Xóa một dòng phạt vi phạm khỏi danh sách theo `id`. */
   const handleRemovePenalty = (id: string) => {
     setPenalties((prev) => prev.filter((r) => r.id !== id));
   };
 
+  /** Thêm một dòng thưởng mới với giá trị gợi ý mặc định. */
   const handleAddBonus = () => {
     setBonuses((prev) => [
       ...prev,
@@ -971,10 +979,12 @@ const OwnerAttendanceDetailContent: React.FC<OwnerAttendanceDetailContentProps> 
     ]);
   };
 
+  /** Cập nhật thông tin một dòng thưởng theo `id`. */
   const handleUpdateBonus = (id: string, patch: Partial<EditableAdjustmentRow>) => {
     setBonuses((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)));
   };
 
+  /** Xóa một dòng thưởng khỏi danh sách theo `id`. */
   const handleRemoveBonus = (id: string) => {
     setBonuses((prev) => prev.filter((r) => r.id !== id));
   };

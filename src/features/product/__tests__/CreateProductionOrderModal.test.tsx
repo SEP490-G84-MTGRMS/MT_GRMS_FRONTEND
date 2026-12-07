@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { CreateProductionOrderModal } from '../components/CreateProductionOrderModal';
+import { CreateProductionOrderModal } from '../components/production';
 import { productionApi } from '../api/productionApi';
 import type { ProductResponse } from '../types';
 

@@ -3,7 +3,7 @@
  */
 import React from 'react';
 import { X } from 'lucide-react';
-import './EvidenceLightboxModal.css';
+import '../../../css/components/EvidenceLightboxModal.css';
 
 export interface EvidenceLightboxModalProps {
   isOpen: boolean;
@@ -13,6 +13,9 @@ export interface EvidenceLightboxModalProps {
   onClose: () => void;
 }
 
+/**
+ * Modal lightbox hiển thị ảnh minh chứng phóng to và thanh thumbnail để chuyển nhanh giữa nhiều ảnh.
+ */
 export const EvidenceLightboxModal: React.FC<EvidenceLightboxModalProps> = ({
   isOpen,
   images,

@@ -13,7 +13,7 @@ import {
   validatePassword,
   validateConfirmPassword,
 } from './createUserValidators';
-import './CreateUserModal.css';
+import '../../../css/components/CreateUserModal.css';
 
 /**
  * Props đầu vào cho component `CreateUserModal`.
