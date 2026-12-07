@@ -127,6 +127,12 @@ export const CashVoucherDialog: FC<CashVoucherDialogProps> = ({
   const parsedAmount = Number(amountInput.replace(/[^\d]/g, '')) || 0;
   const isCashAccount = selectedAccount?.accountType === 'CASH';
 
+  const showInsufficientBalanceWarning =
+    isPayment &&
+    selectedAccount !== undefined &&
+    parsedAmount > 0 &&
+    parsedAmount > selectedAccount.currentBalance;
+
   // Cảnh báo mềm NĐ 68/2026: chi tiền mặt >= 5 triệu được trừ thuế nên có chứng từ thanh toán không dùng tiền mặt
   const showCashThresholdWarning =
     isPayment &&
@@ -152,6 +158,8 @@ export const CashVoucherDialog: FC<CashVoucherDialogProps> = ({
     setTaxIncluded(option.defaultTaxIncluded);
     if (option.code === 'TAX_PAYMENT') {
       setCounterpartyType('TAX_AUTHORITY');
+    } else if (categoryCode === 'TAX_PAYMENT' || counterpartyType === 'TAX_AUTHORITY') {
+      setCounterpartyType(isPayment ? 'SUPPLIER' : 'CUSTOMER');
     }
   };
 
@@ -391,6 +399,7 @@ export const CashVoucherDialog: FC<CashVoucherDialogProps> = ({
                 <textarea
                   id="kv-description"
                   rows={2}
+                  maxLength={500}
                   className="kv-textarea"
                   placeholder="Nhập nội dung giao dịch..."
                   value={description}
@@ -412,6 +421,17 @@ export const CashVoucherDialog: FC<CashVoucherDialogProps> = ({
                   : 'Tính vào doanh thu chịu thuế HKD'}
               </span>
             </label>
+
+            {showInsufficientBalanceWarning && selectedAccount && (
+              <div className="kv-alert kv-alert--warning" role="note">
+                <AlertTriangle size={18} style={{ flexShrink: 0, marginTop: 2 }} />
+                <span>
+                  Cảnh báo: Số tiền chi ({parsedAmount.toLocaleString('vi-VN')} đ) đang vượt quá số dư
+                  hiện tại của <strong>{selectedAccount.accountName}</strong> (
+                  {selectedAccount.currentBalance.toLocaleString('vi-VN')} đ).
+                </span>
+              </div>
+            )}
 
             {showCashThresholdWarning && (
               <div className="kv-alert kv-alert--warning" role="note">

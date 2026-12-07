@@ -14,6 +14,10 @@ export interface PagedResult<T> {
   totalItems: number;
 }
 
+export interface EInvoicePagedResult extends PagedResult<EInvoiceDto> {
+  totalInvalidCount?: number;
+}
+
 export interface TaxProfileResponse {
   taxpayerName: string;
   taxCode: string;
@@ -28,6 +32,7 @@ export interface TaxProfileResponse {
 }
 
 export interface UpdateTaxProfileRequest {
+  taxCode?: string | null;
   taxAuthorityName: string | null;
   taxSignerName: string | null;
   defaultInvoiceSymbol: string | null;
@@ -101,8 +106,6 @@ export interface HouseholdTaxSummaryResponse {
   pitTaxableRevenue: number;
   totalPitAmount: number;
   totalTaxAmount: number;
-  totalTaxPaidFromCashbook: number;
-  estimatedRemainingTax: number;
   annualFiling: TaxPeriodFilingDto;
   quarters: QuarterlyTaxBreakdownDto[];
   branchBreakdowns: BranchTaxBreakdownDto[];

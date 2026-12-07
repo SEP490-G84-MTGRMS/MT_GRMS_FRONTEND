@@ -1,16 +1,12 @@
-import { useCallback, useMemo, useState, type FC } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FC } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
-  AlertTriangle,
-  BookOpen,
-  FileSpreadsheet,
-  FileText,
+  Landmark,
   RefreshCw,
   Settings2,
 } from 'lucide-react';
+import { AppToast, ConfirmModal, SelectDropdown, type ToastState } from '../../../components/common';
 import { useAuthStore } from '../../../stores/useAuthStore';
-import { AdminToast, type ToastState } from '../../admin/components';
-import { ThresholdRuler } from '../../../components/common/ThresholdRuler';
 import { householdTaxApi } from '../api/householdTaxApi';
 import {
   useEInvoices,
@@ -29,7 +25,8 @@ import {
   ExcludeOrderModal,
   MarkSubmittedModal,
   TaxProfileModal,
-} from '../components/TaxModals';
+} from '../components/modals';
+import { getFallbackInvoiceSymbol } from '../components/modals/taxModalConstants';
 import type {
   CreateAdjustmentEInvoiceRequest,
   CreateEInvoiceFromOrderRequest,
@@ -69,20 +66,26 @@ function parseTab(raw: string | null): TaxTabKey {
   return 'declaration';
 }
 
+function toErrorMessage(err: unknown, fallback: string): string {
+  return err instanceof Error && err.message ? err.message : fallback;
+}
+
 export const HouseholdTaxPage: FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const { user } = useAuthStore();
   const canManageTax = user?.role?.toUpperCase() === 'STORE_OWNER';
 
-  const initialYear = Number(searchParams.get('year')) || DEFAULT_CURRENT_YEAR;
-  const initialQuarter = Number(searchParams.get('quarter')) || undefined;
+  const urlYear = Number(searchParams.get('year')) || DEFAULT_CURRENT_YEAR;
+  const rawQuarter = Number(searchParams.get('quarter'));
+  const initialQuarter = rawQuarter >= 1 && rawQuarter <= 4 ? rawQuarter : undefined;
   const activeTab = parseTab(searchParams.get('tab'));
 
-  const [selectedYear, setSelectedYear] = useState<number>(initialYear);
+  const [selectedYear, setSelectedYear] = useState<number>(urlYear);
   const [toast, setToast] = useState<ToastState | null>(null);
+  const [isExporting, setIsExporting] = useState(false);
 
   const [revenueBookQuery, setRevenueBookQuery] = useState<TaxRevenueBookQuery>({
-    year: initialYear,
+    year: urlYear,
     quarter: initialQuarter,
     includeExcluded: false,
     page: 1,
@@ -90,14 +93,24 @@ export const HouseholdTaxPage: FC = () => {
   });
 
   const [eInvoiceQuery, setEInvoiceQuery] = useState<EInvoiceQuery>({
-    year: initialYear,
+    year: urlYear,
     quarter: initialQuarter,
     page: 1,
     pageSize: 50,
   });
 
+  useEffect(() => {
+    const paramYear = Number(searchParams.get('year'));
+    if (paramYear >= 2020 && paramYear <= 2100 && paramYear !== selectedYear) {
+      setSelectedYear(paramYear);
+      setRevenueBookQuery((prev) => ({ ...prev, year: paramYear, page: 1 }));
+      setEInvoiceQuery((prev) => ({ ...prev, year: paramYear, fromDate: undefined, toDate: undefined, page: 1 }));
+    }
+  }, [searchParams, selectedYear]);
+
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
   const [excludingRow, setExcludingRow] = useState<TaxRevenueBookRowDto | null>(null);
+  const [deletingInvoice, setDeletingInvoice] = useState<EInvoiceDto | null>(null);
   const [buyerModalState, setBuyerModalState] = useState<{
     open: boolean;
     mode: 'create' | 'edit';
@@ -124,13 +137,57 @@ export const HouseholdTaxPage: FC = () => {
 
   const yearOptions = useMemo(() => {
     const base = new Set([DEFAULT_CURRENT_YEAR - 1, DEFAULT_CURRENT_YEAR, DEFAULT_CURRENT_YEAR + 1, selectedYear]);
-    return Array.from(base).sort((a, b) => b - a);
+    return Array.from(base)
+      .sort((a, b) => b - a)
+      .map((y) => ({ value: String(y), label: `Năm ${y}` }));
   }, [selectedYear]);
+
+  const handleRevenueBookQueryChange = useCallback(
+    (patch: Partial<TaxRevenueBookQuery>) => {
+      setRevenueBookQuery((prev) => ({ ...prev, ...patch }));
+      if ('quarter' in patch) {
+        setSearchParams(
+          (prev) => {
+            const next = new URLSearchParams(prev);
+            if (patch.quarter) next.set('quarter', String(patch.quarter));
+            else next.delete('quarter');
+            return next;
+          },
+          { replace: true },
+        );
+      }
+    },
+    [setSearchParams],
+  );
+
+  const handleEInvoiceQueryChange = useCallback(
+    (patch: Partial<EInvoiceQuery>) => {
+      setEInvoiceQuery((prev) => ({ ...prev, ...patch }));
+      if ('quarter' in patch) {
+        setSearchParams(
+          (prev) => {
+            const next = new URLSearchParams(prev);
+            if (patch.quarter) next.set('quarter', String(patch.quarter));
+            else next.delete('quarter');
+            return next;
+          },
+          { replace: true },
+        );
+      }
+    },
+    [setSearchParams],
+  );
 
   const handleYearChange = (nextYear: number) => {
     setSelectedYear(nextYear);
     setRevenueBookQuery((prev) => ({ ...prev, year: nextYear, page: 1 }));
-    setEInvoiceQuery((prev) => ({ ...prev, year: nextYear, page: 1 }));
+    setEInvoiceQuery((prev) => ({
+      ...prev,
+      year: nextYear,
+      fromDate: undefined,
+      toDate: undefined,
+      page: 1,
+    }));
     const nextParams = new URLSearchParams(searchParams);
     nextParams.set('year', String(nextYear));
     setSearchParams(nextParams, { replace: true });
@@ -143,17 +200,24 @@ export const HouseholdTaxPage: FC = () => {
   };
 
   const handleRefresh = async () => {
-    try {
-      await Promise.all([
-        profileQuery.refetch(),
-        summaryQuery.refetch(),
-        activeTab === 'revenue-book' ? revenueBookQueryResult.refetch() : Promise.resolve(),
-        activeTab === 'einvoices' ? eInvoicesQueryResult.refetch() : Promise.resolve(),
-      ]);
-      showToast('Đã cập nhật dữ liệu mới nhất.', 'info');
-    } catch {
-      showToast('Không thể làm mới dữ liệu lúc này.', 'error');
+    const results = await Promise.all([
+      profileQuery.refetch(),
+      summaryQuery.refetch(),
+      activeTab === 'revenue-book' ? revenueBookQueryResult.refetch() : Promise.resolve(null),
+      activeTab === 'einvoices' ? eInvoicesQueryResult.refetch() : Promise.resolve(null),
+    ]);
+
+    const failed = results.find((res) => res && res.isError);
+    if (failed) {
+      showToast(toErrorMessage(failed.error, 'Không thể làm mới dữ liệu lúc này.'), 'error');
+      return;
     }
+    showToast('Đã cập nhật dữ liệu mới nhất.', 'info');
+  };
+
+  const openProfileModal = () => {
+    setIsProfileModalOpen(true);
+    void profileQuery.refetch();
   };
 
   const handleSaveProfile = async (req: UpdateTaxProfileRequest) => {
@@ -171,18 +235,22 @@ export const HouseholdTaxPage: FC = () => {
           : `Đã chuyển ${label} về trạng thái Chưa nộp.`,
       );
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Không thể cập nhật trạng thái nộp.', 'error');
+      showToast(toErrorMessage(err, 'Không thể cập nhật trạng thái nộp.'), 'error');
     }
   };
 
   const handleExportTaxExcel = async (year: number, quarter?: number) => {
+    if (isExporting) return;
+    setIsExporting(true);
     try {
       const blob = await householdTaxApi.exportTaxExcel(year, quarter);
       const suffix = quarter ? `-Q${quarter}` : '-Nam';
       downloadBlobFile(blob, `So-Thue-HKD-${year}${suffix}.xlsx`);
       showToast('Đã tải xuống tệp Excel tờ khai và sổ doanh thu.');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Không thể xuất tệp báo cáo thuế.', 'error');
+      showToast(toErrorMessage(err, 'Không thể xuất tệp báo cáo thuế.'), 'error');
+    } finally {
+      setIsExporting(false);
     }
   };
 
@@ -196,7 +264,7 @@ export const HouseholdTaxPage: FC = () => {
       await mutations.restoreOrder.mutateAsync(orderId);
       showToast('Đã khôi phục đơn hàng vào sổ doanh thu.');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Không thể khôi phục đơn hàng.', 'error');
+      showToast(toErrorMessage(err, 'Không thể khôi phục đơn hàng.'), 'error');
     }
   };
 
@@ -229,12 +297,14 @@ export const HouseholdTaxPage: FC = () => {
     showToast('Đã xác nhận hóa đơn ở trạng thái Đã nộp.');
   };
 
-  const handleDeleteDraft = async (id: string) => {
+  const handleConfirmDeleteDraft = async () => {
+    if (!deletingInvoice) return;
     try {
-      await mutations.deleteDraft.mutateAsync(id);
+      await mutations.deleteDraft.mutateAsync(deletingInvoice.id);
+      setDeletingInvoice(null);
       showToast('Đã xóa bản nháp hóa đơn điện tử.');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Không thể xóa hóa đơn.', 'error');
+      showToast(toErrorMessage(err, 'Không thể xóa hóa đơn.'), 'error');
     }
   };
 
@@ -245,11 +315,11 @@ export const HouseholdTaxPage: FC = () => {
       setDetailState({ open: true, isLoading: false, detail });
     } catch (err) {
       setDetailState({ open: false, isLoading: false, detail: null });
-      showToast(err instanceof Error ? err.message : 'Không thể tải chi tiết hóa đơn.', 'error');
+      showToast(toErrorMessage(err, 'Không thể tải chi tiết hóa đơn.'), 'error');
     }
   };
 
-  const buildEInvoiceExportRequest = () => ({
+  const buildEInvoiceExportRequest = (keywordOverride?: string) => ({
     year: eInvoiceQuery.year ?? null,
     quarter: eInvoiceQuery.quarter ?? null,
     fromDate: eInvoiceQuery.fromDate || null,
@@ -257,26 +327,34 @@ export const HouseholdTaxPage: FC = () => {
     branchId: eInvoiceQuery.branchId || null,
     submissionStatus: eInvoiceQuery.submissionStatus ?? null,
     nature: eInvoiceQuery.nature ?? null,
-    keyword: eInvoiceQuery.keyword?.trim() || null,
+    keyword: (keywordOverride ?? eInvoiceQuery.keyword)?.trim() || null,
   });
 
-  const handleExportSePayJson = async () => {
+  const handleExportSePayJson = async (keywordOverride?: string) => {
+    if (isExporting) return;
+    setIsExporting(true);
     try {
-      const bundle = await householdTaxApi.exportSePayJson(buildEInvoiceExportRequest());
+      const bundle = await householdTaxApi.exportSePayJson(buildEInvoiceExportRequest(keywordOverride));
       downloadJsonFile(bundle, `SePay-HoaDonDienTu-${eInvoiceQuery.year ?? selectedYear}.json`);
       showToast(`Đã xuất gói tệp JSON chuẩn SePay (${bundle.totalInvoices} hóa đơn).`);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Không thể xuất gói JSON.', 'error');
+      showToast(toErrorMessage(err, 'Không thể xuất gói JSON.'), 'error');
+    } finally {
+      setIsExporting(false);
     }
   };
 
-  const handleExportEInvoicesExcel = async () => {
+  const handleExportEInvoicesExcel = async (keywordOverride?: string) => {
+    if (isExporting) return;
+    setIsExporting(true);
     try {
-      const blob = await householdTaxApi.exportEInvoicesExcel(buildEInvoiceExportRequest());
+      const blob = await householdTaxApi.exportEInvoicesExcel(buildEInvoiceExportRequest(keywordOverride));
       downloadBlobFile(blob, `BangKe-HoaDonDienTu-${eInvoiceQuery.year ?? selectedYear}.xlsx`);
       showToast('Đã xuất bảng kê hóa đơn điện tử Excel.');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Không thể xuất bảng kê Excel.', 'error');
+      showToast(toErrorMessage(err, 'Không thể xuất bảng kê Excel.'), 'error');
+    } finally {
+      setIsExporting(false);
     }
   };
 
@@ -286,38 +364,42 @@ export const HouseholdTaxPage: FC = () => {
     revenueBookQueryResult.isFetching ||
     eInvoicesQueryResult.isFetching;
 
+  const isMutating =
+    mutations.updatePeriodFiling.isPending ||
+    mutations.restoreOrder.isPending ||
+    mutations.deleteDraft.isPending;
+
   const profile = profileQuery.data;
   const summary = summaryQuery.data;
+  const isGroup2 = summary?.householdGroup === 'Group2_RevenuePercent';
 
   return (
     <div className="tax-page">
       <div className="tax-content-container">
         <header className="tax-page-header">
-          <div>
-            <h1>Thuế Hộ Kinh Doanh &amp; Hóa Đơn Điện Tử</h1>
-            <p>
-              Tính toán tự động theo thời gian thực từ đơn hàng POS và sổ quỹ, hỗ trợ xuất tệp chuẩn cổng thuế và SePay.
-            </p>
+          <div className="tax-header-title-row">
+            <Landmark size={20} className="tax-text-teal" />
+            <h1>Thuế &amp; sổ sách</h1>
+            {summary && (
+              <span className={`tax-group-badge ${isGroup2 ? 'warning' : 'safe'}`}>
+                {isGroup2 ? 'Nhóm 2 — Kê khai %' : 'Nhóm 1 — Miễn thuế'}
+              </span>
+            )}
           </div>
 
           <div className="tax-header-controls">
-            <select
-              className="tax-select"
-              aria-label="Chọn năm tính thuế"
-              value={selectedYear}
-              onChange={(e) => handleYearChange(Number(e.target.value))}
-            >
-              {yearOptions.map((y) => (
-                <option key={y} value={y}>
-                  Năm {y}
-                </option>
-              ))}
-            </select>
+            <SelectDropdown
+              ariaLabel="Chọn năm tính thuế"
+              value={String(selectedYear)}
+              options={yearOptions}
+              minWidth={112}
+              onChange={(val) => handleYearChange(Number(val))}
+            />
 
             <button
               type="button"
-              className="kv-btn kv-btn--secondary"
-              onClick={() => setIsProfileModalOpen(true)}
+              className="tax-btn tax-btn--secondary"
+              onClick={openProfileModal}
             >
               <Settings2 size={15} />
               <span>Hồ sơ thuế</span>
@@ -325,93 +407,107 @@ export const HouseholdTaxPage: FC = () => {
 
             <button
               type="button"
-              className="kv-btn kv-btn--secondary tax-refresh-button"
+              className="tax-btn tax-btn--secondary tax-btn--icon"
               disabled={isRefreshing}
+              aria-label="Làm mới"
+              title="Làm mới dữ liệu"
               onClick={() => void handleRefresh()}
             >
               <RefreshCw size={15} className={`tax-refresh-icon ${isRefreshing ? 'spinning' : ''}`} />
-              <span>Làm mới</span>
             </button>
           </div>
         </header>
 
-        {profile && !profile.isProfileComplete && (
-          <div className="tax-warning-banner" role="alert">
-            <AlertTriangle size={18} />
-            <div className="tax-warning-content">
-              <span>
-                Hồ sơ khai thuế chưa đầy đủ ({profile.missingFields.join(', ')}). Vui lòng bổ sung để mẫu tờ khai và hóa đơn hiển thị chính xác.
-              </span>
-              {canManageTax && (
-                <button
-                  type="button"
-                  className="tax-link-btn"
-                  onClick={() => setIsProfileModalOpen(true)}
-                >
-                  Cập nhật ngay
-                </button>
-              )}
-            </div>
+        {profileQuery.isError && (
+          <div className="tax-error-banner" role="alert">
+            <span className="tax-error-banner-text">
+              {toErrorMessage(profileQuery.error, 'Không thể tải thông tin hồ sơ khai thuế.')}
+            </span>
+            <button
+              type="button"
+              className="tax-btn tax-btn--sm tax-btn--secondary"
+              onClick={() => void profileQuery.refetch()}
+            >
+              Thử lại
+            </button>
           </div>
         )}
 
-        <nav className="tax-tab-bar" aria-label="Phân hệ thuế và hóa đơn">
+        {profile && !profile.isProfileComplete && (
+          <div className="tax-warning-banner tax-warning-banner--inline" role="alert">
+            <span>
+              Hồ sơ khai thuế còn thiếu: {profile.missingFields.join(', ')}.
+            </span>
+            {canManageTax && (
+              <button
+                type="button"
+                className="tax-btn tax-btn--sm tax-btn--primary"
+                onClick={openProfileModal}
+              >
+                Cập nhật ngay
+              </button>
+            )}
+          </div>
+        )}
+
+        <nav className="tax-tab-bar" role="tablist" aria-label="Phân hệ thuế và hóa đơn">
           <button
             type="button"
-            className={`tax-tab-pill ${activeTab === 'declaration' ? 'active' : ''}`}
+            role="tab"
+            aria-selected={activeTab === 'declaration'}
+            className={`tax-tab-item ${activeTab === 'declaration' ? 'active' : ''}`}
             onClick={() => handleTabChange('declaration')}
           >
-            <FileSpreadsheet size={16} />
-            <span>Tờ khai &amp; Tổng hợp thuế</span>
+            Tờ khai thuế
           </button>
 
           <button
             type="button"
-            className={`tax-tab-pill ${activeTab === 'revenue-book' ? 'active' : ''}`}
+            role="tab"
+            aria-selected={activeTab === 'revenue-book'}
+            className={`tax-tab-item ${activeTab === 'revenue-book' ? 'active' : ''}`}
             onClick={() => handleTabChange('revenue-book')}
           >
-            <BookOpen size={16} />
-            <span>Sổ doanh thu ({summary?.accountingBookCode ?? 'S2a-HKD'})</span>
+            {summary?.accountingBookCode ? `Sổ doanh thu (${summary.accountingBookCode})` : 'Sổ doanh thu'}
           </button>
 
           <button
             type="button"
-            className={`tax-tab-pill ${activeTab === 'einvoices' ? 'active' : ''}`}
+            role="tab"
+            aria-selected={activeTab === 'einvoices'}
+            className={`tax-tab-item ${activeTab === 'einvoices' ? 'active' : ''}`}
             onClick={() => handleTabChange('einvoices')}
           >
-            <FileText size={16} />
-            <span>Hóa đơn điện tử</span>
+            Hóa đơn điện tử
           </button>
         </nav>
 
         {activeTab === 'declaration' && (
-          <>
-            {summary && (
-              <ThresholdRuler
-                currentYtdRevenue={summary.consolidatedAnnualRevenue}
-                threshold={summary.exemptionThreshold}
-                year={summary.year}
-                householdGroup={summary.householdGroup}
-              />
-            )}
-            <TaxDeclarationTab
-              summary={summary}
-              isLoading={summaryQuery.isLoading}
-              canManageTax={canManageTax}
-              onToggleFiling={handleToggleFiling}
-              onExportExcel={handleExportTaxExcel}
-            />
-          </>
+          <TaxDeclarationTab
+            summary={summary}
+            isLoading={summaryQuery.isLoading}
+            isError={summaryQuery.isError}
+            errorMessage={toErrorMessage(summaryQuery.error, 'Không thể tải dữ liệu tờ khai thuế.')}
+            isBusy={isMutating || isExporting}
+            canManageTax={canManageTax}
+            onRetry={() => void summaryQuery.refetch()}
+            onToggleFiling={handleToggleFiling}
+            onExportExcel={handleExportTaxExcel}
+          />
         )}
 
         {activeTab === 'revenue-book' && (
           <TaxRevenueBookTab
-            bookCode={summary?.accountingBookCode ?? 'S2a-HKD'}
+            bookCode={summary?.accountingBookCode ?? ''}
             query={revenueBookQuery}
             data={revenueBookQueryResult.data}
             isLoading={revenueBookQueryResult.isLoading}
+            isError={revenueBookQueryResult.isError}
+            errorMessage={toErrorMessage(revenueBookQueryResult.error, 'Không thể tải sổ doanh thu.')}
+            isBusy={isMutating}
             canManageTax={canManageTax}
-            onQueryChange={(patch) => setRevenueBookQuery((prev) => ({ ...prev, ...patch }))}
+            onRetry={() => void revenueBookQueryResult.refetch()}
+            onQueryChange={handleRevenueBookQueryChange}
             onExcludeOrder={(row) => setExcludingRow(row)}
             onRestoreOrder={handleRestoreOrder}
             onCreateEInvoice={handleCreateEInvoiceFromRow}
@@ -423,13 +519,18 @@ export const HouseholdTaxPage: FC = () => {
             query={eInvoiceQuery}
             data={eInvoicesQueryResult.data}
             isLoading={eInvoicesQueryResult.isLoading}
+            isError={eInvoicesQueryResult.isError}
+            errorMessage={toErrorMessage(eInvoicesQueryResult.error, 'Không thể tải danh sách hóa đơn điện tử.')}
+            isExporting={isExporting}
+            isBusy={isMutating || isExporting}
             canManageTax={canManageTax}
-            onQueryChange={(patch) => setEInvoiceQuery((prev) => ({ ...prev, ...patch }))}
+            onRetry={() => void eInvoicesQueryResult.refetch()}
+            onQueryChange={handleEInvoiceQueryChange}
             onViewDetail={(id) => void handleViewEInvoiceDetail(id)}
             onEditBuyer={(inv) => setBuyerModalState({ open: true, mode: 'edit', invoice: inv })}
             onCreateAdjustment={(inv) => setAdjustingInvoice(inv)}
             onMarkSubmitted={(inv) => setSubmittingInvoice(inv)}
-            onDeleteDraft={handleDeleteDraft}
+            onRequestDelete={(inv) => setDeletingInvoice(inv)}
             onExportJson={handleExportSePayJson}
             onExportExcel={handleExportEInvoicesExcel}
           />
@@ -456,7 +557,7 @@ export const HouseholdTaxPage: FC = () => {
         mode={buyerModalState.mode}
         orderRow={buyerModalState.orderRow}
         invoice={buyerModalState.invoice}
-        defaultSymbol={profile?.defaultInvoiceSymbol || '2C26MMT'}
+        defaultSymbol={profile?.defaultInvoiceSymbol || getFallbackInvoiceSymbol(selectedYear)}
         isSaving={mutations.createFromOrder.isPending || mutations.updateBuyer.isPending}
         onClose={() => setBuyerModalState({ open: false, mode: 'create' })}
         onCreate={handleCreateEInvoice}
@@ -484,7 +585,18 @@ export const HouseholdTaxPage: FC = () => {
         onClose={() => setDetailState({ open: false, isLoading: false, detail: null })}
       />
 
-      <AdminToast toast={toast} onClose={() => setToast(null)} />
+      <ConfirmModal
+        isOpen={Boolean(deletingInvoice)}
+        onClose={() => setDeletingInvoice(null)}
+        onConfirm={handleConfirmDeleteDraft}
+        title="Xóa bản nháp hóa đơn điện tử"
+        message="Bạn có chắc chắn muốn xóa bản nháp hóa đơn này? Hóa đơn đã nộp sẽ không thể xóa."
+        itemCode={deletingInvoice?.referenceCode}
+        confirmText="Xóa bản nháp"
+        isLoading={mutations.deleteDraft.isPending}
+      />
+
+      <AppToast toast={toast} onClose={() => setToast(null)} />
     </div>
   );
 };

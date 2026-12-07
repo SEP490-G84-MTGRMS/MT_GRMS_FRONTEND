@@ -1,5 +1,5 @@
 /* ============================================================================
-   Styles cho hộp thoại Phiếu Thu / Phiếu Chi / Chuyển hai két chuẩn KiotViet
+   Styles cho hộp thoại Phiếu Thu / Phiếu Chi / Chuyển quỹ nội bộ
    ============================================================================ */
 
 .kv-modal-backdrop {
@@ -115,7 +115,6 @@
 }
 
 .kv-input,
-.kv-select,
 .kv-textarea {
   width: 100%;
   box-sizing: border-box;
@@ -130,7 +129,6 @@
 }
 
 .kv-input:focus,
-.kv-select:focus,
 .kv-textarea:focus {
   outline: none;
   border-color: #0f766e;
@@ -167,7 +165,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Hộp chọn Loại thu/chi kiểu KiotViet có thêm mới inline */
+/* Hộp chọn Loại thu/chi kiểu KiotViet */
 .kv-picker {
   position: relative;
 }
@@ -230,12 +228,6 @@
   background: #f0fdfa;
   color: #0f766e;
   font-weight: 600;
-}
-
-.kv-picker-footer {
-  border-top: 1px solid #e2e8f0;
-  margin-top: 6px;
-  padding-top: 6px;
 }
 
 .kv-checkbox-row {

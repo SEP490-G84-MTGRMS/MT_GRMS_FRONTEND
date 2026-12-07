@@ -17,6 +17,8 @@ interface EditStoreInfoModalProps {
   onSave: (updated: Partial<StoreInfo>) => Promise<boolean>;
 }
 
+const TAX_CODE_REGEX = /^(\d{10}(-\d{3})?|\d{12}|\d{13})$/;
+
 export const EditStoreInfoModal: FC<EditStoreInfoModalProps> = ({
   storeInfo,
   onClose,
@@ -36,12 +38,38 @@ export const EditStoreInfoModal: FC<EditStoreInfoModalProps> = ({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (formData.name.trim().length < 2) {
-      setErrorMessage(formData.name.trim() ? 'Tên cửa hàng phải có ít nhất 2 ký tự.' : 'Vui lòng nhập tên cửa hàng.');
+    const trimmedName = formData.name.trim();
+    const trimmedTaxCode = formData.taxCode.trim();
+    const trimmedHotline = formData.hotline.trim();
+    const trimmedCity = formData.city.trim();
+    const trimmedAddress = formData.address.trim();
+
+    if (trimmedName.length < 2) {
+      setErrorMessage(trimmedName ? 'Tên cửa hàng phải có ít nhất 2 ký tự.' : 'Vui lòng nhập tên cửa hàng.');
       return;
     }
-    if (formData.hotline.trim() && !/^\+?[0-9]{9,12}$/.test(formData.hotline.trim())) {
+    if (trimmedName.length > 150) {
+      setErrorMessage('Tên cửa hàng tối đa 150 ký tự.');
+      return;
+    }
+    if (trimmedHotline && !/^\+?[0-9]{9,12}$/.test(trimmedHotline)) {
       setErrorMessage('Số điện thoại phải có 9–12 chữ số, có thể bắt đầu bằng +.');
+      return;
+    }
+    if (trimmedTaxCode.length > 50) {
+      setErrorMessage('Mã số thuế tối đa 50 ký tự.');
+      return;
+    }
+    if (trimmedTaxCode && !TAX_CODE_REGEX.test(trimmedTaxCode)) {
+      setErrorMessage('Mã số thuế phải gồm 10, 12 (CCCD) hoặc 13 chữ số (có thể kèm hậu tố -001).');
+      return;
+    }
+    if (trimmedCity.length > 100) {
+      setErrorMessage('Tỉnh / Thành phố tối đa 100 ký tự.');
+      return;
+    }
+    if (trimmedAddress.length > 255) {
+      setErrorMessage('Địa chỉ tối đa 255 ký tự.');
       return;
     }
 
@@ -131,6 +159,7 @@ export const EditStoreInfoModal: FC<EditStoreInfoModalProps> = ({
               <input
                 type="text"
                 required
+                maxLength={150}
                 value={formData.name}
                 onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                 placeholder="VD: Tạp hóa Minh Đức"
@@ -164,6 +193,7 @@ export const EditStoreInfoModal: FC<EditStoreInfoModalProps> = ({
                 </label>
                 <input
                   type="text"
+                  maxLength={50}
                   value={formData.taxCode}
                   onChange={(e) => setFormData({ ...formData, taxCode: e.target.value })}
                   placeholder="VD: 0109887766"
@@ -196,6 +226,7 @@ export const EditStoreInfoModal: FC<EditStoreInfoModalProps> = ({
                 </label>
                 <input
                   type="tel"
+                  maxLength={13}
                   value={formData.hotline}
                   onChange={(e) => setFormData({ ...formData, hotline: e.target.value })}
                   placeholder="VD: 0369880798"
@@ -230,6 +261,7 @@ export const EditStoreInfoModal: FC<EditStoreInfoModalProps> = ({
               </label>
               <input
                 type="text"
+                maxLength={100}
                 value={formData.city}
                 onChange={(e) => setFormData({ ...formData, city: e.target.value })}
                 placeholder="VD: Hà Nội, TP. Hồ Chí Minh, Đà Nẵng..."
@@ -262,6 +294,7 @@ export const EditStoreInfoModal: FC<EditStoreInfoModalProps> = ({
               </label>
               <input
                 type="text"
+                maxLength={255}
                 value={formData.address}
                 onChange={(e) => setFormData({ ...formData, address: e.target.value })}
                 placeholder="VD: Số 186 Đường Cầu Giấy, Phường Quan Hoa, Cầu Giấy"

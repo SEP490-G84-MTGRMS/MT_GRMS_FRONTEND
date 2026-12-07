@@ -89,7 +89,7 @@ export const CashbookLedgerTable: FC<CashbookLedgerTableProps> = ({
         </table>
       </div>
 
-      {/* Chân trang phân trang: đổi trang chỉ gọi lại Luồng 3 (/cashbook/entries) */}
+      {/* Chân trang phân trang: đổi trang chỉ gọi lại Luồng 2 (/cashbook/entries) */}
       <div className="cb-table-footer">
         <div className="cb-pager-info">
           <span>

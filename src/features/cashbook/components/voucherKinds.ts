@@ -24,7 +24,7 @@ export const DEFAULT_PAYMENT_KINDS: VoucherKindOption[] = [
 export const DEFAULT_RECEIPT_KINDS: VoucherKindOption[] = [
   { code: 'OFF_POS_SALE', label: 'Thu bán hàng ngoài POS', defaultTaxIncluded: true },
   { code: 'OWNER_DEPOSIT', label: 'Chủ nạp thêm vốn', defaultTaxIncluded: false },
-  { code: 'OTHER_INCOME', label: 'Thu nhập khác', defaultTaxIncluded: true },
+  { code: 'OTHER_INCOME', label: 'Thu nhập khác', defaultTaxIncluded: false },
   { code: 'BANK_INTEREST', label: 'Thu lãi tiền gửi ngân hàng', defaultTaxIncluded: false },
   { code: 'INTERNAL_REIMBURSEMENT', label: 'Hoàn ứng nội bộ', defaultTaxIncluded: false },
 ];

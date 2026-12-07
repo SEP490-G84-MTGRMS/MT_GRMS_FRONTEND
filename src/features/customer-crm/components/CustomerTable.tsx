@@ -2,7 +2,7 @@ import { useState, useRef, useEffect, type FC } from 'react';
 import { AlertCircle, Loader2 } from 'lucide-react';
 import { TablePagination } from '../../../components/common';
 import type { CustomerDto } from '../types/customer.types';
-import { formatMoney } from '../../finance/utils/formatters';
+import { formatMoney } from '../../../utils/formatters';
 import { sanitizeCustomerText } from '../utils/customerValidation';
 
 export interface CustomerTableProps {

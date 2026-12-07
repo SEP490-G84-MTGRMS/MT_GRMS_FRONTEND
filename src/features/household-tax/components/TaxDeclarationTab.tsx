@@ -1,6 +1,14 @@
-import type { FC } from 'react';
-import { Building2, CheckCircle2, Clock, AlertTriangle, Download } from 'lucide-react';
-import { formatMoney, formatDate } from '../../finance/utils/formatters';
+import { useState, type FC } from 'react';
+import {
+  AlertTriangle,
+  Building2,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  Download,
+} from 'lucide-react';
+import { formatDate, formatMoney } from '../../../utils/formatters';
 import type {
   HouseholdTaxSummaryResponse,
   TaxFilingStatus,
@@ -9,18 +17,46 @@ import type {
 interface TaxDeclarationTabProps {
   summary: HouseholdTaxSummaryResponse | undefined;
   isLoading: boolean;
+  isError: boolean;
+  errorMessage: string;
+  isBusy: boolean;
   canManageTax: boolean;
+  onRetry: () => void;
   onToggleFiling: (year: number, quarter: number, nextStatus: TaxFilingStatus) => Promise<void>;
   onExportExcel: (year: number, quarter?: number) => Promise<void>;
 }
 
+/**
+ * Renders the consolidated Household Tax summary KPI strip, filing periods table (Group 1 annual vs Group 2 quarterly),
+ * and branch breakdown in an ultra-minimal layout.
+ */
 export const TaxDeclarationTab: FC<TaxDeclarationTabProps> = ({
   summary,
   isLoading,
+  isError,
+  errorMessage,
+  isBusy,
   canManageTax,
+  onRetry,
   onToggleFiling,
   onExportExcel,
 }) => {
+  const [showGroup1Quarters, setShowGroup1Quarters] = useState(false);
+
+  if (isError && !summary) {
+    return (
+      <div className="tax-card-panel">
+        <div className="tax-error-banner" role="alert">
+          <AlertTriangle size={16} />
+          <span className="tax-error-banner-text">{errorMessage}</span>
+          <button type="button" className="tax-btn tax-btn--sm tax-btn--secondary" onClick={onRetry}>
+            Thử lại
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   if (isLoading || !summary) {
     return (
       <div className="tax-card-panel">
@@ -30,154 +66,116 @@ export const TaxDeclarationTab: FC<TaxDeclarationTabProps> = ({
   }
 
   const isGroup2 = summary.householdGroup === 'Group2_RevenuePercent';
-  const thresholdPercent = Math.min(
-    100,
-    Math.round((summary.consolidatedAnnualRevenue / summary.exemptionThreshold) * 100),
+  const thresholdPercent =
+    summary.exemptionThreshold > 0
+      ? ((summary.consolidatedAnnualRevenue / summary.exemptionThreshold) * 100)
+          .toFixed(1)
+          .replace('.', ',')
+      : '0,0';
+  const thresholdDisplay = formatMoney(summary.exemptionThreshold);
+
+  const renderStatusPill = (status: TaxFilingStatus, isOverdue: boolean) => (
+    <span
+      className={`tax-status-pill ${
+        status === 'Submitted' ? 'submitted' : isOverdue ? 'overdue' : 'pending'
+      }`}
+    >
+      {status === 'Submitted' ? (
+        <CheckCircle2 size={13} />
+      ) : isOverdue ? (
+        <AlertTriangle size={13} />
+      ) : (
+        <Clock size={13} />
+      )}
+      <span>{status === 'Submitted' ? 'Đã nộp' : isOverdue ? 'Quá hạn' : 'Chưa nộp'}</span>
+    </span>
   );
 
   return (
     <div className="tax-stack-lg">
-      {/* Thẻ phân nhóm tự động & Đối chiếu thực nộp Sổ quỹ (2A) */}
-      <div className="tax-hero-grid">
-        <div className="tax-overview-card">
-          <div className="tax-overview-heading">
-            <div>
-              <div className="tax-overview-label">Tổng doanh thu hợp nhất năm {summary.year}</div>
-              <div className="tax-overview-revenue">
-                {formatMoney(summary.consolidatedAnnualRevenue)}{' '}
-                <small>/ ngưỡng {formatMoney(summary.exemptionThreshold)}</small>
-              </div>
-            </div>
-            <span className={`tax-overview-status ${isGroup2 ? 'warning' : 'safe'}`}>
-              <span />
-              {isGroup2 ? 'Nhóm 2 — Kê khai %' : 'Nhóm 1 — Miễn thuế'}
-            </span>
-          </div>
-
-          <div className="tax-overview-progress-meta">
-            <span>{summary.householdGroupLabel}</span>
-            <strong>{thresholdPercent}% ngưỡng</strong>
-          </div>
-          <div className="tax-overview-progress">
-            <span style={{ width: `${thresholdPercent}%` }} />
-          </div>
-
-          <div className="tax-overview-footer">
-            <div>
-              <span>Mẫu tờ khai</span>
-              <strong>{summary.declarationFormCode}</strong>
-              <small>{isGroup2 ? 'Nộp theo 4 quý' : 'Thông báo doanh thu năm'}</small>
-            </div>
-            <div>
-              <span>Sổ doanh thu áp dụng</span>
-              <strong>{summary.accountingBookCode}</strong>
-              <small>Thông tư 152/2025/TT-BTC</small>
-            </div>
-          </div>
-        </div>
-
-        <div className="tax-summary-metrics-grid">
-          <div className="tax-metric-box">
-            <span className="tax-metric-label">Thuế GTGT (1% phần chịu thuế)</span>
-            <strong className="tax-metric-value">{formatMoney(summary.totalVatAmount)}</strong>
-            <small className="tax-metric-sub">
-              Chịu thuế: {formatMoney(summary.vatTaxableRevenue)} · Không chịu thuế:{' '}
-              {formatMoney(summary.vatNonTaxableRevenue)}
-            </small>
-          </div>
-
-          <div className="tax-metric-box">
-            <span className="tax-metric-label">Thuế TNCN (0,5% phần vượt 1 tỷ)</span>
-            <strong className="tax-metric-value">{formatMoney(summary.totalPitAmount)}</strong>
-            <small className="tax-metric-sub">
-              Miễn trừ: {formatMoney(summary.pitExemptQuotaUsed)} · Tính thuế:{' '}
-              {formatMoney(summary.pitTaxableRevenue)}
-            </small>
-          </div>
-
-          <div className="tax-metric-box highlight">
-            <span className="tax-metric-label">Tổng nghĩa vụ thuế phải nộp</span>
-            <strong className="tax-metric-value">{formatMoney(summary.totalTaxAmount)}</strong>
-            <small className="tax-metric-sub">
-              POS: {formatMoney(summary.posNetRevenue)} · Ngoài POS: {formatMoney(summary.offPosTaxableRevenue)}
-            </small>
-          </div>
-
-          <div className="tax-metric-box">
-            <span className="tax-metric-label">Đã thực nộp thuế (từ Sổ quỹ)</span>
-            <strong className="tax-metric-value text-teal">
-              {formatMoney(summary.totalTaxPaidFromCashbook)}
-            </strong>
-            <small className="tax-metric-sub">
-              Ước tính còn phải nộp:{' '}
-              <strong className={summary.estimatedRemainingTax > 0 ? 'text-amber' : 'text-teal'}>
-                {formatMoney(summary.estimatedRemainingTax)}
-              </strong>
-            </small>
-          </div>
-        </div>
-      </div>
-
-      {/* Trạng thái nộp cả năm cho Nhóm 1 */}
-      {!isGroup2 && (
-        <div className="tax-card-panel tax-annual-filing-bar">
-          <div>
-            <strong>Thông báo doanh thu thực tế cả năm ({summary.annualFiling.periodLabel})</strong>
-            <p className="tax-muted-text">
-              Hạn nộp dự kiến: {formatDate(summary.annualFiling.deadlineLocal)}
-              {summary.annualFiling.filedAtUtc
-                ? ` · Đã đánh dấu lúc ${formatDate(summary.annualFiling.filedAtUtc)}`
-                : ''}
-            </p>
-          </div>
-          <div className="tax-inline-actions">
-            <span
-              className={`tax-status-pill ${
-                summary.annualFiling.status === 'Submitted' ? 'submitted' : summary.annualFiling.isOverdue ? 'overdue' : 'pending'
-              }`}
-            >
-              {summary.annualFiling.status === 'Submitted'
-                ? 'Đã nộp'
-                : summary.annualFiling.isOverdue
-                  ? 'Quá hạn'
-                  : 'Chưa nộp'}
-            </span>
-            {canManageTax && (
-              <button
-                type="button"
-                className="kv-btn kv-btn--secondary"
-                onClick={() =>
-                  void onToggleFiling(
-                    summary.year,
-                    0,
-                    summary.annualFiling.status === 'Submitted' ? 'Unsubmitted' : 'Submitted',
-                  )
-                }
-              >
-                {summary.annualFiling.status === 'Submitted' ? 'Mở lại chưa nộp' : 'Đánh dấu đã nộp'}
-              </button>
-            )}
-          </div>
+      {isError && (
+        <div className="tax-error-banner" role="alert">
+          <AlertTriangle size={16} />
+          <span className="tax-error-banner-text">{errorMessage}</span>
+          <button type="button" className="tax-btn tax-btn--sm tax-btn--secondary" onClick={onRetry}>
+            Thử lại
+          </button>
         </div>
       )}
 
-      {/* Bảng chi tiết 4 Quý */}
+      {/* 1. Single-row KPI Strip + Xuất Excel */}
+      <div className="tax-card-panel tax-kpi-strip">
+        <div className="tax-kpi-items">
+          <div className="tax-kpi-item">
+            <span className="tax-kpi-label">Tổng doanh thu năm {summary.year}</span>
+            <strong className="tax-kpi-value">{formatMoney(summary.consolidatedAnnualRevenue)}</strong>
+            <small className="tax-kpi-sub">
+              {thresholdPercent}% ngưỡng {thresholdDisplay} · Mẫu {summary.declarationFormCode}
+            </small>
+          </div>
+
+          <div className="tax-kpi-divider" />
+
+          <div className="tax-kpi-item">
+            <span className="tax-kpi-label">Thuế GTGT (1%)</span>
+            <strong className="tax-kpi-value">{formatMoney(summary.totalVatAmount)}</strong>
+            <small className="tax-kpi-sub">
+              Chịu thuế: {formatMoney(summary.vatTaxableRevenue)}
+            </small>
+          </div>
+
+          <div className="tax-kpi-divider" />
+
+          <div className="tax-kpi-item">
+            <span className="tax-kpi-label">Thuế TNCN (0,5% vượt {thresholdDisplay})</span>
+            <strong className="tax-kpi-value">{formatMoney(summary.totalPitAmount)}</strong>
+            <small className="tax-kpi-sub">
+              Tính thuế: {formatMoney(summary.pitTaxableRevenue)}
+            </small>
+          </div>
+
+          <div className="tax-kpi-divider" />
+
+          <div className="tax-kpi-item">
+            <span className="tax-kpi-label">Tổng thuế phải nộp</span>
+            <strong className="tax-kpi-value tax-text-teal">{formatMoney(summary.totalTaxAmount)}</strong>
+            <small className="tax-kpi-sub">
+              POS: {formatMoney(summary.posNetRevenue)}
+            </small>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          className="tax-btn tax-btn--secondary"
+          disabled={isBusy}
+          onClick={() => void onExportExcel(summary.year)}
+        >
+          <Download size={15} />
+          <span>Xuất Excel năm {summary.year}</span>
+        </button>
+      </div>
+
+      {/* 2. Bảng Kỳ kê khai hợp nhất 8 cột */}
       <div className="tax-card-panel">
         <div className="tax-section-header">
           <div>
-            <h3>Chi tiết nghĩa vụ thuế theo từng quý</h3>
-            <p>
-              Số liệu tự động cộng đơn bán lẻ POS, thu ngoài POS và các hóa đơn điều chỉnh đã nộp (tính về quý của hóa đơn gốc).
-            </p>
+            <h3>
+              {isGroup2
+                ? `Kỳ kê khai theo quý — Mẫu ${summary.declarationFormCode}`
+                : `Kỳ kê khai cả năm — Mẫu ${summary.declarationFormCode}`}
+            </h3>
           </div>
-          <button
-            type="button"
-            className="kv-btn kv-btn--secondary"
-            onClick={() => void onExportExcel(summary.year)}
-          >
-            <Download size={15} />
-            <span>Xuất Excel cả năm</span>
-          </button>
+          {!isGroup2 && (
+            <button
+              type="button"
+              className="tax-btn tax-btn--sm tax-btn--secondary"
+              onClick={() => setShowGroup1Quarters((prev) => !prev)}
+            >
+              {showGroup1Quarters ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+              <span>{showGroup1Quarters ? 'Ẩn đối chiếu 4 quý' : 'Xem đối chiếu 4 quý'}</span>
+            </button>
+          )}
         </div>
 
         <div className="tax-table-scroll">
@@ -185,13 +183,8 @@ export const TaxDeclarationTab: FC<TaxDeclarationTabProps> = ({
             <thead>
               <tr>
                 <th>Kỳ kê khai</th>
-                <th className="num">Doanh thu POS</th>
-                <th className="num">Ngoài POS</th>
-                <th className="num">Điều chỉnh HĐ</th>
-                <th className="num">Chịu GTGT 1%</th>
-                <th className="num">Không chịu GTGT</th>
+                <th className="num">Doanh thu tính thuế</th>
                 <th className="num">Thuế GTGT</th>
-                <th className="num">Miễn TNCN (1 tỷ)</th>
                 <th className="num">Thuế TNCN</th>
                 <th className="num">Tổng thuế</th>
                 <th>Hạn nộp</th>
@@ -200,81 +193,116 @@ export const TaxDeclarationTab: FC<TaxDeclarationTabProps> = ({
               </tr>
             </thead>
             <tbody>
-              {summary.quarters.map((q) => (
-                <tr key={q.quarter}>
-                  <td className="fw-600">{q.quarterLabel}</td>
-                  <td className="num">{formatMoney(q.posNetRevenue)}</td>
-                  <td className="num">{formatMoney(q.offPosTaxableRevenue)}</td>
-                  <td className="num">
-                    {q.adjustmentNetDelta === 0 ? '—' : formatMoney(q.adjustmentNetDelta)}
-                  </td>
-                  <td className="num">{formatMoney(q.vatTaxableRevenue)}</td>
-                  <td className="num">{formatMoney(q.vatNonTaxableRevenue)}</td>
-                  <td className="num fw-600">{formatMoney(q.vatAmount)}</td>
-                  <td className="num">{formatMoney(q.pitExemptQuotaUsed)}</td>
-                  <td className="num fw-600">{formatMoney(q.pitAmount)}</td>
-                  <td className="num fw-700">{formatMoney(q.totalTaxAmount)}</td>
-                  <td>{formatDate(q.filingDeadlineLocal)}</td>
+              {!isGroup2 && (
+                <tr>
                   <td>
-                    <span
-                      className={`tax-status-pill ${
-                        q.filingStatus === 'Submitted' ? 'submitted' : q.isOverdue ? 'overdue' : 'pending'
-                      }`}
-                    >
-                      {q.filingStatus === 'Submitted' ? (
-                        <CheckCircle2 size={13} />
-                      ) : q.isOverdue ? (
-                        <AlertTriangle size={13} />
-                      ) : (
-                        <Clock size={13} />
-                      )}
-                      <span>
-                        {q.filingStatus === 'Submitted' ? 'Đã nộp' : q.isOverdue ? 'Quá hạn' : 'Chưa nộp'}
-                      </span>
-                    </span>
+                    <div className="tax-fw-600">{summary.annualFiling.periodLabel}</div>
+                    <div className="tax-sub-reason">Mẫu {summary.declarationFormCode}</div>
                   </td>
+                  <td className="num tax-fw-600">{formatMoney(summary.consolidatedAnnualRevenue)}</td>
+                  <td className="num">{formatMoney(summary.totalVatAmount)}</td>
+                  <td className="num">{formatMoney(summary.totalPitAmount)}</td>
+                  <td className="num tax-fw-700 tax-text-teal">{formatMoney(summary.totalTaxAmount)}</td>
+                  <td>{formatDate(summary.annualFiling.deadlineLocal)}</td>
+                  <td>{renderStatusPill(summary.annualFiling.status, summary.annualFiling.isOverdue)}</td>
                   <td>
                     <div className="tax-inline-actions">
-                      {canManageTax && isGroup2 && (
+                      {canManageTax && (
                         <button
                           type="button"
-                          className="tax-link-btn"
+                          disabled={isBusy}
+                          className={`tax-btn tax-btn--sm ${
+                            summary.annualFiling.status === 'Submitted' ? 'tax-btn--secondary' : 'tax-btn--primary'
+                          }`}
                           onClick={() =>
                             void onToggleFiling(
-                              q.year,
-                              q.quarter,
-                              q.filingStatus === 'Submitted' ? 'Unsubmitted' : 'Submitted',
+                              summary.year,
+                              0,
+                              summary.annualFiling.status === 'Submitted' ? 'Unsubmitted' : 'Submitted',
                             )
                           }
                         >
-                          {q.filingStatus === 'Submitted' ? 'Bỏ đánh dấu' : 'Đánh dấu đã nộp'}
+                          {summary.annualFiling.status === 'Submitted' ? 'Mở lại chưa nộp' : 'Đánh dấu đã nộp'}
                         </button>
                       )}
                       <button
                         type="button"
-                        className="tax-link-btn"
-                        onClick={() => void onExportExcel(q.year, q.quarter)}
+                        disabled={isBusy}
+                        className="tax-btn tax-btn--sm tax-btn--secondary"
+                        onClick={() => void onExportExcel(summary.year)}
                       >
-                        Excel quý
+                        Xuất Excel
                       </button>
                     </div>
                   </td>
                 </tr>
-              ))}
+              )}
+
+              {(isGroup2 || showGroup1Quarters) &&
+                summary.quarters.map((q) => (
+                  <tr key={q.quarter}>
+                    <td>
+                      <div className="tax-fw-600">{q.quarterLabel}</div>
+                      {isGroup2 && <div className="tax-sub-reason">Mẫu {summary.declarationFormCode}</div>}
+                    </td>
+                    <td className="num">
+                      <div className="tax-fw-600">{formatMoney(q.totalRevenue)}</div>
+                      {(q.offPosTaxableRevenue > 0 || q.adjustmentNetDelta !== 0) && (
+                        <div className="tax-sub-reason">
+                          POS: {formatMoney(q.posNetRevenue)}
+                          {q.offPosTaxableRevenue > 0 ? ` · Ngoài POS: ${formatMoney(q.offPosTaxableRevenue)}` : ''}
+                          {q.adjustmentNetDelta !== 0 ? ` · Điều chỉnh: ${formatMoney(q.adjustmentNetDelta)}` : ''}
+                        </div>
+                      )}
+                    </td>
+                    <td className="num tax-fw-600">{formatMoney(q.vatAmount)}</td>
+                    <td className="num tax-fw-600">{formatMoney(q.pitAmount)}</td>
+                    <td className="num tax-fw-700 tax-text-teal">{formatMoney(q.totalTaxAmount)}</td>
+                    <td>{formatDate(q.filingDeadlineLocal)}</td>
+                    <td>{renderStatusPill(q.filingStatus, q.isOverdue)}</td>
+                    <td>
+                      <div className="tax-inline-actions">
+                        {canManageTax && isGroup2 && (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            className={`tax-btn tax-btn--sm ${
+                              q.filingStatus === 'Submitted' ? 'tax-btn--secondary' : 'tax-btn--primary'
+                            }`}
+                            onClick={() =>
+                              void onToggleFiling(
+                                q.year,
+                                q.quarter,
+                                q.filingStatus === 'Submitted' ? 'Unsubmitted' : 'Submitted',
+                              )
+                            }
+                          >
+                            {q.filingStatus === 'Submitted' ? 'Mở lại chưa nộp' : 'Đánh dấu đã nộp'}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          className="tax-btn tax-btn--sm tax-btn--secondary"
+                          onClick={() => void onExportExcel(q.year, q.quarter)}
+                        >
+                          Excel quý
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
             </tbody>
           </table>
         </div>
       </div>
 
-      {/* Phân bổ tham khảo theo chi nhánh bán hàng */}
+      {/* 3. Phân bổ doanh thu theo chi nhánh (6 cột gọn) */}
       <div className="tax-card-panel">
         <div className="tax-section-header">
-          <div>
-            <h3>
-              <Building2 size={16} style={{ verticalAlign: 'middle', marginRight: 6 }} />
-              Phân bổ doanh thu theo chi nhánh hoạt động
-            </h3>
-            <p>Kê khai hợp nhất dưới 1 mã số thuế duy nhất của hộ kinh doanh.</p>
+          <div className="tax-section-title-inline">
+            <Building2 size={16} className="tax-text-teal" />
+            <h3>Phân bổ theo chi nhánh hoạt động</h3>
           </div>
         </div>
         <div className="tax-table-scroll">
@@ -286,14 +314,13 @@ export const TaxDeclarationTab: FC<TaxDeclarationTabProps> = ({
                 <th className="num">Chịu GTGT 1%</th>
                 <th className="num">Không chịu GTGT</th>
                 <th className="num">Tổng doanh thu</th>
-                <th className="num">Ước tính GTGT</th>
-                <th className="num">Ước tính TNCN</th>
+                <th className="num">Ước tính thuế</th>
               </tr>
             </thead>
             <tbody>
               {summary.branchBreakdowns.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="tax-empty-cell">
+                  <td colSpan={6} className="tax-empty-cell">
                     Chưa có doanh thu phát sinh trong năm {summary.year}.
                   </td>
                 </tr>
@@ -301,12 +328,13 @@ export const TaxDeclarationTab: FC<TaxDeclarationTabProps> = ({
                 summary.branchBreakdowns.map((b) => (
                   <tr key={b.branchId}>
                     <td>{b.branchCode || '—'}</td>
-                    <td className="fw-600">{b.branchName || '—'}</td>
+                    <td className="tax-fw-600">{b.branchName || '—'}</td>
                     <td className="num">{formatMoney(b.vatTaxableRevenue)}</td>
                     <td className="num">{formatMoney(b.vatNonTaxableRevenue)}</td>
-                    <td className="num fw-600">{formatMoney(b.totalRevenue)}</td>
-                    <td className="num">{formatMoney(b.estimatedVatAmount)}</td>
-                    <td className="num">{formatMoney(b.estimatedPitAmount)}</td>
+                    <td className="num tax-fw-600">{formatMoney(b.totalRevenue)}</td>
+                    <td className="num tax-fw-600">
+                      {formatMoney(b.estimatedVatAmount + b.estimatedPitAmount)}
+                    </td>
                   </tr>
                 ))
               )}
@@ -317,4 +345,3 @@ export const TaxDeclarationTab: FC<TaxDeclarationTabProps> = ({
     </div>
   );
 };
-

@@ -186,9 +186,7 @@ export const InternalTransferModal: FC<InternalTransferModalProps> = ({
     <div className="kv-modal-backdrop" role="dialog" aria-modal="true" aria-label="Chuyển quỹ nội bộ">
       <div className="kv-modal-dialog" style={{ maxWidth: 520 }}>
         <div className="kv-modal-header">
-          <div className="kv-modal-title-wrap">
-            <h2 className="kv-modal-title">Chuyển quỹ nội bộ</h2>
-          </div>
+          <h2 className="kv-modal-title">Chuyển quỹ nội bộ</h2>
           <button type="button" className="kv-modal-close" onClick={onClose} aria-label="Đóng">
             <X size={18} />
           </button>

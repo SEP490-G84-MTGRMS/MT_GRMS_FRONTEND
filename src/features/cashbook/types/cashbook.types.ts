@@ -51,7 +51,7 @@ export interface CashAccount {
 }
 
 /**
- * Một dòng bút toán Sổ quỹ hiển thị trên bảng và modal chi tiết / in phiếu
+ * Một dòng bút toán Sổ quỹ hiển thị trên bảng và modal chi tiết
  * (ánh xạ từ CashbookEntryResponse của Backend).
  */
 export interface LedgerTransaction {
@@ -75,7 +75,7 @@ export interface LedgerTransaction {
   isTaxApplicable: boolean;
   operationId?: string | null;
   shiftId?: string | null;
-  /** Tên người lập phiếu do Backend tra từ bảng Users (hoặc "Hệ thống"). */
+  /** Tên người lập phiếu do Backend tra từ bảng Users (trả rỗng nếu hệ thống tự sinh). */
   createdBy: string;
   createdAt: string;
 

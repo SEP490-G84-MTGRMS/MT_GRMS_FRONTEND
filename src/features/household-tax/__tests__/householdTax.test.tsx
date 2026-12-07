@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { HouseholdTaxPage } from '../pages/HouseholdTaxPage';
 import { householdTaxApi } from '../api/householdTaxApi';
+import { financeHttpClient } from '../../../api/financeHttpClient';
 import { useAuthStore } from '../../../stores/useAuthStore';
 import type {
   EInvoiceDto,
@@ -68,8 +69,6 @@ function buildMockSummary(
     pitTaxableRevenue: 200_000_000,
     totalPitAmount: 1_000_000,
     totalTaxAmount: 13_000_000,
-    totalTaxPaidFromCashbook: 5_000_000,
-    estimatedRemainingTax: 8_000_000,
     annualFiling: {
       year: 2026,
       quarter: 0,
@@ -138,7 +137,7 @@ afterEach(() => {
 });
 
 describe('HouseholdTaxPage (Thuế Hộ kinh doanh tối giản & HĐĐT SePay)', () => {
-  it('hiển thị đúng Nhóm 2, thẻ đối chiếu thực nộp Sổ quỹ (2A), không có S3a-HKD và cho phép đánh dấu đã nộp quý', async () => {
+  it('hiển thị đúng Nhóm 2, không có S3a-HKD hay thẻ thực nộp Sổ quỹ (Q6-C) và cho phép đánh dấu đã nộp quý', async () => {
     vi.spyOn(householdTaxApi, 'getProfile').mockResolvedValue(buildMockProfile());
     vi.spyOn(householdTaxApi, 'getSummary').mockResolvedValue(buildMockSummary());
     const updateFilingSpy = vi
@@ -156,9 +155,10 @@ describe('HouseholdTaxPage (Thuế Hộ kinh doanh tối giản & HĐĐT SePay)'
     renderTaxPage();
 
     await screen.findByText('Nhóm 2 — Kê khai %');
-    expect(screen.getByText('Đã thực nộp thuế (từ Sổ quỹ)')).toBeInTheDocument();
-    expect(screen.getByText(/5\.000\.000/)).toBeInTheDocument();
-    expect(screen.getByText(/8\.000\.000/)).toBeInTheDocument();
+    expect(screen.getByText('Tổng thuế phải nộp')).toBeInTheDocument();
+    expect(screen.getAllByText(/13\.000\.000/).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Đã thực nộp thuế/i)).toBeNull();
+    expect(screen.queryByText(/Còn phải nộp/i)).toBeNull();
     expect(screen.queryByText(/S3a/i)).toBeNull();
 
     const markBtn = screen.getByRole('button', { name: 'Đánh dấu đã nộp' });
@@ -232,7 +232,7 @@ describe('HouseholdTaxPage (Thuế Hộ kinh doanh tối giản & HĐĐT SePay)'
     renderTaxPage();
     await screen.findByText('Nhóm 2 — Kê khai %');
 
-    fireEvent.click(screen.getByRole('button', { name: /Sổ doanh thu \(S2a-HKD\)/i }));
+    fireEvent.click(screen.getByRole('tab', { name: /Sổ doanh thu \(S2a-HKD\)/i }));
 
     await screen.findByText('POS-001');
     expect(screen.getByText('POS-002')).toBeInTheDocument();
@@ -343,7 +343,7 @@ describe('HouseholdTaxPage (Thuế Hộ kinh doanh tối giản & HĐĐT SePay)'
     renderTaxPage();
     await screen.findByText('Nhóm 2 — Kê khai %');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Hóa đơn điện tử' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Hóa đơn điện tử' }));
 
     await screen.findByText('REF-001');
     expect(
@@ -431,7 +431,7 @@ describe('HouseholdTaxPage (Thuế Hộ kinh doanh tối giản & HĐĐT SePay)'
 
     renderTaxPage();
     await screen.findByText('Nhóm 2 — Kê khai %');
-    fireEvent.click(screen.getByRole('button', { name: 'Hóa đơn điện tử' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Hóa đơn điện tử' }));
     await screen.findByText('REF-OK-1');
 
     const keywordInput = screen.getByPlaceholderText(/Tìm theo mã tham chiếu/i);
@@ -451,5 +451,186 @@ describe('HouseholdTaxPage (Thuế Hộ kinh doanh tối giản & HĐĐT SePay)'
         }),
       );
     });
+  });
+
+  it('hiển thị gọn đúng 1 dòng kỳ kê khai Cả năm cho Nhóm 1 (<= 1 tỷ) và cho phép bung đối chiếu 4 quý', async () => {
+    vi.spyOn(householdTaxApi, 'getProfile').mockResolvedValue(buildMockProfile());
+    vi.spyOn(householdTaxApi, 'getSummary').mockResolvedValue(
+      buildMockSummary({
+        householdGroup: 'Group1_Exempt',
+        householdGroupLabel: 'Nhóm 1: Doanh thu từ 1 tỷ/năm trở xuống — Miễn thuế GTGT và TNCN',
+        declarationFormCode: '01/TKN-CNKD',
+        accountingBookCode: 'S1a-HKD',
+        consolidatedAnnualRevenue: 350_000_000,
+        posNetRevenue: 300_000_000,
+        offPosTaxableRevenue: 50_000_000,
+        totalVatAmount: 0,
+        totalPitAmount: 0,
+        totalTaxAmount: 0,
+      }),
+    );
+
+    renderTaxPage();
+
+    await screen.findByText('Nhóm 1 — Miễn thuế');
+    expect(screen.getByText('Cả năm 2026')).toBeInTheDocument();
+    expect(screen.getByText('Mẫu 01/TKN-CNKD')).toBeInTheDocument();
+    expect(screen.queryByText('Quý 1/2026')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /Xem đối chiếu 4 quý/i }));
+    expect(screen.getByText('Quý 1/2026')).toBeInTheDocument();
+  });
+
+  it('cho phép nhập Mã số thuế trực tiếp trong TaxProfileModal khi bấm Cập nhật ngay và giữ giá trị mới khi mở lại', async () => {
+    const updatedProfile = buildMockProfile({ taxCode: '0109887766', isProfileComplete: true, missingFields: [] });
+    vi.spyOn(householdTaxApi, 'getProfile')
+      .mockResolvedValueOnce(
+        buildMockProfile({
+          taxCode: '',
+          isProfileComplete: false,
+          missingFields: ['Mã số thuế'],
+        }),
+      )
+      .mockResolvedValue(updatedProfile);
+    vi.spyOn(householdTaxApi, 'getSummary').mockResolvedValue(buildMockSummary());
+    const updateProfileSpy = vi
+      .spyOn(householdTaxApi, 'updateProfile')
+      .mockResolvedValue(updatedProfile);
+
+    renderTaxPage();
+    await screen.findByText(/Hồ sơ khai thuế còn thiếu/i);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cập nhật ngay' }));
+    const taxCodeInput = await screen.findByLabelText(/Mã số thuế \(MST \/ CCCD\)/i);
+    fireEvent.change(taxCodeInput, { target: { value: '0109887766' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu hồ sơ thuế' }));
+
+    await waitFor(() => {
+      expect(updateProfileSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          taxCode: '0109887766',
+        }),
+      );
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(screen.queryByText(/Hồ sơ khai thuế còn thiếu/i)).toBeNull();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hồ sơ thuế' }));
+    const reopenedInput = (await screen.findByLabelText(/Mã số thuế \(MST \/ CCCD\)/i)) as HTMLInputElement;
+    expect(reopenedInput.value).toBe('0109887766');
+  });
+
+  it('hiển thị banner lỗi trung thực với nút Thử lại khi API tổng hợp thuế thất bại và phục hồi khi bấm Thử lại', async () => {
+    vi.spyOn(householdTaxApi, 'getProfile').mockResolvedValue(buildMockProfile());
+    const getSummarySpy = vi
+      .spyOn(householdTaxApi, 'getSummary')
+      .mockRejectedValueOnce(new Error('Mất kết nối máy chủ tạm thời'))
+      .mockResolvedValueOnce(buildMockSummary());
+
+    renderTaxPage();
+
+    const retryBtn = await screen.findByRole('button', { name: 'Thử lại' });
+    expect(document.querySelector('.tax-error-banner')).not.toBeNull();
+
+    fireEvent.click(retryBtn);
+
+    await screen.findByText('Nhóm 2 — Kê khai %');
+    expect(getSummarySpy).toHaveBeenCalledTimes(2);
+    expect(document.querySelector('.tax-error-banner')).toBeNull();
+  });
+
+  it('mở ConfirmModal xác nhận trước khi xóa bản nháp hóa đơn điện tử', async () => {
+    vi.spyOn(householdTaxApi, 'getProfile').mockResolvedValue(buildMockProfile());
+    vi.spyOn(householdTaxApi, 'getSummary').mockResolvedValue(buildMockSummary());
+    const draftRow: EInvoiceDto = {
+      id: 'inv-draft-1',
+      branchId: 'br-1',
+      branchName: 'Chi nhánh chính',
+      orderId: 'ord-draft-1',
+      orderCode: 'POS-DRAFT-1',
+      originalInvoiceId: null,
+      originalReferenceCode: null,
+      referenceCode: 'REF-DRAFT-1',
+      invoiceSymbol: '2C26MMT',
+      invoiceNumber: null,
+      invoiceDate: '2026-03-16',
+      nature: 'Original',
+      adjustmentType: null,
+      amount: 120_000,
+      vatTaxable: true,
+      paymentMethod: 'TM',
+      buyerType: 'Personal',
+      buyerName: 'Khách lẻ',
+      buyerLegalName: null,
+      buyerTaxCode: null,
+      buyerNationalId: null,
+      buyerAddress: null,
+      buyerEmail: null,
+      buyerPhone: null,
+      buyerCode: null,
+      adjustmentReason: null,
+      submissionStatus: 'Unsubmitted',
+      submittedAtUtc: null,
+      createdAt: '2026-03-16T10:00:00Z',
+      isValidForSePay: true,
+      validationErrors: [],
+    };
+    vi.spyOn(householdTaxApi, 'getEInvoicePage').mockResolvedValue({
+      page: 1,
+      pageSize: 50,
+      totalItems: 1,
+      items: [draftRow],
+    });
+    const deleteSpy = vi.spyOn(householdTaxApi, 'deleteDraftEInvoice').mockResolvedValue(undefined);
+
+    renderTaxPage();
+    await screen.findByText('Nhóm 2 — Kê khai %');
+    fireEvent.click(screen.getByRole('tab', { name: 'Hóa đơn điện tử' }));
+    await screen.findByText('REF-DRAFT-1');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Xóa' }));
+
+    expect(deleteSpy).not.toHaveBeenCalled();
+    expect(await screen.findByText('Xóa bản nháp hóa đơn điện tử')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Xóa bản nháp' }));
+
+    await waitFor(() => {
+      expect(deleteSpy).toHaveBeenCalledWith('inv-draft-1');
+    });
+  });
+
+  it('giải mã ProblemDetails JSON bên trong Blob lỗi 422 từ financeHttpClient', async () => {
+    const originalAdapter = financeHttpClient.defaults.adapter;
+    const errorBlob = new Blob(
+      [JSON.stringify({ errorCode: 'ORDER_HAS_EINVOICE', detail: 'Đơn hàng đã có hóa đơn' })],
+      { type: 'application/problem+json' },
+    );
+
+    financeHttpClient.defaults.adapter = async (config) => {
+      const error = Object.assign(new Error('Request failed with status code 422'), {
+        config,
+        isAxiosError: true,
+        response: {
+          status: 422,
+          statusText: 'Unprocessable Entity',
+          headers: {},
+          config,
+          data: errorBlob,
+        },
+      });
+      throw error;
+    };
+
+    try {
+      await expect(householdTaxApi.exportTaxExcel(2026)).rejects.toThrow(
+        'Đơn hàng đã có hóa đơn',
+      );
+    } finally {
+      financeHttpClient.defaults.adapter = originalAdapter;
+    }
   });
 });
