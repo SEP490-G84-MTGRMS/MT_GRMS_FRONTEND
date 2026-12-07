@@ -179,8 +179,7 @@ export const StocktakeDetailPage: FC<{ defaultRole?: 'store_owner' | 'employee' 
               </h1>
             </div>
             <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
-              Chi nhánh: <b>{detail.branchName}</b> · Ngày tạo:{' '}
-              {new Date(detail.createdAt).toLocaleString('vi-VN')}
+              Ngày tạo: {new Date(detail.createdAt).toLocaleString('vi-VN')}
             </div>
           </div>
         </div>

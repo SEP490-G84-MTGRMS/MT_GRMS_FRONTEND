@@ -310,23 +310,24 @@ export const BranchManagementTab: FC<BranchManagementTabProps> = ({
             <thead>
               <tr style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #cbd5e1' }}>
                 <th className="so-list-th" style={{ width: 52, textAlign: 'center', position: 'sticky', top: 0, zIndex: 10 }}>#</th>
-                <th className="so-list-th" style={{ width: 150, position: 'sticky', top: 0, zIndex: 10 }}>Mã chi nhánh</th>
-                <th className="so-list-th" style={{ position: 'sticky', top: 0, zIndex: 10 }}>Tên & Địa chỉ chi nhánh</th>
-                <th className="so-list-th" style={{ width: 160, position: 'sticky', top: 0, zIndex: 10 }}>Hotline</th>
-                <th className="so-list-th" style={{ width: 145, textAlign: 'center', position: 'sticky', top: 0, zIndex: 10 }}>Trạng thái</th>
-                <th className="so-list-th" style={{ width: 130, textAlign: 'center', position: 'sticky', top: 0, zIndex: 10 }}>Thao tác</th>
+                <th className="so-list-th" style={{ width: 140, position: 'sticky', top: 0, zIndex: 10 }}>Mã chi nhánh</th>
+                <th className="so-list-th" style={{ position: 'sticky', top: 0, zIndex: 10 }}>Tên chi nhánh</th>
+                <th className="so-list-th" style={{ position: 'sticky', top: 0, zIndex: 10 }}>Địa chỉ</th>
+                <th className="so-list-th" style={{ width: 150, position: 'sticky', top: 0, zIndex: 10 }}>Hotline</th>
+                <th className="so-list-th" style={{ width: 140, textAlign: 'center', position: 'sticky', top: 0, zIndex: 10 }}>Trạng thái</th>
+                <th className="so-list-th" style={{ width: 120, textAlign: 'center', position: 'sticky', top: 0, zIndex: 10 }}>Thao tác</th>
               </tr>
             </thead>
             <tbody>
               {isLoading ? (
                 <tr>
-                  <td colSpan={6} style={{ padding: '40px 20px', textAlign: 'center', color: '#94A3B8' }}>
+                  <td colSpan={7} style={{ padding: '40px 20px', textAlign: 'center', color: '#94A3B8' }}>
                     Đang tải danh sách chi nhánh...
                   </td>
                 </tr>
               ) : branches.length === 0 ? (
                 <tr>
-                  <td colSpan={6} style={{ padding: '48px 20px', textAlign: 'center', color: '#64748B' }}>
+                  <td colSpan={7} style={{ padding: '48px 20px', textAlign: 'center', color: '#64748B' }}>
                     <Building2 size={36} color="#CBD5E1" style={{ margin: '0 auto 12px auto' }} />
                     <div style={{ fontWeight: 600, fontSize: 15, color: '#334155' }}>Chưa có chi nhánh nào</div>
                     <div style={{ fontSize: 13, color: '#94A3B8', marginTop: 4 }}>
@@ -369,7 +370,7 @@ export const BranchManagementTab: FC<BranchManagementTabProps> = ({
                         </span>
                       </td>
 
-                      {/* Tên & Địa chỉ */}
+                      {/* Tên chi nhánh */}
                       <td className="so-list-td" style={{ whiteSpace: 'normal' }}>
                         <div
                           style={{
@@ -378,6 +379,7 @@ export const BranchManagementTab: FC<BranchManagementTabProps> = ({
                             fontSize: 13,
                             display: 'flex',
                             alignItems: 'center',
+                            flexWrap: 'wrap',
                             gap: 6,
                           }}
                         >
@@ -391,26 +393,25 @@ export const BranchManagementTab: FC<BranchManagementTabProps> = ({
                                 backgroundColor: '#FEF3C7',
                                 border: '1px solid #FDE68A',
                                 padding: '1px 7px',
-                                borderRadius: 9999,
+                                borderRadius: 6,
                               }}
                             >
                               Trụ sở chính
                             </span>
                           )}
                         </div>
-                        <div
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: 4,
-                            fontSize: 12,
-                            color: '#64748B',
-                            marginTop: 2,
-                          }}
-                        >
-                          <MapPin size={12} color="#94A3B8" style={{ flexShrink: 0 }} />
-                          <span>{b.address || 'Chưa cập nhật địa chỉ'}</span>
-                        </div>
+                      </td>
+
+                      {/* Địa chỉ */}
+                      <td className="so-list-td" style={{ whiteSpace: 'normal', color: '#475569' }}>
+                        {b.address ? (
+                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12.5 }}>
+                            <MapPin size={12.5} color="#94A3B8" style={{ flexShrink: 0 }} />
+                            <span>{b.address}</span>
+                          </div>
+                        ) : (
+                          <span style={{ color: '#94A3B8', fontStyle: 'italic' }}>Chưa cập nhật địa chỉ</span>
+                        )}
                       </td>
 
                       {/* Hotline */}

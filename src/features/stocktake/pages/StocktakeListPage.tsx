@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { useBranchScope } from '../../../hooks/useBranchScope';
 import { AdminToast, type ToastState } from '../../admin/components';
-import { TablePagination } from '../../../components/common';
+import { SelectDropdown, TablePagination } from '../../../components/common';
 import { stocktakeApi } from '../api/stocktakeApi';
 import type {
   StocktakeListItem,
@@ -334,6 +334,7 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
           <button
             type="button"
             className="po-btn po-btn-secondary"
+            style={{ borderRadius: 8 }}
             onClick={() => navigate(batchPath)}
             title="Xem danh sách tồn kho & lô hàng"
           >
@@ -343,6 +344,7 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
           <button
             type="button"
             className="po-btn po-btn-primary"
+            style={{ borderRadius: 8 }}
             onClick={() => navigate(`${basePath}/create`)}
           >
             <Plus size={14} />
@@ -435,27 +437,19 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
               >
                 Trạng thái:
               </label>
-              <select
-                id="stocktake-status"
-                className={`so-list-filter-select ${draft.status ? 'so-list-filter-select--active' : ''}`}
-                value={draft.status}
-                onChange={(e) => {
-                  const nextStatus = e.target.value as '' | StocktakeStatus;
-                  setDraft((prev) => ({ ...prev, status: nextStatus, pageIndex: 1 }));
-                }}
-                style={{
-                  flex: 1,
-                  minWidth: 0,
-                  height: 32,
-                  cursor: 'pointer',
-                }}
-              >
-                {STATUS_OPTIONS.map((opt) => (
-                  <option key={opt.value || 'ALL'} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <SelectDropdown
+                  id="stocktake-status"
+                  ariaLabel="Trạng thái phiếu kiểm kê"
+                  value={draft.status}
+                  options={STATUS_OPTIONS}
+                  fullWidth
+                  onChange={(value) => {
+                    const nextStatus = value as '' | StocktakeStatus;
+                    setDraft((prev) => ({ ...prev, status: nextStatus, pageIndex: 1 }));
+                  }}
+                />
+              </div>
             </div>
 
             <div
@@ -617,6 +611,7 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
                   marginTop: 4,
                   height: 36,
                   padding: '0 16px',
+                  borderRadius: 8,
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: 6,

@@ -22,7 +22,7 @@ const makeProduct = (overrides: Partial<Product> = {}): Product => ({
 });
 
 describe('Product unit select, price=0, and initial lot expiry validation', () => {
-  it('MasterProductTable hiển thị text tĩnh khi chỉ có 1 ĐVT và chỉ hiện select khi có từ 2 ĐVT trở lên', () => {
+  it('MasterProductTable bỏ cột #, hiển thị text tĩnh khi có 1 ĐVT và dùng SelectDropdown cho nhiều ĐVT & trạng thái', () => {
     const singleUnitProduct = makeProduct({
       id: 'p-1',
       productName: 'Sữa tươi 1 lít',
@@ -38,21 +38,36 @@ describe('Product unit select, price=0, and initial lot expiry validation', () =
         { id: 'u-1', unitName: 'Thùng', conversionRate: 24, price: 200000, barcode: '', productCode: 'SP-002' },
       ],
     });
+    const onChangeStatus = vi.fn();
 
     render(
       <MasterProductTable
         products={[singleUnitProduct, multiUnitProduct]}
-        totalItems={2}
+        totalCount={2}
         pageIndex={1}
         pageSize={20}
+        userRole="StoreOwner"
         onPageChange={vi.fn()}
         onPageSizeChange={vi.fn()}
+        onEdit={vi.fn()}
+        onChangeStatus={onChangeStatus}
+        onOpenCreate={vi.fn()}
       />
     );
 
+    expect(screen.queryByRole('columnheader', { name: '#' })).not.toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: 'Đơn vị tính Sữa tươi 1 lít' })).not.toBeInTheDocument();
     expect(screen.getByText('Hộp')).toBeInTheDocument();
-    expect(screen.getByRole('combobox', { name: 'Đơn vị tính Nước ngọt' })).toBeInTheDocument();
+
+    const unitCombobox = screen.getByRole('combobox', { name: 'Đơn vị tính Nước ngọt' });
+    fireEvent.click(unitCombobox);
+    fireEvent.click(screen.getByRole('option', { name: 'Thùng' }));
+    expect(unitCombobox).toHaveTextContent('Thùng');
+
+    const statusCombobox = screen.getByRole('combobox', { name: 'Trạng thái Sữa tươi 1 lít' });
+    fireEvent.click(statusCombobox);
+    fireEvent.click(screen.getByRole('option', { name: 'Ngừng KD' }));
+    expect(onChangeStatus).toHaveBeenCalledWith(singleUnitProduct, 'Discontinued');
   });
 
   it('ProductFormModal mở date picker khi click, chặn HSD < hiện tại, chặn trùng HSD và cho phép giá bán = 0', async () => {
