@@ -30,16 +30,19 @@ export const GrnFormFooter: FC<GrnFormFooterProps> = ({
   return (
     <div
       style={{
-        flexShrink: 0,
+        flex: 1,
+        minHeight: 0,
         display: 'flex',
         flexDirection: 'column',
-        gap: 8,
+        gap: 10,
         boxSizing: 'border-box',
       }}
     >
       {/* Ghi chú */}
       <div
         style={{
+          flex: 1,
+          minHeight: 120,
           padding: '10px 14px',
           border: '1px solid #e2e8f0',
           borderRadius: 10,
@@ -47,7 +50,8 @@ export const GrnFormFooter: FC<GrnFormFooterProps> = ({
           boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)',
           display: 'flex',
           flexDirection: 'column',
-          gap: 4,
+          gap: 6,
+          boxSizing: 'border-box',
         }}
       >
         <span
@@ -57,6 +61,7 @@ export const GrnFormFooter: FC<GrnFormFooterProps> = ({
             color: '#475569',
             textTransform: 'uppercase',
             letterSpacing: 0.3,
+            flexShrink: 0,
           }}
         >
           Ghi chú phiếu nhập
@@ -66,11 +71,12 @@ export const GrnFormFooter: FC<GrnFormFooterProps> = ({
           onChange={(e) => onNotesChange(e.target.value)}
           disabled={readOnly}
           placeholder="Tình trạng giao hàng, thỏa thuận chiết khấu, ghi chú NCC..."
-          rows={2}
+          rows={4}
           style={{
             width: '100%',
-            minHeight: 46,
-            padding: '6px 9px',
+            flex: 1,
+            minHeight: 88,
+            padding: '8px 10px',
             borderRadius: 6,
             border: '1px solid #cbd5e1',
             fontSize: 12,
@@ -79,7 +85,7 @@ export const GrnFormFooter: FC<GrnFormFooterProps> = ({
             boxSizing: 'border-box',
             outline: 'none',
             resize: 'vertical',
-            lineHeight: 1.4,
+            lineHeight: 1.45,
           }}
         />
       </div>
@@ -87,6 +93,7 @@ export const GrnFormFooter: FC<GrnFormFooterProps> = ({
       {/* Tóm tắt thanh toán & Hành động */}
       <div
         style={{
+          flexShrink: 0,
           padding: '10px 14px',
           border: '1px solid #e2e8f0',
           borderRadius: 10,
