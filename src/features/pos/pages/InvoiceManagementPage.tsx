@@ -123,6 +123,8 @@ const buildInvoiceReceiptData = (
               (invoice.pointsDiscountAmount || 0)
           )
         );
+  const pointsAdjustmentMatch = invoice.note?.match(/\[ĐIỂM ĐIỀU CHỈNH:\s*([^\]]+)\]/i);
+  const pointsAdjustmentLabel = pointsAdjustmentMatch?.[1]?.trim() || undefined;
   return {
     storeName: tenantName || resolvedBranchName || 'SIÊU THỊ THỰC PHẨM',
     storeAddress: branch.address || '',
@@ -155,6 +157,7 @@ const buildInvoiceReceiptData = (
     appliedPromotionSummary: invoice.appliedPromotionSummary || undefined,
     pointsDiscountAmount: invoice.pointsDiscountAmount || 0,
     pointsRedeemed: invoice.pointsRedeemed || undefined,
+    pointsAdjustmentLabel,
     finalAmount: invoice.finalPaidAmount + (invoice.debtAmount || 0),
     paymentMethodText: isPartialCredit ? 'Ghi nợ · Trả trước một phần' : invoice.paymentMethodLabel || 'Tiền mặt',
     paymentSplits:

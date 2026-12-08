@@ -1745,7 +1745,7 @@ export const PosCheckoutPage: FC = () => {
 
   const redemptionRatePoints = loyaltyConfig?.redemptionRatePoints || 1;
   const redemptionRateAmount = loyaltyConfig?.redemptionRateAmount || 1000;
-  const minPointsRequired = loyaltyConfig?.minRedemptionPoints || 20;
+  const minPointsRequired = loyaltyConfig?.minRedemptionPoints ?? 20;
   const maxRedemptionPercent = loyaltyConfig?.maxRedemptionPercent && loyaltyConfig.maxRedemptionPercent > 0
     ? Math.min(100, loyaltyConfig.maxRedemptionPercent)
     : 50;
@@ -1821,14 +1821,6 @@ export const PosCheckoutPage: FC = () => {
 
       promotionApi
         .evaluateCart(payload)
-        .catch(async () => {
-          // Fallback an toàn nếu backend đang chạy phiên bản cũ chưa map thuộc tính unit
-          const fallbackPayload = {
-            ...payload,
-            items: payload.items.map(({ unit: _unit, ...rest }) => rest),
-          };
-          return promotionApi.evaluateCart(fallbackPayload);
-        })
         .then((res) => {
           if (cancelled || !res) return;
           setAppliedPromotionId(res.appliedPromotionId || undefined);
@@ -1872,7 +1864,7 @@ export const PosCheckoutPage: FC = () => {
         currentTab.couponCode.trim(),
         totalItemAmount,
         currentTab.customer?.id,
-        orderDiscountAmount > 0
+        orderDiscountAmount > 0 || effectiveGiftItems.length > 0
       );
       if (res?.isValid) {
         setVoucherDiscount(res.discountAmount);
@@ -1955,7 +1947,7 @@ export const PosCheckoutPage: FC = () => {
       ];
 
     const earnedPoints =
-      isLoyaltyEnabled && !isWalkInCustomer && currentTab.customer && currentTab.paymentMethod !== 'debt'
+      isLoyaltyEnabled && !isWalkInCustomer && currentTab.customer
         ? Math.floor(resolvedFinalAmount / (loyaltyConfig?.earningRateAmount || 10000)) *
         (loyaltyConfig?.earningPoints || 1)
         : 0;
@@ -2069,7 +2061,7 @@ export const PosCheckoutPage: FC = () => {
       discountAmount: 0,
       productName: g.productName,
       unitId: undefined,
-      unitName: 'Cái',
+      unitName: g.unitName || 'Cái',
       isGift: true,
       promotionId: g.promotionId || null,
     }));
@@ -2405,8 +2397,6 @@ export const PosCheckoutPage: FC = () => {
       const isDebt = currentTab.paymentMethod === 'debt';
       const isBank = currentTab.paymentMethod === 'vietqr';
       const splitSummary = isMixed ? getSplitSummary(finalAmount) : null;
-      const paymentMethod = isMixed ? 'MIXED' : isDebt ? 'CREDIT' : isBank ? 'BANK' : 'CASH';
-      const isOwnerAttachingToShift = isStoreOwner && ownerShiftMode === 'attach' && Boolean(currentShift?.id);
 
       let backendOrder: Awaited<ReturnType<typeof posOrderApi.createOrder>>;
       if ((isBank || (isMixed && (splitSummary?.bankAmount ?? 0) > 0)) && pendingPaymentOrder) {
@@ -2474,23 +2464,6 @@ export const PosCheckoutPage: FC = () => {
         showToast(`Đã thanh toán đơn ${receipt.orderCode}. Lưu ý: ${backendOrder.giftStockWarning}`, 'info');
       } else {
         showToast(`Đã thanh toán thành công đơn hàng ${receipt.orderCode}!`);
-      }
-
-      // Lưu đơn vào danh sách ca làm việc để tổng hợp doanh thu chốt ca
-      if ((!isStoreOwner || isOwnerAttachingToShift) && currentShift?.id) {
-        try {
-          const shiftKey = `mtgrms_shift_orders_${currentShift.id}`;
-          const currentList = JSON.parse(localStorage.getItem(shiftKey) || '[]');
-          currentList.push({
-            orderCode: receipt.orderCode,
-            finalAmount: receipt.finalAmount,
-            paymentMethod: paymentMethod,
-            createdAt: new Date().toISOString(),
-          });
-          localStorage.setItem(shiftKey, JSON.stringify(currentList));
-        } catch {
-          // Bỏ qua nếu bộ nhớ cục bộ trình duyệt bị đầy hoặc bị chặn
-        }
       }
 
       // Đồng bộ lại trạng thái ca và tiền lý thuyết

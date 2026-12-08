@@ -185,7 +185,7 @@ export function FinanceAccountsSettingsPage() {
     setForm({
       accountName: item.accountName,
       accountType: item.accountType,
-      branchId: item.branchId ?? branches[0]?.id ?? null,
+      branchId: item.accountType === 'Bank' ? (item.branchId ?? null) : (item.branchId ?? branches[0]?.id ?? null),
       bankCode: item.accountType === 'Bank' ? matchedBank?.code ?? normalizedCode : undefined,
       bankName:
         item.accountType === 'Bank'
@@ -274,7 +274,7 @@ export function FinanceAccountsSettingsPage() {
       await load();
 
       if (created.accountType !== 'Bank') {
-        notify(`Đã thêm két "${created.accountName}". Két cũ cùng loại của chi nhánh đã tự động tắt.`);
+        notify(`Đã thêm két "${created.accountName}" cho chi nhánh.`);
         return;
       }
 

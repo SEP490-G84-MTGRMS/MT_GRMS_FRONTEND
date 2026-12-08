@@ -23,10 +23,17 @@ export interface FinanceAccountItem {
   /** True nếu tài khoản ngân hàng đang là mặc định VietQR của chi nhánh/toàn hệ thống. */
   isDefaultForVietQr: boolean;
   sepayConnectionStatus: SepayConnectionStatus;
+  sepayLastVerifiedAtUtc?: string | null;
+  sepayLastError?: string | null;
   accountNumber?: string | null;
   /** True nếu tài khoản/két đã phát sinh giao dịch (khóa sửa định danh & khóa xóa). */
   hasTransactions?: boolean;
+  canEditIdentity?: boolean;
   canDelete?: boolean;
+  scope?: 'Branch' | 'Shared';
+  canRename?: boolean;
+  canToggleStatus?: boolean;
+  toggleStatusBlockedReason?: string | null;
 }
 
 /** Dữ liệu gửi lên khi tạo mới hoặc cập nhật tài khoản ngân hàng / két quỹ. */
@@ -73,6 +80,7 @@ interface SepayTransaction {
 interface SepayTransactionFilterParams {
   branchId?: string;
   financeAccountId?: string;
+  keyword?: string;
   page?: number;
   pageSize?: number;
 }
@@ -105,6 +113,7 @@ export const financeAccountsApi = {
         params: {
           branchId: params?.branchId || undefined,
           financeAccountId: params?.financeAccountId || undefined,
+          keyword: params?.keyword?.trim() || undefined,
           page: params?.page ?? 1,
           pageSize: params?.pageSize ?? 10,
         },

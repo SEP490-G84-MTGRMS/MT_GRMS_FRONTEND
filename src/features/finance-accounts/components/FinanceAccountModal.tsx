@@ -252,10 +252,10 @@ export const FinanceAccountModal: FC<FinanceAccountModalProps> = ({
               <label>
                 Chi nhánh
                 <select
-                  required
                   value={form.branchId ?? ''}
                   onChange={(e) => onChangeForm({ ...form, branchId: e.target.value || null })}
                 >
+                  <option value="">Toàn cửa hàng (dùng chung)</option>
                   {branches.map((b) => (
                     <option key={b.id} value={b.id}>
                       {b.name}

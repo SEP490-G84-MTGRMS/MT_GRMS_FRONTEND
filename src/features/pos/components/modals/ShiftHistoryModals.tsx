@@ -62,8 +62,10 @@ export const ShiftDetailModal: FC<{
 }> = ({ shift, canApprove, onClose, onApprove }) => {
   const status = getShiftStatus(shift);
   const cashiers = dedupeParticipants(shift.participants).map((p) => p.fullName || p.userName || 'Thu ngân');
+  const cashRefunds = shift.totalCashRefunds ?? 0;
   const cashSales =
-    shift.totalCashSales ?? Math.max(0, shift.expectedCash - shift.openingFloat - shift.totalCashIn + shift.totalCashOut);
+    shift.totalCashSales ??
+    Math.max(0, shift.expectedCash - shift.openingFloat - shift.totalCashIn + shift.totalCashOut + cashRefunds);
   const unclosed = shift.status === 'Open' || shift.status === 1 || shift.actualCashCounted == null;
   const diff = shift.discrepancy ?? 0;
   const { main, dispute } = splitNotes(shift.notes);
@@ -126,6 +128,14 @@ export const ShiftDetailModal: FC<{
                   <span className="shift-muted">Chi / rút khỏi két (-)</span>
                   <span className="shift-num">-{formatVnd(shift.totalCashOut)}</span>
                 </div>
+                {cashRefunds > 0 && (
+                  <div className="shift-ledger-row">
+                    <span className="shift-muted">
+                      Hoàn tiền mặt (-){shift.returnOrdersCount ? ` (${shift.returnOrdersCount} lượt)` : ''}
+                    </span>
+                    <span className="shift-num shift-minus">-{formatVnd(cashRefunds)}</span>
+                  </div>
+                )}
               </div>
 
               <div className="shift-reconcile-col">
@@ -153,12 +163,6 @@ export const ShiftDetailModal: FC<{
             <div><small>Nộp két an toàn / Chủ</small><b className="shift-primary">{formatVnd(shift.droppedToSafeAmount ?? 0)}</b></div>
           </div>
 
-          {shift.discrepancyReason && (
-            <div className="shift-note shift-note--danger">
-              <b>Lý do giải trình chênh lệch</b>
-              {shift.discrepancyReason}
-            </div>
-          )}
           {dispute && (
             <div className="shift-note shift-note--danger">
               <b>Khiếu nại bàn giao</b>

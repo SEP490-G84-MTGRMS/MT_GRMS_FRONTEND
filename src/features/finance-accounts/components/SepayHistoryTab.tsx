@@ -40,7 +40,7 @@ export const SepayHistoryTab: FC<SepayHistoryTabProps> = ({
     setPage(1);
   }, [activeBranchId]);
 
-  /** Gọi API tải danh sách giao dịch chuyển khoản theo chi nhánh, tài khoản và trang hiện tại. */
+  /** Gọi API tải danh sách giao dịch chuyển khoản theo chi nhánh, tài khoản, từ khóa và trang hiện tại. */
   const fetchHistory = useCallback(async () => {
     setLoading(true);
     setError('');
@@ -48,6 +48,7 @@ export const SepayHistoryTab: FC<SepayHistoryTabProps> = ({
       const result = await financeAccountsApi.getSepayTransactions({
         branchId: activeBranchId || undefined,
         financeAccountId: historyAccountId || undefined,
+        keyword: searchTerm.trim() || undefined,
         page,
         pageSize,
       });
@@ -58,7 +59,7 @@ export const SepayHistoryTab: FC<SepayHistoryTabProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [activeBranchId, historyAccountId, page, pageSize]);
+  }, [activeBranchId, historyAccountId, searchTerm, page, pageSize]);
 
   useEffect(() => {
     void fetchHistory();
@@ -90,33 +91,21 @@ export const SepayHistoryTab: FC<SepayHistoryTabProps> = ({
     [groupedBankAccounts]
   );
 
-  // Lọc cục bộ trên trang hiện tại theo mã GD, mã đơn hàng, nội dung chuyển khoản, chi nhánh và tên TK
-  const filteredItems = useMemo(() => {
-    const items = transactionPage?.items ?? [];
-    const keyword = searchTerm.trim().toLowerCase();
-    if (!keyword) return items;
+  const { sort: txSort, handleSort: handleTxSort, sortedItems } = useTableSort(
+    transactionPage?.items ?? [],
+    {
+      transactionDate: (tx) => tx.transactionDate || '',
+      orderCode: (tx) => tx.orderCode || tx.bankTransactionId || '',
+      bankName: (tx) => tx.bankName || tx.gateway || '',
+      branchName: (tx) => tx.branchName || '',
+      amountIn: (tx) => tx.amountIn ?? 0,
+    }
+  );
 
-    return items.filter(
-      (tx) =>
-        (tx.bankTransactionId || '').toLowerCase().includes(keyword) ||
-        (tx.orderCode || '').toLowerCase().includes(keyword) ||
-        (tx.transactionContent || '').toLowerCase().includes(keyword) ||
-        (tx.branchName || '').toLowerCase().includes(keyword) ||
-        (tx.accountName || '').toLowerCase().includes(keyword)
-    );
-  }, [transactionPage, searchTerm]);
-
-  const { sort: txSort, handleSort: handleTxSort, sortedItems } = useTableSort(filteredItems, {
-    transactionDate: (tx) => tx.transactionDate || '',
-    orderCode: (tx) => tx.orderCode || tx.bankTransactionId || '',
-    bankName: (tx) => tx.bankName || tx.gateway || '',
-    branchName: (tx) => tx.branchName || '',
-    amountIn: (tx) => tx.amountIn ?? 0,
-  });
-
-  /** Áp dụng từ khóa tìm kiếm (lọc trực tiếp trên trang hiện tại, không gọi lặp API). */
+  /** Áp dụng từ khóa tìm kiếm trên toàn bộ lịch sử (truy vấn SQL phía server từ trang 1). */
   const applySearch = () => {
-    setSearchTerm(draftSearchTerm);
+    setPage(1);
+    setSearchTerm(draftSearchTerm.trim());
   };
 
   /** Đặt lại toàn bộ bộ lọc lịch sử chuyển khoản về mặc định. */
@@ -336,7 +325,7 @@ export const SepayHistoryTab: FC<SepayHistoryTabProps> = ({
       <TablePagination
         currentPage={page}
         pageSize={pageSize}
-        totalItems={searchTerm.trim() ? filteredItems.length : transactionPage?.totalCount ?? 0}
+        totalItems={transactionPage?.totalCount ?? 0}
         pageSizeOptions={[10, 20, 50]}
         onPageChange={setPage}
         onPageSizeChange={(size) => {

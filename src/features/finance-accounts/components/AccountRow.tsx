@@ -114,7 +114,9 @@ export const AccountRow: FC<AccountRowProps> = ({
         )}
 
         {isBank && isSepayError && (
-          <div className="fa-cell-error">Không kết nối được SePay</div>
+          <div className="fa-cell-error">
+            {item.sepayLastError?.trim() || 'Không kết nối được SePay'}
+          </div>
         )}
       </td>
 
@@ -189,8 +191,13 @@ export const AccountRow: FC<AccountRowProps> = ({
           <button
             type="button"
             className={`fa-act-btn ${!item.isActive ? 'fa-act-btn--activate' : ''}`}
+            disabled={item.canToggleStatus === false}
             onClick={onToggle}
-            title={toggleTitle}
+            title={
+              item.canToggleStatus === false
+                ? item.toggleStatusBlockedReason || 'Không thể thay đổi trạng thái mục này.'
+                : toggleTitle
+            }
           >
             {toggleLabel}
           </button>

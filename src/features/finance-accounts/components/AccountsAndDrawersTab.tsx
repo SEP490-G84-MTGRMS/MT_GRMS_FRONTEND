@@ -219,8 +219,7 @@ export const AccountsAndDrawersTab: FC<AccountsAndDrawersTabProps> = ({
           </>
         ) : (
           <span>
-            Két chưa phát sinh giao dịch có thể sửa hoặc xóa. Không thể tạm ngưng két đang có ca POS
-            mở.
+            Mỗi chi nhánh có cố định 01 Két quầy và 01 Két sắt đang hoạt động; két chưa phát sinh giao dịch có thể sửa hoặc xóa.
           </span>
         )}
       </footer>
