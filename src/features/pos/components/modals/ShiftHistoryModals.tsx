@@ -9,18 +9,16 @@ import type {
 
 export const formatVnd = (n: number) => `${Math.round(n).toLocaleString('vi-VN')} đ`;
 
+/** Hiển thị trực tiếp chuỗi thời gian giờ Việt Nam (UTC+7) từ BE, không chuyển đổi múi giờ. */
 export function formatShiftDate(iso?: string | null): string {
   if (!iso) return '—';
-  const s = iso.trim();
-  const d = new Date(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(s) ? s : `${s}Z`);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString('vi-VN', {
-    hour: '2-digit',
-    minute: '2-digit',
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-  });
+  const trimmed = iso.trim();
+  const match = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/.exec(trimmed);
+  if (match) {
+    const [, yyyy, mm, dd, hh, min] = match;
+    return `${hh}:${min} ${dd}/${mm}/${yyyy}`;
+  }
+  return trimmed;
 }
 
 export function dedupeParticipants(list?: ShiftParticipantDto[]): ShiftParticipantDto[] {
