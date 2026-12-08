@@ -57,7 +57,7 @@ interface Props {
   isOpen: boolean;
   shift: ShiftDetailResponse;
   onClose: () => void;
-  onMovementAdded: () => void;
+  onMovementAdded: (action?: 'created' | 'cancelled') => void;
 }
 
 export const CashMovementModal: FC<Props> = ({
@@ -142,7 +142,7 @@ export const CashMovementModal: FC<Props> = ({
         createdByName: user?.fullName || 'Thu ngân',
       });
 
-      onMovementAdded();
+      onMovementAdded('created');
       setAmount(0);
       setReason('');
       // Reload danh sách
@@ -160,7 +160,7 @@ export const CashMovementModal: FC<Props> = ({
     if (!window.confirm('Bạn có chắc chắn muốn hủy yêu cầu chi này?')) return;
     try {
       await posShiftApi.cancelCashMovement(movementId);
-      onMovementAdded();
+      onMovementAdded('cancelled');
       const refreshed = await posShiftApi.getShiftById(shift.id);
       if (refreshed) setMovementsList(refreshed.cashMovements || []);
     } catch (err: any) {
@@ -328,9 +328,12 @@ export const CashMovementModal: FC<Props> = ({
                   <AlertTriangle size={18} style={{ flexShrink: 0, marginTop: 2 }} />
                   <div>
                     <div style={{ fontWeight: 700 }}>
-                      {isExceedPerVoucherThreshold
-                        ? `Vượt hạn mức chi tự động (${threshold.toLocaleString('vi-VN')} đ/phiếu)`
-                        : `Vượt hạn mức tổng chi cả ca (${shiftTotalLimit.toLocaleString('vi-VN')} đ)`}
+                      {isExceedPerVoucherThreshold && (
+                        <div>Vượt hạn mức chi tự động ({threshold.toLocaleString('vi-VN')} đ/phiếu)</div>
+                      )}
+                      {isExceedShiftTotalLimit && (
+                        <div>Vượt hạn mức tổng chi cả ca ({shiftTotalLimit.toLocaleString('vi-VN')} đ)</div>
+                      )}
                     </div>
                     <div style={{ fontSize: 12 }}>
                       Phiếu chi này cần được <b>Chủ cửa hàng phê duyệt</b> trước khi lấy tiền mặt khỏi két. Tiền két chưa bị trừ cho đến khi Chủ duyệt.

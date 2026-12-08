@@ -11,17 +11,12 @@ import {
   type FinanceAccountType,
   type SaveFinanceAccountPayload,
 } from '../api/financeAccountsApi';
-import { SepayVisualGuide } from '../components/SepayVisualGuide';
-import { AccountsAndDrawersTab } from '../components/AccountsAndDrawersTab';
-import { FinanceAccountModal, type BankSetupMode } from '../components/FinanceAccountModal';
-import { SepayConnectModal } from '../components/SepayConnectModal';
+import { AccountsAndDrawersTab, type DrawerGroupByBranch } from '../components/AccountsAndDrawersTab';
+import { FinanceAccountModal } from '../components/FinanceAccountModal';
 import { DeleteAccountConfirmModal } from '../components/DeleteAccountConfirmModal';
-import { SepayHistoryTab } from '../components/SepayHistoryTab';
-import { AccountModalShell } from '../components/AccountModalShell';
 import { AdminToast, type ToastState } from '../../admin/components';
 import {
   VIETQR_BANKS,
-  isSepaySupportedBank,
   normalizeAccountHolderName,
   normalizeBankCode,
   resolveBankDisplayName,
@@ -29,27 +24,20 @@ import {
 } from '../../../utils/vietQrHelper';
 import {
   createInitialAccountForm,
-  extractApiErrorCode,
   extractApiErrorMessage,
 } from '../utils/financeAccountHelpers';
 import { useBranchScope } from '../../../hooks/useBranchScope';
 import './finance-accounts-settings.css';
 
-type TabKey = 'accounts' | 'drawers' | 'guide' | 'history';
+type TabKey = 'accounts' | 'drawers';
 
 const TAB_ITEMS: [TabKey, string][] = [
-  ['accounts', 'Tài khoản & kết nối'],
+  ['accounts', 'Tài khoản ngân hàng'],
   ['drawers', 'Két theo chi nhánh'],
-  ['history', 'Lịch sử chuyển khoản'],
-  ['guide', 'Hướng dẫn SePay'],
 ];
 
 /**
- * Trang cấu hình Tài khoản ngân hàng (VietQR / SePay) và Két sắt / Két quầy theo chi nhánh.
- * Đóng vai trò điều phối dữ liệu và hộp thoại nghiệp vụ cho 4 tab:
- * - accounts / drawers: AccountsAndDrawersTab
- * - history: SepayHistoryTab
- * - guide: SepayVisualGuide
+ * Trang cấu hình Tài khoản ngân hàng (VietQR động) và Két sắt / Két quầy theo chi nhánh.
  */
 export function FinanceAccountsSettingsPage() {
   const navigate = useNavigate();
@@ -68,19 +56,11 @@ export function FinanceAccountsSettingsPage() {
   const [formOpen, setFormOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<FinanceAccountItem | null>(null);
   const [deletingItem, setDeletingItem] = useState<FinanceAccountItem | null>(null);
-  const [verifyingId, setVerifyingId] = useState<string | null>(null);
-  const [bankSetupMode, setBankSetupMode] = useState<BankSetupMode>('manual');
   const [manualAccountVerified, setManualAccountVerified] = useState(false);
   const [form, setForm] = useState<SaveFinanceAccountPayload>(() =>
     createInitialAccountForm('Bank', null)
   );
   const [saving, setSaving] = useState(false);
-
-  const [connecting, setConnecting] = useState<FinanceAccountItem | null>(null);
-  const [apiToken, setApiToken] = useState('');
-  const [webhookKey, setWebhookKey] = useState('');
-  const [webhookUrl, setWebhookUrl] = useState('');
-  const [guideModalOpen, setGuideModalOpen] = useState(false);
 
   useEffect(() => {
     return () => {
@@ -136,41 +116,66 @@ export function FinanceAccountsSettingsPage() {
     [banks, activeBranchId, onlyActiveFilter]
   );
 
-  // Gom nhóm két sắt (Safe) và két quầy (Till) theo từng chi nhánh để hiển thị cảnh báo nếu trùng két hoạt động
-  const groupedDrawers = useMemo(
-    () =>
-      branches
-        .filter((branch) => !activeBranchId || branch.id === activeBranchId)
-        .map((branch) => {
-          const branchDrawers = drawers
-            .filter((x) => x.branchId === branch.id)
-            .filter((x) => !onlyActiveFilter || x.isActive);
-          const safes = branchDrawers
-            .filter((x) => x.accountType === 'Safe')
-            .sort((a, b) => Number(b.isActive) - Number(a.isActive));
-          const tills = branchDrawers
-            .filter((x) => x.accountType === 'Till')
-            .sort((a, b) => Number(b.isActive) - Number(a.isActive));
+  // Gom nhóm két sắt (Safe) và két quầy (Till) theo từng chi nhánh, đồng thời không bỏ sót quỹ dùng chung (branchId = null)
+  const groupedDrawers = useMemo<DrawerGroupByBranch[]>(() => {
+    const knownBranchIds = new Set(branches.map((b) => b.id));
+    const branchGroups: DrawerGroupByBranch[] = branches
+      .filter((branch) => !activeBranchId || branch.id === activeBranchId)
+      .map((branch) => {
+        const branchDrawers = drawers
+          .filter((x) => x.branchId === branch.id)
+          .filter((x) => !onlyActiveFilter || x.isActive);
+        const safes = branchDrawers
+          .filter((x) => x.accountType === 'Safe')
+          .sort((a, b) => Number(b.isActive) - Number(a.isActive));
+        const tills = branchDrawers
+          .filter((x) => x.accountType === 'Till')
+          .sort((a, b) => Number(b.isActive) - Number(a.isActive));
 
-          return {
-            branch,
-            items: branchDrawers,
-            safes,
-            tills,
-            activeSafes: safes.filter((x) => x.isActive),
-            activeTills: tills.filter((x) => x.isActive),
-          };
-        })
-        .filter((x) => x.items.length > 0),
-    [branches, drawers, activeBranchId, onlyActiveFilter]
-  );
+        return {
+          branch,
+          items: branchDrawers,
+          safes,
+          tills,
+          activeSafes: safes.filter((x) => x.isActive),
+          activeTills: tills.filter((x) => x.isActive),
+        };
+      })
+      .filter((x) => x.items.length > 0);
 
-  /** Mở modal thêm mới tài khoản ngân hàng hoặc két quỹ với giá trị mặc định. */
+    const sharedDrawers = drawers
+      .filter((x) => !x.branchId || !knownBranchIds.has(x.branchId))
+      .filter((x) => !onlyActiveFilter || x.isActive);
+
+    if (sharedDrawers.length > 0) {
+      const safes = sharedDrawers
+        .filter((x) => x.accountType === 'Safe')
+        .sort((a, b) => Number(b.isActive) - Number(a.isActive));
+      const tills = sharedDrawers
+        .filter((x) => x.accountType === 'Till')
+        .sort((a, b) => Number(b.isActive) - Number(a.isActive));
+
+      branchGroups.push({
+        branch: { id: 'SHARED_DRAWERS', name: 'Quỹ dùng chung (Toàn cửa hàng)' },
+        items: sharedDrawers,
+        safes,
+        tills,
+        activeSafes: safes.filter((x) => x.isActive),
+        activeTills: tills.filter((x) => x.isActive),
+        isSharedGroup: true,
+      });
+    }
+
+    return branchGroups;
+  }, [branches, drawers, activeBranchId, onlyActiveFilter]);
+
+  /** Mở modal thêm mới tài khoản ngân hàng hoặc két quỹ với chi nhánh đang xem làm mặc định. */
   const openCreate = (type: FinanceAccountType) => {
+    const defaultBranchId =
+      activeBranchId && activeBranchId !== 'ALL' ? activeBranchId : (branches[0]?.id ?? null);
     setEditingItem(null);
-    setBankSetupMode('manual');
     setManualAccountVerified(false);
-    setForm(createInitialAccountForm(type, branches[0]?.id ?? null));
+    setForm(createInitialAccountForm(type, defaultBranchId));
     setFormOpen(true);
   };
 
@@ -180,7 +185,6 @@ export function FinanceAccountsSettingsPage() {
     const matchedBank = VIETQR_BANKS.find((b) => b.code.toUpperCase() === normalizedCode);
 
     setEditingItem(item);
-    setBankSetupMode('manual');
     setManualAccountVerified(true);
     setForm({
       accountName: item.accountName,
@@ -199,34 +203,30 @@ export function FinanceAccountsSettingsPage() {
     setFormOpen(true);
   };
 
-  const handleSelectBankSetupMode = (mode: BankSetupMode) => {
-    setBankSetupMode(mode);
-    setManualAccountVerified(false);
-    if (mode === 'sepay' && !isSepaySupportedBank(form.bankCode)) {
-      const fallback = VIETQR_BANKS.find((b) => isSepaySupportedBank(b.code));
-      if (fallback) {
-        setForm((prev) => ({ ...prev, bankCode: fallback.code, bankName: fallback.shortName }));
-      }
-    }
-  };
-
-  /** Lưu form tạo mới hoặc cập nhật tài khoản ngân hàng / két quỹ. */
+  /** Lưu form tạo mới, cập nhật hoặc đổi tên tài khoản ngân hàng / két quỹ. */
   const submitAccountForm = async (event: FormEvent) => {
     event.preventDefault();
     const cleanedAccountNumber = sanitizeBankAccountNumber(form.accountNumber ?? '');
     const cleanedHolderName = (form.accountHolderName ?? '').trim();
     const isBank = form.accountType === 'Bank';
-    const isManualBank = isBank && bankSetupMode === 'manual';
 
-    if (isManualBank && !editingItem && !manualAccountVerified) {
+    if (isBank && !editingItem && !manualAccountVerified) {
       notify('Vui lòng kiểm tra / quét thử mã QR xem trước và tick xác nhận đúng số tài khoản.', 'error');
       return;
     }
 
     setSaving(true);
     try {
-      // Nhánh cập nhật tài khoản/két đã có (giữ nguyên loại, trạng thái hoạt động và cờ VietQR)
       if (editingItem) {
+        if (editingItem.canEditIdentity === false) {
+          const renamed = await financeAccountsApi.rename(editingItem.id, form.accountName.trim());
+          setFormOpen(false);
+          setEditingItem(null);
+          await load();
+          notify(`Đã đổi tên thành "${renamed.accountName}".`);
+          return;
+        }
+
         const updatePayload: SaveFinanceAccountPayload = isBank
           ? {
               ...form,
@@ -252,14 +252,13 @@ export function FinanceAccountsSettingsPage() {
         return;
       }
 
-      // Nhánh tạo mới: VietQR thủ công kích hoạt ngay; SePay tự động chờ nhập API Token rồi mới kích hoạt
       const createPayload: SaveFinanceAccountPayload = isBank
         ? {
             ...form,
             accountNumber: cleanedAccountNumber,
             accountHolderName: normalizeAccountHolderName(cleanedHolderName).trim(),
-            isDefaultForVietQr: isManualBank,
-            isActive: isManualBank,
+            isDefaultForVietQr: Boolean(form.branchId),
+            isActive: true,
           }
         : {
             accountName: form.accountName,
@@ -278,14 +277,11 @@ export function FinanceAccountsSettingsPage() {
         return;
       }
 
-      if (isManualBank) {
-        notify(`Đã lưu và kích hoạt "${created.accountName}" ở chế độ VietQR xác nhận thủ công.`);
-        return;
-      }
-
-      // Chế độ SePay tự động: mở luôn modal nhập API Token cho tài khoản vừa tạo
-      setConnecting(created);
-      notify('Đã lưu tài khoản. Nhập API Token SePay để kích hoạt gạch nợ tự động.');
+      notify(
+        created.branchId
+          ? `Đã lưu "${created.accountName}" và đặt làm tài khoản nhận VietQR cho chi nhánh.`
+          : `Đã lưu tài khoản ngân hàng dùng chung "${created.accountName}".`
+      );
     } catch (caught) {
       notify(extractApiErrorMessage(caught, 'Không thể lưu tài khoản/két quỹ.'), 'error');
     } finally {
@@ -310,79 +306,7 @@ export function FinanceAccountsSettingsPage() {
     }
   };
 
-  /** Kiểm tra trạng thái kết nối API SePay của tài khoản ngân hàng đang liên kết. */
-  const handleVerifySepay = async (item: FinanceAccountItem) => {
-    setVerifyingId(item.id);
-    try {
-      await financeAccountsApi.verifySepay(item.id);
-      await load();
-      notify(`Kết nối SePay của "${item.accountName}" đang hoạt động bình thường.`);
-    } catch (caught) {
-      await load();
-      notify(extractApiErrorMessage(caught, 'Kết nối SePay đang bị gián đoạn.'), 'error');
-    } finally {
-      setVerifyingId(null);
-    }
-  };
-
-  /** Gửi API Token lên Backend để xác minh với SePay và sinh Webhook Authentication Key. */
-  const handleConnectSepay = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!connecting) return;
-    setSaving(true);
-    try {
-      const result = await financeAccountsApi.connectSepay(connecting.id, apiToken);
-      setWebhookKey(result.webhookAuthenticationKey ?? '');
-      setWebhookUrl(result.webhookUrl ?? '');
-      setApiToken('');
-      await load();
-      notify('Kết nối SePay thành công.');
-    } catch (caught) {
-      notify(extractApiErrorMessage(caught, 'Không thể xác minh SePay.'), 'error');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  /** Chuyển tài khoản ngân hàng từ SePay tự động sang VietQR thủ công (vẫn giữ token đã mã hóa để bật lại). */
-  const handleDisconnectSepay = async (item: FinanceAccountItem) => {
-    try {
-      await financeAccountsApi.disconnectSepay(item.id);
-      await load();
-      notify(
-        `Đã chuyển "${item.accountName}" sang VietQR thủ công. Cấu hình SePay vẫn được lưu để bật lại bất cứ lúc nào.`
-      );
-    } catch (caught) {
-      notify(extractApiErrorMessage(caught, 'Không thể chuyển sang chế độ thủ công.'), 'error');
-    }
-  };
-
-  /** Bật lại chế độ SePay tự động bằng token đã lưu; mở lại modal nhập token nếu token hết hạn hoặc không hợp lệ. */
-  const handleResumeSepay = async (item: FinanceAccountItem) => {
-    try {
-      await financeAccountsApi.resumeSepay(item.id);
-      await load();
-      notify(`Đã bật lại chế độ SePay tự động cho "${item.accountName}".`);
-    } catch (caught) {
-      await load();
-      const errCode = extractApiErrorCode(caught);
-      if (errCode === 'SEPAY_TOKEN_REQUIRED' || errCode === 'SEPAY_VERIFICATION_FAILED') {
-        setConnecting(item);
-        setWebhookKey('');
-        notify(
-          extractApiErrorMessage(
-            caught,
-            'Không thể xác minh lại SePay bằng token đã lưu. Vui lòng nhập lại API Token để kết nối.'
-          ),
-          'warning'
-        );
-        return;
-      }
-      notify(extractApiErrorMessage(caught, 'Không thể bật lại SePay.'), 'error');
-    }
-  };
-
-  /** Bật hoặc tạm ngưng tài khoản ngân hàng / két quỹ (mỗi chi nhánh chỉ bật 1 mục cùng loại). */
+  /** Bật hoặc tạm ngưng tài khoản ngân hàng / két quỹ. */
   const handleToggleStatus = async (item: FinanceAccountItem) => {
     try {
       const willActivate = !item.isActive;
@@ -399,28 +323,24 @@ export function FinanceAccountsSettingsPage() {
         return;
       }
 
-      const modeText =
-        item.sepayConnectionStatus === 'Connected'
-          ? 'VietQR tự động (SePay)'
-          : 'VietQR xác nhận thủ công';
-      notify(`Đã kích hoạt "${item.accountName}" làm tài khoản nhận ${modeText} của chi nhánh.`);
+      notify(`Đã kích hoạt lại tài khoản "${item.accountName}".`);
     } catch (caught) {
       notify(extractApiErrorMessage(caught, 'Không thể đổi trạng thái.'), 'error');
     }
   };
 
-  const renderMainContent = () => {
-    if (tab === 'history') {
-      return (
-        <SepayHistoryTab
-          activeBranchId={activeBranchId}
-          activeBranchName={activeBranch.name}
-          banks={banks}
-          branches={branches}
-        />
-      );
+  /** Đổi tài khoản ngân hàng mặc định nhận VietQR tại POS của chi nhánh mà không tạm ngưng tài khoản cũ. */
+  const handleSetDefaultQr = async (item: FinanceAccountItem) => {
+    try {
+      await financeAccountsApi.setDefaultVietQr(item.id);
+      await load();
+      notify(`Đã chuyển mặc định nhận VietQR của chi nhánh sang "${item.accountName}".`);
+    } catch (caught) {
+      notify(extractApiErrorMessage(caught, 'Không thể đổi tài khoản nhận VietQR.'), 'error');
     }
+  };
 
+  const renderMainContent = () => {
     if (loading) {
       return (
         <div className="fa-state">
@@ -440,14 +360,6 @@ export function FinanceAccountsSettingsPage() {
       );
     }
 
-    if (tab === 'guide') {
-      return (
-        <section className="fa-card" style={{ padding: '20px 24px' }}>
-          <SepayVisualGuide />
-        </section>
-      );
-    }
-
     return (
       <AccountsAndDrawersTab
         mode={tab === 'drawers' ? 'drawers' : 'accounts'}
@@ -455,20 +367,12 @@ export function FinanceAccountsSettingsPage() {
         onlyActiveFilter={onlyActiveFilter}
         displayBanks={displayBanks}
         groupedDrawers={groupedDrawers}
-        verifyingId={verifyingId}
         onChangeOnlyActive={setOnlyActiveFilter}
         onOpenCreate={openCreate}
         onOpenEdit={openEdit}
         onRequestDelete={setDeletingItem}
         onToggleStatus={(item) => void handleToggleStatus(item)}
-        onConnectSepay={(item) => {
-          setConnecting(item);
-          setWebhookKey('');
-        }}
-        onDisconnectSepay={(item) => void handleDisconnectSepay(item)}
-        onResumeSepay={(item) => void handleResumeSepay(item)}
-        onVerifySepay={(item) => void handleVerifySepay(item)}
-        onOpenGuideModal={() => setGuideModalOpen(true)}
+        onSetDefaultQr={(item) => void handleSetDefaultQr(item)}
         onNavigateCashbook={() => navigate('/cashbook')}
       />
     );
@@ -508,13 +412,11 @@ export function FinanceAccountsSettingsPage() {
         isOpen={formOpen}
         editingItem={editingItem}
         form={form}
-        bankSetupMode={bankSetupMode}
         manualAccountVerified={manualAccountVerified}
         banks={banks}
         branches={branches}
         saving={saving}
         onChangeForm={setForm}
-        onSelectBankSetupMode={handleSelectBankSetupMode}
         onChangeManualVerified={setManualAccountVerified}
         onSubmit={submitAccountForm}
         onClose={() => {
@@ -529,35 +431,6 @@ export function FinanceAccountsSettingsPage() {
         onConfirm={() => void confirmDelete()}
         onClose={() => setDeletingItem(null)}
       />
-
-      <SepayConnectModal
-        account={connecting}
-        apiToken={apiToken}
-        webhookKey={webhookKey}
-        webhookUrl={webhookUrl}
-        saving={saving}
-        onChangeApiToken={setApiToken}
-        onSubmit={handleConnectSepay}
-        onOpenGuide={() => setGuideModalOpen(true)}
-        onCopiedWebhook={() => notify('Đã sao chép cấu hình webhook.')}
-        onClose={() => {
-          setConnecting(null);
-          setWebhookKey('');
-          setWebhookUrl('');
-        }}
-      />
-
-      {guideModalOpen && (
-        <AccountModalShell
-          title="Cẩm nang hướng dẫn kết nối SePay"
-          wide
-          onClose={() => setGuideModalOpen(false)}
-        >
-          <div style={{ padding: '16px 20px', maxHeight: '75vh', overflowY: 'auto' }}>
-            <SepayVisualGuide compact />
-          </div>
-        </AccountModalShell>
-      )}
 
       {toast && (
         <AdminToast

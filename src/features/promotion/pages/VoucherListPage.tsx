@@ -58,7 +58,7 @@ export const VoucherListPage: FC = () => {
       discountType: dto.discountType,
       discountValue: dto.discountValue,
       minOrderValue: dto.minOrderValue,
-      maxDiscount: dto.maxDiscountAmount,
+      maxDiscount: dto.maxDiscountAmount ?? undefined,
       totalQuantity: dto.totalQuantity,
       usedQuantity: dto.usedQuantity,
       startDate: toLocalDateInput(dto.startDate),

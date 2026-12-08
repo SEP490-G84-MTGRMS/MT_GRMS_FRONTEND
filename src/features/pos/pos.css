@@ -4886,30 +4886,6 @@
   color: #b91c1c;
 }
 
-.pos-quick-stock-field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.pos-quick-stock-field > label {
-  font-size: 13px;
-  font-weight: 600;
-  color: #1e293b;
-}
-
-.pos-quick-stock-input {
-  width: 100%;
-  height: 36px;
-  padding: 6px 10px;
-  border: 1px solid #cbd5e1;
-  border-radius: 6px;
-  font-size: 13px;
-  color: #0f172a;
-  background-color: #ffffff;
-  box-sizing: border-box;
-}
-
 .pos-kv-expiry-icon {
   flex-shrink: 0;
   color: var(--blue-primary, #0f766e);

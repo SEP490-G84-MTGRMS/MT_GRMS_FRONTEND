@@ -4,14 +4,15 @@ import type { FinanceAccountItem, FinanceAccountType } from '../api/financeAccou
 import type { BranchItemResponse } from '../../../pages/store/api/branchManagementApi';
 import { AccountRow } from './AccountRow';
 
-/** Nhóm két sắt (Safe) và két quầy (Till) theo từng chi nhánh để hiển thị trên tab Két quỹ. */
-interface DrawerGroupByBranch {
-  branch: BranchItemResponse;
+/** Nhóm két sắt (Safe) và két quầy (Till) theo từng chi nhánh (hoặc quỹ dùng chung). */
+export interface DrawerGroupByBranch {
+  branch: Pick<BranchItemResponse, 'id' | 'name'>;
   items: FinanceAccountItem[];
   safes: FinanceAccountItem[];
   tills: FinanceAccountItem[];
   activeSafes: FinanceAccountItem[];
   activeTills: FinanceAccountItem[];
+  isSharedGroup?: boolean;
 }
 
 interface AccountsAndDrawersTabProps {
@@ -20,22 +21,21 @@ interface AccountsAndDrawersTabProps {
   onlyActiveFilter: boolean;
   displayBanks: FinanceAccountItem[];
   groupedDrawers: DrawerGroupByBranch[];
-  verifyingId: string | null;
   onChangeOnlyActive: (checked: boolean) => void;
   onOpenCreate: (type: FinanceAccountType) => void;
   onOpenEdit: (item: FinanceAccountItem) => void;
   onRequestDelete: (item: FinanceAccountItem) => void;
   onToggleStatus: (item: FinanceAccountItem) => void;
-  onConnectSepay: (item: FinanceAccountItem) => void;
-  onDisconnectSepay: (item: FinanceAccountItem) => void;
-  onResumeSepay: (item: FinanceAccountItem) => void;
-  onVerifySepay: (item: FinanceAccountItem) => void;
-  onOpenGuideModal: () => void;
+  onSetDefaultQr: (item: FinanceAccountItem) => void;
   onNavigateCashbook: () => void;
 }
 
+/** Kiểm tra tài khoản/két có được mở hộp thoại sửa (sửa đầy đủ hoặc đổi tên nhận diện) hay không. */
+const canOpenEditModal = (item: FinanceAccountItem): boolean =>
+  (item.canEditIdentity ?? !item.hasTransactions) || item.canRename !== false;
+
 /**
- * Tab hiển thị danh sách Tài khoản ngân hàng hoặc Két quỹ theo chi nhánh dạng bảng gọn gàng.
+ * Tab hiển thị danh sách Tài khoản ngân hàng (VietQR động) hoặc Két quỹ theo chi nhánh dạng bảng gọn gàng.
  */
 export const AccountsAndDrawersTab: FC<AccountsAndDrawersTabProps> = ({
   mode,
@@ -43,17 +43,12 @@ export const AccountsAndDrawersTab: FC<AccountsAndDrawersTabProps> = ({
   onlyActiveFilter,
   displayBanks,
   groupedDrawers,
-  verifyingId,
   onChangeOnlyActive,
   onOpenCreate,
   onOpenEdit,
   onRequestDelete,
   onToggleStatus,
-  onConnectSepay,
-  onDisconnectSepay,
-  onResumeSepay,
-  onVerifySepay,
-  onOpenGuideModal,
+  onSetDefaultQr,
   onNavigateCashbook,
 }) => {
   const [page, setPage] = useState(1);
@@ -80,7 +75,7 @@ export const AccountsAndDrawersTab: FC<AccountsAndDrawersTabProps> = ({
           </h2>
           <p>
             {isAccountsMode
-              ? 'Mỗi chi nhánh sử dụng 1 tài khoản hoạt động để nhận VietQR.'
+              ? 'Mỗi chi nhánh chọn 1 tài khoản đang hoạt động làm mặc định nhận VietQR tại POS; tài khoản toàn cửa hàng dùng cho Sổ quỹ và Chuyển quỹ.'
               : 'Mỗi chi nhánh duy trì 1 két sắt và 1 két quầy đang hoạt động.'}
           </p>
         </div>
@@ -117,7 +112,6 @@ export const AccountsAndDrawersTab: FC<AccountsAndDrawersTabProps> = ({
         </div>
       ) : isAccountsMode ? (
         <div className="fa-table-wrap">
-          {/* Bảng danh sách tài khoản ngân hàng nhận VietQR / SePay */}
           <table className="fa-data-table">
             <thead>
               <tr>
@@ -127,7 +121,7 @@ export const AccountsAndDrawersTab: FC<AccountsAndDrawersTabProps> = ({
                 <th style={{ width: 120 }} className="fa-th-right">
                   Số dư
                 </th>
-                <th style={{ width: 220 }} className="fa-th-right">
+                <th style={{ width: 260 }} className="fa-th-right">
                   Thao tác
                 </th>
               </tr>
@@ -137,14 +131,10 @@ export const AccountsAndDrawersTab: FC<AccountsAndDrawersTabProps> = ({
                 <AccountRow
                   key={item.id}
                   item={item}
-                  isVerifyingSepay={verifyingId === item.id}
-                  onConnect={() => onConnectSepay(item)}
-                  onDisconnectSepay={() => onDisconnectSepay(item)}
-                  onResumeSepay={() => onResumeSepay(item)}
-                  onVerifySepay={() => onVerifySepay(item)}
-                  onEdit={!item.hasTransactions ? () => onOpenEdit(item) : undefined}
+                  onEdit={canOpenEditModal(item) ? () => onOpenEdit(item) : undefined}
                   onDelete={item.canDelete ? () => onRequestDelete(item) : undefined}
                   onToggle={() => onToggleStatus(item)}
+                  onSetDefaultQr={() => onSetDefaultQr(item)}
                 />
               ))}
             </tbody>
@@ -152,26 +142,28 @@ export const AccountsAndDrawersTab: FC<AccountsAndDrawersTabProps> = ({
         </div>
       ) : (
         <div className="fa-drawers-wrap">
-          {paginatedDrawers.map(({ branch, safes, tills, activeSafes, activeTills }) => {
+          {paginatedDrawers.map(({ branch, safes, tills, activeSafes, activeTills, isSharedGroup }) => {
             const orderedDrawers = [...safes, ...tills];
             return (
               <div className="fa-branch-block" key={branch.id}>
                 <div className="fa-branch-head">
                   <strong>{branch.name}</strong>
                   <span>
-                    {activeSafes.length > 0 ? '1 két sắt' : 'Chưa có két sắt'} ·{' '}
-                    {activeTills.length > 0 ? '1 két quầy' : 'Chưa có két quầy'}
+                    {isSharedGroup
+                      ? `${orderedDrawers.length} quỹ dùng chung`
+                      : `${activeSafes.length > 0 ? '1 két sắt' : 'Chưa có két sắt'} · ${
+                          activeTills.length > 0 ? '1 két quầy' : 'Chưa có két quầy'
+                        }`}
                   </span>
                 </div>
 
-                {(activeSafes.length > 1 || activeTills.length > 1) && (
+                {!isSharedGroup && (activeSafes.length > 1 || activeTills.length > 1) && (
                   <div className="fa-branch-warning">
                     Chi nhánh đang có nhiều hơn 1 két cùng loại hoạt động. Bấm &quot;Đổi sang két
                     này&quot; để hệ thống tự tắt két còn lại.
                   </div>
                 )}
 
-                {/* Bảng danh sách két sắt và két quầy thuộc chi nhánh */}
                 <div className="fa-table-wrap">
                   <table className="fa-data-table">
                     <thead>
@@ -181,7 +173,7 @@ export const AccountsAndDrawersTab: FC<AccountsAndDrawersTabProps> = ({
                         <th style={{ width: 135 }} className="fa-th-right">
                           Số dư
                         </th>
-                        <th style={{ width: 260 }} className="fa-th-right">
+                        <th style={{ width: 240 }} className="fa-th-right">
                           Thao tác
                         </th>
                       </tr>
@@ -191,7 +183,7 @@ export const AccountsAndDrawersTab: FC<AccountsAndDrawersTabProps> = ({
                         <AccountRow
                           key={item.id}
                           item={item}
-                          onEdit={!item.hasTransactions ? () => onOpenEdit(item) : undefined}
+                          onEdit={canOpenEditModal(item) ? () => onOpenEdit(item) : undefined}
                           onDelete={item.canDelete ? () => onRequestDelete(item) : undefined}
                           onToggle={() => onToggleStatus(item)}
                           onDeposit={item.accountType === 'Safe' ? onNavigateCashbook : undefined}
@@ -208,18 +200,14 @@ export const AccountsAndDrawersTab: FC<AccountsAndDrawersTabProps> = ({
 
       <footer className="fa-card-footer">
         {isAccountsMode ? (
-          <>
-            <span>
-              VietQR thủ công xác nhận trực tiếp trên POS; kết nối SePay để tự động gạch nợ. Chỉ sửa
-              hoặc xóa khi chưa phát sinh giao dịch.
-            </span>
-            <button type="button" onClick={onOpenGuideModal} className="fa-link-btn">
-              Hướng dẫn SePay
-            </button>
-          </>
+          <span>
+            Mã VietQR động điền sẵn số tiền và mã đơn hàng; thu ngân đối chiếu thực nhận rồi bấm
+            xác nhận trên POS. Tài khoản đã phát sinh giao dịch chỉ được đổi tên hiển thị.
+          </span>
         ) : (
           <span>
-            Mỗi chi nhánh có cố định 01 Két quầy và 01 Két sắt đang hoạt động; két chưa phát sinh giao dịch có thể sửa hoặc xóa.
+            Mỗi chi nhánh có cố định 01 Két quầy và 01 Két sắt đang hoạt động; két đã phát sinh
+            giao dịch chỉ được đổi tên hiển thị.
           </span>
         )}
       </footer>
@@ -229,7 +217,7 @@ export const AccountsAndDrawersTab: FC<AccountsAndDrawersTabProps> = ({
         pageSize={pageSize}
         totalItems={totalItems}
         pageSizeOptions={[10, 20, 30]}
-        itemLabel={isAccountsMode ? 'tài khoản' : 'chi nhánh'}
+        itemLabel={isAccountsMode ? 'tài khoản' : 'nhóm két'}
         onPageChange={setPage}
         onPageSizeChange={(size) => {
           setPageSize(size);

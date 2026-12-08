@@ -9,7 +9,7 @@ import { CustomerFilterBar } from '../components/CustomerFilterBar';
 import { CustomerTable } from '../components/CustomerTable';
 import { CustomerDrawerDetail } from '../components/CustomerDrawerDetail';
 import { CustomerFormModal } from '../components/CustomerFormModal';
-import { DebtCollectionModal, type DebtSepaySettledEvent } from '../components/DebtCollectionModal';
+import { DebtCollectionModal } from '../components/DebtCollectionModal';
 import type { CollectDebtInput, CreateCustomerInput, UpdateCustomerInput, DebtFilterStatus } from '../types/customer.types';
 import '../../../styles/so-list-page.css';
 import '../customer-crm.css';
@@ -50,7 +50,6 @@ export const CustomerManagementPage: FC = () => {
     createMutation,
     updateMutation,
     collectDebtMutation,
-    syncDebtFromRealtime,
   } = useCustomerCrm();
 
   const [sortOrder, setSortOrder] = useState<string>('name_asc');
@@ -129,18 +128,6 @@ export const CustomerManagementPage: FC = () => {
     } catch (err: unknown) {
       showToast(err instanceof Error ? err.message : 'Lỗi khi thu nợ', 'error');
     }
-  };
-
-  const handleSepayDebtSettled = (event: DebtSepaySettledEvent) => {
-    syncDebtFromRealtime(event.customerId, event.remainingDebt);
-    const overpaidNote = event.overpaidAmount && event.overpaidAmount > 0
-      ? ` (chuyển thừa ${event.overpaidAmount.toLocaleString('vi-VN')} đ đã ghi nhận vào Sổ quỹ)`
-      : '';
-    showToast(
-      `SePay đã tự động gạch nợ ${event.appliedAmount.toLocaleString('vi-VN')} đ cho khách hàng ${
-        event.customerName || event.customerCode || ''
-      }${overpaidNote}!`
-    );
   };
 
   // Filter handlers with page reset
@@ -322,7 +309,6 @@ export const CustomerManagementPage: FC = () => {
         onClose={() => setCollectingCustomer(null)}
         customer={collectingCustomer}
         onConfirm={handleCollectDebtConfirm}
-        onSepaySettled={handleSepayDebtSettled}
         isSubmitting={collectDebtMutation.isPending}
       />
     </div>

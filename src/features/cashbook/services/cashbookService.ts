@@ -57,7 +57,6 @@ interface BackendCashAccountResponse {
   currentBalance: number;
   isActive: boolean;
   isSafeDeposit: boolean;
-  sepayConnectionStatus?: string | null;
   tenantPrefix?: string | null;
 }
 
@@ -90,7 +89,6 @@ function mapBackendAccount(raw: BackendCashAccountResponse): CashAccount {
     isActive: raw.isActive,
     isSafeDeposit: raw.isSafeDeposit,
     isDefault: raw.isDefaultForVietQr === true,
-    sepayConnectionStatus: raw.sepayConnectionStatus ?? null,
     tenantPrefix: raw.tenantPrefix ?? null,
   };
 }

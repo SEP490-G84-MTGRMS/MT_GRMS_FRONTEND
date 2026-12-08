@@ -209,7 +209,7 @@ export const CustomerTable: FC<CustomerTableProps> = ({
                             className="so-list-action-btn so-list-action-btn--warning"
                             data-action="collect-debt"
                             onClick={() => onCollect(c)}
-                            title="Lập phiếu thu nợ & tạo mã VietQR SePay"
+                            title="Lập phiếu thu nợ & tạo mã VietQR động"
                           >
                             Thu nợ
                           </button>
