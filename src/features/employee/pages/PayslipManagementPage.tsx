@@ -100,7 +100,8 @@ export const PayslipManagementPage: React.FC = () => {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Filters
-  const [keyword, setKeyword] = useState<string>('');
+  const [searchInput, setSearchInput] = useState<string>('');
+  const [appliedSearch, setAppliedSearch] = useState<string>('');
   const [periodMonth, setPeriodMonth] = useState<string>(() => getVietnamCurrentMonthIso());
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'UNPAID' | 'PAID'>('ALL');
 
@@ -200,14 +201,14 @@ export const PayslipManagementPage: React.FC = () => {
 
   // Lọc client-side theo từ khóa tiếng Việt không dấu
   const filteredPayslips = useMemo(() => {
-    if (!isOwnerOrAdmin || !keyword.trim()) return payslips;
+    if (!isOwnerOrAdmin || !appliedSearch.trim()) return payslips;
     return payslips.filter((item) =>
       matchesAnyVietnameseSearch(
         [item.employeeCode, item.employeeName, item.payslipCode, item.branchName, item.note],
-        keyword
+        appliedSearch
       )
     );
-  }, [payslips, keyword, isOwnerOrAdmin]);
+  }, [payslips, appliedSearch, isOwnerOrAdmin]);
 
   const currentMonthIso = useMemo(() => getVietnamCurrentMonthIso(), []);
 
@@ -431,16 +432,31 @@ export const PayslipManagementPage: React.FC = () => {
     }
   };
 
+  /** Áp dụng từ khóa tìm kiếm khi nhấn Enter hoặc bấm Tìm kiếm */
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setAppliedSearch(searchInput.trim());
+  };
+
+  /** Xóa nhanh từ khóa tìm kiếm */
+  const handleClearSearch = () => {
+    setSearchInput('');
+    setAppliedSearch('');
+  };
+
   /** Đặt lại từ khóa, kỳ tháng hiện tại và trạng thái lọc về mặc định */
   const handleResetFilters = () => {
-    setKeyword('');
+    setSearchInput('');
+    setAppliedSearch('');
     setPeriodMonth(getVietnamCurrentMonthIso());
     setStatusFilter('ALL');
   };
 
   /** Cờ xác định người dùng đang áp dụng ít nhất 1 bộ lọc khác mặc định để kích hoạt nút "Đặt lại bộ lọc" */
   const hasActiveFilters =
-    Boolean(keyword.trim()) || statusFilter !== 'ALL' || periodMonth !== currentMonthIso;
+    Boolean(searchInput.trim() || appliedSearch.trim()) ||
+    statusFilter !== 'ALL' ||
+    periodMonth !== currentMonthIso;
 
   return (
     <div className="emp-page-container">
@@ -479,28 +495,34 @@ export const PayslipManagementPage: React.FC = () => {
       <div className="emp-header-bar">
         <div className="psl-filter-group">
           {isOwnerOrAdmin && (
-            <div className="emp-search-box psl-search-box">
-              <span className="emp-search-icon">
-                <Search size={16} />
-              </span>
-              <input
-                type="text"
-                placeholder="Tìm theo mã, tên NV, ghi chú..."
-                value={keyword}
-                onChange={(e) => setKeyword(e.target.value)}
-                className={`psl-search-input${keyword ? ' psl-search-input--has-value' : ''}`}
-              />
-              {keyword && (
-                <button
-                  type="button"
-                  onClick={() => setKeyword('')}
-                  className="psl-search-clear-btn"
-                  title="Xóa tìm kiếm"
-                >
-                  ×
-                </button>
-              )}
-            </div>
+            <form onSubmit={handleSearchSubmit} className="emp-search-form">
+              <div className="emp-search-box psl-search-box">
+                <span className="emp-search-icon">
+                  <Search size={16} />
+                </span>
+                <input
+                  type="text"
+                  placeholder="Tìm theo mã, tên NV, ghi chú..."
+                  value={searchInput}
+                  onChange={(e) => setSearchInput(e.target.value)}
+                  className={`psl-search-input${searchInput ? ' psl-search-input--has-value' : ''}`}
+                />
+                {searchInput && (
+                  <button
+                    type="button"
+                    onClick={handleClearSearch}
+                    className="psl-search-clear-btn"
+                    title="Xóa tìm kiếm"
+                  >
+                    ×
+                  </button>
+                )}
+              </div>
+              <button type="submit" className="emp-btn emp-btn-secondary emp-search-submit-btn">
+                <Search size={14} />
+                <span>Tìm kiếm</span>
+              </button>
+            </form>
           )}
 
           {/* Điều hướng kỳ tháng */}

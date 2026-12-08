@@ -129,6 +129,21 @@
   pointer-events: none;
 }
 
+.emp-search-form {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+  max-width: 100%;
+}
+
+.emp-search-submit-btn {
+  height: 40px;
+  padding: 0 14px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 /* ─── Button Styles ─── */
 .emp-btn {
   display: inline-flex;

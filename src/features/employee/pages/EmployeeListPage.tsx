@@ -59,24 +59,15 @@ export const EmployeeListPage: React.FC = () => {
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
   const [notification, setNotification] = useState<EmployeeNotificationState | null>(null);
 
-  // Search input & Debounced filters
-  const [searchTerm, setSearchTerm] = useState('');
+  // Search input & Applied filters
+  const [searchInput, setSearchInput] = useState('');
+  const [appliedSearch, setAppliedSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
   const activeBranch = useActiveBranchStore((s) => s.activeBranch);
 
   useEffect(() => {
     setPage(1);
   }, [activeBranch?.id]);
-
-  // Debounce search input
-  const [debouncedKeyword, setDebouncedKeyword] = useState('');
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedKeyword(searchTerm);
-      setPage(1);
-    }, 350);
-    return () => clearTimeout(timer);
-  }, [searchTerm]);
 
   // Load branches
   useEffect(() => {
@@ -107,7 +98,7 @@ export const EmployeeListPage: React.FC = () => {
           ? activeBranch.id
           : undefined;
 
-      const trimmedKeyword = debouncedKeyword.trim();
+      const trimmedKeyword = appliedSearch.trim();
       const res = await employeeApi.getEmployeesPaged({
         branchId: currentBranchId,
         status: statusFilter !== 'all' ? statusFilter : undefined,
@@ -139,7 +130,7 @@ export const EmployeeListPage: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
-  }, [debouncedKeyword, activeBranch, statusFilter, page, pageSize]);
+  }, [appliedSearch, activeBranch, statusFilter, page, pageSize]);
 
   useEffect(() => {
     fetchEmployees();
@@ -401,7 +392,7 @@ export const EmployeeListPage: React.FC = () => {
           ? activeBranch.id
           : undefined;
 
-      const trimmedKeyword = (searchTerm || debouncedKeyword).trim();
+      const trimmedKeyword = appliedSearch.trim();
       const res = await employeeApi.getEmployeesPaged({
         branchId: currentBranchId,
         status: statusFilter !== 'all' ? statusFilter : undefined,
@@ -462,16 +453,17 @@ export const EmployeeListPage: React.FC = () => {
     }
   };
 
-  /** Kích hoạt tìm kiếm ngay lập tức khi người dùng nhấn Enter (bỏ qua độ trễ debounce) */
-  const handleSearchEnter = () => {
-    setDebouncedKeyword(searchTerm);
+  /** Kích hoạt tìm kiếm khi người dùng nhấn Enter hoặc bấm nút Tìm kiếm */
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setAppliedSearch(searchInput.trim());
     setPage(1);
   };
 
   /** Xóa nhanh từ khóa tìm kiếm và đưa danh sách về trang 1 */
   const handleClearSearch = () => {
-    setSearchTerm('');
-    setDebouncedKeyword('');
+    setSearchInput('');
+    setAppliedSearch('');
     setPage(1);
   };
 
@@ -483,13 +475,14 @@ export const EmployeeListPage: React.FC = () => {
 
   /** Đặt lại toàn bộ bộ lọc tìm kiếm, trạng thái và phân trang về mặc định */
   const handleResetFilters = () => {
-    setSearchTerm('');
-    setDebouncedKeyword('');
+    setSearchInput('');
+    setAppliedSearch('');
     setStatusFilter('all');
     setPage(1);
   };
 
-  const hasActiveFilters = Boolean(searchTerm.trim()) || statusFilter !== 'all';
+  const hasActiveFilters =
+    Boolean(searchInput.trim() || appliedSearch.trim()) || statusFilter !== 'all';
 
   return (
     <div className="emp-page-container">
@@ -504,33 +497,34 @@ export const EmployeeListPage: React.FC = () => {
       <div className="elv-toolbar">
         <div className="elv-filter-row">
           {/* 1. Thanh tìm kiếm */}
-          <div className="emp-search-box elv-search-box">
-            <span className="emp-search-icon">
-              <Search size={16} />
-            </span>
-            <input
-              type="text"
-              placeholder="Tìm theo mã, tên, SĐT nhân viên..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  handleSearchEnter();
-                }
-              }}
-              className={searchTerm ? 'elv-search-input elv-search-input--has-clear' : 'elv-search-input'}
-            />
-            {searchTerm && (
-              <button
-                type="button"
-                onClick={handleClearSearch}
-                className="elv-search-clear-btn"
-                title="Xóa tìm kiếm"
-              >
-                &times;
-              </button>
-            )}
-          </div>
+          <form onSubmit={handleSearchSubmit} className="emp-search-form">
+            <div className="emp-search-box elv-search-box">
+              <span className="emp-search-icon">
+                <Search size={16} />
+              </span>
+              <input
+                type="text"
+                placeholder="Tìm theo mã, tên, SĐT nhân viên..."
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                className={searchInput ? 'elv-search-input elv-search-input--has-clear' : 'elv-search-input'}
+              />
+              {searchInput && (
+                <button
+                  type="button"
+                  onClick={handleClearSearch}
+                  className="elv-search-clear-btn"
+                  title="Xóa tìm kiếm"
+                >
+                  &times;
+                </button>
+              )}
+            </div>
+            <button type="submit" className="emp-btn emp-btn-secondary emp-search-submit-btn">
+              <Search size={14} />
+              <span>Tìm kiếm</span>
+            </button>
+          </form>
 
           {/* 2. Lọc Trạng thái (Dropdown) */}
           <div className="elv-status-filter">

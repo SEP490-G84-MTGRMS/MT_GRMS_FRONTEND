@@ -257,7 +257,8 @@ export const WorkSchedulePage: React.FC = () => {
     if (isEmployeeRole) setViewMode('by_shift');
   }, [isEmployeeRole]);
 
-  const [searchEmployee, setSearchEmployee] = useState('');
+  const [searchInput, setSearchInput] = useState('');
+  const [appliedSearch, setAppliedSearch] = useState('');
   const [weekOffset, setWeekOffset] = useState(0);
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [pageSize, setPageSize] = useState<number>(10);
@@ -498,7 +499,7 @@ export const WorkSchedulePage: React.FC = () => {
   const filteredEmployees = useMemo(() => {
     return employees.filter((e) => {
       if (!isEmployeeRole && e.status !== 'active') return false;
-      if (!matchesAnyVietnameseSearch([e.fullName, e.employeeCode], searchEmployee)) return false;
+      if (!matchesAnyVietnameseSearch([e.fullName, e.employeeCode], appliedSearch)) return false;
       if (!isEmployeeRole && activeBranch && activeBranch.id !== 'ALL') {
         const matchesSalaryBranch = e.salaryBranchId && e.salaryBranchId === activeBranch.id;
         const matchesWorkingBranch =
@@ -510,7 +511,7 @@ export const WorkSchedulePage: React.FC = () => {
       }
       return true;
     });
-  }, [employees, searchEmployee, activeBranch, assignments, isEmployeeRole]);
+  }, [employees, appliedSearch, activeBranch, assignments, isEmployeeRole]);
 
   const paginatedEmployees = useMemo(() => {
     const start = (currentPage - 1) * pageSize;
@@ -528,11 +529,11 @@ export const WorkSchedulePage: React.FC = () => {
         return shiftBranchIds.includes(activeBranch.id);
       });
     }
-    if (searchEmployee.trim()) {
-      list = list.filter((s) => matchesAnyVietnameseSearch([s.name, s.code], searchEmployee));
+    if (appliedSearch.trim()) {
+      list = list.filter((s) => matchesAnyVietnameseSearch([s.name, s.code], appliedSearch));
     }
     return list;
-  }, [shifts, activeBranch, isEmployeeRole, searchEmployee]);
+  }, [shifts, activeBranch, isEmployeeRole, appliedSearch]);
 
   const paginatedShifts = useMemo(() => {
     const start = (shiftCurrentPage - 1) * shiftPageSize;
@@ -542,7 +543,7 @@ export const WorkSchedulePage: React.FC = () => {
   useEffect(() => {
     setCurrentPage(1);
     setShiftCurrentPage(1);
-  }, [searchEmployee, activeBranch, weekOffset]);
+  }, [appliedSearch, activeBranch, weekOffset]);
 
   /** Lùi lịch về tuần liền trước */
   const handlePrevWeek = () => setWeekOffset((prev) => prev - 1);
@@ -551,9 +552,26 @@ export const WorkSchedulePage: React.FC = () => {
   /** Đưa lịch về tuần hiện tại */
   const handleCurrentWeek = () => setWeekOffset(0);
 
+  /** Áp dụng từ khóa tìm kiếm khi nhấn Enter hoặc bấm Tìm kiếm */
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setAppliedSearch(searchInput.trim());
+    setCurrentPage(1);
+    setShiftCurrentPage(1);
+  };
+
+  /** Xóa nhanh từ khóa tìm kiếm */
+  const handleClearSearch = () => {
+    setSearchInput('');
+    setAppliedSearch('');
+    setCurrentPage(1);
+    setShiftCurrentPage(1);
+  };
+
   /** Đặt lại từ khóa tìm kiếm, tuần hiện tại và phân trang về mặc định */
   const handleResetFilters = () => {
-    setSearchEmployee('');
+    setSearchInput('');
+    setAppliedSearch('');
     setWeekOffset(0);
     setCurrentPage(1);
     setShiftCurrentPage(1);
@@ -1050,7 +1068,8 @@ export const WorkSchedulePage: React.FC = () => {
   }
 
   const deletingDateVn = formatAssignmentDateVn(deletingAssignment);
-  const hasActiveFilters = (!isEmployeeRole && Boolean(searchEmployee.trim())) || weekOffset !== 0;
+  const hasActiveFilters =
+    (!isEmployeeRole && Boolean(searchInput.trim() || appliedSearch.trim())) || weekOffset !== 0;
   const daysHeader: WeekDayHeader[] = weekData.days;
 
   return (
@@ -1104,34 +1123,40 @@ export const WorkSchedulePage: React.FC = () => {
       <div className="emp-header-bar">
         <div className="wsl-filter-group">
           {!isEmployeeRole && (
-            <div className="emp-search-box wsl-search-box">
-              <span className="emp-search-icon">
-                <Search size={16} />
-              </span>
-              <input
-                type="text"
-                placeholder={
-                  viewMode === 'by_employee' ? 'Tìm theo mã, tên NV...' : 'Tìm theo tên, mã ca...'
-                }
-                value={searchEmployee}
-                onChange={(e) => setSearchEmployee(e.target.value)}
-                className={
-                  searchEmployee
-                    ? 'wsl-search-input wsl-search-input--has-clear'
-                    : 'wsl-search-input'
-                }
-              />
-              {searchEmployee && (
-                <button
-                  type="button"
-                  onClick={() => setSearchEmployee('')}
-                  className="wsl-search-clear-btn"
-                  title="Xóa tìm kiếm"
-                >
-                  ×
-                </button>
-              )}
-            </div>
+            <form onSubmit={handleSearchSubmit} className="emp-search-form">
+              <div className="emp-search-box wsl-search-box">
+                <span className="emp-search-icon">
+                  <Search size={16} />
+                </span>
+                <input
+                  type="text"
+                  placeholder={
+                    viewMode === 'by_employee' ? 'Tìm theo mã, tên NV...' : 'Tìm theo tên, mã ca...'
+                  }
+                  value={searchInput}
+                  onChange={(e) => setSearchInput(e.target.value)}
+                  className={
+                    searchInput
+                      ? 'wsl-search-input wsl-search-input--has-clear'
+                      : 'wsl-search-input'
+                  }
+                />
+                {searchInput && (
+                  <button
+                    type="button"
+                    onClick={handleClearSearch}
+                    className="wsl-search-clear-btn"
+                    title="Xóa tìm kiếm"
+                  >
+                    ×
+                  </button>
+                )}
+              </div>
+              <button type="submit" className="emp-btn emp-btn-secondary emp-search-submit-btn">
+                <Search size={14} />
+                <span>Tìm kiếm</span>
+              </button>
+            </form>
           )}
 
           {/* Điều hướng tuần */}
