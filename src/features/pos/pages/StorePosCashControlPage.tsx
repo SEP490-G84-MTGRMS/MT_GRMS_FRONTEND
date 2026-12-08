@@ -5,7 +5,6 @@ import { posShiftApi } from '../api/posShiftApi';
 import type { ShiftCashMovementDto } from '../types/posShift.types';
 import { TablePagination } from '../../../components/common';
 import { AdminToast, type ToastState } from '../../admin/components';
-import { useAuthStore } from '../../../stores/useAuthStore';
 import {
   BRANCH_CHANGED_EVENT,
   readSessionActiveBranch,
@@ -46,8 +45,6 @@ function getOccurredTimeMs(iso?: string | null): number {
 }
 
 export const StorePosCashControlPage: FC = () => {
-  const { user } = useAuthStore();
-  const currentTenantId = user?.tenantId || '';
   const storeActiveBranch = useActiveBranchStore((s) => s.activeBranch);
 
   const [selectedBranchId, setSelectedBranchId] = useState<string>('ALL');
@@ -140,21 +137,6 @@ export const StorePosCashControlPage: FC = () => {
         cashOutApprovalThreshold: nextThreshold,
         cashOutShiftTotalLimit: nextLimit,
       });
-
-      if (currentTenantId) {
-        const storageKey = `pos_payment_config_${currentTenantId}`;
-        const saved = localStorage.getItem(storageKey);
-        if (saved) {
-          try {
-            const parsed = JSON.parse(saved);
-            parsed.cashOutApprovalThreshold = nextThreshold;
-            parsed.cashOutShiftTotalLimit = nextLimit;
-            localStorage.setItem(storageKey, JSON.stringify(parsed));
-          } catch {
-            // Bỏ qua cache local không hợp lệ
-          }
-        }
-      }
 
       showToast('Đã lưu thiết lập hạn mức chi két.', 'success');
     } catch (err: any) {

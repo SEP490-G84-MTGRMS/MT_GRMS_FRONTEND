@@ -8,6 +8,7 @@ interface LoyaltyConfigFormProps {
 
 const SAMPLE_ORDER_AMOUNT = 200000;
 
+/** Form thiết lập tỷ lệ tích điểm và quy tắc quy đổi điểm thưởng tại quầy POS. */
 export const LoyaltyConfigForm: FC<LoyaltyConfigFormProps> = ({ config, onChange }) => {
   const updateField = <K extends keyof LoyaltySystemConfig>(
     field: K,
@@ -17,13 +18,15 @@ export const LoyaltyConfigForm: FC<LoyaltyConfigFormProps> = ({ config, onChange
   };
 
   const maxRedemptionPercent = config.maxRedemptionPercent ?? 50;
+  const earningPoints = config.earningPoints > 0 ? config.earningPoints : 1;
+  const redemptionRatePoints = config.redemptionRatePoints > 0 ? config.redemptionRatePoints : 1;
   const samplePoints =
     config.earningRateAmount > 0
-      ? Math.floor(SAMPLE_ORDER_AMOUNT / config.earningRateAmount)
+      ? Math.floor(SAMPLE_ORDER_AMOUNT / config.earningRateAmount) * earningPoints
       : 0;
   const sampleRedeemValue =
     samplePoints > 0 && config.redemptionRateAmount > 0
-      ? samplePoints * config.redemptionRateAmount
+      ? Math.round((samplePoints / redemptionRatePoints) * config.redemptionRateAmount)
       : 0;
 
   return (
@@ -59,27 +62,9 @@ export const LoyaltyConfigForm: FC<LoyaltyConfigFormProps> = ({ config, onChange
                 />
                 <span className="loyalty-addon">đ = 1 điểm</span>
               </div>
-              <span className="loyalty-hint">Mặc định 10.000 đ = 1 điểm</span>
-            </div>
-
-            <div className="loyalty-field">
-              <label htmlFor="loyalty-expiry-months" className="loyalty-label">
-                Thời hạn sử dụng điểm
-              </label>
-              <div className="loyalty-input-group">
-                <input
-                  id="loyalty-expiry-months"
-                  type="number"
-                  value={config.pointsExpiryMonths}
-                  onChange={(e) => updateField('pointsExpiryMonths', Number(e.target.value))}
-                  className="loyalty-input"
-                  disabled={!config.isEnabled}
-                  min={0}
-                  step={1}
-                />
-                <span className="loyalty-addon">tháng</span>
-              </div>
-              <span className="loyalty-hint">Nhập 0 nếu điểm không hết hạn</span>
+              <span className="loyalty-hint">
+                Mặc định 10.000 đ = 1 điểm. Điểm tích lũy không giới hạn thời gian sử dụng.
+              </span>
             </div>
           </div>
         </section>

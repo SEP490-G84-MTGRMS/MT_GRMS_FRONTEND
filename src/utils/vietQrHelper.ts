@@ -1,11 +1,11 @@
-/** Thông tin một ngân hàng Việt Nam trong danh mục VietQR/SePay. */
+/** Thông tin một ngân hàng Việt Nam trong danh mục VietQR Napas 247. */
 interface VietnameseBankOption {
   code: string;
   shortName: string;
   name: string;
 }
 
-/** Danh sách ngân hàng Việt Nam hỗ trợ chuyển khoản nhanh Napas 247 & VietQR / SePay */
+/** Danh sách ngân hàng Việt Nam hỗ trợ chuyển khoản nhanh Napas 247 & VietQR động */
 export const VIETQR_BANKS: readonly VietnameseBankOption[] = [
   { code: 'VCB', shortName: 'Vietcombank', name: 'Ngân hàng TMCP Ngoại thương Việt Nam' },
   { code: 'MB', shortName: 'MBBank', name: 'Ngân hàng TMCP Quân đội' },
@@ -57,49 +57,10 @@ export const VIETQR_BANKS: readonly VietnameseBankOption[] = [
   { code: 'VRB', shortName: 'VRB', name: 'Ngân hàng Liên doanh Việt - Nga' },
 ];
 
-/**
- * Danh sách mã ngân hàng hỗ trợ kết nối tự động qua SePay (API Banking / Webhook biến động số dư).
- * Khi cấu hình chế độ SePay tự động chỉ hiển thị các ngân hàng thuộc danh sách này;
- * chế độ VietQR xác nhận thủ công hỗ trợ toàn bộ VIETQR_BANKS (48 ngân hàng Napas 247).
- */
-const SEPAY_SUPPORTED_BANK_CODES: ReadonlySet<string> = new Set([
-  'VCB',   // Vietcombank
-  'MB',    // MBBank
-  'BIDV',  // BIDV
-  'ICB',   // VietinBank
-  'TCB',   // Techcombank
-  'ACB',   // ACB
-  'VPB',   // VPBank
-  'TPB',   // TPBank
-  'STB',   // Sacombank
-  'HDB',   // HDBank
-  'VIB',   // VIB
-  'MSB',   // MSB
-  'OCB',   // OCB
-  'KLB',   // KienlongBank
-  'ABB',   // ABBank
-  'EIB',   // Eximbank
-  'SHBVN', // Shinhan Bank
-  'LPB',   // LPBank
-  'SEAB',  // SeABank
-  'BAB',   // Bac A Bank
-]);
-
-/** Danh sách ngân hàng hỗ trợ kết nối tự động SePay lọc từ danh mục Napas 247. */
-export const SEPAY_SUPPORTED_BANKS: readonly VietnameseBankOption[] = VIETQR_BANKS.filter((bank) =>
-  SEPAY_SUPPORTED_BANK_CODES.has(bank.code)
-);
-
 /** Chuẩn hóa mã ngân hàng viết hoa và quy đổi VietinBank (CTG -> ICB) theo chuẩn Napas 247 VietQR. */
 export function normalizeBankCode(bankCode?: string | null): string {
   const normalized = (bankCode ?? '').trim().toUpperCase();
   return normalized === 'CTG' ? 'ICB' : normalized;
-}
-
-/** Kiểm tra mã ngân hàng có hỗ trợ kết nối tự động qua cổng SePay hay không. */
-export function isSepaySupportedBank(bankCode?: string | null): boolean {
-  const normalized = normalizeBankCode(bankCode);
-  return normalized ? SEPAY_SUPPORTED_BANK_CODES.has(normalized) : false;
 }
 
 /** Chuẩn hóa tên ngân hàng hiển thị đẹp (ưu tiên tên đầy đủ như Vietcombank/VietinBank thay cho mã viết tắt cũ). */

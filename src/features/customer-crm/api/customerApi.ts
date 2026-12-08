@@ -84,8 +84,8 @@ export const customerApi = {
   },
 
   /**
-   * Thu nợ khách hàng vào Két sắt (Safe) hoặc Tài khoản ngân hàng chưa bật SePay tự động.
-   * Backend xác định loại quỹ thực từ FinanceAccounts và chặn Két quầy (Till) / Bank SePay.
+   * Thu nợ khách hàng vào Két sắt (Safe) hoặc Tài khoản ngân hàng (VietQR động).
+   * Backend xác định loại quỹ thực từ FinanceAccounts và chặn Két quầy (Till).
    */
   async collectDebt(
     input: CollectDebtInput,

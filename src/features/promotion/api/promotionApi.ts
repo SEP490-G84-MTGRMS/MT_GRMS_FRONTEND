@@ -121,6 +121,7 @@ export interface CartItemDto {
   unitPrice: number;
   quantity: number;
   conversionRate?: number;
+  unit?: string;
 }
 
 export interface CartGiftItemDto {

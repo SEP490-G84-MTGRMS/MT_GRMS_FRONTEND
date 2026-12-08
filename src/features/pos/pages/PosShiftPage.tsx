@@ -184,7 +184,6 @@ export const PosShiftPage: FC = () => {
       if (statusFilter === 'OPEN') return s.status === 1 || String(s.status).toUpperCase() === 'OPEN';
       if (statusFilter === 'CLOSED') return s.status === 2 || String(s.status).toUpperCase() === 'CLOSED';
       if (statusFilter === 'CONFIRMED') return s.handoverStatus === 2 || String(s.handoverStatus).toUpperCase() === 'CONFIRMED';
-      if (statusFilter === 'DISPUTED') return s.handoverStatus === 3 || String(s.handoverStatus).toUpperCase() === 'DISPUTED';
       return true;
     });
   }, [shifts, codeQuery, cashierQuery, statusFilter]);
@@ -219,7 +218,7 @@ export const PosShiftPage: FC = () => {
     setBusy(true);
     try {
       await posShiftApi.confirmHandover(id, req);
-      showToast(req.status === 2 ? 'Đã xác nhận bàn giao và chuyển sang sổ quỹ!' : 'Đã gửi khiếu nại bàn giao!', 'success');
+      showToast('Đã xác nhận bàn giao và chuyển sang sổ quỹ!', 'success');
       setHandoverShift(null);
       await fetchShifts();
     } catch (err: any) {
@@ -285,7 +284,6 @@ export const PosShiftPage: FC = () => {
               <option value="OPEN">Đang mở</option>
               <option value="CLOSED">Đã chốt ca</option>
               <option value="CONFIRMED">Đã xác nhận</option>
-              <option value="DISPUTED">Khiếu nại lệch két</option>
             </select>
           </div>
           <div className="so-list-filter-actions">
@@ -401,7 +399,7 @@ export const PosShiftPage: FC = () => {
       )}
 
       {isOwnerOrAdmin && handoverShift && (
-        <ShiftHandoverModal key={handoverShift.id} shift={handoverShift} busy={busy} onClose={() => setHandoverShift(null)} onSubmit={handleHandover} onWarn={(m) => showToast(m, 'warning')} />
+        <ShiftHandoverModal key={handoverShift.id} shift={handoverShift} busy={busy} onClose={() => setHandoverShift(null)} onSubmit={handleHandover} />
       )}
 
       {forceCloseShift && (

@@ -49,7 +49,7 @@ export const VoucherBatchModal: FC<VoucherBatchModalProps> = ({
       setDiscountType(editingBatch.discountType);
       setDiscountValue(editingBatch.discountValue);
       setMinOrderValue(editingBatch.minOrderValue);
-      setMaxDiscount(editingBatch.maxDiscount);
+      setMaxDiscount(editingBatch.maxDiscount ?? undefined);
       setTotalQuantity(editingBatch.totalQuantity);
       setStartDate(editingBatch.startDate);
       setEndDate(editingBatch.endDate);
@@ -87,7 +87,7 @@ export const VoucherBatchModal: FC<VoucherBatchModalProps> = ({
     if (discountValue <= 0) errors.push('Giá trị giảm phải lớn hơn 0');
     if (discountType === 'PERCENT' && discountValue > 100) errors.push('Tỷ lệ giảm không được vượt quá 100%');
     if (minOrderValue < 0) errors.push('Đơn tối thiểu không được âm');
-    if (maxDiscount !== undefined && maxDiscount <= 0) errors.push('Giảm tối đa phải lớn hơn 0 hoặc để trống');
+    if (maxDiscount != null && maxDiscount <= 0) errors.push('Giảm tối đa phải lớn hơn 0 hoặc để trống');
     if (!isEdit && (!Number.isInteger(totalQuantity) || totalQuantity < 1 || totalQuantity > 10000)) {
       errors.push('Số lượng mã phải là số nguyên từ 1 đến 10.000');
     }

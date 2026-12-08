@@ -241,8 +241,7 @@ export interface PublicQrConfigDto {
   bankAccountName?: string;
   tenantPrefix?: string;
   isActive?: boolean;
-  isSepayEnabled?: boolean;
-  verificationMode?: 'SEPAY_AUTO' | 'MANUAL' | string;
+  verificationMode?: 'MANUAL' | string;
 }
 
 export interface CheckOrderPaymentStatusDto {
@@ -659,7 +658,7 @@ export const posOrderApi = {
     return (res.data?.data ?? res.data) as PublicQrConfigDto;
   },
 
-  /** Kiểm tra trạng thái thanh toán SePay / VietQR của một mã đơn hàng qua API v1. */
+  /** Kiểm tra trạng thái thanh toán VietQR của một mã đơn hàng qua API v1. */
   checkOrderPaymentStatus: async (orderCode: string): Promise<CheckOrderPaymentStatusDto> => {
     const res = await httpClient.get<{ data?: CheckOrderPaymentStatusDto } & CheckOrderPaymentStatusDto>(
       `/v1/pos/payments/check-order/${encodeURIComponent(orderCode)}`
