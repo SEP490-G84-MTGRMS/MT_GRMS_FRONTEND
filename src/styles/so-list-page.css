@@ -110,6 +110,22 @@
   background-color: #f0fdfa;
 }
 
+.so-list-filter .app-select-trigger,
+.so-list-filter .app-select-trigger--full {
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #334155;
+}
+
+.so-list-filter .app-select-trigger--active {
+  border-color: #0d9488;
+  color: #0f766e;
+  background-color: #f0fdfa;
+}
+
 .so-list-filter-badge {
   display: inline-flex;
   align-items: center;

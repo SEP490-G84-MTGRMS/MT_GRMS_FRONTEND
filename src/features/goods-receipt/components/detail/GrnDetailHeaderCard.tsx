@@ -335,20 +335,22 @@ export const GrnDetailHeaderCard: FC<GrnDetailHeaderCardProps> = ({
               justifyContent: 'space-between',
             }}
           >
-            <span>{supplierName}</span>
-            <span
-              style={{
-                fontSize: 11,
-                fontFamily: 'monospace',
-                backgroundColor: '#e2e8f0',
-                color: '#475569',
-                padding: '1px 6px',
-                borderRadius: 4,
-                fontWeight: 700,
-              }}
-            >
-              {supplierCode}
-            </span>
+            <span>{supplierName || 'Không có'}</span>
+            {supplierCode && (
+              <span
+                style={{
+                  fontSize: 11,
+                  fontFamily: 'monospace',
+                  backgroundColor: '#e2e8f0',
+                  color: '#475569',
+                  padding: '1px 6px',
+                  borderRadius: 4,
+                  fontWeight: 700,
+                }}
+              >
+                {supplierCode}
+              </span>
+            )}
           </div>
         </div>
 

@@ -15,13 +15,40 @@ import {
 import type { Branch, TransferOrder, TransferStatus } from '../types';
 import { getTransferErrorMessage, transferService } from '../services/transferService';
 import { TransferDetailModal } from '../components/TransferDetailModal';
-import { TablePagination } from '../../../components/common';
+import { SelectDropdown, TablePagination, type SelectDropdownOption } from '../../../components/common';
 import { AdminToast, type ToastState } from '../../admin/components';
 import '../../../styles/so-list-page.css';
 import '../../purchase-order/purchase-order.css';
 import '../transfer.css';
 
 const ALL_TRANSFER_STATUSES: TransferStatus[] = ['Pending', 'InTransit', 'Completed', 'Cancelled', 'Returned'];
+
+const TRANSFER_STATUS_OPTIONS: readonly SelectDropdownOption[] = [
+  { value: 'ALL', label: 'Tất cả trạng thái' },
+  { value: 'Pending', label: 'Chờ xuất kho' },
+  { value: 'InTransit', label: 'Đang chuyển' },
+  { value: 'Completed', label: 'Hoàn tất' },
+  { value: 'Completed_Discrepancy', label: 'Hoàn tất có chênh lệch' },
+  { value: 'Returned', label: 'Đã hoàn trả kho nguồn' },
+  { value: 'Cancelled', label: 'Đã hủy' },
+];
+
+const RECV_STATUS_OPTIONS: readonly SelectDropdownOption[] = [
+  { value: 'all', label: 'Tất cả tình trạng nhận' },
+  { value: 'match', label: 'Đủ hàng (Khớp số lượng)' },
+  { value: 'mismatch', label: 'Có chênh lệch / hư hại' },
+];
+
+const TIME_RANGE_OPTIONS: readonly SelectDropdownOption[] = [
+  { value: 'this_month', label: 'Tháng này' },
+  { value: 'all', label: 'Tất cả thời gian' },
+  { value: 'custom', label: 'Tùy chọn ngày' },
+];
+
+const DATE_FIELD_OPTIONS: readonly SelectDropdownOption[] = [
+  { value: 'transfer', label: 'Ngày chuyển' },
+  { value: 'receive', label: 'Ngày nhận' },
+];
 
 const getStatusDisplayLabel = (t: TransferOrder): string => {
   if (t.status === 'Completed') {
@@ -294,10 +321,21 @@ export const TransferListPage: React.FC = () => {
     return () => window.removeEventListener('resize', updateScrollState);
   }, [filteredTransfers]);
 
-  // Exclude both Cancelled and Returned transfers from totalTransferValue
-  const totalTransferValue = filteredTransfers
-    .filter((t) => t.status !== 'Cancelled' && t.status !== 'Returned')
-    .reduce((sum, t) => sum + t.totalAmount, 0);
+  const fromBranchOptions = useMemo<SelectDropdownOption[]>(
+    () => [
+      { value: '', label: 'Tất cả kho gửi' },
+      ...branches.map((b) => ({ value: b.id, label: b.name })),
+    ],
+    [branches]
+  );
+
+  const toBranchOptions = useMemo<SelectDropdownOption[]>(
+    () => [
+      { value: '', label: 'Tất cả kho nhận' },
+      ...branches.map((b) => ({ value: b.id, label: b.name })),
+    ],
+    [branches]
+  );
 
   const exportExcel = async () => {
     if (!filteredTransfers.length) {
@@ -517,25 +555,9 @@ export const TransferListPage: React.FC = () => {
         </div>
 
         <div className="so-list-header-actions">
-          {isStoreOwner && (
-            <span
-              className="so-list-filter-badge"
-              style={{
-                backgroundColor: '#F0FDFA',
-                color: '#0F766E',
-                borderColor: '#CCFBF1',
-                height: 32,
-                fontSize: 12.5,
-              }}
-              title="Tổng giá trị các phiếu chuyển hiệu lực theo bộ lọc (loại trừ đã hủy và hoàn trả)"
-            >
-              Tổng giá trị:{' '}
-              <strong style={{ marginLeft: 4 }}>{totalTransferValue.toLocaleString('vi-VN')} đ</strong>
-            </span>
-          )}
           <button
             type="button"
-            className="po-btn po-btn-secondary"
+            className="transfer-header-btn transfer-header-btn--secondary"
             disabled={isExporting}
             onClick={() => void exportExcel()}
             title="Xuất danh sách phiếu chuyển ra tệp Excel"
@@ -546,7 +568,7 @@ export const TransferListPage: React.FC = () => {
           {isStoreOwner && (
             <button
               type="button"
-              className="po-btn po-btn-primary"
+              className="transfer-header-btn transfer-header-btn--primary"
               onClick={() => navigate(`${transferBasePath}/create`)}
               title="Tạo phiếu chuyển kho mới"
             >
@@ -604,19 +626,15 @@ export const TransferListPage: React.FC = () => {
             <label className="so-list-filter-label" style={{ minWidth: 60 }}>
               Kho gửi:
             </label>
-            <select
-              className={`so-list-filter-select ${fromBranchId ? 'so-list-filter-select--active' : ''}`}
-              style={{ flex: 1, minWidth: 0 }}
-              value={fromBranchId}
-              onChange={(e) => setFromBranchId(e.target.value)}
-            >
-              <option value="">Tất cả kho gửi</option>
-              {branches.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.name}
-                </option>
-              ))}
-            </select>
+            <div className={`transfer-filter-select${fromBranchId ? ' transfer-filter-select--active' : ''}`}>
+              <SelectDropdown
+                ariaLabel="Lọc theo kho gửi"
+                value={fromBranchId}
+                options={fromBranchOptions}
+                onChange={setFromBranchId}
+                fullWidth
+              />
+            </div>
           </div>
 
           {/* Cột 3: Kho nhận */}
@@ -624,19 +642,15 @@ export const TransferListPage: React.FC = () => {
             <label className="so-list-filter-label" style={{ minWidth: 65 }}>
               Kho nhận:
             </label>
-            <select
-              className={`so-list-filter-select ${toBranchId ? 'so-list-filter-select--active' : ''}`}
-              style={{ flex: 1, minWidth: 0 }}
-              value={toBranchId}
-              onChange={(e) => setToBranchId(e.target.value)}
-            >
-              <option value="">Tất cả kho nhận</option>
-              {branches.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.name}
-                </option>
-              ))}
-            </select>
+            <div className={`transfer-filter-select${toBranchId ? ' transfer-filter-select--active' : ''}`}>
+              <SelectDropdown
+                ariaLabel="Lọc theo kho nhận"
+                value={toBranchId}
+                options={toBranchOptions}
+                onChange={setToBranchId}
+                fullWidth
+              />
+            </div>
           </div>
 
           {/* Cột 4: Trạng thái */}
@@ -644,20 +658,15 @@ export const TransferListPage: React.FC = () => {
             <label className="so-list-filter-label" style={{ minWidth: 68 }}>
               Trạng thái:
             </label>
-            <select
-              className={`so-list-filter-select ${statusDropdown !== 'ALL' ? 'so-list-filter-select--active' : ''}`}
-              style={{ flex: 1, minWidth: 0 }}
-              value={statusDropdown}
-              onChange={(e) => handleStatusDropdownChange(e.target.value)}
-            >
-              <option value="ALL">Tất cả trạng thái</option>
-              <option value="Pending">Chờ xuất kho</option>
-              <option value="InTransit">Đang chuyển</option>
-              <option value="Completed">Hoàn tất</option>
-              <option value="Completed_Discrepancy">Hoàn tất có chênh lệch</option>
-              <option value="Returned">Đã hoàn trả kho nguồn</option>
-              <option value="Cancelled">Đã hủy</option>
-            </select>
+            <div className={`transfer-filter-select${statusDropdown !== 'ALL' ? ' transfer-filter-select--active' : ''}`}>
+              <SelectDropdown
+                ariaLabel="Lọc theo trạng thái phiếu chuyển"
+                value={statusDropdown}
+                options={TRANSFER_STATUS_OPTIONS}
+                onChange={handleStatusDropdownChange}
+                fullWidth
+              />
+            </div>
           </div>
         </div>
 
@@ -668,16 +677,15 @@ export const TransferListPage: React.FC = () => {
             <label className="so-list-filter-label" style={{ minWidth: 65 }}>
               Nhận hàng:
             </label>
-            <select
-              className={`so-list-filter-select ${recvStatus !== 'all' ? 'so-list-filter-select--active' : ''}`}
-              style={{ flex: 1, minWidth: 0 }}
-              value={recvStatus}
-              onChange={(e) => setRecvStatus(e.target.value as 'all' | 'match' | 'mismatch')}
-            >
-              <option value="all">Tất cả tình trạng nhận</option>
-              <option value="match">Đủ hàng (Khớp số lượng)</option>
-              <option value="mismatch">Có chênh lệch / hư hại</option>
-            </select>
+            <div className={`transfer-filter-select${recvStatus !== 'all' ? ' transfer-filter-select--active' : ''}`}>
+              <SelectDropdown
+                ariaLabel="Lọc theo tình trạng nhận hàng"
+                value={recvStatus}
+                options={RECV_STATUS_OPTIONS}
+                onChange={(val) => setRecvStatus(val as 'all' | 'match' | 'mismatch')}
+                fullWidth
+              />
+            </div>
           </div>
 
           {/* Cột 2: Thời gian */}
@@ -685,16 +693,18 @@ export const TransferListPage: React.FC = () => {
             <label className="so-list-filter-label" style={{ minWidth: 60 }}>
               Thời gian:
             </label>
-            <select
-              className={`so-list-filter-select ${timeRange !== 'all' ? 'so-list-filter-select--active' : ''}`}
-              style={{ flex: timeRange === 'custom' ? '0 0 95px' : 1, minWidth: 0 }}
-              value={timeRange}
-              onChange={(e) => setTimeRange(e.target.value as 'all' | 'this_month' | 'custom')}
+            <div
+              className={`transfer-filter-select${timeRange !== 'all' ? ' transfer-filter-select--active' : ''}`}
+              style={timeRange === 'custom' ? { flex: '0 0 112px' } : undefined}
             >
-              <option value="this_month">Tháng này</option>
-              <option value="all">Tất cả thời gian</option>
-              <option value="custom">Tùy chọn ngày</option>
-            </select>
+              <SelectDropdown
+                ariaLabel="Lọc theo khoảng thời gian"
+                value={timeRange}
+                options={TIME_RANGE_OPTIONS}
+                onChange={(val) => setTimeRange(val as 'all' | 'this_month' | 'custom')}
+                fullWidth
+              />
+            </div>
             {timeRange === 'custom' && (
               <input
                 type="date"
@@ -711,25 +721,25 @@ export const TransferListPage: React.FC = () => {
             <label className="so-list-filter-label" style={{ minWidth: 60 }}>
               Lọc theo:
             </label>
-            <select
-              className="so-list-filter-select"
-              style={{ flex: 1, minWidth: 0 }}
-              value={dateField}
-              onChange={(e) => setDateField(e.target.value as 'transfer' | 'receive')}
-            >
-              <option value="transfer">Ngày chuyển</option>
-              <option value="receive">Ngày nhận</option>
-            </select>
+            <div className="transfer-filter-select">
+              <SelectDropdown
+                ariaLabel="Lọc theo loại ngày"
+                value={dateField}
+                options={DATE_FIELD_OPTIONS}
+                onChange={(val) => setDateField(val as 'transfer' | 'receive')}
+                fullWidth
+              />
+            </div>
           </div>
 
-          {/* Cột 4: Nút Tìm kiếm & Đặt lại */}
+          {/* Cột 4: Nút Tìm kiếm & Đặt lại (icon-only) */}
           <div
             className="so-list-filter-actions"
-            style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', width: '100%' }}
+            style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', width: '100%' }}
           >
             <button
               type="button"
-              className="so-list-filter-search"
+              className="so-list-filter-search transfer-filter-icon-btn"
               onClick={() => {
                 const nextSearch = searchInput.trim();
                 if (nextSearch !== appliedSearch) {
@@ -739,19 +749,19 @@ export const TransferListPage: React.FC = () => {
                   loadTransfers();
                 }
               }}
+              aria-label="Tìm kiếm"
               title="Tìm kiếm theo tiêu chí đã chọn"
             >
-              <Search size={14} />
-              <span>Tìm kiếm</span>
+              <Search size={15} />
             </button>
             <button
               type="button"
-              className="so-list-filter-reset"
+              className="so-list-filter-reset transfer-filter-icon-btn"
               onClick={handleResetFilters}
+              aria-label="Đặt lại"
               title="Xóa bộ lọc về mặc định"
             >
               <RotateCcw size={14} />
-              <span>Đặt lại</span>
             </button>
           </div>
         </div>

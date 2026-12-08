@@ -2,6 +2,7 @@
  * Data Transfer Objects (DTO) cho màn Quản lý Hóa đơn bán lẻ POS.
  */
 
+/** Phân bổ xuất/hoàn kho theo từng lô BranchStocks của một dòng hàng hóa đơn. */
 export interface InvoiceStockAllocation {
   branchStockId: string;
   batchCode?: string;
@@ -17,7 +18,6 @@ export class InvoiceItemDTO {
   productName: string = '';
   sku: string = '';
   batchId?: string = '';
-  batchCode?: string = '';
   stockAllocations?: InvoiceStockAllocation[] = [];
   unitName: string = 'Hộp';
   conversionRate?: number;

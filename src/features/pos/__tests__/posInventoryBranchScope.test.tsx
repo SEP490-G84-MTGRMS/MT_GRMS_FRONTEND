@@ -16,6 +16,7 @@ const product: Product = {
   basePrice: 10000,
   costPrice: 5000,
   quantityOnHand: 999,
+  hasBatches: true,
 };
 const otherProduct: Product = {
   id: 'product-2',
@@ -27,6 +28,19 @@ const otherProduct: Product = {
   basePrice: 20000,
   costPrice: 10000,
   quantityOnHand: 12,
+  hasBatches: true,
+};
+const nonBatchProduct: Product = {
+  id: 'product-nobatch',
+  sku: 'SKU-NB',
+  barcode: '789',
+  name: 'Nước mắm không theo lô',
+  category: 'Gia vị',
+  baseUnit: 'Chai',
+  basePrice: 25000,
+  costPrice: 18000,
+  quantityOnHand: 30,
+  hasBatches: false,
 };
 const response = (code: string) => ({
   data: {
@@ -49,7 +63,6 @@ const props = {
   isOpen: true,
   onClose: vi.fn(),
   currentBranchId: 'branch-a',
-  currentBranchName: 'Chi nhánh A',
   products: [product, otherProduct],
 };
 
@@ -146,7 +159,6 @@ describe('POS inventory branch scope', () => {
         {...props}
         lockedProduct={product}
         currentBranchId="branch-b"
-        currentBranchName="Chi nhánh B"
       />
     );
     await screen.findByText('LOT-B');
@@ -196,5 +208,31 @@ describe('POS inventory branch scope', () => {
     await screen.findByText('BATCH-FEFO-50');
     fireEvent.click(screen.getByRole('button', { name: 'Thêm tự động FEFO' }));
     expect(onSelectBatchToCart).toHaveBeenCalledWith(product, undefined, undefined, undefined, 50);
+  });
+
+  it('does not fetch or show batch selection for non-batch products', async () => {
+    const onSelectBatchToCart = vi.fn();
+    render(
+      <PosInventoryLookupModal
+        {...props}
+        products={[nonBatchProduct]}
+        onSelectBatchToCart={onSelectBatchToCart}
+      />
+    );
+
+    // Mở mặc định: không gọi /batches cho sản phẩm không theo lô
+    expect(httpClient.get).not.toHaveBeenCalled();
+
+    // Tìm sản phẩm không theo lô -> hiển thị tồn kho, không có chọn lô / Thêm tự động FEFO
+    scanProductBarcode('789');
+    expect(await screen.findByText('Sản phẩm không quản lý theo lô / hạn sử dụng')).toBeTruthy();
+    expect(screen.getByText('30 Chai')).toBeTruthy();
+    expect(httpClient.get).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Chọn lô' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Thêm tự động FEFO' })).toBeNull();
+
+    // Bấm "Thêm vào đơn" -> thêm trực tiếp không gắn mã lô
+    fireEvent.click(screen.getByRole('button', { name: 'Thêm vào đơn' }));
+    expect(onSelectBatchToCart).toHaveBeenCalledWith(nonBatchProduct);
   });
 });

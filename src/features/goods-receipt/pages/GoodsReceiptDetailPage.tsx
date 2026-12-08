@@ -276,30 +276,32 @@ export const GoodsReceiptDetailPage: FC<{ defaultRole?: UserRole }> = ({
           >
             {canonicalStatus === 'COMPLETED' && (
               <>
-                <button
-                  type="button"
-                  onClick={handleOpenReturn}
-                  style={{
-                    width: '100%',
-                    height: 36,
-                    padding: '0 14px',
-                    borderRadius: 8,
-                    border: 'none',
-                    backgroundColor: 'var(--blue-primary, #0f766e)',
-                    color: '#ffffff',
-                    fontSize: 13,
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: 6,
-                    boxShadow: '0 2px 6px rgba(15, 118, 110, 0.25)',
-                  }}
-                >
-                  <RotateCcw size={15} />
-                  <span>Trả hàng nhập</span>
-                </button>
+                {Boolean(receipt.supplierId) && (
+                  <button
+                    type="button"
+                    onClick={handleOpenReturn}
+                    style={{
+                      width: '100%',
+                      height: 36,
+                      padding: '0 14px',
+                      borderRadius: 8,
+                      border: 'none',
+                      backgroundColor: 'var(--blue-primary, #0f766e)',
+                      color: '#ffffff',
+                      fontSize: 13,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 6,
+                      boxShadow: '0 2px 6px rgba(15, 118, 110, 0.25)',
+                    }}
+                  >
+                    <RotateCcw size={15} />
+                    <span>Trả hàng nhập</span>
+                  </button>
+                )}
 
                 <div
                   style={{

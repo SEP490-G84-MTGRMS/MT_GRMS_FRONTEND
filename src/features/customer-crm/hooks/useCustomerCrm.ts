@@ -11,7 +11,6 @@ import type {
 } from '../types/customer.types';
 
 export const CUSTOMERS_QUERY_KEY = ['customers'];
-export const CUSTOMER_KPIS_QUERY_KEY = ['customer-kpis'];
 
 /**
  * Hook to manage Customer CRM state and TanStack Query mutations
@@ -22,7 +21,6 @@ export function useCustomerCrm(defaultPageSize = 15) {
 
   // Search and filter states
   const [searchTerm, setSearchTerm] = useState('');
-  const [selectedTier, setSelectedTier] = useState<string>('ALL');
   const [selectedDebtStatus, setSelectedDebtStatus] = useState<DebtFilterStatus>('ALL');
 
   // Pagination states
@@ -31,11 +29,6 @@ export function useCustomerCrm(defaultPageSize = 15) {
 
   const handleSearchChange = useCallback((term: string) => {
     setSearchTerm(term);
-    setCurrentPage(1);
-  }, []);
-
-  const handleTierChange = useCallback((tier: string) => {
-    setSelectedTier(tier);
     setCurrentPage(1);
   }, []);
 
@@ -50,7 +43,7 @@ export function useCustomerCrm(defaultPageSize = 15) {
   const [editingCustomer, setEditingCustomer] = useState<CustomerDto | null>(null);
   const [collectingCustomer, setCollectingCustomer] = useState<CustomerDto | null>(null);
 
-  // Query customers
+  // Single SQL-filtered query — no redundant KPI call, no client-side DEBT workaround
   const {
     data: customers = [],
     isLoading,
@@ -58,20 +51,12 @@ export function useCustomerCrm(defaultPageSize = 15) {
     error,
     refetch,
   } = useQuery({
-    queryKey: [...CUSTOMERS_QUERY_KEY, searchTerm, selectedTier, selectedDebtStatus],
+    queryKey: [...CUSTOMERS_QUERY_KEY, searchTerm, selectedDebtStatus],
     queryFn: () =>
       customerApi.getCustomers({
         search: searchTerm,
-        tier: selectedTier,
-        debtStatus: selectedDebtStatus === 'DEBT' ? undefined : selectedDebtStatus,
+        debtStatus: selectedDebtStatus,
       }),
-    select: (data) => (selectedDebtStatus === 'DEBT' ? data.filter((c) => c.currentDebtAR > 0) : data),
-  });
-
-  // Query KPI summary
-  const { data: kpiSummary, isLoading: isKpiLoading } = useQuery({
-    queryKey: CUSTOMER_KPIS_QUERY_KEY,
-    queryFn: () => customerApi.getKpiSummary(),
   });
 
   // Create customer mutation
@@ -79,7 +64,6 @@ export function useCustomerCrm(defaultPageSize = 15) {
     mutationFn: (input: CreateCustomerInput) => customerApi.createCustomer(input),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: CUSTOMERS_QUERY_KEY });
-      queryClient.invalidateQueries({ queryKey: CUSTOMER_KPIS_QUERY_KEY });
       setIsFormModalOpen(false);
     },
   });
@@ -90,9 +74,8 @@ export function useCustomerCrm(defaultPageSize = 15) {
       customerApi.updateCustomer(id, input),
     onSuccess: (updated) => {
       queryClient.invalidateQueries({ queryKey: CUSTOMERS_QUERY_KEY });
-      queryClient.invalidateQueries({ queryKey: CUSTOMER_KPIS_QUERY_KEY });
       if (selectedCustomer?.id === updated.id) {
-        setSelectedCustomer(updated);
+        setSelectedCustomer((prev) => (prev ? { ...prev, ...updated } : updated));
       }
       setIsFormModalOpen(false);
       setEditingCustomer(null);
@@ -105,13 +88,31 @@ export function useCustomerCrm(defaultPageSize = 15) {
     onSuccess: (receipt, input) => {
       resetKey();
       queryClient.invalidateQueries({ queryKey: CUSTOMERS_QUERY_KEY });
-      queryClient.invalidateQueries({ queryKey: CUSTOMER_KPIS_QUERY_KEY });
-      setSelectedCustomer((current) => current?.id === input.customerId
-        ? { ...current, currentDebtAR: receipt.remainingDebt }
-        : current);
+      setSelectedCustomer((current) =>
+        current?.id === input.customerId
+          ? { ...current, currentDebtAR: receipt.remainingDebt, invoices: undefined, payments: undefined }
+          : current
+      );
       setCollectingCustomer(null);
+      window.dispatchEvent(new Event('mtgrms:customer-debt-changed'));
     },
   });
+
+  /** Đồng bộ cache ngay khi SePay tự động gạch nợ qua SignalR (không gọi lại API thu nợ). */
+  const syncDebtFromRealtime = useCallback(
+    (customerId: string, remainingDebt: number) => {
+      resetKey();
+      queryClient.invalidateQueries({ queryKey: CUSTOMERS_QUERY_KEY });
+      setSelectedCustomer((current) =>
+        current?.id === customerId
+          ? { ...current, currentDebtAR: remainingDebt, invoices: undefined, payments: undefined }
+          : current
+      );
+      setCollectingCustomer(null);
+      window.dispatchEvent(new Event('mtgrms:customer-debt-changed'));
+    },
+    [queryClient, resetKey]
+  );
 
   // Handlers
   const handleOpenCreateModal = useCallback(() => {
@@ -139,17 +140,13 @@ export function useCustomerCrm(defaultPageSize = 15) {
   return {
     // Data
     customers,
-    kpiSummary,
     isLoading: isLoading || isFetching,
-    isKpiLoading,
     error,
     refetch,
 
     // Filters
     searchTerm,
     setSearchTerm: handleSearchChange,
-    selectedTier,
-    setSelectedTier: handleTierChange,
     selectedDebtStatus,
     setSelectedDebtStatus: handleDebtStatusChange,
 
@@ -178,5 +175,6 @@ export function useCustomerCrm(defaultPageSize = 15) {
     createMutation,
     updateMutation,
     collectDebtMutation,
+    syncDebtFromRealtime,
   };
 }

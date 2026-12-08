@@ -20,6 +20,7 @@ import {
   ChevronRight,
   Wallet,
   FileText,
+  History,
 } from "lucide-react";
 import { useAuthStore } from "../../stores/useAuthStore";
 import { authService } from "../../features/auth/authService";
@@ -1626,6 +1627,65 @@ export const AppTopNav: FC = () => {
                             }}
                           >
                             Quy tắc cộng điểm &amp; đổi thưởng thành viên tại POS
+                          </div>
+                        </div>
+                      </Link>
+
+                      {/* Mục 3: Lịch sử thao tác cửa hàng */}
+                      <Link
+                        to="/store-owner/activity-logs"
+                        onClick={() => setSettingsMenuOpen(false)}
+                        style={{
+                          display: "flex",
+                          alignItems: "flex-start",
+                          gap: 12,
+                          padding: "10px 16px",
+                          textDecoration: "none",
+                          color: "inherit",
+                          borderTop: "1px solid #f1f5f9",
+                          transition: "background-color 0.15s ease",
+                        }}
+                        onMouseEnter={(e) => {
+                          e.currentTarget.style.backgroundColor = "#f8fafc";
+                        }}
+                        onMouseLeave={(e) => {
+                          e.currentTarget.style.backgroundColor = "transparent";
+                        }}
+                      >
+                        <div
+                          style={{
+                            width: 36,
+                            height: 36,
+                            borderRadius: 8,
+                            backgroundColor: "#f1f5f9",
+                            color: "#0f766e",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            flexShrink: 0,
+                            marginTop: 1,
+                          }}
+                        >
+                          <History size={18} />
+                        </div>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div
+                            style={{
+                              fontSize: 13.5,
+                              fontWeight: 700,
+                              color: "#0f172a",
+                            }}
+                          >
+                            Lịch sử thao tác
+                          </div>
+                          <div
+                            style={{
+                              fontSize: 12,
+                              color: "#64748b",
+                              marginTop: 2,
+                            }}
+                          >
+                            Theo dõi hoạt động đăng nhập, bán hàng &amp; kho của nhân viên
                           </div>
                         </div>
                       </Link>

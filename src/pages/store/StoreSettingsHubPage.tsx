@@ -23,6 +23,7 @@ import { WalletLedgerTab } from "./components/WalletLedgerTab";
 import { BranchManagementTab } from "./components/BranchManagementTab";
 import { storeApi, mapBackendStoreToFrontend, type TrialStatus } from "./api/storeApi";
 import { useAuthStore } from "../../stores/useAuthStore";
+import { useActiveBranchStore } from "../../stores/useActiveBranchStore";
 import { BranchAddonModal } from "./components/BranchAddonModal";
 import { StaffAddonModal } from "./components/StaffAddonModal";
 import { TrialStatusBanner } from "./components/TrialStatusBanner";
@@ -38,6 +39,7 @@ const VALID_TABS: StoreHubTabKey[] = [
   "finance-accounts",
 ];
 
+/** Trung tâm Cài đặt cửa hàng: quản lý thông tin cửa hàng, chi nhánh, gói dịch vụ, ví và tài khoản ngân hàng/SePay. */
 export const StoreSettingsHubPage: FC = () => {
   const navigate = useNavigate();
   const queryClient = useContext(QueryClientContext);
@@ -83,12 +85,14 @@ export const StoreSettingsHubPage: FC = () => {
     (currentPlanCode.includes("STANDARD") || currentPlanCode.includes("THƯỜNG"));
   const isProPlan = !isEligibleNoPlan && currentPlanCode.includes("PRO");
 
-  const refreshStoreAndTrialStatus = async () => {
+  /** Tải lại thông tin cửa hàng và trạng thái gói dùng thử từ Backend. */
+  const refreshStoreAndTrialStatus = async (isCancelled?: () => boolean) => {
     try {
       const [infoRes, trialRes] = await Promise.allSettled([
         storeApi.getStoreInfo(),
         storeApi.getTrialStatus(),
       ]);
+      if (isCancelled?.()) return;
       if (infoRes.status === "fulfilled" && infoRes.value.success && infoRes.value.data) {
         setStoreInfo((prev) =>
           mapBackendStoreToFrontend(infoRes.value.data, prev.walletBalance),
@@ -102,20 +106,12 @@ export const StoreSettingsHubPage: FC = () => {
     }
   };
 
-  // Load real store info + trial onboarding status from Backend API
+  // Tải thông tin cửa hàng và trạng thái gói dùng thử khi vào trang
   useEffect(() => {
     if (isAccountProfileRedirect) return;
-    let active = true;
-    Promise.allSettled([storeApi.getStoreInfo(), storeApi.getTrialStatus()]).then(([infoRes, trialRes]) => {
-      if (!active) return;
-      if (infoRes.status === "fulfilled" && infoRes.value.success && infoRes.value.data) {
-        setStoreInfo((prev) => mapBackendStoreToFrontend(infoRes.value.data, prev.walletBalance));
-      }
-      if (trialRes.status === "fulfilled" && trialRes.value.success && trialRes.value.data) {
-        setTrialStatus(trialRes.value.data);
-      }
-    });
-    return () => { active = false; };
+    let cancelled = false;
+    void refreshStoreAndTrialStatus(() => cancelled);
+    return () => { cancelled = true; };
   }, [isAccountProfileRedirect]);
 
   useEffect(() => {
@@ -185,6 +181,7 @@ export const StoreSettingsHubPage: FC = () => {
     setWalletRefreshKey((k) => k + 1);
     setSelectedPlanForCheckout(null);
     refreshStoreAndTrialStatus();
+    void useActiveBranchStore.getState().fetchBranches();
   };
 
   const trialPlanItem =
@@ -223,11 +220,13 @@ export const StoreSettingsHubPage: FC = () => {
 
       {/* 2. Không gian làm việc chính bên phải */}
       <div className="store-hub-main">
-        {/* Top Status Bar */}
-        <StoreTopStatusBar
-          storeInfo={effectiveStoreInfo}
-          onNavigateBranches={() => handleSelectTab("branches")}
-        />
+        {/* Top Status Bar — ẩn trên tab Tài khoản & Két quỹ để giao diện thoáng, tập trung */}
+        {activeTab !== "finance-accounts" && (
+          <StoreTopStatusBar
+            storeInfo={effectiveStoreInfo}
+            onNavigateBranches={() => handleSelectTab("branches")}
+          />
+        )}
 
         {/* Tab 0: Thông tin gian hàng */}
         {activeTab === "store-info" && (
@@ -247,7 +246,7 @@ export const StoreSettingsHubPage: FC = () => {
             />
             {isProPlan && <section style={{ marginBottom: 18, padding: 20, border: "1px solid #DDE7F3", borderRadius: 24, background: "#FFFFFF", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
               <div><strong style={{ color: "#0F172A" }}>Mở rộng chuỗi cửa hàng</strong><div style={{ marginTop: 4, color: "#64748B", fontSize: 13 }}>Gói Pro có thể mua thêm chi nhánh: 80.000 đ/chi nhánh/tháng.</div></div>
-              <button type="button" onClick={() => setShowBranchAddonModal(true)} style={{ padding: "10px 18px", border: 0, borderRadius: 9999, background: "#0066FF", color: "#FFF", fontWeight: 700 }}>Mua thêm chi nhánh</button>
+              <button type="button" onClick={() => setShowBranchAddonModal(true)} style={{ padding: "10px 18px", border: 0, borderRadius: 8, background: "var(--blue-primary, #0F766E)", color: "#FFF", fontWeight: 700, cursor: "pointer" }}>Mua thêm chi nhánh</button>
             </section>}
             <SubscriptionPricingCards
               onSelectPlan={(plan) => setSelectedPlanForCheckout(plan)}
@@ -271,7 +270,9 @@ export const StoreSettingsHubPage: FC = () => {
           >
             <BranchManagementTab
               onGoToSubscriptions={() => handleSelectTab("subscriptions")}
+              onBuyBranchAddon={() => setShowBranchAddonModal(true)}
               onBranchesChanged={refreshStoreAndTrialStatus}
+              quotaRefreshKey={walletRefreshKey}
             />
           </div>
         )}
@@ -304,6 +305,7 @@ export const StoreSettingsHubPage: FC = () => {
           </div>
         )}
 
+        {/* Tab: Tài khoản ngân hàng & Két quỹ */}
         {activeTab === "finance-accounts" && <FinanceAccountsSettingsPage />}
       </div>
 
@@ -352,5 +354,3 @@ export const StoreSettingsHubPage: FC = () => {
     </div>
   );
 };
-
-export default StoreSettingsHubPage;

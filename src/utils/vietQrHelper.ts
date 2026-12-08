@@ -1,4 +1,5 @@
-export interface VietnameseBankOption {
+/** Thông tin một ngân hàng Việt Nam trong danh mục VietQR/SePay. */
+interface VietnameseBankOption {
   code: string;
   shortName: string;
   name: string;
@@ -61,7 +62,7 @@ export const VIETQR_BANKS: readonly VietnameseBankOption[] = [
  * Khi cấu hình chế độ SePay tự động chỉ hiển thị các ngân hàng thuộc danh sách này;
  * chế độ VietQR xác nhận thủ công hỗ trợ toàn bộ VIETQR_BANKS (48 ngân hàng Napas 247).
  */
-export const SEPAY_SUPPORTED_BANK_CODES: ReadonlySet<string> = new Set([
+const SEPAY_SUPPORTED_BANK_CODES: ReadonlySet<string> = new Set([
   'VCB',   // Vietcombank
   'MB',    // MBBank
   'BIDV',  // BIDV
@@ -84,19 +85,27 @@ export const SEPAY_SUPPORTED_BANK_CODES: ReadonlySet<string> = new Set([
   'BAB',   // Bac A Bank
 ]);
 
+/** Danh sách ngân hàng hỗ trợ kết nối tự động SePay lọc từ danh mục Napas 247. */
 export const SEPAY_SUPPORTED_BANKS: readonly VietnameseBankOption[] = VIETQR_BANKS.filter((bank) =>
   SEPAY_SUPPORTED_BANK_CODES.has(bank.code)
 );
 
-export function isSepaySupportedBank(bankCode?: string | null): boolean {
-  if (!bankCode) return false;
-  const normalized = bankCode.trim().toUpperCase() === 'CTG' ? 'ICB' : bankCode.trim().toUpperCase();
-  return SEPAY_SUPPORTED_BANK_CODES.has(normalized);
+/** Chuẩn hóa mã ngân hàng viết hoa và quy đổi VietinBank (CTG -> ICB) theo chuẩn Napas 247 VietQR. */
+export function normalizeBankCode(bankCode?: string | null): string {
+  const normalized = (bankCode ?? '').trim().toUpperCase();
+  return normalized === 'CTG' ? 'ICB' : normalized;
 }
 
+/** Kiểm tra mã ngân hàng có hỗ trợ kết nối tự động qua cổng SePay hay không. */
+export function isSepaySupportedBank(bankCode?: string | null): boolean {
+  const normalized = normalizeBankCode(bankCode);
+  return normalized ? SEPAY_SUPPORTED_BANK_CODES.has(normalized) : false;
+}
+
+/** Chuẩn hóa tên ngân hàng hiển thị đẹp (ưu tiên tên đầy đủ như Vietcombank/VietinBank thay cho mã viết tắt cũ). */
 export function resolveBankDisplayName(bankCode?: string | null, bankName?: string | null): string {
   const normalizedCode = (bankCode ?? '').trim().toUpperCase();
-  const canonicalCode = normalizedCode === 'CTG' ? 'ICB' : normalizedCode;
+  const canonicalCode = normalizeBankCode(bankCode);
   const matched = canonicalCode
     ? VIETQR_BANKS.find((b) => b.code.toUpperCase() === canonicalCode)
     : undefined;
@@ -111,15 +120,18 @@ export function resolveBankDisplayName(bankCode?: string | null, bankName?: stri
   return matched?.shortName || (bankCode ?? '').trim() || 'Ngân hàng';
 }
 
+/** Loại bỏ toàn bộ khoảng trắng khỏi chuỗi số tài khoản ngân hàng. */
 export function sanitizeBankAccountNumber(value: string): string {
   return value.replace(/\s+/g, '');
 }
 
+/** Kiểm tra số tài khoản ngân hàng hợp lệ (chỉ gồm 6–19 chữ số). */
 export function isValidBankAccountNumber(value?: string | null): boolean {
   if (!value) return false;
   return /^[0-9]{6,19}$/.test(sanitizeBankAccountNumber(value));
 }
 
+/** Chuẩn hóa tên chủ tài khoản ngân hàng sang chữ in hoa không dấu theo chuẩn VietQR. */
 export function normalizeAccountHolderName(value: string): string {
   return value
     .normalize('NFD')
@@ -130,13 +142,13 @@ export function normalizeAccountHolderName(value: string): string {
     .toUpperCase();
 }
 
+/** Dựng URL ảnh QR xem trước (không gắn số tiền) để chủ tiệm quét kiểm tra STK trước khi lưu. */
 export function buildVietQrPreviewUrl(input: {
   bankCode?: string;
   accountNumber?: string;
   accountHolderName?: string;
 }): string | null {
-  const rawBankCode = input.bankCode?.trim();
-  const bankCode = rawBankCode?.toUpperCase() === 'CTG' ? 'ICB' : rawBankCode;
+  const bankCode = normalizeBankCode(input.bankCode);
   const accountNumber = sanitizeBankAccountNumber(input.accountNumber || '');
   const holder = normalizeAccountHolderName(input.accountHolderName || '').trim();
   if (!bankCode || !/^[a-zA-Z0-9]+$/.test(bankCode) || !/^[0-9]{6,19}$/.test(accountNumber) || holder.length < 2) {
@@ -149,12 +161,14 @@ export function buildVietQrPreviewUrl(input: {
   return `https://img.vietqr.io/image/${bankCode}-${accountNumber}-qr_only.png?${params}`;
 }
 
+/** Chuẩn hóa nội dung chuyển khoản VietQR sang chữ in hoa không dấu tối đa 50 ký tự. */
 export function normalizeVietQrContent(value: string): string {
   return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .replace(/[đĐ]/g, 'D').replace(/[^a-zA-Z0-9 ]/g, ' ')
     .replace(/\s+/g, ' ').trim().toUpperCase().slice(0, 50);
 }
 
+/** Dựng URL ảnh VietQR hoàn chỉnh (kèm số tiền, nội dung chuyển khoản và tên chủ tài khoản). */
 export function buildVietQrUrl(input: {
   bankCode?: string;
   accountNumber?: string;
@@ -162,8 +176,7 @@ export function buildVietQrUrl(input: {
   amount: number;
   description: string;
 }): string | null {
-  const rawBankCode = input.bankCode?.trim();
-  const bankCode = rawBankCode?.toUpperCase() === 'CTG' ? 'ICB' : rawBankCode;
+  const bankCode = normalizeBankCode(input.bankCode);
   const accountNumber = input.accountNumber?.trim();
   const holder = input.accountHolderName?.trim();
   if (!bankCode || !/^[a-zA-Z0-9]+$/.test(bankCode) ||

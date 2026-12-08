@@ -685,15 +685,11 @@ const StaffAttendanceDetailView: React.FC<StaffAttendanceDetailViewProps> = ({
                   <div className="adm-summary-quota">
                     Định mức: <b>{duration} giờ</b>
                   </div>
-                  {hasApprovedOt ? (
+                  {hasApprovedOt && (
                     <div className="adm-summary-ot adm-summary-ot--approved">
                       +{overtimeMins} phút làm thêm giờ (Đã duyệt OT)
                     </div>
-                  ) : actualOut && planEnd && actualOut > planEnd ? (
-                    <div className="adm-summary-ot adm-summary-ot--pending">
-                      Chưa có đơn duyệt OT (Không tính giờ làm thêm)
-                    </div>
-                  ) : null}
+                  )}
                 </div>
               </div>
 

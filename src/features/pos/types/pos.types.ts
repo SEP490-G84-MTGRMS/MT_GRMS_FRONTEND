@@ -17,7 +17,6 @@ export class ProductDTO {
   barcode: string = '';
   name: string = '';
   imageUrl?: string;
-  spec?: string;
   category: string = '';
   categoryName?: string;
   /** ĐVT tồn gốc (base) — quantityOnHand tính theo đơn vị này. */
@@ -30,11 +29,9 @@ export class ProductDTO {
   costPrice: number = 0;
   /** Tồn khả dụng bán (RULE-01) theo ĐVT tồn gốc — chỉ lô còn hạn. */
   quantityOnHand: number = 0;
-  allocatedQty?: number;
   batchCode?: string;
-    batchId?: string;
+  batchId?: string;
   expiryDate?: string;
-  shelfLocation?: string;
   /** Phần trăm giảm giá cận date FEFO đang hiệu lực cho lô bán tự động ưu tiên đầu tiên. */
   fefoDiscountPercent?: number;
   /** Sản phẩm có bật quản lý theo lô / hạn sử dụng hay không. */
@@ -71,7 +68,6 @@ export class CartItemDTO {
   discountType: 'vnd' | 'percent' = 'vnd';
   actualPrice: number = 0;
   totalAmount: number = 0;
-  isBelowCostApproved?: boolean;
   batchCode?: string;
   batchId?: string;
   fefoDiscountPercent?: number;
@@ -96,29 +92,23 @@ export class CustomerDTO {
   phone: string = '';
   email?: string;
   address?: string;
-  area?: string;
-  ward?: string;
-  dob?: string;
-  gender?: 'Nam' | 'Nữ';
-  group?: string;
   loyaltyPoints: number = 0;
-  membershipTier: 'Standard' | 'Silver' | 'Gold' | 'VIP' = 'Standard';
   debtCount: number = 0;              // Số lần đã mua nợ
-  totalDebtPurchased: number = 0;     // Tổng số tiền đã từng nợ
   currentDebt: number = 0;            // Nợ hiện tại chưa trả (VD: 120.000 đ)
-  note?: string;
 
   constructor(init?: Partial<CustomerDTO>) {
     Object.assign(this, init);
   }
 }
 
+/** Phân bổ số tiền theo từng phương thức trong chế độ thanh toán kết hợp (Tiền mặt / Chuyển khoản / Ghi nợ). */
 export interface SplitPaymentState {
   cashAmount: number;
   bankAmount: number;
   debtAmount: number;
 }
 
+/** Một dòng phân bổ phương thức thanh toán gửi lên API tạo đơn POS. */
 export interface PaymentSplitItem {
   method: 'CASH' | 'BANK' | 'CREDIT';
   amount: number;
@@ -142,27 +132,9 @@ export class OrderTabDTO {
   paymentMethod: 'cash' | 'vietqr' | 'debt' | 'mixed' = 'cash';
   cashTendered: number = 0;
   splitPayment?: SplitPaymentState;
-  /** ID đơn nháp giữ tồn kho trên Backend (Orders.Status = 'Draft') gắn với tab này. */
-  holdOrderId?: string;
-  /** Tồn cơ bản mà chính tab này đang giữ trên BE (key: productId hoặc `${productId}::${batchId}`). */
-  heldQtyByKey?: Record<string, number>;
   createdAt: string = '';
 
   constructor(init?: Partial<OrderTabDTO>) {
-    Object.assign(this, init);
-  }
-}
-
-/**
- * Product Category DTO
- * C# Equivalent: PosCategoryDto / CategoryDto
- */
-export class CategoryDTO {
-  id: string = '';
-  name: string = '';
-  count: number = 0;
-
-  constructor(init?: Partial<CategoryDTO>) {
     Object.assign(this, init);
   }
 }
@@ -251,147 +223,10 @@ export class DenominationItemDTO {
   }
 }
 
-// ============================================================================
-// API Request & Response DTOs (Direct transfer to C# backend controllers)
-// ============================================================================
-
-/**
- * Request payload for creating a new POS Order
- * C# Equivalent: MT_GRMS.Application.PosOrders.Dtos.OrderCreateRequest
- */
-export class OrderCreateRequestDTO {
-  storeId?: string;
-  cashierId?: string;
-  customerId?: string | null = null;
-  items: OrderItemCreateDTO[] = [];
-  paymentMethod: 'cash' | 'vietqr' = 'cash';
-  cashTendered?: number;
-  orderDiscountPercent?: number;
-  couponCode?: string;
-  couponDiscount?: number;
-  usePoints?: boolean;
-  note?: string;
-
-  constructor(init?: Partial<OrderCreateRequestDTO>) {
-    Object.assign(this, init);
-  }
-}
-
-/**
- * Request payload line item for creating order
- * C# Equivalent: MT_GRMS.Application.PosOrders.Dtos.OrderItemCreateDto
- */
-export class OrderItemCreateDTO {
-  productId: string = '';
-  productName: string = '';
-  unit: string = '';
-  quantity: number = 1;
-  unitPrice: number = 0;
-  discountPerItem?: number;
-  actualPrice: number = 0;
-  totalAmount: number = 0;
-
-  constructor(init?: Partial<OrderItemCreateDTO>) {
-    Object.assign(this, init);
-  }
-}
-
-/**
- * Response payload after creating order
- * C# Equivalent: MT_GRMS.Application.PosOrders.Dtos.OrderResponse
- */
-export class OrderResponseDTO {
-  id: string = '';
-  orderCode: string = '';
-  storeId: string = '';
-  totalAmount: number = 0;
-  paymentStatus: 'Pending' | 'Paid' | 'Failed' = 'Paid';
-  createdAt: string = '';
-  items: OrderItemResponseDTO[] = [];
-
-  constructor(init?: Partial<OrderResponseDTO>) {
-    Object.assign(this, init);
-  }
-}
-
-/**
- * Response payload item
- * C# Equivalent: MT_GRMS.Application.PosOrders.Dtos.OrderItemResponse
- */
-export class OrderItemResponseDTO {
-  id: string = '';
-  productId: string = '';
-  productName: string = '';
-  unitPrice: number = 0;
-  quantity: number = 1;
-  totalLineAmount: number = 0;
-
-  constructor(init?: Partial<OrderItemResponseDTO>) {
-    Object.assign(this, init);
-  }
-}
-
-/**
- * Request payload for Quick Add Product
- * C# Equivalent: QuickAddProductRequestDto
- */
-export class QuickProductCreateRequestDTO {
-  name: string = '';
-  sku?: string;
-  baseUnit: string = '';
-  basePrice: number = 0;
-  costPrice?: number;
-  category: string = '';
-  initialStock?: number;
-
-  constructor(init?: Partial<QuickProductCreateRequestDTO>) {
-    Object.assign(this, init);
-  }
-}
-
-/**
- * Request payload for Quick Add Customer
- * C# Equivalent: QuickAddCustomerRequestDto
- */
-export class CustomerCreateRequestDTO {
-  name: string = '';
-  phone: string = '';
-  email?: string;
-  address?: string;
-  gender?: 'Nam' | 'Nữ';
-  dob?: string;
-  note?: string;
-
-  constructor(init?: Partial<CustomerCreateRequestDTO>) {
-    Object.assign(this, init);
-  }
-}
-
-// ============================================================================
-// Backwards Compatibility Type Aliases
-// (Allows existing frontend components to compile cleanly without breaking)
-// ============================================================================
-export type ProductDto = ProductDTO;
-export type CartItemDto = CartItemDTO;
-export type CustomerDto = CustomerDTO;
-export type OrderTabDto = OrderTabDTO;
-export type CategoryDto = CategoryDTO;
-export type ReceiptItemDto = ReceiptItemDTO;
-export type ReceiptCustomerDto = ReceiptCustomerDTO;
-export type ReceiptDataDto = ReceiptDataDTO;
-export type DenominationItemDto = DenominationItemDTO;
-export type OrderCreateRequestDto = OrderCreateRequestDTO;
-export type OrderItemCreateDto = OrderItemCreateDTO;
-export type OrderResponseDto = OrderResponseDTO;
-export type OrderItemResponseDto = OrderItemResponseDTO;
-export type QuickProductCreateRequestDto = QuickProductCreateRequestDTO;
-export type CustomerCreateRequestDto = CustomerCreateRequestDTO;
-
 export type Product = ProductDTO;
 export type CartItem = CartItemDTO;
 export type Customer = CustomerDTO;
 export type OrderTab = OrderTabDTO;
-export type Category = CategoryDTO;
 export type ReceiptData = ReceiptDataDTO;
 export type DenominationItem = DenominationItemDTO;
 export type PaymentMethod = 'cash' | 'vietqr' | 'debt' | 'mixed';

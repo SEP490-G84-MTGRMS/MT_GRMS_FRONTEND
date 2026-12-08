@@ -14,11 +14,9 @@ interface Props {
   isOpen: boolean;
   onClose: () => void;
   currentBranchId: string;
-  currentBranchName: string;
   products: Product[];
   /** Khi mở từ nút "Chọn lô" trên 1 dòng hàng cụ thể -> chỉ hiển thị lô của sản phẩm này */
   lockedProduct?: Product | null;
-  initialProductId?: string | null;
   cart?: CartItem[];
   onSelectBatchToCart?: (
     product: Product,
@@ -26,7 +24,6 @@ interface Props {
     batchCode?: string,
     expiryDate?: string,
     discountPercent?: number,
-    packageItem?: { id: string; netWeight: number; sellingPrice: number },
     availableQty?: number
   ) => void;
 }
@@ -38,14 +35,26 @@ interface SampleBatchRow {
   batch: InventoryBatch;
 }
 
+/** Định dạng số lượng tồn kho theo chuẩn số Việt Nam (tối đa 3 chữ số thập phân). */
 const formatQuantity = (value: number) =>
   new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 3 }).format(value);
 
+/** Định dạng ngày hết hạn của lô hàng sang dd/MM/yyyy. */
 const formatDate = (value?: string | null) =>
   value ? new Date(value).toLocaleDateString('vi-VN') : 'Không giới hạn';
 
+/** Bỏ phần chú thích trong ngoặc của tên đơn vị tính. */
 const cleanUnit = (unit?: string) => (unit || '').replace(/\s*\([^)]*\)/g, '').trim();
 
+/** Hiển thị nhãn số ngày còn hạn của lô hàng. */
+const formatDaysLeft = (daysLeft?: number | null): string => {
+  if (daysLeft == null) return '—';
+  if (daysLeft < 0) return 'Hết hạn';
+  if (daysLeft === 0) return 'Hôm nay';
+  return `${daysLeft} ngày`;
+};
+
+/** Quy đổi số lượng khả dụng của lô sang ĐVT lớn nhất + phần lẻ (VD: 2 Thùng + 4 Chai). */
 const formatBatchUnitBreakdown = (product: Product, availableQty: number): string | null => {
   const units = Array.isArray(product.unitPrices) ? product.unitPrices : [];
   const largestUnit = units
@@ -64,13 +73,13 @@ const formatBatchUnitBreakdown = (product: Product, availableQty: number): strin
     : `${formatQuantity(whole)} ${largeName}`;
 };
 
+/** Modal tra cứu tồn kho theo từng lô hàng FEFO của chi nhánh và cho phép chọn lô đích danh đưa vào giỏ POS. */
 export const PosInventoryLookupModal: FC<Props> = ({
   isOpen,
   onClose,
   currentBranchId,
   products,
   lockedProduct = null,
-  initialProductId,
   cart = [],
   onSelectBatchToCart,
 }) => {
@@ -81,16 +90,20 @@ export const PosInventoryLookupModal: FC<Props> = ({
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const inCartBaseByBatch = useMemo(() => {
-    const map = new Map<string, number>();
+  const { inCartBaseByBatch, inCartBaseByProduct } = useMemo(() => {
+    const byBatch = new Map<string, number>();
+    const byProduct = new Map<string, number>();
     for (const item of cart) {
-      if (!item.batchId || item.id.startsWith('manual-')) continue;
+      if (item.id.startsWith('manual-')) continue;
       const rate = resolveCartItemConversionRate(item);
       const qtyBase = Math.max(0, Number(item.quantity) || 0) * rate;
-      const key = `${item.product.id}::${item.batchId}`;
-      map.set(key, (map.get(key) ?? 0) + qtyBase);
+      byProduct.set(item.product.id, (byProduct.get(item.product.id) ?? 0) + qtyBase);
+      if (item.batchId) {
+        const key = `${item.product.id}::${item.batchId}`;
+        byBatch.set(key, (byBatch.get(key) ?? 0) + qtyBase);
+      }
     }
-    return map;
+    return { inCartBaseByBatch: byBatch, inCartBaseByProduct: byProduct };
   }, [cart]);
 
   useEffect(() => {
@@ -98,10 +111,8 @@ export const PosInventoryLookupModal: FC<Props> = ({
       setSelectedProductId('');
     } else if (lockedProduct?.id) {
       setSelectedProductId(lockedProduct.id);
-    } else if (initialProductId) {
-      setSelectedProductId(initialProductId);
     }
-  }, [isOpen, lockedProduct?.id, initialProductId]);
+  }, [isOpen, lockedProduct?.id]);
 
   const selectedProduct = useMemo(() => {
     if (lockedProduct) {
@@ -110,14 +121,15 @@ export const PosInventoryLookupModal: FC<Props> = ({
     return products.find((p) => p.id === selectedProductId) ?? null;
   }, [products, selectedProductId, lockedProduct]);
 
+  const isSelectedBatchManaged = Boolean(selectedProduct?.hasBatches);
   const requestKey = `${currentBranchId}:${selectedProduct?.id || ''}`;
-  const batches = batchResult?.key === requestKey ? batchResult.items : [];
+  const batches = isSelectedBatchManaged && batchResult?.key === requestKey ? batchResult.items : [];
 
-  // Tải các lô mẫu của các sản phẩm tại chi nhánh khi mở modal (bỏ qua khi đang khóa theo 1 sản phẩm)
+  // Tải các lô mẫu cho các sản phẩm CÓ quản lý theo lô tại chi nhánh khi mở modal
   useEffect(() => {
     if (!isOpen || !currentBranchId || selectedProductId || lockedProduct) return;
     let active = true;
-    const candidates = products.filter((p) => p.quantityOnHand > 0).slice(0, 8);
+    const candidates = products.filter((p) => Boolean(p.hasBatches) && p.quantityOnHand > 0).slice(0, 8);
     if (candidates.length === 0) {
       setSampleBatches([]);
       return;
@@ -151,11 +163,12 @@ export const PosInventoryLookupModal: FC<Props> = ({
     };
   }, [isOpen, currentBranchId, selectedProductId, products]);
 
-  // Tải lô cho sản phẩm đã chọn
+  // Chỉ tải danh sách lô khi sản phẩm đang chọn có bật quản lý theo lô
   useEffect(() => {
     setBatchResult(null);
     setError('');
-    if (!isOpen || !currentBranchId || !selectedProduct?.id) return;
+    setLoading(false);
+    if (!isOpen || !currentBranchId || !selectedProduct?.id || !isSelectedBatchManaged) return;
     const controller = new AbortController();
     setLoading(true);
     posOrderApi
@@ -180,12 +193,32 @@ export const PosInventoryLookupModal: FC<Props> = ({
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [isOpen, currentBranchId, selectedProduct?.id, requestKey]);
+  }, [isOpen, currentBranchId, selectedProduct?.id, isSelectedBatchManaged, requestKey]);
 
   if (!isOpen) return null;
 
-  const isBusy = selectedProduct ? loading : loadingSamples;
-  const hasRows = selectedProduct ? batches.length > 0 : sampleBatches.length > 0;
+  /** Chọn một lô cụ thể đưa vào giỏ hàng (chỉ gắn lô khi sản phẩm có quản lý theo lô) và đóng modal. */
+  const handleSelectBatch = (product: Product, batch: InventoryBatch) => {
+    if (!product.hasBatches) {
+      onSelectBatchToCart?.(product);
+      onClose();
+      return;
+    }
+    onSelectBatchToCart?.(
+      product,
+      batch.batchId,
+      batch.batchCode,
+      batch.expiryDate || undefined,
+      batch.isFefoDiscountActive ? batch.fefoDiscountPercent || 0 : 0,
+      batch.availableQty
+    );
+    onClose();
+  };
+
+  const isBusy = selectedProduct ? isSelectedBatchManaged && loading : loadingSamples;
+  const hasRows = selectedProduct
+    ? !isSelectedBatchManaged || batches.length > 0
+    : sampleBatches.length > 0;
 
   return (
     <div
@@ -247,9 +280,10 @@ export const PosInventoryLookupModal: FC<Props> = ({
           {selectedProduct && (
             <div className="pos-inv-lookup-selected-bar">
               <span>
-                Đang xem lô của: <b>{selectedProduct.name}</b> ({selectedProduct.sku})
+                {isSelectedBatchManaged ? 'Đang xem lô của: ' : 'Đang xem tồn kho của: '}
+                <b>{selectedProduct.name}</b> ({selectedProduct.sku})
               </span>
-              {selectedProduct.unitPrices && selectedProduct.unitPrices.length > 1 && (
+              {isSelectedBatchManaged && selectedProduct.unitPrices && selectedProduct.unitPrices.length > 1 && (
                 <span className="pos-inv-lookup-multi-unit-hint">
                   Hỗ trợ chọn nhiều ĐVT trên cùng lô
                 </span>
@@ -270,59 +304,70 @@ export const PosInventoryLookupModal: FC<Props> = ({
               <div className="pos-inv-lookup-state pos-inv-lookup-state--empty">
                 Không có lô hàng nào
               </div>
+            ) : selectedProduct && !isSelectedBatchManaged ? (
+              <div className="pos-inv-lookup-state pos-inv-lookup-state--nobatch">
+                <div>Sản phẩm không quản lý theo lô / hạn sử dụng</div>
+                <div>
+                  Tồn kho hiện tại:{' '}
+                  <b>
+                    {formatQuantity(selectedProduct.quantityOnHand)}{' '}
+                    {cleanUnit(selectedProduct.baseUnit)}
+                  </b>
+                  {formatBatchUnitBreakdown(selectedProduct, selectedProduct.quantityOnHand) && (
+                    <span className="pos-inv-lookup-breakdown">
+                      {' '}
+                      ({formatBatchUnitBreakdown(selectedProduct, selectedProduct.quantityOnHand)})
+                    </span>
+                  )}
+                </div>
+                {(inCartBaseByProduct.get(selectedProduct.id) ?? 0) > 0 && (
+                  <div className="pos-inv-lookup-incart">
+                    Trong đơn: {formatQuantity(inCartBaseByProduct.get(selectedProduct.id) ?? 0)}{' '}
+                    {cleanUnit(selectedProduct.baseUnit)}
+                  </div>
+                )}
+              </div>
             ) : selectedProduct ? (
-              <>
-                <table
-                  className="pos-shift-table pos-inv-lookup-table"
-                  aria-label={`Danh sách ${batches.length} lô của ${selectedProduct.name}`}
-                >
-                  <thead>
-                    <tr>
-                      <th>Mã lô</th>
-                      <th>Hạn sử dụng</th>
-                      <th>Còn hạn</th>
-                      <th>Giảm</th>
-                      <th>Tồn</th>
-                      <th className="pos-inv-lookup-right">Thao tác</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {batches.map((batch) => (
+              <table
+                className="pos-shift-table pos-inv-lookup-table"
+                aria-label={`Danh sách ${batches.length} lô của ${selectedProduct.name}`}
+              >
+                <thead>
+                  <tr>
+                    <th>Mã lô</th>
+                    <th>Hạn sử dụng</th>
+                    <th>Còn hạn</th>
+                    <th>Giảm</th>
+                    <th>Tồn</th>
+                    <th className="pos-inv-lookup-right">Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {batches.map((batch) => {
+                    const breakdown = formatBatchUnitBreakdown(selectedProduct, batch.availableQty);
+                    const inCartQty = inCartBaseByBatch.get(`${selectedProduct.id}::${batch.batchId}`) ?? 0;
+                    const unitLabel = cleanUnit(selectedProduct.baseUnit);
+
+                    return (
                       <tr key={batch.batchId}>
-                        <td>
+                        <td className="pos-inv-lookup-code-cell" title={batch.batchCode}>
                           <b>{batch.batchCode}</b>
                         </td>
-                        <td>{formatDate(batch.expiryDate)}</td>
-                        <td>
-                          {batch.daysLeft == null
-                            ? '—'
-                            : batch.daysLeft < 0
-                            ? 'Hết hạn'
-                            : batch.daysLeft === 0
-                            ? 'Hôm nay'
-                            : `${batch.daysLeft} ngày`}
+                        <td className="pos-inv-lookup-nowrap">{formatDate(batch.expiryDate)}</td>
+                        <td className="pos-inv-lookup-nowrap">{formatDaysLeft(batch.daysLeft)}</td>
+                        <td className="pos-inv-lookup-nowrap">
+                          {batch.isFefoDiscountActive ? `-${batch.fefoDiscountPercent || 0}%` : '—'}
                         </td>
-                        <td>{batch.isFefoDiscountActive ? `-${batch.fefoDiscountPercent || 0}%` : '—'}</td>
-                        <td>
+                        <td className="pos-inv-lookup-nowrap">
                           <b>
-                            {formatQuantity(batch.availableQty)} {cleanUnit(selectedProduct.baseUnit)}
+                            {formatQuantity(batch.availableQty)} {unitLabel}
                           </b>
-                          {(() => {
-                            const breakdown = formatBatchUnitBreakdown(selectedProduct, batch.availableQty);
-                            const inCartQty = inCartBaseByBatch.get(`${selectedProduct.id}::${batch.batchId}`) ?? 0;
-                            return (
-                              <>
-                                {breakdown && (
-                                  <div className="pos-inv-lookup-breakdown">({breakdown})</div>
-                                )}
-                                {inCartQty > 0 && (
-                                  <div className="pos-inv-lookup-incart">
-                                    Trong đơn: {formatQuantity(inCartQty)} {cleanUnit(selectedProduct.baseUnit)}
-                                  </div>
-                                )}
-                              </>
-                            );
-                          })()}
+                          {breakdown && <div className="pos-inv-lookup-breakdown">({breakdown})</div>}
+                          {inCartQty > 0 && (
+                            <div className="pos-inv-lookup-incart">
+                              Trong đơn: {formatQuantity(inCartQty)} {unitLabel}
+                            </div>
+                          )}
                         </td>
                         <td className="pos-inv-lookup-right">
                           {batch.daysLeft != null && batch.daysLeft < 0 ? (
@@ -333,28 +378,17 @@ export const PosInventoryLookupModal: FC<Props> = ({
                             <button
                               type="button"
                               className="pos-btn-secondary"
-                              onClick={() => {
-                                onSelectBatchToCart?.(
-                                  selectedProduct,
-                                  batch.batchId,
-                                  batch.batchCode,
-                                  batch.expiryDate || undefined,
-                                  batch.isFefoDiscountActive ? batch.fefoDiscountPercent || 0 : 0,
-                                  undefined,
-                                  batch.availableQty
-                                );
-                                onClose();
-                              }}
+                              onClick={() => handleSelectBatch(selectedProduct, batch)}
                             >
                               Chọn lô
                             </button>
                           )}
                         </td>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </>
+                    );
+                  })}
+                </tbody>
+              </table>
             ) : (
               <table className="pos-shift-table pos-inv-lookup-table" aria-label="Danh sách lô mẫu">
                 <thead>
@@ -369,12 +403,14 @@ export const PosInventoryLookupModal: FC<Props> = ({
                 <tbody>
                   {sampleBatches.map(({ product, batch }) => (
                     <tr key={`${product.id}-${batch.batchId}`}>
-                      <td className="pos-inv-lookup-name-cell">{product.name}</td>
-                      <td>
+                      <td className="pos-inv-lookup-name-cell" title={product.name}>
+                        {product.name}
+                      </td>
+                      <td className="pos-inv-lookup-code-cell" title={batch.batchCode}>
                         <b>{batch.batchCode}</b>
                       </td>
-                      <td>{formatDate(batch.expiryDate)}</td>
-                      <td>
+                      <td className="pos-inv-lookup-nowrap">{formatDate(batch.expiryDate)}</td>
+                      <td className="pos-inv-lookup-nowrap">
                         <b>
                           {formatQuantity(batch.availableQty)} {cleanUnit(product.baseUnit)}
                         </b>
@@ -383,18 +419,7 @@ export const PosInventoryLookupModal: FC<Props> = ({
                         <button
                           type="button"
                           className="pos-btn-secondary"
-                          onClick={() => {
-                            onSelectBatchToCart?.(
-                              product,
-                              batch.batchId,
-                              batch.batchCode,
-                              batch.expiryDate || undefined,
-                              batch.isFefoDiscountActive ? batch.fefoDiscountPercent || 0 : 0,
-                              undefined,
-                              batch.availableQty
-                            );
-                            onClose();
-                          }}
+                          onClick={() => handleSelectBatch(product, batch)}
                         >
                           Chọn lô
                         </button>
@@ -411,7 +436,7 @@ export const PosInventoryLookupModal: FC<Props> = ({
           <button type="button" className="pos-btn-secondary" onClick={onClose}>
             Đóng
           </button>
-          {selectedProduct && onSelectBatchToCart && (
+          {selectedProduct && onSelectBatchToCart && isSelectedBatchManaged && (
             <button
               type="button"
               className="pos-btn-primary"
@@ -432,6 +457,19 @@ export const PosInventoryLookupModal: FC<Props> = ({
               }}
             >
               Thêm tự động FEFO
+            </button>
+          )}
+          {selectedProduct && onSelectBatchToCart && !isSelectedBatchManaged && (
+            <button
+              type="button"
+              className="pos-btn-primary"
+              disabled={selectedProduct.quantityOnHand <= 0}
+              onClick={() => {
+                onSelectBatchToCart(selectedProduct);
+                onClose();
+              }}
+            >
+              Thêm vào đơn
             </button>
           )}
         </div>

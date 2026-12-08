@@ -97,6 +97,7 @@ interface ActiveBranchState {
   activeBranch: ActiveBranchOption | null;
   isLoading: boolean;
   isReady: boolean;
+  hasLoadError: boolean;
 
   fetchBranches: (options?: { selectBranchId?: string }) => Promise<void>;
   selectBranch: (branch: ActiveBranchOption) => void;
@@ -109,13 +110,14 @@ export const useActiveBranchStore = create<ActiveBranchState>((set, get) => ({
   activeBranch: readSessionActiveBranch(),
   isLoading: false,
   isReady: false,
+  hasLoadError: false,
 
   fetchBranches: async (options) => {
     set({ isLoading: true });
     try {
       const res = await branchManagementApi.getBranches({ pageSize: 50 });
       if (!res.success || !res.data?.items) {
-        set({ isLoading: false, isReady: true });
+        set({ isLoading: false, isReady: true, hasLoadError: true });
         return;
       }
 
@@ -136,6 +138,7 @@ export const useActiveBranchStore = create<ActiveBranchState>((set, get) => ({
           activeBranch: null,
           isLoading: false,
           isReady: true,
+          hasLoadError: false,
         });
         return;
       }
@@ -169,13 +172,14 @@ export const useActiveBranchStore = create<ActiveBranchState>((set, get) => ({
         activeBranch: resolved,
         isLoading: false,
         isReady: true,
+        hasLoadError: false,
       });
 
       if (changed) {
         dispatchBranchChanged(resolved);
       }
     } catch {
-      set({ isLoading: false, isReady: true });
+      set({ isLoading: false, isReady: true, hasLoadError: true });
     }
   },
 
@@ -257,6 +261,7 @@ export const useActiveBranchStore = create<ActiveBranchState>((set, get) => ({
       activeBranch: null,
       isLoading: false,
       isReady: false,
+      hasLoadError: false,
     });
   },
 }));

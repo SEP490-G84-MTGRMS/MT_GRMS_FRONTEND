@@ -41,9 +41,11 @@ const RETURN_REASON_OPTIONS = [
   { value: 'OTHER', label: 'Lý do khác (bắt buộc nhập ghi chú chi tiết bên dưới)' },
 ];
 
+/** Tạo khóa định danh ổn định cho từng dòng hàng trên hóa đơn gốc (phân biệt hàng mua và hàng tặng). */
 const getInvoiceLineKey = (item: InvoiceItemDTO, idx: number): string =>
   item.itemId || `${item.productId}_${item.isGift ? 'gift' : 'paid'}_${idx}`;
 
+/** Định dạng hạn sử dụng lô hàng từ ISO YYYY-MM-DD sang dd/MM/yyyy. */
 const formatLotExpiryDate = (rawIso?: string): string =>
   rawIso ? rawIso.slice(0, 10).split('-').reverse().join('/') || 'Không có' : 'Không có';
 
@@ -90,7 +92,7 @@ export const ReturnExchangeModal: FC<ReturnExchangeModalProps> = ({
     setReturnSearchQuery('');
     setShowOnlySelectedReturns(false);
     setNewItems([]);
-    setSettlementMethod(invoice.paymentMethod === 'CREDIT' ? 'REDUCE_DEBT' : 'CASH');
+    setSettlementMethod('CASH');
     setReturnReason('DEFECTIVE');
     setNote('');
     setFormError(null);
@@ -143,12 +145,16 @@ export const ReturnExchangeModal: FC<ReturnExchangeModalProps> = ({
   const totalNewAmount = newItems.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
   const netAmount = totalNewAmount - totalReturnAmount;
   const refundAmount = Math.max(0, -netAmount);
-  const isCreditReturn = invoice.paymentMethod === 'CREDIT';
+  const isCreditReturn =
+    invoice.paymentMethod === 'CREDIT' ||
+    invoice.paymentMethod === 'DEBT' ||
+    (invoice.debtAmount || 0) > 0;
   const isDrawerCashInsufficient = netAmount < 0 && !isCreditReturn && currentDrawerCash !== undefined && refundAmount > currentDrawerCash;
   const hasAnySelection = Object.values(returnQtys).some((q) => q > 0) || newItems.length > 0;
   const isConfirmDisabled = isSubmitting || !hasAnySelection || isDrawerCashInsufficient;
   const showReturnFilterBar = indexedReturnItems.length > 3 || Boolean(returnSearchQuery) || selectedReturnCount > 0;
 
+  /** Đóng modal an toàn (chặn đóng khi đang gửi yêu cầu Đổi/Trả lên server). */
   const handleSafeClose = () => { if (!isSubmitting) onClose(); };
 
   /** Cập nhật số lượng trả cho dòng hàng đơn lô hoặc không phân bổ lô. */
@@ -214,17 +220,20 @@ export const ReturnExchangeModal: FC<ReturnExchangeModalProps> = ({
     });
   };
 
+  /** Xóa một dòng sản phẩm khỏi danh sách hàng khách đổi mới. */
   const handleRemoveNewItem = (productId: string, unitName: string) => {
     setFormError(null);
     setNewItems((prev) => prev.filter((i) => !(i.product.id === productId && i.selectedUnitName === unitName)));
   };
 
+  /** Cập nhật số lượng sản phẩm đổi mới (xóa dòng nếu số lượng <= 0). */
   const handleUpdateNewItemQty = (productId: string, unitName: string, qty: number) => {
     setFormError(null);
     if (qty <= 0) { handleRemoveNewItem(productId, unitName); return; }
     setNewItems((prev) => prev.map((i) => (i.product.id === productId && i.selectedUnitName === unitName ? { ...i, quantity: qty } : i)));
   };
 
+  /** Đổi đơn vị tính của dòng sản phẩm đổi mới và tính lại đơn giá tương ứng. */
   const handleUpdateNewItemUnit = (productId: string, oldUnitName: string, newUnitName: string) => {
     setFormError(null);
     setNewItems((prev) =>
@@ -317,7 +326,7 @@ export const ReturnExchangeModal: FC<ReturnExchangeModalProps> = ({
       const payload = {
         returnedItems: returnedItemsList,
         newItems: newItemsList,
-        settlementMethod: netAmount < 0 && invoice.paymentMethod !== 'CREDIT' ? 'CASH' : settlementMethod,
+        settlementMethod: netAmount < 0 ? (isCreditReturn ? 'REDUCE_DEBT' : 'CASH') : settlementMethod,
         reason: returnReason,
         note,
         cashFundSource: cashFundSource ?? (isStoreOwner ? 'SAFE' : 'SHIFT'),
@@ -663,7 +672,7 @@ export const ReturnExchangeModal: FC<ReturnExchangeModalProps> = ({
               <div className="ret-ex-settlement-bar">
                 <span>
                   {isCreditReturn
-                    ? <><strong>Trừ công nợ khách hàng</strong> · Không chi tiền mặt</>
+                    ? <><strong>Trừ công nợ khách hàng</strong> · Phần dư vượt nợ (nếu có) hoàn từ {refundSourceLabel || (currentDrawerCash !== undefined ? 'Két ca hiện tại' : 'Két sắt chi nhánh')}</>
                     : <>Nguồn chi hoàn: <strong>{refundSourceLabel || (currentDrawerCash !== undefined ? 'Két ca hiện tại' : 'Két sắt chi nhánh')}</strong></>}
                 </span>
                 {!isCreditReturn && currentDrawerCash !== undefined && (

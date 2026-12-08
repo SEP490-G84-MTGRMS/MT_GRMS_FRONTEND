@@ -372,9 +372,10 @@ export const HouseholdTaxPage: FC = () => {
   const profile = profileQuery.data;
   const summary = summaryQuery.data;
   const isGroup2 = summary?.householdGroup === 'Group2_RevenuePercent';
+  const isTableViewportTab = activeTab === 'revenue-book' || activeTab === 'einvoices';
 
   return (
-    <div className="tax-page">
+    <div className={`tax-page${isTableViewportTab ? ' tax-page--fit' : ''}`}>
       <div className="tax-content-container">
         <header className="tax-page-header">
           <div className="tax-header-title-row">

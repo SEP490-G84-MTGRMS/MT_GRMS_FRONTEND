@@ -129,7 +129,7 @@ export const TaxEInvoiceTab: FC<TaxEInvoiceTabProps> = ({
   const toMinDate = query.fromDate && query.fromDate >= yearMinDate ? query.fromDate : yearMinDate;
 
   return (
-    <div className="tax-card-panel">
+    <div className="tax-card-panel tax-card-panel--table">
       <div className="tax-section-header">
         <div>
           <h3>Hóa đơn điện tử bán hàng (Mẫu 2 — Chuẩn SePay &amp; Nghị định 70/2025)</h3>
@@ -172,7 +172,7 @@ export const TaxEInvoiceTab: FC<TaxEInvoiceTabProps> = ({
             }}
           >
             <FileJson size={15} />
-            <span>{isExporting ? 'Đang xuất...' : 'Xuất gói JSON chuẩn SePay'}</span>
+            <span>{isExporting ? 'Đang xuất...' : 'Xuất gói Json'}</span>
           </button>
         </div>
       </div>
@@ -288,7 +288,7 @@ export const TaxEInvoiceTab: FC<TaxEInvoiceTabProps> = ({
       )}
 
       {/* Bảng hóa đơn */}
-      <div className="tax-table-scroll">
+      <div className="tax-table-scroll tax-table-scroll--bounded">
         <table className="tax-data-table">
           <thead>
             <tr>

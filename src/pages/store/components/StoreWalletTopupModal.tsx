@@ -1,6 +1,6 @@
 // src/pages/store/components/StoreWalletTopupModal.tsx
 import { useState, useEffect, useRef, type FC } from 'react';
-import { X, CheckCircle2, Copy, Check, ArrowRight, Loader2, RefreshCw, AlertCircle, QrCode, Info } from 'lucide-react';
+import { CheckCircle2, Copy, Check, ArrowRight, Loader2, RefreshCw, AlertCircle, QrCode, Info } from 'lucide-react';
 import type { StoreInfo } from '../storeData';
 import { walletApi, type TopupOrderResponse } from '../api/walletApi';
 
@@ -215,60 +215,10 @@ export const StoreWalletTopupModal: FC<StoreWalletTopupModalProps> = ({
           maxWidth: 780,
           width: '95%',
           fontFamily: 'var(--font-sans)',
-          borderRadius: 24,
+          borderRadius: 12,
           overflow: 'hidden',
         }}
       >
-        {/* Header */}
-        <div
-          className="store-modal-header"
-          style={{
-            padding: '20px 24px',
-            borderBottom: '1px solid #EDF2F7',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <span
-              style={{
-                display: 'inline-block',
-                width: 10,
-                height: 10,
-                borderRadius: '50%',
-                backgroundColor: 'var(--blue-primary)',
-              }}
-            />
-            <div>
-              <div style={{ fontSize: 18, fontWeight: 800, color: '#0F172A', letterSpacing: '-0.02em' }}>
-                Nạp tiền Ví gian hàng MT-GRMS
-              </div>
-              <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
-                Quét mã VietQR chuyển khoản liên ngân hàng Napas247 tự động
-              </div>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            style={{
-              background: 'none',
-              border: 'none',
-              cursor: 'pointer',
-              color: '#64748B',
-              padding: 6,
-              borderRadius: 8,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              transition: 'background-color 0.15s ease',
-            }}
-          >
-            <X size={20} />
-          </button>
-        </div>
-
         {/* Body */}
         <div className="store-modal-body" style={{ padding: '24px' }}>
           {isCompleted ? (
@@ -404,7 +354,7 @@ export const StoreWalletTopupModal: FC<StoreWalletTopupModalProps> = ({
                           alignItems: 'center',
                           gap: 6,
                           padding: '7px 14px',
-                          borderRadius: 'var(--radius-pill)',
+                          borderRadius: 8,
                           border: '1.5px solid var(--blue-primary)',
                           backgroundColor: 'var(--blue-light)',
                           color: 'var(--blue-primary)',
@@ -465,7 +415,7 @@ export const StoreWalletTopupModal: FC<StoreWalletTopupModalProps> = ({
                           onClick={() => handleSelectPreset(amt)}
                           style={{
                             padding: '11px 4px',
-                            borderRadius: 12,
+                            borderRadius: 8,
                             border: isSelected
                               ? '2px solid var(--blue-primary)'
                               : '1.5px solid #E2E8F0',
@@ -490,7 +440,7 @@ export const StoreWalletTopupModal: FC<StoreWalletTopupModalProps> = ({
                       onClick={handleSelectCustom}
                       style={{
                         padding: '11px 4px',
-                        borderRadius: 12,
+                        borderRadius: 8,
                         border: isCustomActive
                           ? '2px solid var(--blue-primary)'
                           : '1.5px solid #E2E8F0',
@@ -719,6 +669,8 @@ export const StoreWalletTopupModal: FC<StoreWalletTopupModalProps> = ({
               alignItems: 'center',
               justifyContent: 'flex-end',
               gap: 12,
+              borderBottomLeftRadius: 12,
+              borderBottomRightRadius: 12,
             }}
           >
             <button
@@ -726,7 +678,7 @@ export const StoreWalletTopupModal: FC<StoreWalletTopupModalProps> = ({
               onClick={onClose}
               style={{
                 padding: '9px 20px',
-                borderRadius: 'var(--radius-pill)',
+                borderRadius: 8,
                 border: '1.5px solid #CBD5E1',
                 backgroundColor: '#FFFFFF',
                 color: '#475569',
@@ -747,7 +699,7 @@ export const StoreWalletTopupModal: FC<StoreWalletTopupModalProps> = ({
                 alignItems: 'center',
                 gap: 8,
                 padding: '9px 22px',
-                borderRadius: 'var(--radius-pill)',
+                borderRadius: 8,
                 backgroundColor: 'var(--blue-primary)',
                 color: '#FFFFFF',
                 border: 'none',

@@ -1,13 +1,14 @@
-.admin-audit-logs { width: 100%; min-width: 0; max-width: 1560px; margin: 0 auto; color: #14253e; display: flex; flex-direction: column; gap: 16px; }
+.admin-audit-logs { width: 100%; min-width: 0; max-width: 1560px; margin: 0 auto; color: #14253e; display: flex; flex-direction: column; flex: 1; min-height: 0; height: 100%; gap: 16px; }
 .admin-audit-logs .plans-hero { margin-bottom: 0; }
 .admin-audit-logs .audit-toolbar { margin: 0; flex-wrap: wrap; }
 .audit-toolbar .plans-search { flex: 1 1 320px; }
 .audit-toolbar select { max-width: 100%; flex: 0 1 240px; }
-.audit-meta { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; color: #718096; font-size: 11px; }
+.audit-meta { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; flex-shrink: 0; color: #718096; font-size: 11px; }
 .audit-state { padding: 48px 20px; text-align: center; color: #64748b; background: #fff; border-radius: 24px; }
 .audit-state[role="alert"] { border: 1px solid #e2eaf0; color: #b91c1c; }
-.admin-audit-logs .plans-table-card { flex: 0 0 auto; }
-.admin-audit-logs .plans-table-scroll { max-height: 65vh; }
+.admin-audit-logs .plans-table-card { flex: 1; min-height: 280px; }
+.admin-audit-logs .plans-table-summary { flex-shrink: 0; }
+.admin-audit-logs .plans-table-card .audit-state { flex: 1; display: flex; align-items: center; justify-content: center; border-radius: 0; }
 .audit-table { table-layout: fixed; min-width: 900px; }
 .audit-table th:first-child { width: 21%; }
 .audit-table th:nth-child(2) { width: 18%; }

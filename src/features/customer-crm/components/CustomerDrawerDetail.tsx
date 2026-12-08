@@ -9,7 +9,6 @@ import {
   Calendar,
   QrCode,
   Edit2,
-  History,
 } from 'lucide-react';
 import type { CustomerDto } from '../types/customer.types';
 import { customerApi } from '../api/customerApi';
@@ -20,7 +19,6 @@ interface CustomerDrawerDetailProps {
   onClose: () => void;
   onOpenEdit: (customer: CustomerDto) => void;
   onOpenCollect?: (customer: CustomerDto) => void;
-  onViewLedger?: (customer: CustomerDto) => void;
 }
 
 const formatCurrency = (val?: number): string => {
@@ -37,7 +35,6 @@ export const CustomerDrawerDetail: FC<CustomerDrawerDetailProps> = ({
   onClose,
   onOpenEdit,
   onOpenCollect,
-  onViewLedger,
 }) => {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<'info' | 'invoices' | 'payments'>('info');
@@ -68,7 +65,6 @@ export const CustomerDrawerDetail: FC<CustomerDrawerDetailProps> = ({
     customer?.fullName,
     customer?.email,
     customer?.address,
-    customer?.membershipTier,
     customer?.invoices,
     customer?.payments,
   ]);
@@ -130,30 +126,6 @@ export const CustomerDrawerDetail: FC<CustomerDrawerDetailProps> = ({
               >
                 {formatCurrency(resolvedCustomer.currentDebtAR)}
               </p>
-              <div style={{ marginTop: '8px' }}>
-                {onViewLedger && (
-                  <button
-                    type="button"
-                    onClick={() => onViewLedger(resolvedCustomer)}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '4px',
-                      padding: '4px 10px',
-                      borderRadius: '8px',
-                      border: '1px solid #0F766E',
-                      background: '#F0FDFA',
-                      color: '#0F766E',
-                      fontSize: '0.74rem',
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    <History className="w-3.5 h-3.5" />
-                    <span>Xem sổ công nợ chi tiết</span>
-                  </button>
-                )}
-              </div>
             </div>
 
             {/* Điểm tích lũy & Chi tiêu */}
@@ -193,7 +165,7 @@ export const CustomerDrawerDetail: FC<CustomerDrawerDetailProps> = ({
               onClick={() => setActiveTab('invoices')}
               className={`customer-drawer-tab-btn ${activeTab === 'invoices' ? 'active' : ''}`}
             >
-              Lịch sử mua hàng ({resolvedCustomer.invoices?.length || 0})
+              Hóa đơn ghi nợ ({resolvedCustomer.invoices?.length || 0})
             </button>
             <button
               onClick={() => setActiveTab('payments')}
@@ -236,70 +208,80 @@ export const CustomerDrawerDetail: FC<CustomerDrawerDetailProps> = ({
           {activeTab === 'invoices' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
               {resolvedCustomer.invoices && resolvedCustomer.invoices.length > 0 ? (
-                resolvedCustomer.invoices.map((inv) => (
-                  <div
-                    key={inv.id}
-                    style={{
-                      padding: '12px 14px',
-                      background: '#F8FAFC',
-                      borderRadius: '14px',
-                      border: '1px solid #E2E8F0',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      fontSize: '0.84rem',
-                    }}
-                  >
-                    <div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onClose();
-                          navigate('/store-owner/invoices?search=' + encodeURIComponent(inv.id));
-                        }}
-                        style={{
-                          background: 'none',
-                          border: 'none',
-                          padding: 0,
-                          fontWeight: 700,
-                          color: '#0F766E',
-                          cursor: 'pointer',
-                          textAlign: 'left',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '4px',
-                          fontSize: '0.84rem',
-                        }}
-                        className="hover:underline"
-                        title="Bấm để xem chi tiết hóa đơn/đơn hàng trên trang Quản lý Hóa đơn"
-                      >
-                        {inv.id} ↗
-                      </button>
-                      <div style={{ fontSize: '0.74rem', color: '#94a3b8' }}>{inv.date}</div>
-                    </div>
-                    <div style={{ textAlign: 'right' }}>
-                      <div style={{ fontWeight: 700, fontFamily: 'var(--font-mono, monospace)', color: 'var(--text-main, #111827)' }}>
-                        {formatCurrency(inv.amount)}
+                resolvedCustomer.invoices.map((inv) => {
+                  const isMixed =
+                    String(inv.paymentMethod || '').toUpperCase() === 'MIXED' ||
+                    (typeof inv.orderTotal === 'number' && inv.orderTotal > inv.amount);
+                  return (
+                    <div
+                      key={inv.id}
+                      style={{
+                        padding: '12px 14px',
+                        background: '#F8FAFC',
+                        borderRadius: '14px',
+                        border: '1px solid #E2E8F0',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        fontSize: '0.84rem',
+                      }}
+                    >
+                      <div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onClose();
+                            navigate('/store-owner/invoices?search=' + encodeURIComponent(inv.id));
+                          }}
+                          style={{
+                            background: 'none',
+                            border: 'none',
+                            padding: 0,
+                            fontWeight: 700,
+                            color: '#0F766E',
+                            cursor: 'pointer',
+                            textAlign: 'left',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '4px',
+                            fontSize: '0.84rem',
+                          }}
+                          className="hover:underline"
+                          title="Bấm để xem chi tiết hóa đơn trên trang Quản lý Hóa đơn"
+                        >
+                          {inv.id} ↗
+                        </button>
+                        <div style={{ fontSize: '0.74rem', color: '#94a3b8' }}>
+                          {inv.date}
+                          {isMixed && typeof inv.orderTotal === 'number' && (
+                            <span> · Tổng đơn {formatCurrency(inv.orderTotal)}</span>
+                          )}
+                        </div>
                       </div>
-                      <span
-                        style={{
-                          display: 'inline-block',
-                          padding: '2px 8px',
-                          borderRadius: '9999px',
-                          fontSize: '0.7rem',
-                          fontWeight: 600,
-                          background: '#FEF3C7',
-                          color: '#B45309',
-                        }}
-                      >
-                        Bán nợ
-                      </span>
+                      <div style={{ textAlign: 'right' }}>
+                        <div style={{ fontWeight: 700, fontFamily: 'var(--font-mono, monospace)', color: 'var(--text-main, #111827)' }}>
+                          {formatCurrency(inv.amount)}
+                        </div>
+                        <span
+                          style={{
+                            display: 'inline-block',
+                            padding: '2px 8px',
+                            borderRadius: '6px',
+                            fontSize: '0.7rem',
+                            fontWeight: 600,
+                            background: isMixed ? '#E0F2FE' : '#FEF3C7',
+                            color: isMixed ? '#0369A1' : '#B45309',
+                          }}
+                        >
+                          {isMixed ? 'Kết hợp · Ghi nợ' : 'Bán nợ'}
+                        </span>
+                      </div>
                     </div>
-                  </div>
-                ))
+                  );
+                })
               ) : (
                 <div style={{ textAlign: 'center', padding: '32px 0', color: '#94a3b8', fontSize: '0.84rem' }}>
-                  Chưa có đơn hàng nào
+                  Chưa có hóa đơn ghi nợ nào
                 </div>
               )}
             </div>
@@ -327,7 +309,7 @@ export const CustomerDrawerDetail: FC<CustomerDrawerDetailProps> = ({
                       <div style={{ fontSize: '0.74rem', color: '#94a3b8', display: 'flex', alignItems: 'center', gap: '6px' }}>
                         <span>{p.date}</span>
                         <span>•</span>
-                        <span>{p.staffName || 'Thu ngân'}</span>
+                        <span>{p.staffName || '—'}</span>
                       </div>
                     </div>
                     <div style={{ textAlign: 'right' }}>
@@ -335,7 +317,9 @@ export const CustomerDrawerDetail: FC<CustomerDrawerDetailProps> = ({
                         +{formatCurrency(p.amount)}
                       </div>
                       <span style={{ fontSize: '0.74rem', color: 'var(--blue-primary, #0F766E)', fontWeight: 600 }}>
-                        {p.method}
+                        {String(p.method || '').toUpperCase() === 'BANK' || String(p.method || '').toUpperCase() === 'VIETQR'
+                          ? 'Chuyển khoản'
+                          : 'Tiền mặt (Két sắt)'}
                       </span>
                     </div>
                   </div>

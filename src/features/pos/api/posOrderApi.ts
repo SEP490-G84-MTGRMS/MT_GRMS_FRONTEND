@@ -119,7 +119,6 @@ export interface RawBranchProductDto {
   nearestBatchCode?: string | null;
   expiryDate?: string | null;
   nearestExpiryDate?: string | null;
-  primarySupplierName?: string | null;
   unitPrices?: RawBranchProductUnitDto[];
 }
 
@@ -133,16 +132,12 @@ interface RawCustomerDto {
   phone?: string;
   email?: string;
   address?: string;
-  gender?: string;
-  membershipTier?: string;
   loyaltyPoints?: number;
   rewardPoints?: number;
   currentDebtAR?: number;
   currentDebt?: number;
   totalDebt?: number;
   debtOrderCount?: number;
-  totalDebtPurchased?: number;
-  note?: string;
 }
 
 export interface RawOrderStockAllocationDto {
@@ -220,23 +215,17 @@ export interface OrderResponse {
   giftStockWarning?: string | null;
 }
 
+/** Bản ghi đơn hàng thô từ API GET /api/orders trước khi ánh xạ sang InvoiceDTO. */
 export interface RawOrderDto extends Partial<Omit<OrderResponse, 'id' | 'orderCode' | 'items' | 'paymentSplits'>> {
   id: string;
   orderCode: string;
   shiftId?: string | null;
   cashierId?: string;
   cashierName?: string;
-  fulfilledByCashierName?: string;
-  fulfilledAt?: string;
-  fulfilledAtUtc?: string;
   customerPhone?: string;
   createdAt?: string;
-  expectedPickupDate?: string | null;
-  fulfillmentNote?: string | null;
   note?: string | null;
   isOutsideShift?: boolean;
-  isPreOrder?: boolean;
-  orderOrigin?: string;
   returnedAmount?: number;
   remainingAmount?: number;
   referenceCode?: string;
@@ -340,7 +329,6 @@ export interface OrderCreateRequest {
   items: OrderItemCreateDto[];
   cashTendered?: number | null;
   discountAmount?: number | null;
-  managerBypassCode?: string | null;
   note?: string | null;
   creatorRole?: string | null;
   cashierName?: string | null;
@@ -353,32 +341,6 @@ export interface OrderCreateRequest {
   voucherDiscountAmount?: number | null;
   pointsDiscountAmount?: number | null;
   isPendingPayment?: boolean;
-  holdOrderId?: string | null;
-}
-
-export interface SavePosHoldOrderRequest {
-  holdOrderId?: string | null;
-  branchId: string;
-  tabName?: string | null;
-  customerId?: string | null;
-  paymentMethod?: string | null;
-  couponCode?: string | null;
-  note?: string | null;
-  items: OrderItemCreateDto[];
-}
-
-export interface PosHoldOrderResponse {
-  id: string;
-  orderCode: string;
-  branchId: string;
-  tabName: string;
-  customerId?: string | null;
-  customerName?: string | null;
-  paymentMethod: string;
-  appliedVoucherCode?: string | null;
-  note?: string | null;
-  updatedAt: string;
-  items: OrderItemResponse[];
 }
 
 export interface CancelOrderRequest {
@@ -488,8 +450,6 @@ const mapBranchProductToPos = (p: RawBranchProductDto): Product => {
     barcode: p.barcode || '',
     name: p.name || p.productName || '',
     imageUrl: p.imageUrl,
-    spec: '',
-    shelfLocation: p.shelfLocation,
     category: String(categoryId ?? categoryName),
     categoryName,
     baseUnit: stockUnit,
@@ -498,11 +458,11 @@ const mapBranchProductToPos = (p: RawBranchProductDto): Product => {
     basePrice: p.retailPrice ?? p.basePrice ?? p.sellingPrice ?? 0,
     costPrice: p.costPrice || 0,
     quantityOnHand: Number(p.currentStock ?? p.quantityOnHand ?? 0),
-    fefoDiscountPercent,
+    fefoDiscountPercent: resolvedHasBatches ? fefoDiscountPercent : 0,
     sellRawByWeight: Boolean(p.sellRawByWeight),
     hasBatches: resolvedHasBatches,
-    batchCode: resolvedBatchCode,
-    expiryDate: resolvedExpiryDate,
+    batchCode: resolvedHasBatches ? resolvedBatchCode : undefined,
+    expiryDate: resolvedHasBatches ? resolvedExpiryDate : undefined,
     unitPrices,
   };
 };
@@ -526,6 +486,7 @@ export const mapUniqueBranchProductsToPos = (items: RawBranchProductDto[]): Prod
   return Array.from(uniqueProducts.values());
 };
 
+/** Giải nén danh sách phần tử từ nhiều kiểu bọc response (mảng trực tiếp, data mảng hoặc data.items). */
 const extractPagedList = <T>(responseData: unknown): T[] => {
   const envelope = responseData as { data?: { items?: T[] } | T[] } | T[] | null | undefined;
   if (Array.isArray(envelope)) return envelope;
@@ -571,20 +532,9 @@ export const posOrderApi = {
       phone: c.phoneNumber || c.phone || '',
       email: c.email || '',
       address: c.address || '',
-      area: 'Hà Nội',
-      ward: '',
-      gender: (c.gender === 'Nữ' ? 'Nữ' : 'Nam') as Customer['gender'],
-      group: c.membershipTier || 'Khách hàng',
       loyaltyPoints: c.loyaltyPoints ?? c.rewardPoints ?? 0,
-      membershipTier: (c.membershipTier === 'Silver' ||
-        c.membershipTier === 'Gold' ||
-        c.membershipTier === 'VIP'
-        ? c.membershipTier
-        : 'Standard') as Customer['membershipTier'],
       currentDebt: c.currentDebtAR ?? c.currentDebt ?? c.totalDebt ?? 0,
       debtCount: c.debtOrderCount ?? 0,
-      totalDebtPurchased: c.totalDebtPurchased ?? 0,
-      note: c.note || '',
     }));
   },
 
@@ -599,34 +549,6 @@ export const posOrderApi = {
     const body = response.data as { data?: OrderResponse } & Partial<OrderResponse>;
     void queryClient.invalidateQueries({ queryKey: ['tax'] });
     return (body?.data ?? body) as OrderResponse;
-  },
-
-  /** Lấy danh sách tab đang giữ hàng (Status=Draft) của thu ngân tại chi nhánh để đồng bộ đa máy. */
-  getHoldOrders: async (branchId: string, signal?: AbortSignal): Promise<PosHoldOrderResponse[]> => {
-    const res = await httpClient.get<{ data?: PosHoldOrderResponse[] } | PosHoldOrderResponse[]>(
-      '/v1/pos/hold-orders',
-      { params: { branchId }, signal }
-    );
-    const body = res.data as { data?: PosHoldOrderResponse[] } | PosHoldOrderResponse[];
-    if (Array.isArray(body)) return body;
-    return Array.isArray(body?.data) ? body.data : [];
-  },
-
-  /** Tạo hoặc cập nhật tab giữ tồn kho (Status=Draft) và trừ kho FEFO ngay trên BE. */
-  saveHoldOrder: async (data: SavePosHoldOrderRequest): Promise<PosHoldOrderResponse | null> => {
-    const res = await httpClient.put<{ data?: PosHoldOrderResponse | null } | PosHoldOrderResponse | null>(
-      '/v1/pos/hold-orders',
-      data
-    );
-    const body = res.data as { data?: PosHoldOrderResponse | null } & Partial<PosHoldOrderResponse>;
-    if (!body) return null;
-    if ('data' in body) return body.data ?? null;
-    return body.id ? (body as PosHoldOrderResponse) : null;
-  },
-
-  /** Giải phóng tab giữ hàng và hoàn trả 100% tồn kho về BranchStocks. */
-  releaseHoldOrder: async (holdOrderId: string): Promise<void> => {
-    await httpClient.delete(`/v1/pos/hold-orders/${encodeURIComponent(holdOrderId)}`);
   },
 
   /** Tra cứu sản phẩm theo mã vạch Barcode hoặc SKU qua API v1 POS. */
@@ -886,6 +808,15 @@ const formatReturnPaymentMethod = (method?: string): string => {
   return 'Tiền mặt';
 };
 
+/** Chuẩn hóa chuỗi số tiền hàng trả sang định dạng dấu chấm vi-VN (VD: "4,475 đ" -> "4.475 đ"). */
+const normalizeReturnAmountText = (raw: string): string => {
+  const trimmed = raw.trim();
+  const match = trimmed.match(/^(-?)\s*([\d.,]+)\s*(?:đ|d|vnđ|vnd)?$/i);
+  if (!match) return trimmed;
+  const num = Number(match[2].replace(/[.,]/g, ''));
+  return Number.isFinite(num) ? `${match[1]}${num.toLocaleString('vi-VN')} đ` : trimmed;
+};
+
 /** Tách từng dòng hàng trả từ chuỗi ghi chú chuẩn của backend. */
 const parseReturnedItemLine = (line: string): ReturnReturnedItem => {
   const m = line.match(/^(.+?)\s+x\s+([^(]+?)\s*\(([^)]+)\)\s*-\s*(.+)$/i);
@@ -894,7 +825,7 @@ const parseReturnedItemLine = (line: string): ReturnReturnedItem => {
       productName: m[1].trim(),
       qtyText: m[2].trim(),
       conditionLabel: m[3].trim(),
-      amountText: m[4].trim(),
+      amountText: normalizeReturnAmountText(m[4]),
     };
   }
   return { productName: line, qtyText: '—', conditionLabel: '—', amountText: '—' };
@@ -909,7 +840,7 @@ export const stripInternalOrderTags = (value?: string | null): string =>
     .trim();
 
 /** Phân tích ghi chú phiếu đổi/trả (DT) thành danh sách hàng trả, lý do và ghi chú thêm. */
-export const parseReturnOrderNote = (note?: string | null) => {
+const parseReturnOrderNote = (note?: string | null) => {
   const raw = (note || '').trim();
   const returnedMatch = raw.match(/\[HÀNG TRẢ:\s*([^\]]+)\]/i);
   const returnedItems = returnedMatch
@@ -1192,23 +1123,28 @@ export const mapBackendOrderToInvoice = (o: RawOrderDto): InvoiceDTO => {
     }
   }
 
-  let finalPaidAmount = o.finalAmount || 0;
-  if (o.status === 'PendingPayment') {
-    finalPaidAmount = 0;
-  } else if (isMixedMethod) {
-    finalPaidAmount = mixedPaidAmount;
-  } else if (isDebtMethod) {
-    finalPaidAmount = o.depositAmount || 0;
-  }
+  const backendDebtAmount = typeof o.debtAmount === 'number' && o.debtAmount >= 0 ? o.debtAmount : undefined;
 
   let debtAmount = 0;
   let paidDebtAmount = 0;
   if (isMixedMethod) {
-    debtAmount = mixedDebtAmount;
-    paidDebtAmount = mixedPaidAmount;
+    debtAmount = backendDebtAmount !== undefined ? backendDebtAmount : mixedDebtAmount;
+    paidDebtAmount = mixedPaidAmount > 0 ? mixedPaidAmount : Math.max(0, (o.finalAmount || 0) - debtAmount);
   } else if (isDebtMethod) {
-    debtAmount = Math.max(0, (o.finalAmount || 0) - (o.depositAmount || 0));
-    paidDebtAmount = o.depositAmount || 0;
+    debtAmount =
+      backendDebtAmount !== undefined
+        ? backendDebtAmount
+        : Math.max(0, (o.finalAmount || 0) - (o.depositAmount || 0));
+    paidDebtAmount = Math.max(0, (o.finalAmount || 0) - debtAmount);
+  }
+
+  let finalPaidAmount = o.finalAmount || 0;
+  if (o.status === 'PendingPayment') {
+    finalPaidAmount = 0;
+  } else if (isMixedMethod) {
+    finalPaidAmount = paidDebtAmount;
+  } else if (isDebtMethod) {
+    finalPaidAmount = paidDebtAmount;
   }
 
   const { status, statusLabel } = resolveInvoiceStatus(o.status);

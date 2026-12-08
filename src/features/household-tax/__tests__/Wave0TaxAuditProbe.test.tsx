@@ -265,7 +265,7 @@ describe('Wave0TaxAuditProbe (Red tests for Tax, E-Invoice & Cache Invalidation)
     expect(warningBanner).toBeInTheDocument();
     expect(warningBanner.textContent).toContain('4');
     expect(screen.getByRole('button', { name: /Xuất Excel bảng kê/i })).toBeDisabled();
-    expect(screen.getByRole('button', { name: /Xuất gói JSON chuẩn SePay/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Xuất gói Json/i })).toBeDisabled();
   });
 
   it('useTaxSummary uses staleTime: 0 / refetchOnMount: always so remounting within <30s refetches fresh data', async () => {

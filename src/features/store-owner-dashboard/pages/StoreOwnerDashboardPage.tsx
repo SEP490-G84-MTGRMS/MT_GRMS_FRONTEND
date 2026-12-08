@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import axios from 'axios';
 import { Link, useLocation } from 'react-router-dom';
 import { RefreshCw, Store } from 'lucide-react';
+import { SelectDropdown } from '../../../components/common';
 import { useAuthStore } from '../../../stores/useAuthStore';
 import { useActiveBranchStore } from '../../../stores/useActiveBranchStore';
 import { useBranchScope } from '../../../hooks/useBranchScope';
@@ -86,7 +87,6 @@ export const StoreOwnerDashboardPage = () => {
     }
   }, [loading, data, location.hash]);
 
-  const periodLabel = periods.find((option) => option.value === period)?.label ?? 'Hôm nay';
   const activeBranchName = isBranchScoped
     ? topbarBranch.name || data?.scope.branchName || 'Chi nhánh'
     : 'Toàn chuỗi';
@@ -98,13 +98,8 @@ export const StoreOwnerDashboardPage = () => {
         <div>
           <div className="owner-dash-title-row">
             <h1>Tình hình kinh doanh</h1>
-            <span className={`owner-dash-scope-badge ${isBranchScoped ? 'is-branch' : 'is-all'}`}>
-              Đang xem: {activeBranchName}
-            </span>
           </div>
-          <p className="owner-dash-subtitle">
-            {user?.tenantName || 'Hệ thống cửa hàng'} · {isBranchScoped ? activeBranchName : 'Toàn bộ chi nhánh'}
-          </p>
+          <p className="owner-dash-subtitle">{user?.tenantName || 'Hệ thống cửa hàng'}</p>
         </div>
 
         <div className="owner-dash-controls">
@@ -129,16 +124,15 @@ export const StoreOwnerDashboardPage = () => {
             </div>
           )}
 
-          <label>
-            <span>Thời gian</span>
-            <select value={period} onChange={(event) => setPeriod(event.target.value as DashboardPeriod)}>
-              {periods.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="owner-dash-period-select">
+            <SelectDropdown
+              ariaLabel="Chọn thời gian thống kê"
+              value={period}
+              options={periods}
+              minWidth={142}
+              onChange={(val) => setPeriod(val as DashboardPeriod)}
+            />
+          </div>
 
           <button
             type="button"
@@ -183,12 +177,7 @@ export const StoreOwnerDashboardPage = () => {
 
           <div className="owner-dash-primary-grid">
             <DashboardRevenueChartCard sales={data.sales} hourlyTrend={hourlyTrend} />
-            <DashboardPnlCard
-              finance={data.finance}
-              periodLabel={periodLabel}
-              branchName={activeBranchName}
-              isBranchScoped={isBranchScoped}
-            />
+            <DashboardPnlCard finance={data.finance} />
           </div>
 
           <DashboardTopProductsCard topProducts={data.sales.topProducts} />

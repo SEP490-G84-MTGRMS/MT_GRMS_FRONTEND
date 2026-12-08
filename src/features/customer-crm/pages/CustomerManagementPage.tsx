@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { FC } from 'react';
-import { Users, Plus, FileSpreadsheet, Loader2 } from 'lucide-react';
+import { Users, Plus, Loader2 } from 'lucide-react';
 import { AdminToast, type ToastState } from '../../admin/components';
 import { useAuthStore } from '../../../stores/useAuthStore';
 import { useCustomerCrm } from '../hooks/useCustomerCrm';
@@ -9,11 +9,8 @@ import { CustomerFilterBar } from '../components/CustomerFilterBar';
 import { CustomerTable } from '../components/CustomerTable';
 import { CustomerDrawerDetail } from '../components/CustomerDrawerDetail';
 import { CustomerFormModal } from '../components/CustomerFormModal';
-import { DebtCollectionModal } from '../components/DebtCollectionModal';
-import { CustomerDebtLedgerDrawer } from '../components/CustomerDebtLedgerDrawer';
-import { exportCustomersExcel } from '../utils/exportCustomersExcel';
+import { DebtCollectionModal, type DebtSepaySettledEvent } from '../components/DebtCollectionModal';
 import type { CollectDebtInput, CreateCustomerInput, UpdateCustomerInput, DebtFilterStatus } from '../types/customer.types';
-import '../../purchase-order/purchase-order.css';
 import '../../../styles/so-list-page.css';
 import '../customer-crm.css';
 
@@ -23,14 +20,12 @@ export const CustomerManagementPage: FC = () => {
   const urlSearch = searchParams.get('search') || searchParams.get('keyword') || '';
   const {
     customers,
-    kpiSummary,
     isLoading,
+    error,
     refetch,
 
     searchTerm,
     setSearchTerm,
-    selectedTier,
-    setSelectedTier,
     selectedDebtStatus,
     setSelectedDebtStatus,
 
@@ -55,11 +50,11 @@ export const CustomerManagementPage: FC = () => {
     createMutation,
     updateMutation,
     collectDebtMutation,
+    syncDebtFromRealtime,
   } = useCustomerCrm();
 
   const [sortOrder, setSortOrder] = useState<string>('name_asc');
   const [timeRange, setTimeRange] = useState<string>('ALL');
-  const [isExporting, setIsExporting] = useState(false);
 
   const prevUrlSearchRef = useRef<string | null>(null);
 
@@ -92,7 +87,6 @@ export const CustomerManagementPage: FC = () => {
     [setSearchTerm, setCurrentPage, setSearchParams]
   );
 
-  const [ledgerCustomer, setLedgerCustomer] = useState<any>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -137,12 +131,19 @@ export const CustomerManagementPage: FC = () => {
     }
   };
 
-  // Filter handlers with page reset
-  const handleTierChange = (tier: string) => {
-    setSelectedTier(tier);
-    setCurrentPage(1);
+  const handleSepayDebtSettled = (event: DebtSepaySettledEvent) => {
+    syncDebtFromRealtime(event.customerId, event.remainingDebt);
+    const overpaidNote = event.overpaidAmount && event.overpaidAmount > 0
+      ? ` (chuyển thừa ${event.overpaidAmount.toLocaleString('vi-VN')} đ đã ghi nhận vào Sổ quỹ)`
+      : '';
+    showToast(
+      `SePay đã tự động gạch nợ ${event.appliedAmount.toLocaleString('vi-VN')} đ cho khách hàng ${
+        event.customerName || event.customerCode || ''
+      }${overpaidNote}!`
+    );
   };
 
+  // Filter handlers with page reset
   const handleDebtStatusChange = (status: DebtFilterStatus) => {
     setSelectedDebtStatus(status);
     setCurrentPage(1);
@@ -157,16 +158,6 @@ export const CustomerManagementPage: FC = () => {
     setTimeRange(range);
     setCurrentPage(1);
   };
-
-  const handleToggleDebtOnly = () => {
-    setSelectedDebtStatus(selectedDebtStatus === 'DEBT' ? 'ALL' : 'DEBT');
-    setCurrentPage(1);
-  };
-
-  // Critical debt metrics for header badges
-  const totalDebtAR =
-    kpiSummary?.totalDebtAR ??
-    customers.reduce((sum, c) => sum + Math.max(0, Number(c.currentDebtAR) || 0), 0);
 
   // Filter & sort customers
   const processedCustomers = useMemo(() => {
@@ -212,50 +203,15 @@ export const CustomerManagementPage: FC = () => {
 
   const handleResetAllFilters = () => {
     handleSearchChange('');
-    setSelectedTier('ALL');
     setSelectedDebtStatus('ALL');
     setSortOrder('name_asc');
     setTimeRange('ALL');
     setCurrentPage(1);
   };
 
-  const handleExportExcel = async () => {
-    if (isExporting) return;
-    setIsExporting(true);
-
-    try {
-      if (!processedCustomers.length) {
-        showToast('Không có dữ liệu khách hàng nào để xuất theo bộ lọc hiện tại.', 'warning');
-        return;
-      }
-
-      const filterParts: string[] = [];
-      if (selectedDebtStatus === 'DEBT') filterParts.push('Có công nợ');
-      if (selectedDebtStatus === 'NO_DEBT') filterParts.push('Không có nợ');
-      if (timeRange === 'this_month') filterParts.push('Tháng này');
-      if (timeRange === 'last_month') filterParts.push('Tháng trước');
-      if (timeRange === 'this_year') filterParts.push('Năm nay');
-      if (searchTerm.trim()) filterParts.push(`Từ khóa: ${searchTerm.trim()}`);
-
-      const user = useAuthStore.getState().user;
-      await exportCustomersExcel({
-        items: processedCustomers,
-        tenantName: user?.tenantName || user?.fullName || 'Cửa hàng',
-        filterSummary: filterParts.length > 0 ? filterParts.join(' • ') : 'Toàn bộ khách hàng',
-      });
-
-      showToast(`Đã xuất thành công ${processedCustomers.length} khách hàng ra tệp Excel (.xlsx).`);
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Lỗi khi xuất file Excel.';
-      showToast(message, 'error');
-    } finally {
-      setIsExporting(false);
-    }
-  };
-
   return (
     <div
-      className="po-matrix-container"
+      className="crm-page-shell"
       style={{
         width: '100%',
         height: '100%',
@@ -292,37 +248,9 @@ export const CustomerManagementPage: FC = () => {
         </div>
 
         <div className="so-list-header-actions">
-          {/* Quick Filter: Tổng nợ */}
-          {totalDebtAR > 0 && (
-            <button
-              type="button"
-              className="po-btn po-btn-secondary"
-              onClick={handleToggleDebtOnly}
-              style={
-                selectedDebtStatus === 'DEBT'
-                  ? { borderColor: '#0f766e', color: '#0f766e', fontWeight: 700, backgroundColor: '#f0fdfa' }
-                  : undefined
-              }
-              title="Lọc nhanh danh sách khách hàng có nợ"
-            >
-              <span>Tổng nợ: {totalDebtAR.toLocaleString('vi-VN')} đ</span>
-            </button>
-          )}
-
           <button
             type="button"
-            className="po-btn po-btn-secondary"
-            onClick={handleExportExcel}
-            disabled={isExporting}
-            title="Xuất danh sách khách hàng ra tệp Excel (.xlsx)"
-          >
-            {isExporting ? <Loader2 size={14} className="animate-spin" /> : <FileSpreadsheet size={14} />}
-            <span>Xuất Excel</span>
-          </button>
-
-          <button
-            type="button"
-            className="po-btn po-btn-primary"
+            className="crm-header-btn crm-header-btn--primary"
             onClick={handleOpenCreateModal}
             title="Thêm mới khách hàng"
           >
@@ -332,22 +260,31 @@ export const CustomerManagementPage: FC = () => {
         </div>
       </div>
 
-      {/* ── 2. Standardized Filter Bar (CSS Grid 4x2 ~86px) ── */}
+      {/* ── 2. Standardized Filter Bar (CSS Grid 3x2) ── */}
       <CustomerFilterBar
         searchTerm={searchTerm}
         onSearchChange={handleSearchChange}
-        selectedTier={selectedTier}
-        onTierChange={handleTierChange}
         selectedDebtStatus={selectedDebtStatus}
         onDebtStatusChange={handleDebtStatusChange}
         sortOrder={sortOrder}
         onSortOrderChange={handleSortOrderChange}
         timeRange={timeRange}
         onTimeRangeChange={handleTimeRangeChange}
-        onRefresh={() => refetch()}
-        isRefreshing={isLoading}
         onResetFilters={handleResetAllFilters}
       />
+
+      {error && (
+        <div role="alert" className="crm-load-error-banner">
+          <span>{error instanceof Error ? error.message : 'Không thể tải danh sách khách hàng.'}</span>
+          <button
+            type="button"
+            className="crm-header-btn crm-header-btn--secondary"
+            onClick={() => void refetch()}
+          >
+            Thử lại
+          </button>
+        </div>
+      )}
 
       {/* ── 3. Standardized Customer Table (.so-list-table-card with pinned pagination) ── */}
       <CustomerTable
@@ -356,7 +293,6 @@ export const CustomerManagementPage: FC = () => {
         onSelect={handleSelectCustomer}
         onEdit={handleOpenEditModal}
         onCollect={canManageDebt ? handleOpenCollectModal : undefined}
-        onViewLedger={canManageDebt ? setLedgerCustomer : undefined}
         currentPage={currentPage}
         pageSize={pageSize}
         onPageChange={setCurrentPage}
@@ -369,7 +305,6 @@ export const CustomerManagementPage: FC = () => {
         onClose={handleCloseDrawer}
         onOpenEdit={handleOpenEditModal}
         onOpenCollect={canManageDebt ? handleOpenCollectModal : undefined}
-        onViewLedger={canManageDebt ? setLedgerCustomer : undefined}
       />
 
       {/* ── 5. Create / Edit Modal ── */}
@@ -379,7 +314,6 @@ export const CustomerManagementPage: FC = () => {
         onSubmit={handleFormSubmit}
         initialData={editingCustomer}
         isSubmitting={createMutation.isPending || updateMutation.isPending}
-        canAssignTier={canManageDebt}
       />
 
       {/* ── 6. Collect Debt Modal (VietQR & Cash) ── */}
@@ -388,15 +322,8 @@ export const CustomerManagementPage: FC = () => {
         onClose={() => setCollectingCustomer(null)}
         customer={collectingCustomer}
         onConfirm={handleCollectDebtConfirm}
+        onSepaySettled={handleSepayDebtSettled}
         isSubmitting={collectDebtMutation.isPending}
-      />
-
-      {/* ── 7. Customer Debt Ledger Drawer ── */}
-      <CustomerDebtLedgerDrawer
-        isOpen={canManageDebt && Boolean(ledgerCustomer)}
-        customer={ledgerCustomer}
-        onClose={() => setLedgerCustomer(null)}
-        onOpenCollect={handleOpenCollectModal}
       />
     </div>
   );

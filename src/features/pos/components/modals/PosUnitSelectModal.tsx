@@ -7,6 +7,7 @@ export interface PosUnitOption {
   unitName: string;
   conversionRate: number;
   price: number;
+  barcode?: string;
   isBaseUnit?: boolean;
 }
 
@@ -36,6 +37,7 @@ interface PosUnitSelectModalProps {
 const stripUnitParen = (name: string): string =>
   name.replace(/\s*\([^)]*\)\s*/g, '').trim() || name.trim();
 
+/** Chuẩn hóa danh sách đơn vị tính khả dụng của sản phẩm (luôn đảm bảo có ĐVT cơ bản ở đầu). */
 export const getProductUnitOptions = (product: Product): PosUnitOption[] => {
   const raw = Array.isArray(product.unitPrices) ? product.unitPrices : [];
   const seen = new Set<string>();
@@ -52,6 +54,7 @@ export const getProductUnitOptions = (product: Product): PosUnitOption[] => {
       unitName: name,
       conversionRate: Number(u.conversionRate) > 0 ? Number(u.conversionRate) : 1,
       price: Number(u.price) >= 0 ? Number(u.price) : product.basePrice,
+      barcode: u.barcode || undefined,
       isBaseUnit: Boolean(u.isBaseUnit) || Number(u.conversionRate) === 1,
     });
   }
@@ -63,6 +66,7 @@ export const getProductUnitOptions = (product: Product): PosUnitOption[] => {
       unitName: baseName,
       conversionRate: 1,
       price: product.basePrice,
+      barcode: product.barcode || undefined,
       isBaseUnit: true,
     });
   }
@@ -72,6 +76,7 @@ export const getProductUnitOptions = (product: Product): PosUnitOption[] => {
 
 const getUnitKey = (u: PosUnitOption): string => u.unitId || u.unitName;
 
+/** Modal chọn một hoặc nhiều đơn vị tính (và số lượng tương ứng) trước khi thêm sản phẩm vào giỏ POS. */
 export const PosUnitSelectModal: FC<PosUnitSelectModalProps> = ({
   isOpen,
   product,

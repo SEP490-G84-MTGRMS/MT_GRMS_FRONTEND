@@ -50,21 +50,10 @@
   color: var(--text-muted, #64748b);
 }
 
-.table-pagination-size-select {
-  height: 32px;
-  padding: 0 8px;
-  border-radius: 6px;
-  border: 1px solid var(--border-mid, #cbd5e1);
-  background-color: var(--bg-soft-blue, #f8fafc);
-  color: var(--text-main, #1e293b);
+.table-pagination-size-wrapper .app-select-trigger--compact {
+  height: 30px;
+  padding: 0 9px;
   font-size: 0.8rem;
-  outline: none;
-  cursor: pointer;
-  transition: border-color 0.15s ease;
-}
-
-.table-pagination-size-select:focus {
-  border-color: var(--blue-primary, #0F766E);
 }
 
 .table-pagination-pages {

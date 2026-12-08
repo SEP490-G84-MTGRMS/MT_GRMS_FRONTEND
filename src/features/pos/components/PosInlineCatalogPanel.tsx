@@ -29,6 +29,7 @@ interface Props {
 type StockFilter = 'all' | 'in_stock' | 'out_of_stock';
 type SortOption = 'default' | 'price_asc' | 'price_desc' | 'name_asc';
 
+/** Panel danh mục sản phẩm trực tiếp trên màn POS, hỗ trợ lọc nhóm hàng, tồn kho và sắp xếp. */
 export const PosInlineCatalogPanel: FC<Props> = ({
   products,
   categories,
@@ -91,6 +92,7 @@ export const PosInlineCatalogPanel: FC<Props> = ({
     setSortBy('default');
   };
 
+  // Lọc sản phẩm theo từ khóa, nhóm hàng, trạng thái tồn kho và áp dụng thứ tự sắp xếp
   const filteredProducts = useMemo(() => {
     const q = keyword.trim().toLowerCase();
     const list = products.filter((p) => {

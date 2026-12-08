@@ -26,6 +26,7 @@ interface Props {
   addNewLabel?: string;
 }
 
+/** Dropdown chọn giá trị (render qua Portal) có hỗ trợ tìm kiếm và thêm nhanh cho các form/bảng POS. */
 export const PosSelectDropdown: FC<Props> = ({
   value,
   options,
@@ -50,6 +51,7 @@ export const PosSelectDropdown: FC<Props> = ({
   const menuRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
+  /** Tính lại tọa độ hiển thị menu dropdown (tự lật lên trên khi phía dưới không đủ chỗ). */
   const updateMenuPosition = useCallback(() => {
     const triggerEl = wrapRef.current;
     if (!triggerEl) return;

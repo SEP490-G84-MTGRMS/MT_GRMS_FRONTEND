@@ -161,7 +161,7 @@ describe('HouseholdTaxPage (Thuế Hộ kinh doanh tối giản & HĐĐT SePay)'
     expect(screen.queryByText(/Còn phải nộp/i)).toBeNull();
     expect(screen.queryByText(/S3a/i)).toBeNull();
 
-    const markBtn = screen.getByRole('button', { name: 'Đánh dấu đã nộp' });
+    const markBtn = screen.getByRole('button', { name: 'Đã nộp' });
     fireEvent.click(markBtn);
 
     await waitFor(() => {
@@ -350,7 +350,7 @@ describe('HouseholdTaxPage (Thuế Hộ kinh doanh tối giản & HĐĐT SePay)'
       screen.getByText('Doanh nghiệp bắt buộc nhập mã số thuế (10 hoặc 13 chữ số).'),
     ).toBeInTheDocument();
 
-    const exportJsonBtn = screen.getByRole('button', { name: 'Xuất gói JSON chuẩn SePay' });
+    const exportJsonBtn = screen.getByRole('button', { name: 'Xuất gói Json' });
     expect(exportJsonBtn).toBeDisabled();
 
     fireEvent.click(screen.getByRole('button', { name: 'Điều chỉnh' }));
@@ -439,7 +439,7 @@ describe('HouseholdTaxPage (Thuế Hộ kinh doanh tối giản & HĐĐT SePay)'
     const fromDateInput = document.querySelector('input[type="date"]') as HTMLInputElement;
     fireEvent.change(fromDateInput, { target: { value: '2026-03-01' } });
 
-    const exportBtn = screen.getByRole('button', { name: 'Xuất gói JSON chuẩn SePay' });
+    const exportBtn = screen.getByRole('button', { name: 'Xuất gói Json' });
     fireEvent.click(exportBtn);
 
     await waitFor(() => {

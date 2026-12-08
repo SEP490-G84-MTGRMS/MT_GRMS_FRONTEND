@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { useBranchScope } from '../../../hooks/useBranchScope';
 import { AdminToast, type ToastState } from '../../admin/components';
-import { TablePagination } from '../../../components/common';
+import { SelectDropdown, TablePagination } from '../../../components/common';
 import { stocktakeApi } from '../api/stocktakeApi';
 import type {
   StocktakeListItem,
@@ -46,7 +46,7 @@ const STATUS_OPTIONS: { value: '' | StocktakeStatus; label: string }[] = [
   { value: 'COMPLETED', label: 'Đã cân bằng kho' },
 ];
 
-type SortField = 'code' | 'branchName' | 'createdAt' | 'lineCount' | 'discrepancyLines' | 'status';
+type SortField = 'code' | 'createdAt' | 'lineCount' | 'discrepancyLines' | 'status';
 type SortDirection = 'asc' | 'desc';
 
 export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }> = ({
@@ -166,10 +166,6 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
           valA = a.code.toLowerCase();
           valB = b.code.toLowerCase();
           break;
-        case 'branchName':
-          valA = (a.branchName || '').toLowerCase();
-          valB = (b.branchName || '').toLowerCase();
-          break;
         case 'createdAt':
           valA = new Date(a.createdAt).getTime();
           valB = new Date(b.createdAt).getTime();
@@ -243,48 +239,63 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
 
   const tableColGroup = (
     <colgroup>
-      <col style={{ width: '4%' }} />
-      <col style={{ width: '14%' }} />
-      <col style={{ width: '17%' }} />
+      <col style={{ width: '3.5%' }} />
+      <col style={{ width: '13.5%' }} />
+      <col style={{ width: '13.5%' }} />
       <col style={{ width: '13%' }} />
-      <col style={{ width: '12%' }} />
-      <col style={{ width: '7%' }} />
-      <col style={{ width: '7%' }} />
       <col style={{ width: '8%' }} />
-      <col style={{ width: '10%' }} />
-      <col style={{ width: '10%' }} />
-      <col style={{ width: '8%' }} />
+      <col style={{ width: '8.5%' }} />
+      <col style={{ width: '9.5%' }} />
+      <col style={{ width: '11%' }} />
+      <col style={{ width: '12.5%' }} />
+      <col style={{ width: '7%' }} />
     </colgroup>
   );
 
+  const tableStyle: CSSProperties = {
+    width: '100%',
+    minWidth: 0,
+    tableLayout: 'fixed',
+    borderCollapse: 'separate',
+    borderSpacing: 0,
+    textAlign: 'left',
+    fontSize: 13,
+  };
+
   const thStyle: CSSProperties = {
     backgroundColor: '#f8fafc',
-    padding: '7px 6px',
-    fontSize: 10.5,
+    padding: '10px 10px',
+    fontSize: 12,
     fontWeight: 700,
     color: '#334155',
     textTransform: 'uppercase',
-    letterSpacing: '0.01em',
+    letterSpacing: '0.02em',
     whiteSpace: 'nowrap',
-    lineHeight: 1.2,
+    lineHeight: 1.25,
+    verticalAlign: 'middle',
     boxSizing: 'border-box',
     borderBottom: '1px solid #cbd5e1',
     userSelect: 'none',
   };
 
   const tdStyle: CSSProperties = {
-    padding: '6px 6px',
+    padding: '8px 10px',
+    height: 44,
+    fontSize: 13,
     borderBottom: '1px solid #f1f5f9',
-    verticalAlign: 'middle',
-    fontSize: 12.5,
-    color: '#334155',
+    color: '#1e293b',
     boxSizing: 'border-box',
+    verticalAlign: 'middle',
+    lineHeight: 1.35,
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
   };
 
   const sortIcon = (field: SortField) => (
     <ArrowUpDown
       size={11}
-      style={{ color: sortField === field ? '#0066ff' : '#94a3b8', flexShrink: 0 }}
+      style={{ color: sortField === field ? '#0f766e' : '#94a3b8', flexShrink: 0 }}
     />
   );
 
@@ -323,6 +334,7 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
           <button
             type="button"
             className="po-btn po-btn-secondary"
+            style={{ borderRadius: 8 }}
             onClick={() => navigate(batchPath)}
             title="Xem danh sách tồn kho & lô hàng"
           >
@@ -332,6 +344,7 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
           <button
             type="button"
             className="po-btn po-btn-primary"
+            style={{ borderRadius: 8 }}
             onClick={() => navigate(`${basePath}/create`)}
           >
             <Plus size={14} />
@@ -424,27 +437,19 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
               >
                 Trạng thái:
               </label>
-              <select
-                id="stocktake-status"
-                className={`so-list-filter-select ${draft.status ? 'so-list-filter-select--active' : ''}`}
-                value={draft.status}
-                onChange={(e) => {
-                  const nextStatus = e.target.value as '' | StocktakeStatus;
-                  setDraft((prev) => ({ ...prev, status: nextStatus, pageIndex: 1 }));
-                }}
-                style={{
-                  flex: 1,
-                  minWidth: 0,
-                  height: 32,
-                  cursor: 'pointer',
-                }}
-              >
-                {STATUS_OPTIONS.map((opt) => (
-                  <option key={opt.value || 'ALL'} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <SelectDropdown
+                  id="stocktake-status"
+                  ariaLabel="Trạng thái phiếu kiểm kê"
+                  value={draft.status}
+                  options={STATUS_OPTIONS}
+                  fullWidth
+                  onChange={(value) => {
+                    const nextStatus = value as '' | StocktakeStatus;
+                    setDraft((prev) => ({ ...prev, status: nextStatus, pageIndex: 1 }));
+                  }}
+                />
+              </div>
             </div>
 
             <div
@@ -497,35 +502,25 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
         </div>
       )}
 
-      <div className="so-list-table-card so-list-table-card--dense">
+      <div className="so-list-table-card so-list-table-card--fit">
         <div
           ref={headerRef}
           className="so-list-table-head"
           style={{ paddingRight: hasScrollY ? 6 : 0 }}
         >
-          <table className="so-list-table" style={{ minWidth: 1120, tableLayout: 'fixed' }}>
+          <table className="so-list-table" style={tableStyle}>
             {tableColGroup}
             <thead>
               <tr>
-                <th style={{ ...thStyle, textAlign: 'center' }}>STT</th>
+                <th style={{ ...thStyle, textAlign: 'center' }}>#</th>
                 <th
                   style={{ ...thStyle, cursor: 'pointer' }}
                   onClick={() => handleSort('code')}
                   title="Sắp xếp theo mã phiếu"
                 >
-                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                     <span>Mã phiếu</span>
                     {sortIcon('code')}
-                  </div>
-                </th>
-                <th
-                  style={{ ...thStyle, cursor: 'pointer' }}
-                  onClick={() => handleSort('branchName')}
-                  title="Sắp xếp theo chi nhánh"
-                >
-                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                    <span>Chi nhánh</span>
-                    {sortIcon('branchName')}
                   </div>
                 </th>
                 <th
@@ -533,28 +528,28 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
                   onClick={() => handleSort('createdAt')}
                   title="Sắp xếp theo ngày lập"
                 >
-                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                     <span>Ngày lập</span>
                     {sortIcon('createdAt')}
                   </div>
                 </th>
                 <th style={thStyle}>Người lập</th>
                 <th
-                  style={{ ...thStyle, textAlign: 'right', cursor: 'pointer' }}
+                  style={{ ...thStyle, textAlign: 'center', cursor: 'pointer' }}
                   onClick={() => handleSort('lineCount')}
                   title="Sắp xếp theo số dòng"
                 >
-                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 3, justifyContent: 'flex-end' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 4, justifyContent: 'center' }}>
                     <span>Số dòng</span>
                     {sortIcon('lineCount')}
                   </div>
                 </th>
                 <th
-                  style={{ ...thStyle, textAlign: 'right', cursor: 'pointer' }}
+                  style={{ ...thStyle, textAlign: 'center', cursor: 'pointer' }}
                   onClick={() => handleSort('discrepancyLines')}
                   title="Sắp xếp theo số dòng lệch"
                 >
-                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 3, justifyContent: 'flex-end' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 4, justifyContent: 'center' }}>
                     <span>Dòng lệch</span>
                     {sortIcon('discrepancyLines')}
                   </div>
@@ -566,7 +561,7 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
                   onClick={() => handleSort('status')}
                   title="Sắp xếp theo trạng thái"
                 >
-                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 4, justifyContent: 'center' }}>
                     <span>Trạng thái</span>
                     {sortIcon('status')}
                   </div>
@@ -579,7 +574,7 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
 
         <div
           ref={bodyRef}
-          className="so-list-table-body"
+          className="so-list-table-body supplier-table-scroll-container"
           onScroll={handleBodyScroll}
           style={
             sortedItems.length === 0
@@ -616,6 +611,7 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
                   marginTop: 4,
                   height: 36,
                   padding: '0 16px',
+                  borderRadius: 8,
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: 6,
@@ -628,24 +624,34 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
               </button>
             </div>
           ) : (
-            <table className="so-list-table" style={{ minWidth: 1120, tableLayout: 'fixed' }}>
+            <table className="so-list-table" style={tableStyle}>
               {tableColGroup}
               <tbody>
                 {sortedItems.map((item, idx) => {
                   const st = stocktakeStatusBadge(item.status);
                   const canEdit = item.status === 'DRAFT';
                   const isHighlighted = highlightId === item.id;
+                  const defaultRowBg = isHighlighted ? '#f0fdfa' : '#ffffff';
 
                   return (
                     <tr
                       key={item.id}
                       className="so-list-row"
-                      style={isHighlighted ? { backgroundColor: '#f0f6ff' } : undefined}
+                      style={{
+                        backgroundColor: defaultRowBg,
+                        transition: 'background-color 0.12s ease',
+                      }}
+                      onMouseEnter={(e) => {
+                        e.currentTarget.style.backgroundColor = '#f8fafc';
+                      }}
+                      onMouseLeave={(e) => {
+                        e.currentTarget.style.backgroundColor = defaultRowBg;
+                      }}
                     >
-                      <td style={{ ...tdStyle, textAlign: 'center', color: '#64748b' }}>
+                      <td style={{ ...tdStyle, textAlign: 'center', color: '#64748b', fontWeight: 600 }}>
                         {(applied.pageIndex - 1) * applied.pageSize + idx + 1}
                       </td>
-                      <td style={tdStyle}>
+                      <td style={tdStyle} title={item.code}>
                         <button
                           type="button"
                           onClick={() => navigate(`${basePath}/${item.id}`)}
@@ -656,50 +662,41 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
                             cursor: 'pointer',
                             textAlign: 'left',
                             maxWidth: '100%',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                            display: 'block',
                           }}
                           title={item.code}
                         >
                           <span
                             style={{
-                              fontWeight: 700,
-                              color: '#0066ff',
-                              fontSize: 12.5,
-                              fontFamily: "'JetBrains Mono', Consolas, monospace",
+                              fontWeight: 600,
+                              color: '#0f766e',
+                              fontSize: 13,
+                              fontFamily: 'var(--font-mono, monospace)',
                             }}
                           >
                             {item.code}
                           </span>
                         </button>
                       </td>
-                      <td style={tdStyle}>
+                      <td
+                        style={{ ...tdStyle, color: '#475569' }}
+                        title={new Date(item.createdAt).toLocaleString('vi-VN')}
+                      >
+                        {new Date(item.createdAt).toLocaleString('vi-VN')}
+                      </td>
+                      <td style={tdStyle} title={item.createdByName || 'Nhân viên'}>
                         <span
                           style={{
-                            fontWeight: 600,
+                            fontWeight: 500,
                             color: '#1e293b',
                             display: 'block',
                             overflow: 'hidden',
                             textOverflow: 'ellipsis',
                             whiteSpace: 'nowrap',
                           }}
-                          title={item.branchName}
-                        >
-                          {item.branchName}
-                        </span>
-                      </td>
-                      <td style={{ ...tdStyle, fontSize: 12, color: '#475569', whiteSpace: 'nowrap' }}>
-                        {new Date(item.createdAt).toLocaleString('vi-VN')}
-                      </td>
-                      <td style={tdStyle}>
-                        <span
-                          style={{
-                            fontWeight: 500,
-                            color: '#334155',
-                            display: 'block',
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap',
-                          }}
-                          title={item.createdByName || 'Nhân viên'}
                         >
                           {item.createdByName || 'Nhân viên'}
                         </span>
@@ -707,9 +704,8 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
                       <td
                         style={{
                           ...tdStyle,
-                          textAlign: 'right',
+                          textAlign: 'center',
                           fontWeight: 600,
-                          fontFamily: "'JetBrains Mono', Consolas, monospace",
                           fontVariantNumeric: 'tabular-nums',
                         }}
                       >
@@ -718,11 +714,10 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
                       <td
                         style={{
                           ...tdStyle,
-                          textAlign: 'right',
-                          fontWeight: 700,
-                          fontFamily: "'JetBrains Mono', Consolas, monospace",
+                          textAlign: 'center',
+                          fontWeight: item.discrepancyLines > 0 ? 700 : 400,
                           fontVariantNumeric: 'tabular-nums',
-                          color: item.discrepancyLines > 0 ? '#ff9500' : '#64748b',
+                          color: item.discrepancyLines > 0 ? '#c2410c' : '#94a3b8',
                         }}
                       >
                         {fmt(item.discrepancyLines)}
@@ -732,14 +727,13 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
                           ...tdStyle,
                           textAlign: 'right',
                           fontWeight: 700,
-                          fontFamily: "'JetBrains Mono', Consolas, monospace",
                           fontVariantNumeric: 'tabular-nums',
                           color:
                             item.totalVarianceQty < 0
-                              ? '#ff3b30'
+                              ? '#dc2626'
                               : item.totalVarianceQty > 0
-                                ? '#0066ff'
-                                : '#008a38',
+                                ? '#0f766e'
+                                : '#15803d',
                         }}
                       >
                         {item.totalVarianceQty > 0
@@ -750,17 +744,20 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
                         style={{
                           ...tdStyle,
                           textAlign: 'right',
-                          fontWeight: 700,
-                          fontFamily: "'JetBrains Mono', Consolas, monospace",
+                          fontWeight: 600,
                           fontVariantNumeric: 'tabular-nums',
                           color:
                             item.totalVarianceValue < 0
-                              ? '#ff3b30'
+                              ? '#dc2626'
                               : item.totalVarianceValue > 0
-                                ? '#0066ff'
+                                ? '#0f766e'
                                 : '#64748b',
-                          whiteSpace: 'nowrap',
                         }}
+                        title={
+                          item.totalVarianceValue > 0
+                            ? `+${fmtMoney(item.totalVarianceValue)} đ`
+                            : `${fmtMoney(item.totalVarianceValue)} đ`
+                        }
                       >
                         {item.totalVarianceValue > 0
                           ? `+${fmtMoney(item.totalVarianceValue)} đ`
@@ -769,21 +766,19 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
                       <td className="so-list-td--status" style={{ ...tdStyle, textAlign: 'center' }}>
                         <span
                           style={{
-                            display: 'inline-block',
-                            padding: '2px 10px',
-                            borderRadius: 9999,
-                            fontSize: 11,
-                            fontWeight: 700,
-                            backgroundColor: st.bg,
+                            fontSize: 12.5,
+                            fontWeight: 600,
                             color: st.color,
-                            border: `1px solid ${st.border}`,
                             whiteSpace: 'nowrap',
                           }}
                         >
                           {st.label}
                         </span>
                       </td>
-                      <td className="so-list-td--actions" style={{ ...tdStyle, textAlign: 'center' }}>
+                      <td
+                        className="so-list-td--actions"
+                        style={{ ...tdStyle, textAlign: 'center', overflow: 'visible' }}
+                      >
                         <div className="so-list-actions" style={{ justifyContent: 'center' }}>
                           <button
                             type="button"

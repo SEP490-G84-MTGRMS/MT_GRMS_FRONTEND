@@ -10,7 +10,6 @@ vi.mock('../../../features/admin/api', () => ({
     getKpis: vi.fn(),
     getPlanDistribution: vi.fn(),
     getMonthlyAnalytics: vi.fn(),
-    getUrgentAlerts: vi.fn(),
   },
   tenantApi: {
     getById: vi.fn(),
@@ -36,7 +35,7 @@ vi.mock('../../../features/admin/components', () => ({
   RefreshIcon: () => <span aria-hidden="true">refresh</span>,
 }));
 
-vi.mock('../../../api/httpClient', () => ({ httpClient: { get: vi.fn().mockResolvedValue({ data: { success: true, data: { activeTenants: 0, totalBranches: 0, newBranches: 0, averageBranches: 0, activePercentage: 0, purchaseAmount: 0, purchaseCount: 0, points: [] } } }) } }));
+vi.mock('../../../api/httpClient', () => ({ httpClient: { get: vi.fn().mockResolvedValue({ data: { success: true, data: { purchaseAmount: 0, purchaseCount: 0, points: [] } } }) } }));
 
 const mockedDashboardApi = vi.mocked(dashboardApi);
 
@@ -51,7 +50,6 @@ describe('AdminDashboardPage', () => {
     vi.clearAllMocks();
     mockedDashboardApi.getPlanDistribution.mockResolvedValue({ success: true, data: [] });
     mockedDashboardApi.getMonthlyAnalytics.mockResolvedValue({ success: true, data: [] });
-    mockedDashboardApi.getUrgentAlerts.mockResolvedValue({ success: true, data: [] });
   });
 
   it('renders the three real SaaS KPI values including zero', async () => {
@@ -69,6 +67,10 @@ describe('AdminDashboardPage', () => {
     expect((await screen.findByTestId('kpi-mrr')).textContent).toContain('348.000');
     expect(screen.getByTestId('kpi-total_tenants').textContent).toContain('4');
     expect(screen.getByTestId('kpi-successful_upgrades').textContent).toContain('0');
+    expect(screen.queryByText('Khách hàng cần chú ý')).toBeNull();
+    expect(screen.queryByText('Sự việc cần can thiệp')).toBeNull();
+    expect(screen.queryByText('Mạng lưới điểm bán')).toBeNull();
+    expect(screen.queryByText('Giám sát hệ thống')).toBeNull();
   });
 
   it('shows an error without mock fallback and retries successfully', async () => {

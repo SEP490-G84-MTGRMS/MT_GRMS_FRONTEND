@@ -17,3 +17,6 @@ export * from './approval-requests';
 // 6. PayslipManagementPage components
 export * from './payslip-management';
 
+// 7. Employee Work Shift (Open / Close & Handover) components
+export * from './work-shift';
+

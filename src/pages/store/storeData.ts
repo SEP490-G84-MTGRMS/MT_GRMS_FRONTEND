@@ -152,7 +152,7 @@ export const SUBSCRIPTION_PLANS: SubscriptionPlanItem[] = [
     features: [
       "1 tài khoản chủ cửa hàng quản trị",
       "Mở khóa sẵn Quản lý nhân viên (Trải nghiệm)",
-      "Quản lý tồn kho theo Lô & Hạn sử dụng FEFO 3 mức màu",
+      "Quản lý tồn kho theo Lô & Hạn ",
       "Quy đổi Thùng sang Lon 1 chạm",
       "Quét mã vạch bán hàng & kiểm kho",
       "Giải pháp thanh toán Napas VietQR tự động",
@@ -173,8 +173,8 @@ export const SUBSCRIPTION_PLANS: SubscriptionPlanItem[] = [
     branchNote: "1 chi nhánh kiêm kho hàng",
     features: [
       "1 tài khoản chủ cửa hàng quản trị",
-      "Tùy chọn: Mua thêm Quản lý & Phân quyền nhân viên (+30k/tháng)",
-      "Quản lý tồn kho theo Lô & Hạn sử dụng FEFO 3 mức màu",
+      "Tùy chọn: Mua thêm Quản lý & Phân quyền nhân viên ",
+      "Quản lý tồn kho theo Lô & Hạn ",
       "Quy đổi Thùng sang Lon 1 chạm",
       "Quét mã vạch bán hàng & kiểm kho",
       "Giải pháp thanh toán Napas VietQR tự động",
@@ -193,12 +193,12 @@ export const SUBSCRIPTION_PLANS: SubscriptionPlanItem[] = [
     yearlyPrice: 250000 * 12,
     tagline:
       "Dành cho chuỗi siêu thị bán lẻ, chuyên môn hóa quy trình và điều chuyển kho chuỗi.",
-    branchNote: "Mặc định sẵn 2 chi nhánh (Mua thêm: +80k/chi nhánh/tháng)",
+    branchNote: "Mặc định sẵn 2 chi nhánh",
     highlight: true,
     features: [
       "Mặc định sẵn 2 chi nhánh kiêm kho hàng",
-      "Đã bao gồm sẵn Quản lý nhân viên (Không giới hạn tài khoản)",
-      "Quản lý tồn kho theo Lô & Hạn sử dụng FEFO 3 mức màu",
+      "Đã bao gồm sẵn Quản lý nhân viên",
+      "Quản lý tồn kho theo Lô & Hạn ",
       "Điều chuyển hàng hóa giữa các chi nhánh chuỗi",
       "Báo cáo doanh thu & P&L đa chi nhánh",
       "Giải pháp thanh toán Napas VietQR tự động",

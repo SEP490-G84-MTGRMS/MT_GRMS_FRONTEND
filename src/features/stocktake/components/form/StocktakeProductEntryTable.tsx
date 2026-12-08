@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, FC, KeyboardEvent, ReactNode } from 'react';
-import { AlertTriangle, Boxes, Search, Trash2, Loader2, Plus, RefreshCw } from 'lucide-react';
+import { AlertTriangle, Boxes, Search, Trash2, Loader2, Plus, RefreshCw, Split, Merge } from 'lucide-react';
 import type { UpsertStocktakeLineInput } from '../../types/stocktake.types';
 import { formatCountQty, toBaseQty, toCountQty } from '../../utils/stocktakeCountUnit';
 import {
@@ -29,13 +29,31 @@ interface StocktakeProductEntryTableProps {
   onOpenFindModal: () => void;
   onCountChange: (idx: number, patch: StocktakeCountPatch) => void;
   onCountUnitChange?: (idx: number, unitName: string, toStockRate: number) => void;
+  onExpiryChange?: (idx: number, expiryDate: string) => void;
+  onOpenSplitLot?: (idx: number) => void;
+  onOpenMergeLots?: (productId: string) => void;
   onRemoveLine: (idx: number) => void;
   onAlert?: (message: string) => void;
 }
 
+const toDateInputValue = (iso?: string | null): string => {
+  if (!iso) return '';
+  const trimmed = iso.trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(trimmed)) return trimmed.slice(0, 10);
+  const d = new Date(trimmed);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
+
 const formatExpiry = (iso?: string | null) => {
   if (!iso) return '—';
-  const d = new Date(iso);
+  const trimmed = iso.trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(trimmed)) {
+    const [y, m, d] = trimmed.slice(0, 10).split('-');
+    return `${Number(d)}/${Number(m)}/${y}`;
+  }
+  const d = new Date(trimmed);
   if (Number.isNaN(d.getTime())) return '—';
   return d.toLocaleDateString('vi-VN');
 };
@@ -80,6 +98,9 @@ export const StocktakeProductEntryTable: FC<StocktakeProductEntryTableProps> = (
   onOpenFindModal,
   onCountChange,
   onCountUnitChange,
+  onExpiryChange,
+  onOpenSplitLot,
+  onOpenMergeLots,
   onRemoveLine,
   onAlert,
 }) => {
@@ -148,7 +169,6 @@ export const StocktakeProductEntryTable: FC<StocktakeProductEntryTableProps> = (
     }
   };
 
-  const discrepancyCount = lines.filter((l) => l.actualQty !== l.systemQty).length;
   const staleCount = lines.filter(
     (l) =>
       l.branchStockId &&
@@ -198,33 +218,6 @@ export const StocktakeProductEntryTable: FC<StocktakeProductEntryTableProps> = (
           >
             Danh sách mặt hàng kiểm đếm thực tế
           </h2>
-          <span
-            style={{
-              padding: '2px 9px',
-              borderRadius: 9999,
-              backgroundColor: '#f1f5f9',
-              color: '#475569',
-              fontSize: 11,
-              fontWeight: 700,
-            }}
-          >
-            {lines.length} mặt hàng
-          </span>
-          {discrepancyCount > 0 && (
-            <span
-              style={{
-                padding: '2px 9px',
-                borderRadius: 9999,
-                backgroundColor: '#fff8eb',
-                color: '#b45309',
-                border: '1px solid #ffe8cc',
-                fontSize: 11,
-                fontWeight: 700,
-              }}
-            >
-              {discrepancyCount} lệch
-            </span>
-          )}
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -586,7 +579,7 @@ export const StocktakeProductEntryTable: FC<StocktakeProductEntryTableProps> = (
               <th style={{ ...thSticky, textAlign: 'center', width: 116 }}>Tồn thực tế</th>
               <th style={{ ...thSticky, textAlign: 'center', width: 96 }}>Chênh lệch</th>
               <th style={{ ...thSticky, textAlign: 'center', minWidth: 140 }}>Ghi chú</th>
-              <th style={{ ...thSticky, textAlign: 'center', width: 56 }}>Xóa</th>
+              <th style={{ ...thSticky, textAlign: 'center', width: 84 }}>Thao tác</th>
             </tr>
           </thead>
           <tbody>
@@ -667,7 +660,33 @@ export const StocktakeProductEntryTable: FC<StocktakeProductEntryTableProps> = (
                       >
                         {groupVar > 0 ? `+${formatCountQty(groupVar)}` : formatCountQty(groupVar)}
                       </td>
-                      <td colSpan={2} />
+                      <td colSpan={2} style={{ padding: '5px 10px', textAlign: 'right' }}>
+                        {onOpenMergeLots && group.length >= 2 ? (
+                          <button
+                            type="button"
+                            onClick={() => onOpenMergeLots(productId)}
+                            title="Gộp nhiều lô của sản phẩm này thành 1 lô"
+                            style={{
+                              height: 26,
+                              padding: '0 10px',
+                              borderRadius: 9999,
+                              border: '1px solid #cbd5e1',
+                              backgroundColor: '#ffffff',
+                              color: '#334155',
+                              fontSize: 11.5,
+                              fontWeight: 600,
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 4,
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            <Merge size={12} strokeWidth={2} />
+                            <span>Gộp lô</span>
+                          </button>
+                        ) : null}
+                      </td>
                     </tr>
                   );
 
@@ -717,10 +736,48 @@ export const StocktakeProductEntryTable: FC<StocktakeProductEntryTableProps> = (
                             color: '#334155',
                           }}
                         >
-                          {formatStocktakeBatchCode(line.batchCode, line.expiryDate)}
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                            <span>{formatStocktakeBatchCode(line.batchCode, line.expiryDate)}</span>
+                            {!line.branchStockId && (
+                              <span
+                                style={{
+                                  fontFamily: 'var(--font-sans)',
+                                  padding: '1px 6px',
+                                  borderRadius: 9999,
+                                  backgroundColor: '#f1f5f9',
+                                  border: '1px solid #cbd5e1',
+                                  color: '#475569',
+                                  fontSize: 10,
+                                  fontWeight: 700,
+                                }}
+                              >
+                                Mới
+                              </span>
+                            )}
+                          </span>
                         </td>
-                        <td style={{ padding: '8px 10px', textAlign: 'center', color: '#475569' }}>
-                          {formatExpiry(line.expiryDate)}
+                        <td style={{ padding: '8px 6px', textAlign: 'center', color: '#475569' }}>
+                          {!line.branchStockId && onExpiryChange ? (
+                            <input
+                              type="date"
+                              value={toDateInputValue(line.expiryDate)}
+                              onChange={(e) => onExpiryChange(idx, e.target.value)}
+                              aria-label={`Hạn sử dụng lô mới dòng ${idx + 1}`}
+                              style={{
+                                height: 30,
+                                padding: '0 6px',
+                                borderRadius: 8,
+                                border: '1px solid #cbd5e1',
+                                backgroundColor: '#ffffff',
+                                fontSize: 11.5,
+                                color: '#0f172a',
+                                outline: 'none',
+                                boxSizing: 'border-box',
+                              }}
+                            />
+                          ) : (
+                            formatExpiry(line.expiryDate)
+                          )}
                         </td>
                         <td style={{ padding: '8px 6px', textAlign: 'center' }}>
                           <select
@@ -843,25 +900,54 @@ export const StocktakeProductEntryTable: FC<StocktakeProductEntryTableProps> = (
                           />
                         </td>
                         <td style={{ padding: '8px', textAlign: 'center' }}>
-                          <button
-                            type="button"
-                            onClick={() => onRemoveLine(idx)}
-                            title="Xóa dòng khỏi phiếu"
-                            style={{
-                              width: 28,
-                              height: 28,
-                              borderRadius: 6,
-                              border: '1px solid #ffd6d6',
-                              background: '#fff0f0',
-                              color: '#ff3b30',
-                              cursor: 'pointer',
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                            }}
-                          >
-                            <Trash2 size={14} />
-                          </button>
+                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                            {onOpenSplitLot && (
+                              <button
+                                type="button"
+                                disabled={line.actualQty <= 0}
+                                onClick={() => onOpenSplitLot(idx)}
+                                title={
+                                  line.actualQty > 0
+                                    ? 'Tách lô sang hạn sử dụng khác'
+                                    : 'Tồn thực tế phải > 0 để tách lô'
+                                }
+                                style={{
+                                  width: 28,
+                                  height: 28,
+                                  borderRadius: 6,
+                                  border: '1px solid #cbd5e1',
+                                  background: '#ffffff',
+                                  color: '#334155',
+                                  opacity: line.actualQty <= 0 ? 0.45 : 1,
+                                  cursor: line.actualQty <= 0 ? 'not-allowed' : 'pointer',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                }}
+                              >
+                                <Split size={13} strokeWidth={1.9} />
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => onRemoveLine(idx)}
+                              title="Xóa dòng khỏi phiếu"
+                              style={{
+                                width: 28,
+                                height: 28,
+                                borderRadius: 6,
+                                border: '1px solid #ffd6d6',
+                                background: '#fff0f0',
+                                color: '#ff3b30',
+                                cursor: 'pointer',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                              }}
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );

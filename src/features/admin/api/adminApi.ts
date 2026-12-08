@@ -8,7 +8,6 @@ import type {
 import type {
   KpiMetric,
   PlanDistribution,
-  UrgentAlertTenant,
   MonthlyAnalyticsData,
 } from '../types/admin.types';
 import type {
@@ -245,11 +244,6 @@ export const dashboardApi = {
 
   getPlanDistribution: async (): Promise<ApiResponse<PlanDistribution[]>> => {
     const res = await httpClient.get<ApiResponse<PlanDistribution[]>>('/admin/dashboard/plan-distribution');
-    return res.data;
-  },
-
-  getUrgentAlerts: async (): Promise<ApiResponse<UrgentAlertTenant[]>> => {
-    const res = await httpClient.get<ApiResponse<UrgentAlertTenant[]>>('/admin/dashboard/urgent-alerts');
     return res.data;
   },
 

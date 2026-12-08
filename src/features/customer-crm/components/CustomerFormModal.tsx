@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import type { FC, FormEvent } from 'react';
 import { X, User, Phone, Mail, MapPin } from 'lucide-react';
-import type { CustomerDto, MembershipTier } from '../types/customer.types';
+import type { CustomerDto } from '../types/customer.types';
 import {
   sanitizeCustomerText,
   validateSafeCustomerText,
@@ -16,11 +16,9 @@ interface CustomerFormModalProps {
     phoneNumber: string;
     email?: string;
     address?: string;
-    membershipTier: MembershipTier;
   }) => Promise<void>;
   initialData?: CustomerDto | null;
   isSubmitting: boolean;
-  canAssignTier?: boolean;
 }
 
 export const CustomerFormModal: FC<CustomerFormModalProps> = ({
@@ -29,13 +27,11 @@ export const CustomerFormModal: FC<CustomerFormModalProps> = ({
   onSubmit,
   initialData,
   isSubmitting,
-  canAssignTier = true,
 }) => {
   const [fullName, setFullName] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
   const [email, setEmail] = useState('');
   const [address, setAddress] = useState('');
-  const [membershipTier, setMembershipTier] = useState<MembershipTier>('Standard');
   const [errorMsg, setErrorMsg] = useState('');
 
   const isEdit = Boolean(initialData);
@@ -46,16 +42,25 @@ export const CustomerFormModal: FC<CustomerFormModalProps> = ({
       setPhoneNumber(initialData.phoneNumber || '');
       setEmail(initialData.email || '');
       setAddress(sanitizeCustomerText(initialData.address));
-      setMembershipTier(initialData.membershipTier || 'Standard');
     } else {
       setFullName('');
       setPhoneNumber('');
       setEmail('');
       setAddress('');
-      setMembershipTier('Standard');
     }
     setErrorMsg('');
   }, [initialData, isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !isSubmitting) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, isSubmitting, onClose]);
 
   if (!isOpen) return null;
 
@@ -93,7 +98,6 @@ export const CustomerFormModal: FC<CustomerFormModalProps> = ({
         phoneNumber: cleanPhone,
         email: email.trim() || undefined,
         address: sanitizeCustomerText(address) || undefined,
-        membershipTier: canAssignTier ? membershipTier : 'Standard',
       });
     } catch (err: any) {
       setErrorMsg(err.message || 'Có lỗi xảy ra khi lưu khách hàng.');
@@ -101,7 +105,7 @@ export const CustomerFormModal: FC<CustomerFormModalProps> = ({
   };
 
   return (
-    <div className="customer-modal-backdrop" onClick={onClose}>
+    <div className="customer-modal-backdrop" onClick={() => { if (!isSubmitting) onClose(); }}>
       <div className="customer-modal-dialog" onClick={(e) => e.stopPropagation()}>
         {/* Header */}
         <div className="customer-modal-header">

@@ -1,0 +1,502 @@
+/* ==========================================================================
+   Shift Handover Modals (prefix: shm-)
+   Giao diện Mở ca làm việc & Đóng ca 2 bước (Nhập tiền mặt -> Phiếu bàn giao 4 khối)
+   ========================================================================== */
+
+.shm-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  background-color: rgba(15, 23, 42, 0.55);
+  backdrop-filter: blur(3px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.shm-dialog {
+  width: 100%;
+  background-color: #ffffff;
+  border-radius: 12px;
+  box-shadow: 0 20px 44px -10px rgba(15, 23, 42, 0.25);
+  border: 1px solid #e2e8f0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  max-height: 92vh;
+}
+
+.shm-dialog--open {
+  max-width: 500px;
+}
+
+.shm-dialog--close-step1 {
+  max-width: 480px;
+}
+
+.shm-dialog--handover {
+  max-width: 1180px;
+}
+
+/* ─── Header ─── */
+.shm-header {
+  padding: 16px 22px;
+  border-bottom: 1px solid #e2e8f0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  background-color: #ffffff;
+  flex-shrink: 0;
+}
+
+.shm-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.shm-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.shm-status-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 9999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background-color: #f0fdfa;
+  color: #0f766e;
+  border: 1px solid #99f6e4;
+}
+
+.shm-meta-line {
+  margin-top: 6px;
+  font-size: 12.5px;
+  color: #475569;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.shm-meta-line strong {
+  color: #0f172a;
+  font-weight: 600;
+}
+
+.shm-meta-dot {
+  color: #cbd5e1;
+}
+
+.shm-close-btn {
+  background: transparent;
+  border: none;
+  color: #64748b;
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.shm-close-btn:hover {
+  background-color: #f1f5f9;
+  color: #0f172a;
+}
+
+/* ─── Body ─── */
+.shm-body {
+  padding: 18px 22px;
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.shm-body--handover {
+  background-color: #f8fafc;
+}
+
+/* ─── Form Rows (Open Shift & Close Step 1) ─── */
+.shm-form-row {
+  display: grid;
+  grid-template-columns: 140px 1fr;
+  align-items: center;
+  gap: 12px;
+  min-height: 38px;
+}
+
+.shm-label {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #1e293b;
+}
+
+.shm-static-value {
+  font-size: 14px;
+  color: #0f172a;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.shm-schedule-badge {
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background-color: #f0fdfa;
+  color: #0f766e;
+  border: 1px solid #ccfbf1;
+}
+
+.shm-readonly-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 0;
+  border-bottom: 1px solid #cbd5e1;
+  font-size: 14px;
+  color: #0f172a;
+}
+
+.shm-readonly-icons {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #64748b;
+}
+
+.shm-line-input {
+  width: 100%;
+  border: none;
+  border-bottom: 1px solid #cbd5e1;
+  padding: 7px 0;
+  font-size: 14px;
+  color: #0f172a;
+  background: transparent;
+  outline: none;
+  transition: border-color 0.15s ease;
+}
+
+.shm-line-input:focus {
+  border-bottom-color: #0f766e;
+}
+
+.shm-line-input--money {
+  text-align: right;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.shm-hint {
+  grid-column: 2;
+  font-size: 12px;
+  color: #64748b;
+  margin-top: -6px;
+}
+
+/* ─── Alert Banner ─── */
+.shm-alert {
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  line-height: 1.45;
+}
+
+.shm-alert--error {
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+}
+
+.shm-alert--warning {
+  background-color: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #92400e;
+}
+
+/* ─── Handover Section Cards (Step 2) ─── */
+.shm-section-card {
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 14px 18px;
+}
+
+.shm-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.shm-section-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.shm-section-amount {
+  font-size: 15px;
+  font-weight: 700;
+  color: #0f766e;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ─── 4-Block Summary Grid ─── */
+.shm-summary-grid {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.shm-block-card {
+  background-color: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.shm-block-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.shm-block-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.shm-block-count {
+  font-size: 12px;
+  color: #64748b;
+  white-space: nowrap;
+}
+
+.shm-block-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.shm-block-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  color: #475569;
+}
+
+.shm-block-row strong {
+  color: #0f172a;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.shm-block-total {
+  padding-top: 8px;
+  border-top: 1px dashed #cbd5e1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 700;
+  color: #0f172a;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ─── Final Cash Row (Step 2 Bottom Card) ─── */
+.shm-final-grid {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.6fr;
+  gap: 16px;
+  align-items: end;
+}
+
+.shm-final-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #475569;
+  margin-bottom: 4px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.shm-final-value {
+  font-size: 15px;
+  font-weight: 700;
+  color: #0f172a;
+  font-variant-numeric: tabular-nums;
+}
+
+.shm-final-value--positive {
+  color: #0f766e;
+}
+
+.shm-final-value--negative {
+  color: #dc2626;
+}
+
+.shm-edit-link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: #0f766e;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+/* ─── Footer ─── */
+.shm-footer {
+  padding: 14px 22px;
+  border-top: 1px solid #e2e8f0;
+  background-color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.shm-footer--end {
+  justify-content: flex-end;
+}
+
+.shm-footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.shm-btn {
+  height: 38px;
+  padding: 0 18px;
+  border-radius: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  transition: all 0.15s ease;
+}
+
+.shm-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.shm-btn--secondary {
+  background-color: #ffffff;
+  color: #0f766e;
+  border: 1px solid #0f766e;
+}
+
+.shm-btn--secondary:hover:not(:disabled) {
+  background-color: #f0fdfa;
+}
+
+.shm-btn--primary {
+  background-color: #0f766e;
+  color: #ffffff;
+  border: 1px solid #0f766e;
+}
+
+.shm-btn--primary:hover:not(:disabled) {
+  background-color: #0d625b;
+}
+
+.shm-btn--ghost {
+  background: transparent;
+  color: #0f766e;
+  border: none;
+  padding: 0 8px;
+}
+
+.shm-btn--ghost:hover:not(:disabled) {
+  background-color: #f0fdfa;
+}
+
+.shm-allocation-grid {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px dashed #e2e8f0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.shm-allocation-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.shm-allocation-hint {
+  margin-left: auto;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: #64748b;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 900px) {
+  .shm-summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .shm-final-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .shm-allocation-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 560px) {
+  .shm-summary-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .shm-form-row {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+
+  .shm-hint {
+    grid-column: 1;
+  }
+}

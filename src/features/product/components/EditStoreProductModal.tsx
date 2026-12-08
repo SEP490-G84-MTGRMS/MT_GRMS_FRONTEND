@@ -236,16 +236,16 @@ export const EditStoreProductModal: FC<EditStoreProductModalProps> = ({
     const errors: FieldErrors = {};
     if (!Number.isFinite(baseUnitPrice)) {
       errors.retailPrice = 'Giá bán phải là số hợp lệ.';
-    } else if (baseUnitPrice <= 0) {
-      errors.retailPrice = 'Giá bán phải lớn hơn 0.';
+    } else if (baseUnitPrice < 0) {
+      errors.retailPrice = 'Giá bán không được nhỏ hơn 0.';
     } else if (baseUnitPrice > 1_000_000_000) {
       errors.retailPrice = 'Giá bán vượt quá giới hạn.';
     } else {
       const invalidUnit = unitPriceDrafts.find(
-        (u) => !Number.isFinite(u.price) || u.price <= 0 || u.price > 1_000_000_000
+        (u) => !Number.isFinite(u.price) || u.price < 0 || u.price > 1_000_000_000
       );
       if (invalidUnit) {
-        errors.retailPrice = `Giá bán của đơn vị "${invalidUnit.unitName}" phải lớn hơn 0 và không vượt quá 1 tỷ đ.`;
+        errors.retailPrice = `Giá bán của đơn vị "${invalidUnit.unitName}" phải từ 0 đến 1 tỷ đ.`;
       }
     }
     setFieldErrors(errors);

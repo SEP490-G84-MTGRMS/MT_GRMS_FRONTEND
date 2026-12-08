@@ -23,3 +23,6 @@ dist-ssr
 *.sln
 *.sw?
 public/supermarket_raw.webm
+**/test-results/
+playwright-report/
+*.webm

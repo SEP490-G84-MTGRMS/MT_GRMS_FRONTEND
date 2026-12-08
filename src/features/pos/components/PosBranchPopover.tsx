@@ -15,6 +15,7 @@ interface Props {
   onSelectBranch: (branchId: string) => void;
 }
 
+/** Popover chọn và chuyển đổi chi nhánh bán hàng tại thanh footer POS (dành cho chủ cửa hàng). */
 export const PosBranchPopover: FC<Props> = ({
   branches,
   selectedBranchId,

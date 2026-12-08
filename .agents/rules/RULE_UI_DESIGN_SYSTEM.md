@@ -300,4 +300,5 @@ export const StandardListPage: FC = () => {
 - [ ] Thanh filter có nút **Tìm kiếm** & **Đặt lại** căn phải (`margin-left: auto`) chưa?
 - [ ] Việc lọc chỉ diễn ra khi bấm nút Tìm kiếm (hoặc gõ Enter) chưa?
 - [ ] Footer có dropdown chọn số bản ghi / trang (`10`, `20`, `30`, `50`) và hoạt động chuẩn chưa?
+- [ ] Toàn bộ dropdown / select box trong thanh lọc, form và modal đã được CSS đồng bộ bằng component `SelectDropdown` (`src/components/common/SelectDropdown/SelectDropdown.tsx`) chưa? (**Cấm** để thẻ `<select>` mặc định của trình duyệt hoặc danh sách option xổ xuống chưa được CSS; nhãn dài phải hiển thị 1 dòng có `text-overflow: ellipsis` + `title`, và menu xổ xuống không bị cắt bởi `overflow` của modal).
 - [ ] Màn hình có responsive tốt và không bị vỡ layout khi co kéo trình duyệt chưa?

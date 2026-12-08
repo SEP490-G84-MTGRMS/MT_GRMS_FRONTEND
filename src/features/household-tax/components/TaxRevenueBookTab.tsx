@@ -92,7 +92,7 @@ export const TaxRevenueBookTab: FC<TaxRevenueBookTabProps> = ({
   const pageSize = data?.pageSize ?? query.pageSize ?? 50;
 
   return (
-    <div className="tax-card-panel">
+    <div className="tax-card-panel tax-card-panel--table">
       <div className="tax-section-header">
         <h3>{bookCode ? `Sổ chi tiết doanh thu bán hàng — Mẫu ${bookCode}` : 'Sổ chi tiết doanh thu bán hàng'}</h3>
         <span className="tax-branch-scope-note">Tờ khai thuế luôn hợp nhất toàn chuỗi</span>
@@ -163,7 +163,7 @@ export const TaxRevenueBookTab: FC<TaxRevenueBookTabProps> = ({
       )}
 
       {/* Bảng dữ liệu */}
-      <div className="tax-table-scroll">
+      <div className="tax-table-scroll tax-table-scroll--bounded">
         <table className="tax-data-table">
           <thead>
             <tr>

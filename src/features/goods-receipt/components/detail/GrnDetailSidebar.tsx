@@ -132,7 +132,7 @@ export const GrnDetailSidebar: FC<GrnDetailSidebarProps> = ({ receipt }) => {
         </InfoRow>
         <InfoRow label="Chi nhánh nhận">{receipt.branchName || '—'}</InfoRow>
         <InfoRow label="Nhà cung cấp">
-          <span>{receipt.supplierName || '—'}</span>
+          <span>{receipt.supplierName || 'Không có'}</span>
           {receipt.supplierCode && (
             <span style={{ color: '#64748b', fontWeight: 500, marginLeft: 4 }}>
               ({receipt.supplierCode})

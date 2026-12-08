@@ -3,7 +3,6 @@ import { ArrowRight } from 'lucide-react';
 import type { StoreOwnerDashboardData } from '../api/dashboardApi';
 import {
   formatDashboardHour,
-  formatDashboardNumber,
   formatDashboardShortDate,
   formatDashboardVnd,
 } from '../utils/dashboardFormatters';
@@ -23,10 +22,6 @@ export function DashboardRevenueChartCard({
   const revenues = sales.trend.map((point) => point.revenue);
   const positiveExtent = Math.max(0, ...revenues);
   const negativeExtent = Math.abs(Math.min(0, ...revenues));
-  const growthLabel =
-    sales.revenueGrowthPercent === null || sales.revenueGrowthPercent === undefined
-      ? null
-      : `${sales.revenueGrowthPercent > 0 ? '+' : ''}${formatDashboardNumber(sales.revenueGrowthPercent)}% so với kỳ trước`;
 
   return (
     <section className="owner-dash-card owner-dash-chart-card">
@@ -37,11 +32,6 @@ export function DashboardRevenueChartCard({
           <ArrowRight size={15} />
         </Link>
       </div>
-
-      <p className="owner-dash-chart-meta">
-        {formatDashboardNumber(sales.totalOrders)} hóa đơn · Trung bình {formatDashboardVnd(sales.averageOrderValue)} / đơn
-        {growthLabel ? ` · ${growthLabel}` : ''}
-      </p>
 
       {sales.trend.length === 0 || sales.trend.every((point) => point.revenue === 0) ? (
         <div className="owner-dash-empty">Chưa có doanh thu trong kỳ này.</div>

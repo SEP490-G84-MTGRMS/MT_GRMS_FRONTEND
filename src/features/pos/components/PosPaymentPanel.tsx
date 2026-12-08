@@ -32,7 +32,6 @@ interface Props {
   pointsDeduction?: number;
   pointsToRedeem?: number;
   maxPointsCanUse?: number;
-  maxRedemptionPercent?: number;
   onPointsToRedeemChange?: (points: number) => void;
   isCustomPointsBelowMin?: boolean;
   minPointsRequired?: number;
@@ -89,7 +88,6 @@ export const PosPaymentPanel: FC<Props> = ({
   pointsDeduction: externalPointsDeduction,
   pointsToRedeem = 0,
   maxPointsCanUse: externalMaxPointsCanUse,
-  maxRedemptionPercent: _maxRedemptionPercent = 50,
   onPointsToRedeemChange,
   isCustomPointsBelowMin = false,
   minPointsRequired = 20,
@@ -449,7 +447,7 @@ export const PosPaymentPanel: FC<Props> = ({
                 type="text"
                 inputMode="numeric"
                 value={cashTendered > 0 ? cashTendered.toLocaleString('vi-VN') : ''}
-                placeholder={finalAmount > 0 ? finalAmount.toLocaleString('vi-VN') : '0'}
+                placeholder="0"
                 onChange={(e) => {
                   const digits = e.target.value.replace(/\D/g, '');
                   onCashTenderedChange(digits ? Number(digits) : 0);

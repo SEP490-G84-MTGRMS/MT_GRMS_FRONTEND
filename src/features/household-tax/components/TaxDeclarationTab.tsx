@@ -74,22 +74,28 @@ export const TaxDeclarationTab: FC<TaxDeclarationTabProps> = ({
       : '0,0';
   const thresholdDisplay = formatMoney(summary.exemptionThreshold);
 
-  const renderStatusPill = (status: TaxFilingStatus, isOverdue: boolean) => (
-    <span
-      className={`tax-status-pill ${
-        status === 'Submitted' ? 'submitted' : isOverdue ? 'overdue' : 'pending'
-      }`}
-    >
-      {status === 'Submitted' ? (
-        <CheckCircle2 size={13} />
-      ) : isOverdue ? (
-        <AlertTriangle size={13} />
-      ) : (
-        <Clock size={13} />
-      )}
-      <span>{status === 'Submitted' ? 'Đã nộp' : isOverdue ? 'Quá hạn' : 'Chưa nộp'}</span>
-    </span>
-  );
+  const renderStatusPill = (status: TaxFilingStatus, isOverdue: boolean) => {
+    let modifier = 'pending';
+    let label = 'Chưa nộp';
+    let icon = <Clock size={13} />;
+
+    if (status === 'Submitted') {
+      modifier = 'submitted';
+      label = 'Đã nộp';
+      icon = <CheckCircle2 size={13} />;
+    } else if (isOverdue) {
+      modifier = 'overdue';
+      label = 'Quá hạn';
+      icon = <AlertTriangle size={13} />;
+    }
+
+    return (
+      <span className={`tax-status-pill ${modifier}`}>
+        {icon}
+        <span>{label}</span>
+      </span>
+    );
+  };
 
   return (
     <div className="tax-stack-lg">
@@ -211,6 +217,11 @@ export const TaxDeclarationTab: FC<TaxDeclarationTabProps> = ({
                         <button
                           type="button"
                           disabled={isBusy}
+                          title={
+                            summary.annualFiling.status === 'Submitted'
+                              ? 'Chuyển về trạng thái chưa nộp'
+                              : 'Đánh dấu đã nộp tờ khai'
+                          }
                           className={`tax-btn tax-btn--sm ${
                             summary.annualFiling.status === 'Submitted' ? 'tax-btn--secondary' : 'tax-btn--primary'
                           }`}
@@ -222,7 +233,7 @@ export const TaxDeclarationTab: FC<TaxDeclarationTabProps> = ({
                             )
                           }
                         >
-                          {summary.annualFiling.status === 'Submitted' ? 'Mở lại chưa nộp' : 'Đánh dấu đã nộp'}
+                          {summary.annualFiling.status === 'Submitted' ? 'Chưa nộp' : 'Đã nộp'}
                         </button>
                       )}
                       <button
@@ -266,6 +277,11 @@ export const TaxDeclarationTab: FC<TaxDeclarationTabProps> = ({
                           <button
                             type="button"
                             disabled={isBusy}
+                            title={
+                              q.filingStatus === 'Submitted'
+                                ? 'Chuyển về trạng thái chưa nộp'
+                                : 'Đánh dấu đã nộp tờ khai'
+                            }
                             className={`tax-btn tax-btn--sm ${
                               q.filingStatus === 'Submitted' ? 'tax-btn--secondary' : 'tax-btn--primary'
                             }`}
@@ -277,7 +293,7 @@ export const TaxDeclarationTab: FC<TaxDeclarationTabProps> = ({
                               )
                             }
                           >
-                            {q.filingStatus === 'Submitted' ? 'Mở lại chưa nộp' : 'Đánh dấu đã nộp'}
+                            {q.filingStatus === 'Submitted' ? 'Chưa nộp' : 'Đã nộp'}
                           </button>
                         )}
                         <button

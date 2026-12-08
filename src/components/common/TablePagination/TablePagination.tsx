@@ -1,5 +1,6 @@
-import { type FC, useEffect } from 'react';
+import { type FC, useEffect, useMemo } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { SelectDropdown, type SelectDropdownOption } from '../SelectDropdown/SelectDropdown';
 import { generatePaginationRange } from './pagination.utils';
 import './TablePagination.css';
 
@@ -35,6 +36,15 @@ export const TablePagination: FC<TablePaginationProps> = ({
   const fromItem = safeTotalItems === 0 ? 0 : Math.min((safeCurrentPage - 1) * pageSize + 1, safeTotalItems);
   const toItem = Math.min(safeCurrentPage * pageSize, safeTotalItems);
   const paginationRange = generatePaginationRange(safeCurrentPage, totalPages);
+
+  const pageSizeSelectOptions = useMemo<SelectDropdownOption[]>(
+    () =>
+      pageSizeOptions.map((opt) => ({
+        value: String(opt),
+        label: `${opt} / trang`,
+      })),
+    [pageSizeOptions]
+  );
 
   // Automatically reset to last valid page if out of bounds due to external filter changes
   useEffect(() => {
@@ -73,18 +83,16 @@ export const TablePagination: FC<TablePaginationProps> = ({
         {onPageSizeChange && (
           <div className="table-pagination-size-wrapper">
             <span>Số dòng:</span>
-            <select
-              className="table-pagination-size-select"
-              value={pageSize}
+            <SelectDropdown
+              ariaLabel="Số dòng mỗi trang"
+              direction="up"
+              compact
+              minWidth={94}
+              value={String(pageSize)}
+              options={pageSizeSelectOptions}
               disabled={isLoading}
-              onChange={(e) => handlePageSizeChange(Number(e.target.value))}
-            >
-              {pageSizeOptions.map((opt) => (
-                <option key={opt} value={opt}>
-                  {opt} / trang
-                </option>
-              ))}
-            </select>
+              onChange={(val) => handlePageSizeChange(Number(val))}
+            />
           </div>
         )}
       </div>

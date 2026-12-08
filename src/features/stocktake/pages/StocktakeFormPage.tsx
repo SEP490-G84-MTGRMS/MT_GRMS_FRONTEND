@@ -19,6 +19,14 @@ import {
 } from '../components/form/StocktakeProductEntryTable';
 import { StocktakeFormFooter } from '../components/form/StocktakeFormFooter';
 import {
+  StocktakeSplitLotModal,
+  type SplitLotConfirmPayload,
+} from '../components/form/StocktakeSplitLotModal';
+import {
+  StocktakeMergeLotModal,
+  type MergeLotsConfirmPayload,
+} from '../components/form/StocktakeMergeLotModal';
+import {
   fetchBranchInventoryProducts,
   fetchLatestOnHandForLines,
   type StocktakeCatalogProduct,
@@ -39,8 +47,18 @@ const STATUS_LABELS: Record<string, string> = {
   COMPLETED: 'Đã cân bằng kho',
 };
 
+const toDateKey = (value?: string | null): string => {
+  if (!value) return '';
+  const trimmed = value.trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(trimmed)) return trimmed.slice(0, 10);
+  const d = new Date(trimmed);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
+
 const lineKey = (l: UpsertStocktakeLineInput) =>
-  l.branchStockId || `${l.productId}_${l.batchCode || ''}`;
+  l.branchStockId || `${l.productId}_${toDateKey(l.expiryDate) || l.batchCode || ''}`;
 
 const mapBatchToLine = (
   b: BatchItem & { confirmQty?: number }
@@ -68,7 +86,7 @@ const mapBatchToLine = (
     countToStockRate: defaultCount?.toStockRate || 1,
     countUnitOptions: countOpts,
     batchCode: b.batchCode !== '—' ? b.batchCode : null,
-    expiryDate: b.rawExpiryDate ? new Date(b.rawExpiryDate).toISOString() : null,
+    expiryDate: b.rawExpiryDate ? b.rawExpiryDate.slice(0, 10) : null,
     unitCost: b.costPrice || 0,
     systemQty: b.qtyCurrent,
     actualQty: confirmed,
@@ -118,6 +136,8 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
   const [staleStockMap, setStaleStockMap] = useState<Record<string, number>>({});
   const [isRefreshingStock, setIsRefreshingStock] = useState(false);
   const [catalogProducts, setCatalogProducts] = useState<StocktakeCatalogProduct[]>([]);
+  const [splitSourceIndex, setSplitSourceIndex] = useState<number | null>(null);
+  const [mergeProductId, setMergeProductId] = useState<string | null>(null);
   const [isLoadingCatalog, setIsLoadingCatalog] = useState(false);
   const [searchKeyword, setSearchKeyword] = useState('');
   const [isSearching, setIsSearching] = useState(false);
@@ -532,6 +552,142 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
     }
   };
 
+  const handleExpiryChange = (idx: number, nextDate: string) => {
+    const target = lines[idx];
+    if (!target || target.branchStockId) return;
+    if (nextDate && /^\d{4}-\d{2}-\d{2}$/.test(nextDate)) {
+      const dup = lines.some(
+        (l, i) => i !== idx && l.productId === target.productId && toDateKey(l.expiryDate) === nextDate
+      );
+      if (dup) {
+        showToast('Hạn sử dụng này đã tồn tại trên phiếu. Hãy dùng "Gộp lô" nếu muốn gộp chung.', 'warning');
+        return;
+      }
+    }
+    setLines((prev) =>
+      prev.map((l, i) =>
+        i === idx
+          ? {
+              ...l,
+              expiryDate: nextDate || null,
+              batchCode: /^\d{4}-\d{2}-\d{2}$/.test(nextDate) ? nextDate.replace(/-/g, '') : null,
+            }
+          : l
+      )
+    );
+  };
+
+  const handleConfirmSplitLot = ({
+    sourceIndex,
+    newExpiryDate,
+    splitBaseQty,
+    note: splitNote,
+  }: SplitLotConfirmPayload) => {
+    const source = lines[sourceIndex];
+    if (!source) {
+      setSplitSourceIndex(null);
+      return;
+    }
+
+    const round3 = (v: number) => Math.round(v * 1000) / 1000;
+    const newBatchCode = newExpiryDate.replace(/-/g, '');
+    const remainingBaseQty = Math.max(0, round3(source.actualQty - splitBaseQty));
+    const existingTargetIdx = lines.findIndex(
+      (l, i) => i !== sourceIndex && l.productId === source.productId && toDateKey(l.expiryDate) === newExpiryDate
+    );
+
+    setLines((prev) => {
+      if (existingTargetIdx >= 0) {
+        return prev.map((l, i) => {
+          if (i === sourceIndex) return { ...l, actualQty: remainingBaseQty };
+          if (i === existingTargetIdx) {
+            return {
+              ...l,
+              actualQty: round3(l.actualQty + splitBaseQty),
+              note: splitNote || l.note,
+            };
+          }
+          return l;
+        });
+      }
+
+      const newLine: UpsertStocktakeLineInput = {
+        ...source,
+        id: null,
+        branchStockId: null,
+        batchCode: newBatchCode,
+        expiryDate: newExpiryDate,
+        systemQty: 0,
+        actualQty: round3(splitBaseQty),
+        note: splitNote,
+      };
+      const updated = prev.map((l, i) =>
+        i === sourceIndex ? { ...l, actualQty: remainingBaseQty } : l
+      );
+      updated.splice(sourceIndex + 1, 0, newLine);
+      return sortLinesByProduct(updated);
+    });
+
+    setSplitSourceIndex(null);
+    showToast(
+      existingTargetIdx >= 0
+        ? `Đã tách và cộng dồn sang lô ${newBatchCode}.`
+        : `Đã tách lô mới ${newBatchCode} thành công.`,
+      'success'
+    );
+  };
+
+  const handleConfirmMergeLots = ({ targetIndex, sourceIndices }: MergeLotsConfirmPayload) => {
+    const target = lines[targetIndex];
+    if (!target || sourceIndices.length === 0) {
+      setMergeProductId(null);
+      return;
+    }
+
+    const round3 = (v: number) => Math.round(v * 1000) / 1000;
+    const sourceSet = new Set(sourceIndices);
+    const addedQty = sourceIndices.reduce(
+      (sum, idx) => sum + (Number(lines[idx]?.actualQty) || 0),
+      0
+    );
+    const targetCodeLabel = target.batchCode || toDateKey(target.expiryDate).replace(/-/g, '') || 'lô đích';
+    const zeroedPersistedCount = sourceIndices.filter((idx) => Boolean(lines[idx]?.branchStockId)).length;
+
+    setLines((prev) => {
+      const next: UpsertStocktakeLineInput[] = [];
+      prev.forEach((l, i) => {
+        if (i === targetIndex) {
+          next.push({
+            ...l,
+            actualQty: round3(l.actualQty + addedQty),
+          });
+          return;
+        }
+        if (sourceSet.has(i)) {
+          if (l.branchStockId) {
+            const mergeNote = `Đã gộp sang lô ${targetCodeLabel}`;
+            next.push({
+              ...l,
+              actualQty: 0,
+              note: l.note && !l.note.includes(mergeNote) ? `${l.note} (${mergeNote})` : mergeNote,
+            });
+          }
+          return;
+        }
+        next.push(l);
+      });
+      return next;
+    });
+
+    setMergeProductId(null);
+    showToast(
+      zeroedPersistedCount > 0
+        ? `Đã gộp vào lô ${targetCodeLabel} (${zeroedPersistedCount} lô kho nguồn đưa về 0 để cân bằng khi hoàn tất).`
+        : `Đã gộp lô vào ${targetCodeLabel} thành công.`,
+      'success'
+    );
+  };
+
   const handleBranchChange = (nextBranchId: string) => {
     if (nextBranchId === branchId) return;
     setBranchId(nextBranchId);
@@ -555,10 +711,27 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
       return;
     }
 
+    const seenLotKeys = new Set<string>();
     for (const l of lines) {
       if (l.actualQty < 0) {
         showToast(`Dòng "${l.productName}": số lượng thực tế không được nhỏ hơn 0.`, 'error');
         return;
+      }
+      const dateKey = toDateKey(l.expiryDate);
+      if (!l.branchStockId && !dateKey) {
+        showToast(`Lô mới tách của "${l.productName}" cần có hạn sử dụng.`, 'error');
+        return;
+      }
+      if (dateKey) {
+        const key = `${l.productId}_${dateKey}`;
+        if (seenLotKeys.has(key)) {
+          showToast(
+            `Sản phẩm "${l.productName}" đang có 2 dòng trùng hạn sử dụng (${dateKey}). Vui lòng gộp lô trước khi lưu.`,
+            'error'
+          );
+          return;
+        }
+        seenLotKeys.add(key);
       }
     }
 
@@ -649,6 +822,38 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
         onAdd={(batches) => addBatchesToLines(batches)}
       />
 
+      <StocktakeSplitLotModal
+        isOpen={splitSourceIndex !== null && Boolean(lines[splitSourceIndex])}
+        sourceIndex={splitSourceIndex}
+        sourceLine={splitSourceIndex !== null ? lines[splitSourceIndex] ?? null : null}
+        siblingLines={
+          splitSourceIndex !== null && lines[splitSourceIndex]
+            ? lines
+                .map((line, index) => ({ index, line }))
+                .filter((x) => x.line.productId === lines[splitSourceIndex].productId)
+            : []
+        }
+        onClose={() => setSplitSourceIndex(null)}
+        onConfirm={handleConfirmSplitLot}
+      />
+
+      <StocktakeMergeLotModal
+        isOpen={Boolean(mergeProductId)}
+        productLabel={(() => {
+          const first = lines.find((l) => l.productId === mergeProductId);
+          return first ? `${first.sku} · ${first.productName}` : '';
+        })()}
+        groupLines={
+          mergeProductId
+            ? lines
+                .map((line, index) => ({ index, line }))
+                .filter((x) => x.line.productId === mergeProductId)
+            : []
+        }
+        onClose={() => setMergeProductId(null)}
+        onConfirm={handleConfirmMergeLots}
+      />
+
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
         <button
           type="button"
@@ -737,6 +942,9 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
             }}
             onCountChange={handleCountChange}
             onCountUnitChange={handleCountUnitChange}
+            onExpiryChange={handleExpiryChange}
+            onOpenSplitLot={(idx) => setSplitSourceIndex(idx)}
+            onOpenMergeLots={(pid) => setMergeProductId(pid)}
             onRemoveLine={handleRemoveLine}
             onAlert={(msg) => showToast(msg, 'warning')}
           />
@@ -760,7 +968,7 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
             branches={branches}
             createdBy={createdByName}
             stocktakeTime={stocktakeTime}
-            statusLabel={STATUS_LABELS[status] || status}
+            statusLabel={!isEditMode ? 'Khởi tạo' : STATUS_LABELS[status] || status}
             canPickBranch={canPickBranch}
             disabled={isSaving}
             totalLines={lines.length}
