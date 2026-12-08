@@ -33,18 +33,16 @@ const parseMoneyInput = (raw: string): number => {
   return Math.min(parsed, MAX_CASH_AMOUNT);
 };
 
-/** Định dạng thời gian UTC sang ngày giờ Việt Nam. */
+/** Định dạng trực tiếp chuỗi thời gian giờ Việt Nam (UTC+7) từ BE, không chuyển đổi múi giờ. */
 const formatDateTimeVn = (iso?: string | null): string => {
   if (!iso) return '--/--/----';
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '--/--/----';
-  return date.toLocaleString('vi-VN', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  const trimmed = iso.trim();
+  const match = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/.exec(trimmed);
+  if (match) {
+    const [, yyyy, mm, dd, hh, min] = match;
+    return `${hh}:${min} ${dd}/${mm}/${yyyy}`;
+  }
+  return trimmed;
 };
 
 /** Tính tiền để lại két mặc định = min(Tiền đầu ca, Tiền thực tế). */

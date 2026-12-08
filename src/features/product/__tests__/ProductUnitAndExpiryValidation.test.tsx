@@ -4,20 +4,25 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { MasterProductTable } from '../components/MasterProductTable';
 import { ProductFormModal } from '../components/ProductFormModal';
-import type { Product } from '../types/product.types';
+import type { ProductItem } from '../types';
 
-const makeProduct = (overrides: Partial<Product> = {}): Product => ({
+const makeProduct = (overrides: Partial<ProductItem> = {}): ProductItem => ({
   id: 'prod-1',
   productCode: 'SP-001',
+  barcode: '',
   productName: 'Sữa tươi 1 lít',
   categoryId: 'cat-1',
   categoryName: 'Sữa',
   baseUnit: 'Hộp',
   sellingPrice: 30000,
   costPrice: 20000,
+  onHand: 0,
+  committed: 0,
   status: 'Active',
   hasBatches: true,
   nearExpiryThresholdDays: 30,
+  createdAt: '',
+  updatedAt: '',
   ...overrides,
 });
 
@@ -77,6 +82,7 @@ describe('Product unit select, price=0, and initial lot expiry validation', () =
         isOpen={true}
         onClose={vi.fn()}
         onSave={onSave}
+        onOpenCreateCategoryModal={vi.fn()}
         categories={[{ id: 'cat-1', name: 'Sữa', code: 'SUA' } as never]}
         userRole="StoreOwner"
       />

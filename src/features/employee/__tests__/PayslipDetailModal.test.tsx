@@ -257,4 +257,73 @@ describe('PayslipDetailModal — Base salary breakdown modal', () => {
 
     openSpy.mockRestore();
   });
+
+  it('mở modal chi tiết Làm thêm (OT) khi click vào tổng tiền Làm thêm và hiển thị từng ca OT đã duyệt', async () => {
+    vi.mocked(scheduleApi.getRawSchedules).mockResolvedValueOnce([
+      {
+        id: 'sch-ot-1',
+        employeeId: 'emp-shift-1',
+        branchId: 'br-1',
+        workDate: '2026-12-01',
+        shiftName: 'Ca sáng 4h',
+        plannedStartTime: '08:00:00',
+        plannedEndTime: '12:00:00',
+        durationHours: 4,
+        actualWorkHours: 4,
+        overtimeMinutes: 120,
+        lateMinutes: 0,
+        earlyLeaveMinutes: 0,
+        status: 'Completed',
+        approvalStatus: 'Approved',
+      } as any,
+    ]);
+
+    render(
+      <PayslipDetailModal
+        isOpen
+        onClose={vi.fn()}
+        onPayNow={vi.fn()}
+        payslip={{
+          id: 'p-ot',
+          payslipCode: 'PL-OT',
+          employeeId: 'emp-shift-1',
+          employeeCode: 'NV0003',
+          employeeName: 'Tran Luong Ca',
+          branchId: 'br-1',
+          branchName: 'Cơ sở 1',
+          periodMonth: '2026-12',
+          salaryType: 'SHIFT',
+          baseRate: 200_000,
+          standardDays: 27,
+          standardDayHours: 8,
+          workedDays: 0.5,
+          totalWorkHours: 4,
+          totalShifts: 1,
+          otHours: 2,
+          otWeekday: '150%',
+          otSunday: '200%',
+          baseSalaryEarned: 200_000,
+          overtimePay: 150_000,
+          totalEarnings: 350_000,
+          advanceDeduction: 0,
+          socialInsurance: 0,
+          totalDeductions: 0,
+          netSalary: 350_000,
+          status: 'UNPAID',
+        }}
+      />
+    );
+
+    fireEvent.click(screen.getByTitle('Xem chi tiết cách tính làm thêm (OT)'));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Chi tiết làm thêm' });
+    expect(dialog).toBeTruthy();
+    expect(screen.getByText('Ca sáng 4h')).toBeTruthy();
+    expect(screen.getByText('01/12/2026')).toBeTruthy();
+    expect(screen.getByText('50,000')).toBeTruthy();
+    expect(screen.getByText('Thường (150%)')).toBeTruthy();
+
+    fireEvent.click(screen.getByLabelText('Đóng chi tiết làm thêm'));
+    expect(screen.queryByRole('dialog', { name: 'Chi tiết làm thêm' })).toBeNull();
+  });
 });
