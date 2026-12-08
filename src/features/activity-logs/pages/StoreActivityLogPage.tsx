@@ -28,7 +28,7 @@ const EMPTY_DATA: ActivityLogPageData = {
 };
 
 export const StoreActivityLogPage: FC = () => {
-  const activeBranchId = useActiveBranchStore((s) => s.activeBranchId);
+  const activeBranchId = useActiveBranchStore((s) => s.activeBranch?.id ?? null);
   const initialBranch = activeBranchId && activeBranchId !== 'ALL' ? activeBranchId : 'ALL';
 
   const [draft, setDraft] = useState<ActivityLogFilterState>({
