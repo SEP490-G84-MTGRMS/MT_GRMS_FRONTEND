@@ -227,6 +227,13 @@ describe('Wave0TaxAuditProbe (Red tests for Tax, E-Invoice & Cache Invalidation)
     fireEvent.click(screen.getByRole('button', { name: /Tạo hóa đơn điều chỉnh/i }));
     expect(await screen.findByRole('alert')).toBeInTheDocument();
     expect(onSubmit).not.toHaveBeenCalled();
+
+    // Case 3: Huge 30-digit paste into MoneyInput must clamp safely without rendering "undefined"
+    fireEvent.click(screen.getByLabelText(/Điều chỉnh tăng/i));
+    const amountInput = document.querySelector('#adjust-amount') as HTMLInputElement;
+    fireEvent.change(amountInput, { target: { value: '389252599999090900000000000000' } });
+    expect(amountInput.value).toBe('9.999.999.999.999');
+    expect(document.body.textContent ?? '').not.toContain('undefined');
   });
 
   it('TaxEInvoiceTab displays global totalInvalidCount from paged response even when page 1 items has 0 invalid items', () => {
