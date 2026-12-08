@@ -5,8 +5,6 @@
  */
 import {
   Clock,
-  ArrowRightLeft,
-  CalendarOff,
   LogIn,
   LogOut,
   type LucideIcon,
@@ -36,18 +34,6 @@ export const SCHEDULE_REQUEST_OPTIONS: RequestOptionMeta[] = [
     icon: LogOut,
     title: ScheduleRequestTypeLabels[ScheduleRequestType.CheckOutIncident],
     desc: 'Gửi giờ ra ca sau khi chốt ca POS để chốt công',
-  },
-  {
-    type: ScheduleRequestType.LeaveRequest,
-    icon: CalendarOff,
-    title: ScheduleRequestTypeLabels[ScheduleRequestType.LeaveRequest],
-    desc: 'Nghỉ ốm, việc riêng, phép năm',
-  },
-  {
-    type: ScheduleRequestType.ShiftSwap,
-    icon: ArrowRightLeft,
-    title: ScheduleRequestTypeLabels[ScheduleRequestType.ShiftSwap],
-    desc: 'Nhờ làm thay hoặc đổi ca',
   },
   {
     type: ScheduleRequestType.Overtime,

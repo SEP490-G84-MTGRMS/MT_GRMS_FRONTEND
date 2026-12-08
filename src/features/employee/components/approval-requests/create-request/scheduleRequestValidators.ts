@@ -7,7 +7,6 @@
 import {
   ScheduleRequestType,
   ScheduleApprovalStatus,
-  LeaveType,
   type CreateScheduleApprovalRequestDto,
   type ScheduleApprovalRequestDto,
 } from '../../../types/scheduleApprovalTypes';
@@ -187,45 +186,8 @@ export function getOptionDisabledReason(params: {
     return 'Ca làm việc đã bị hủy';
   }
 
-  const hasActiveLeave =
-    selectedSchedule.status === 'OnLeave' ||
-    pendingRequests.some((r) => r.requestType === ScheduleRequestType.LeaveRequest) ||
-    approvedRequests.some((r) => r.requestType === ScheduleRequestType.LeaveRequest);
-  if (hasActiveLeave) {
-    return 'Ca đã có đơn xin nghỉ';
-  }
-
-  const hasPendingShiftSwap = pendingRequests.some(
-    (r) => r.requestType === ScheduleRequestType.ShiftSwap
-  );
-  if (hasPendingShiftSwap && optType !== ScheduleRequestType.ShiftSwap) {
-    return 'Ca đang có đơn đổi ca chờ duyệt';
-  }
-
-  if (optType === ScheduleRequestType.LeaveRequest) {
-    if (
-      selectedSchedule.status === 'Completed' ||
-      selectedSchedule.status === 'InProgress' ||
-      Boolean(selectedSchedule.checkInTime)
-    ) {
-      return 'Ca đã chấm công hoặc đã kết thúc';
-    }
-    if (pendingRequests.some((r) => r.requestType !== ScheduleRequestType.LeaveRequest)) {
-      return 'Ca đang có đơn OT, đổi ca hoặc sự cố chờ duyệt';
-    }
-  }
-
-  if (optType === ScheduleRequestType.ShiftSwap) {
-    if (
-      selectedSchedule.status === 'Completed' ||
-      selectedSchedule.status === 'InProgress' ||
-      Boolean(selectedSchedule.checkInTime)
-    ) {
-      return 'Ca đã bắt đầu hoặc đã chấm công';
-    }
-    if (pendingRequests.some((r) => r.requestType !== ScheduleRequestType.ShiftSwap)) {
-      return 'Ca đang có đơn khác chờ duyệt';
-    }
+  if (selectedSchedule.status === 'OnLeave') {
+    return 'Ca đang ở trạng thái nghỉ phép';
   }
 
   if (optType === ScheduleRequestType.CheckInIncident) {
@@ -261,8 +223,6 @@ export function buildScheduleRequestPayload(params: {
   requestType: ScheduleRequestType;
   reason: string;
   evidenceImageUrls: string[];
-  leaveType: LeaveType;
-  isPaidLeaveRequested: boolean;
   selectedSchedule: ScheduleSelectionItem;
   checkInTime: string;
   checkOutTime: string;
@@ -272,8 +232,6 @@ export function buildScheduleRequestPayload(params: {
     requestType,
     reason,
     evidenceImageUrls,
-    leaveType,
-    isPaidLeaveRequested,
     selectedSchedule,
     checkInTime,
     checkOutTime,
@@ -286,10 +244,7 @@ export function buildScheduleRequestPayload(params: {
     evidenceImageUrls: evidenceImageUrls.length > 0 ? evidenceImageUrls : null,
   };
 
-  if (requestType === ScheduleRequestType.LeaveRequest) {
-    payload.leaveType = leaveType;
-    payload.isPaidLeaveRequested = isPaidLeaveRequested;
-  } else if (requestType === ScheduleRequestType.CheckInIncident) {
+  if (requestType === ScheduleRequestType.CheckInIncident) {
     const datePrefix = resolveIsoDatePrefix(selectedSchedule.workDate);
     payload.requestedCheckInTime = `${datePrefix}T${safeFormatTime(checkInTime, '08:00')}:00`;
   } else if (requestType === ScheduleRequestType.CheckOutIncident) {

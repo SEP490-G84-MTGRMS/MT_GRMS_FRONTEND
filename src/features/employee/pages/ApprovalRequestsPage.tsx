@@ -16,7 +16,6 @@ import {
   ScheduleRequestType,
   ScheduleRequestTypeLabels,
   ScheduleApprovalStatus,
-  LeaveTypeLabels,
   type ScheduleApprovalRequestDto,
   type ReviewScheduleApprovalRequestDto,
 } from '../types/scheduleApprovalTypes';
@@ -144,8 +143,6 @@ const ApprovalRequestsToolbar: React.FC<ApprovalRequestsToolbarProps> = ({
               <option value={ScheduleRequestType.Overtime}>Làm thêm giờ (OT)</option>
               <option value={ScheduleRequestType.CheckInIncident}>Yêu cầu Check-in (Vào ca)</option>
               <option value={ScheduleRequestType.CheckOutIncident}>Yêu cầu Check-out (Ra ca)</option>
-              <option value={ScheduleRequestType.ShiftSwap}>Đổi ca làm việc</option>
-              <option value={ScheduleRequestType.LeaveRequest}>Xin nghỉ ca</option>
             </select>
           </div>
 
@@ -347,13 +344,6 @@ const ApprovalRequestsTable: React.FC<ApprovalRequestsTableProps> = ({
                       <div className="arl-cell-detail-box">
                         <div>{req.reason}</div>
 
-                        {req.requestType === ScheduleRequestType.LeaveRequest && (
-                          <div className="arl-cell-sub-note">
-                            Loại nghỉ: {req.leaveType ? LeaveTypeLabels[req.leaveType] : 'Xin nghỉ'}
-                            {req.isPaidLeave && ' (Có lương)'}
-                          </div>
-                        )}
-
                         {req.requestType === ScheduleRequestType.Overtime && (
                           <div className="arl-cell-sub-note">
                             Thời gian tăng ca:{' '}
@@ -450,7 +440,6 @@ export const ApprovalRequestsPage: React.FC = () => {
   const [isConfirmModalOpen, setIsConfirmModalOpen] = useState<boolean>(false);
   const [reviewNote, setReviewNote] = useState<string>('');
   const [approvedMinutes, setApprovedMinutes] = useState<number>(60);
-  const [isPaidLeave, setIsPaidLeave] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [reviewError, setReviewError] = useState<string | null>(null);
 
@@ -541,7 +530,6 @@ export const ApprovalRequestsPage: React.FC = () => {
     setIsApproveAction(approve);
     setReviewNote(approve ? 'Đã duyệt yêu cầu' : 'Từ chối yêu cầu do không đủ điều kiện');
     setApprovedMinutes(req.requestedOvertimeMinutes || 60);
-    setIsPaidLeave(req.isPaidLeave);
     setReviewError(null);
     setIsConfirmModalOpen(true);
   }, []);
@@ -579,12 +567,8 @@ export const ApprovalRequestsPage: React.FC = () => {
         reviewNote: reviewNote.trim(),
       };
 
-      if (isApproveAction) {
-        if (selectedRequest.requestType === ScheduleRequestType.Overtime) {
-          payload.approvedOvertimeMinutes = approvedMinutes;
-        } else if (selectedRequest.requestType === ScheduleRequestType.LeaveRequest) {
-          payload.isPaidLeave = isPaidLeave;
-        }
+      if (isApproveAction && selectedRequest.requestType === ScheduleRequestType.Overtime) {
+        payload.approvedOvertimeMinutes = approvedMinutes;
       }
 
       await scheduleApprovalApi.reviewRequest(selectedRequest.id, payload);
@@ -683,13 +667,11 @@ export const ApprovalRequestsPage: React.FC = () => {
         isApproveAction={isApproveAction}
         reviewNote={reviewNote}
         approvedMinutes={approvedMinutes}
-        isPaidLeave={isPaidLeave}
         submitting={isSubmitting}
         reviewError={reviewError}
         showSummaryDetails
         onChangeReviewNote={setReviewNote}
         onChangeApprovedMinutes={setApprovedMinutes}
-        onChangeIsPaidLeave={setIsPaidLeave}
         onOpenLightbox={handleOpenLightbox}
         onClose={() => setIsConfirmModalOpen(false)}
         onSubmit={handleConfirmReview}

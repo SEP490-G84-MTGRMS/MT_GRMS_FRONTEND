@@ -13,7 +13,6 @@ import {
   Clock,
   User,
   X,
-  CalendarX,
   ArrowLeftRight,
   History,
   Edit3,
@@ -137,26 +136,8 @@ const ScheduleItemContextMenu: React.FC<ScheduleItemContextMenuProps> = ({
       </div>
 
       <div className="wsl-context-menu-list">
-        {isMyShift ? (
+        {isMyShift && (
           <>
-            <button
-              type="button"
-              className="wsl-context-menu-btn"
-              onClick={() => triggerRequest(ScheduleRequestType.LeaveRequest)}
-            >
-              <CalendarX size={14} color="#0F766E" />
-              <span>Xin nghỉ ca</span>
-            </button>
-
-            <button
-              type="button"
-              className="wsl-context-menu-btn"
-              onClick={() => triggerRequest(ScheduleRequestType.ShiftSwap)}
-            >
-              <ArrowLeftRight size={14} color="#0F766E" />
-              <span>Xin đổi ca làm việc</span>
-            </button>
-
             <button
               type="button"
               className="wsl-context-menu-btn"
@@ -183,20 +164,10 @@ const ScheduleItemContextMenu: React.FC<ScheduleItemContextMenuProps> = ({
               <Clock size={14} color="#2563EB" />
               <span>Làm thêm giờ (OT)</span>
             </button>
-          </>
-        ) : (
-          <button
-            type="button"
-            className="wsl-context-menu-btn"
-            onClick={() => triggerRequest(ScheduleRequestType.ShiftSwap)}
-            title={`Đổi ca với ${item.employeeName}`}
-          >
-            <ArrowLeftRight size={14} color="#0F766E" />
-            <span>Đổi ca với {item.employeeName?.split(' ').pop()}</span>
-          </button>
-        )}
 
-        <div className="wsl-context-menu-divider" />
+            <div className="wsl-context-menu-divider" />
+          </>
+        )}
 
         <button
           type="button"
@@ -300,7 +271,7 @@ export const WorkSchedulePage: React.FC = () => {
   const [swappingSchedule, setSwappingSchedule] = useState<SwapScheduleInitialData | null>(null);
   const [requestModalSchedule, setRequestModalSchedule] = useState<RequestModalScheduleInfo | null>(null);
   const [requestModalInitialType, setRequestModalInitialType] = useState<ScheduleRequestType>(
-    ScheduleRequestType.LeaveRequest
+    ScheduleRequestType.CheckInIncident
   );
   const [showCreateRequestModal, setShowCreateRequestModal] = useState(false);
   const [historyModalScheduleId, setHistoryModalScheduleId] = useState<string | null>(null);
@@ -655,10 +626,10 @@ export const WorkSchedulePage: React.FC = () => {
     });
   };
 
-  /** Mở modal gửi phiếu yêu cầu (nghỉ phép, đổi ca, OT, sự cố công) gắn với ca được chọn */
+  /** Mở modal gửi phiếu yêu cầu (OT, sự cố chấm công) gắn với ca được chọn */
   const handleOpenCreateRequest = (
     item: ScheduleAssignment,
-    defaultType: ScheduleRequestType = ScheduleRequestType.LeaveRequest
+    defaultType: ScheduleRequestType = ScheduleRequestType.CheckInIncident
   ) => {
     setRequestModalSchedule({
       id: item.id,
