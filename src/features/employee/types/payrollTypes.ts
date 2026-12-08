@@ -164,6 +164,8 @@ export interface PayslipDetailedRecord {
   paidLeaveDays?: number;
   unpaidLeaveDays?: number;
   otHours: number;
+  otWeekday?: string | null;
+  otSunday?: string | null;
 
   // Thu nhập (Earnings)
   baseSalaryEarned: number;
