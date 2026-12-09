@@ -1,70 +1,17 @@
 import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import ExcelJS from 'exceljs';
+import { Plus, Truck, RotateCcw, Loader2 } from 'lucide-react';
 import { useAuthStore } from '../../../stores/useAuthStore';
-import {
-  Plus,
-  Download,
-  Search,
-  Truck,
-  CheckCircle,
-  FileText,
-  RotateCcw,
-  Loader2,
-} from 'lucide-react';
 import type { Branch, TransferOrder, TransferStatus } from '../types';
 import { getTransferErrorMessage, transferService } from '../services/transferService';
 import { TransferDetailModal } from '../components/TransferDetailModal';
-import { SelectDropdown, TablePagination, type SelectDropdownOption } from '../../../components/common';
-import { AdminToast, type ToastState } from '../../admin/components';
+import { TransferListFilterBar } from '../components/TransferListFilterBar';
+import { TransferListTable } from '../components/TransferListTable';
+import { AppToast, type SelectDropdownOption, type ToastState } from '../../../components/common';
 import '../../../styles/so-list-page.css';
-import '../../purchase-order/purchase-order.css';
 import '../transfer.css';
 
 const ALL_TRANSFER_STATUSES: TransferStatus[] = ['Pending', 'InTransit', 'Completed', 'Cancelled', 'Returned'];
-
-const TRANSFER_STATUS_OPTIONS: readonly SelectDropdownOption[] = [
-  { value: 'ALL', label: 'Tất cả trạng thái' },
-  { value: 'Pending', label: 'Chờ xuất kho' },
-  { value: 'InTransit', label: 'Đang chuyển' },
-  { value: 'Completed', label: 'Hoàn tất' },
-  { value: 'Completed_Discrepancy', label: 'Hoàn tất có chênh lệch' },
-  { value: 'Returned', label: 'Đã hoàn trả kho nguồn' },
-  { value: 'Cancelled', label: 'Đã hủy' },
-];
-
-const RECV_STATUS_OPTIONS: readonly SelectDropdownOption[] = [
-  { value: 'all', label: 'Tất cả tình trạng nhận' },
-  { value: 'match', label: 'Đủ hàng (Khớp số lượng)' },
-  { value: 'mismatch', label: 'Có chênh lệch / hư hại' },
-];
-
-const TIME_RANGE_OPTIONS: readonly SelectDropdownOption[] = [
-  { value: 'this_month', label: 'Tháng này' },
-  { value: 'all', label: 'Tất cả thời gian' },
-  { value: 'custom', label: 'Tùy chọn ngày' },
-];
-
-const DATE_FIELD_OPTIONS: readonly SelectDropdownOption[] = [
-  { value: 'transfer', label: 'Ngày chuyển' },
-  { value: 'receive', label: 'Ngày nhận' },
-];
-
-const getStatusDisplayLabel = (t: TransferOrder): string => {
-  if (t.status === 'Completed') {
-    return t.hasDiscrepancy ? 'Hoàn tất có chênh lệch' : 'Hoàn tất';
-  }
-  switch (t.status) {
-    case 'Pending':
-      return 'Chờ xuất kho';
-    case 'InTransit':
-      return 'Đang chuyển';
-    case 'Cancelled':
-      return 'Đã hủy';
-    case 'Returned':
-      return 'Đã hoàn trả kho nguồn';
-  }
-};
 
 export const TransferListPage: React.FC = () => {
   const navigate = useNavigate();
@@ -76,19 +23,17 @@ export const TransferListPage: React.FC = () => {
   const queryToBranch = searchParams.get('toBranchId') || '';
   const queryDetailId = searchParams.get('id') || searchParams.get('detailId');
 
-  // State
   const [transfers, setTransfers] = useState<TransferOrder[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [totalItems, setTotalItems] = useState<number>(0);
   const [branches, setBranches] = useState<Branch[]>([]);
-  const [isExporting, setIsExporting] = useState<boolean>(false);
+  const [reloadTick, setReloadTick] = useState<number>(0);
 
-  // User role & current branch context
   const user = useAuthStore((state) => state.user);
   const isStoreOwner = user?.role === 'STORE_OWNER';
+  const userBranchId = user?.branchId ?? '';
   const transferBasePath = isStoreOwner ? '/store-owner/transfers' : '/employee/transfers';
 
-  // Filters
   const [searchInput, setSearchInput] = useState<string>(() => querySearch);
   const [appliedSearch, setAppliedSearch] = useState<string>(() => querySearch);
   const [fromBranchId, setFromBranchId] = useState<string>(() => queryFromBranch);
@@ -105,145 +50,134 @@ export const TransferListPage: React.FC = () => {
     }
     return [...ALL_TRANSFER_STATUSES];
   });
-  const [statusDropdown, setStatusDropdown] = useState<string>(() => (queryStatus === 'Completed_Returned' ? 'Returned' : queryStatus));
+  const [statusDropdown, setStatusDropdown] = useState<string>(() =>
+    queryStatus === 'Completed_Returned' ? 'Returned' : queryStatus,
+  );
   const [timeRange, setTimeRange] = useState<'all' | 'this_month' | 'custom'>('this_month');
   const [customDate, setCustomDate] = useState<string>('');
   const [recvStatus, setRecvStatus] = useState<'all' | 'match' | 'mismatch'>(() =>
-    queryStatus === 'Completed_Discrepancy' ? 'mismatch' : 'all'
+    queryStatus === 'Completed_Discrepancy' ? 'mismatch' : 'all',
   );
   const [dateField, setDateField] = useState<'transfer' | 'receive'>('transfer');
 
-  // Modals & Pagination
   const [selectedTransfer, setSelectedTransfer] = useState<TransferOrder | null>(null);
   const [isDetailModalOpen, setIsDetailModalOpen] = useState<boolean>(false);
   const [pageIndex, setPageIndex] = useState<number>(1);
   const [pageSize, setPageSize] = useState<number>(15);
 
-  // Race-condition guard
   const requestSeqRef = useRef<number>(0);
-
-  // Scroll synchronization between fixed header and scrollable body
-  const headerRef = useRef<HTMLDivElement>(null);
-  const bodyRef = useRef<HTMLDivElement>(null);
-  const [hasScrollY, setHasScrollY] = useState<boolean>(false);
-
-  const handleBodyScroll = () => {
-    if (headerRef.current && bodyRef.current) {
-      headerRef.current.scrollLeft = bodyRef.current.scrollLeft;
-    }
-  };
-
-  // Toast
   const [toast, setToast] = useState<ToastState | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
-  const showToast = (message: string, type: ToastState['type'] = 'success') => {
+  const showToast = useCallback((message: string, type: ToastState['type'] = 'success') => {
     setToast({ id: Date.now().toString(), message, type });
-    setTimeout(() => setToast(null), 3000);
-  };
+  }, []);
 
-  // Deep link: auto-open modal if id provided
   useEffect(() => {
-    if (queryDetailId) {
-      transferService
-        .get(queryDetailId)
-        .then((detail) => {
-          setSelectedTransfer(detail);
-          setIsDetailModalOpen(true);
-        })
-        .catch(() => {
-          // non-blocking
-        });
-    }
+    if (!queryDetailId) return;
+    transferService
+      .get(queryDetailId)
+      .then((detail) => {
+        setSelectedTransfer(detail);
+        setIsDetailModalOpen(true);
+      })
+      .catch(() => {
+        // non-blocking deep link lookup
+      });
   }, [queryDetailId]);
 
-  const loadTransfers = useCallback(() => {
-    const seq = ++requestSeqRef.current;
-    setIsLoading(true);
-    if (selectedStatuses.length === 0) {
-      setTransfers([]);
-      setTotalItems(0);
-      setIsLoading(false);
-      return;
-    }
-    const activeStatuses = selectedStatuses;
-    const today = new Date();
-    const monthStart = new Date(today.getFullYear(), today.getMonth(), 1).toISOString();
-    const date =
-      timeRange === 'this_month'
-        ? monthStart
-        : timeRange === 'custom' && customDate
-          ? new Date(`${customDate}T00:00:00`).toISOString()
-          : undefined;
+  const buildListQueryParams = useCallback(
+    (page: number, size: number) => {
+      const today = new Date();
+      const monthStart = new Date(today.getFullYear(), today.getMonth(), 1).toISOString();
+      const date =
+        timeRange === 'this_month'
+          ? monthStart
+          : timeRange === 'custom' && customDate
+            ? new Date(`${customDate}T00:00:00`).toISOString()
+            : undefined;
 
-    transferService
-      .list({
-        page: pageIndex,
-        pageSize,
+      return {
+        page,
+        pageSize: size,
         search: appliedSearch.trim() || undefined,
         fromBranchId: fromBranchId || undefined,
         toBranchId: toBranchId || undefined,
-        statuses: activeStatuses.length ? activeStatuses : undefined,
+        statuses: selectedStatuses.length ? selectedStatuses : undefined,
         receiveStatus: recvStatus,
         fromDate: date,
         toDate: timeRange === 'custom' && customDate ? customDate : undefined,
         dateField,
-      })
+      };
+    },
+    [appliedSearch, fromBranchId, toBranchId, selectedStatuses, recvStatus, timeRange, customDate, dateField],
+  );
+
+  useEffect(() => {
+    if (selectedStatuses.length === 0) return;
+    const seq = ++requestSeqRef.current;
+
+    transferService
+      .list(buildListQueryParams(pageIndex, pageSize))
       .then((result) => {
         if (seq !== requestSeqRef.current) return;
         setTransfers(result.items);
         setTotalItems(result.totalItems);
+        setLoadError(null);
       })
       .catch((error: unknown) => {
         if (seq !== requestSeqRef.current) return;
-        showToast(getTransferErrorMessage(error), 'warning');
+        const message = getTransferErrorMessage(error);
+        setLoadError(message);
+        showToast(message, 'warning');
       })
       .finally(() => {
         if (seq === requestSeqRef.current) {
           setIsLoading(false);
         }
       });
-  }, [
-    pageIndex,
-    pageSize,
-    appliedSearch,
-    fromBranchId,
-    toBranchId,
-    selectedStatuses,
-    timeRange,
-    customDate,
-    dateField,
-    recvStatus,
-  ]);
-
-  useEffect(() => {
-    void loadTransfers();
-  }, [loadTransfers]);
+  }, [pageIndex, pageSize, selectedStatuses.length, buildListQueryParams, reloadTick, showToast]);
 
   useEffect(() => {
     transferService
       .branches()
-      .then((data) => {
-        setBranches(data);
-      })
-      .catch((error: unknown) => {
-        showToast(getTransferErrorMessage(error), 'warning');
-      });
-  }, []);
+      .then((data) => setBranches(data))
+      .catch((error: unknown) => showToast(getTransferErrorMessage(error), 'warning'));
+  }, [showToast]);
 
-  useEffect(() => {
+  const triggerReload = () => {
+    setIsLoading(true);
+    setLoadError(null);
+    setReloadTick((tick) => tick + 1);
+  };
+
+  const handleApplySearch = () => {
+    const nextSearch = searchInput.trim();
+    setIsLoading(true);
+    setLoadError(null);
+    if (nextSearch !== appliedSearch) {
+      setPageIndex(1);
+      setAppliedSearch(nextSearch);
+    } else {
+      setReloadTick((tick) => tick + 1);
+    }
+  };
+
+  const handleFromBranchChange = (value: string) => {
+    setIsLoading(true);
     setPageIndex(1);
-  }, [
-    appliedSearch,
-    fromBranchId,
-    toBranchId,
-    selectedStatuses,
-    timeRange,
-    customDate,
-    recvStatus,
-    dateField,
-  ]);
+    setFromBranchId(value);
+  };
+
+  const handleToBranchChange = (value: string) => {
+    setIsLoading(true);
+    setPageIndex(1);
+    setToBranchId(value);
+  };
 
   const handleStatusDropdownChange = (value: string) => {
+    setIsLoading(true);
+    setPageIndex(1);
     setStatusDropdown(value);
     if (value === 'ALL') {
       setSelectedStatuses([...ALL_TRANSFER_STATUSES]);
@@ -257,7 +191,34 @@ export const TransferListPage: React.FC = () => {
     }
   };
 
+  const handleRecvStatusChange = (value: 'all' | 'match' | 'mismatch') => {
+    setIsLoading(true);
+    setPageIndex(1);
+    setRecvStatus(value);
+  };
+
+  const handleTimeRangeChange = (value: 'all' | 'this_month' | 'custom') => {
+    setIsLoading(true);
+    setPageIndex(1);
+    setTimeRange(value);
+  };
+
+  const handleCustomDateChange = (value: string) => {
+    setIsLoading(true);
+    setPageIndex(1);
+    setCustomDate(value);
+  };
+
+  const handleDateFieldChange = (value: 'transfer' | 'receive') => {
+    setIsLoading(true);
+    setPageIndex(1);
+    setDateField(value);
+  };
+
   const handleResetFilters = () => {
+    setIsLoading(true);
+    setLoadError(null);
+    setPageIndex(1);
     setSearchInput('');
     setAppliedSearch('');
     setFromBranchId('');
@@ -268,27 +229,19 @@ export const TransferListPage: React.FC = () => {
     setCustomDate('');
     setRecvStatus('all');
     setDateField('transfer');
+    setReloadTick((tick) => tick + 1);
   };
 
-  // Filter logic including BR-SEC-02 (server-side search is authoritative for appliedSearch)
   const filteredTransfers = useMemo(() => {
     return transfers.filter((t) => {
-      // BR-SEC-02: Branch Isolation for Employee
-      if (!isStoreOwner && user?.branchId) {
-        const isRelated = t.fromBranchId === user.branchId || t.toBranchId === user.branchId;
+      if (!isStoreOwner && userBranchId) {
+        const isRelated = t.fromBranchId === userBranchId || t.toBranchId === userBranchId;
         if (!isRelated) return false;
       }
-
-      // From branch
       if (fromBranchId && t.fromBranchId !== fromBranchId) return false;
-
-      // To branch
       if (toBranchId && t.toBranchId !== toBranchId) return false;
-
-      // Status
       if (!selectedStatuses.includes(t.status)) return false;
 
-      // Recv status
       if (recvStatus === 'match') {
         const isAllMatch = t.items.every((it) => it.receivedQty === it.sentQty);
         if (!isAllMatch || t.status !== 'Completed') return false;
@@ -299,224 +252,17 @@ export const TransferListPage: React.FC = () => {
 
       return true;
     });
-  }, [
-    transfers,
-    isStoreOwner,
-    user?.branchId,
-    fromBranchId,
-    toBranchId,
-    selectedStatuses,
-    recvStatus,
-  ]);
-
-  // Update vertical scrollbar detection
-  useEffect(() => {
-    const updateScrollState = () => {
-      if (bodyRef.current) {
-        setHasScrollY(bodyRef.current.scrollHeight > bodyRef.current.clientHeight);
-      }
-    };
-    updateScrollState();
-    window.addEventListener('resize', updateScrollState);
-    return () => window.removeEventListener('resize', updateScrollState);
-  }, [filteredTransfers]);
+  }, [transfers, isStoreOwner, userBranchId, fromBranchId, toBranchId, selectedStatuses, recvStatus]);
 
   const fromBranchOptions = useMemo<SelectDropdownOption[]>(
-    () => [
-      { value: '', label: 'Tất cả kho gửi' },
-      ...branches.map((b) => ({ value: b.id, label: b.name })),
-    ],
-    [branches]
+    () => [{ value: '', label: 'Tất cả kho gửi' }, ...branches.map((b) => ({ value: b.id, label: b.name }))],
+    [branches],
   );
 
   const toBranchOptions = useMemo<SelectDropdownOption[]>(
-    () => [
-      { value: '', label: 'Tất cả kho nhận' },
-      ...branches.map((b) => ({ value: b.id, label: b.name })),
-    ],
-    [branches]
+    () => [{ value: '', label: 'Tất cả kho nhận' }, ...branches.map((b) => ({ value: b.id, label: b.name }))],
+    [branches],
   );
-
-  const exportExcel = async () => {
-    if (!filteredTransfers.length) {
-      showToast('Không có phiếu chuyển để xuất.', 'warning');
-      return;
-    }
-    setIsExporting(true);
-    try {
-      const workbook = new ExcelJS.Workbook();
-      const sheet = workbook.addWorksheet('Phiếu chuyển');
-      sheet.addRow([
-        'Mã phiếu',
-        'Ngày chuyển',
-        'Ngày nhận',
-        'Chi nhánh gửi',
-        'Chi nhánh nhận',
-        'Trạng thái',
-        ...(isStoreOwner ? ['Tổng tiền'] : []),
-      ]);
-      filteredTransfers.forEach((transfer) =>
-        sheet.addRow([
-          transfer.transferCode,
-          transfer.transferDate,
-          transfer.status === 'Returned'
-            ? '(Hoàn trả kho nguồn)'
-            : transfer.receiveDate || '',
-          transfer.fromBranchName,
-          transfer.toBranchName,
-          getStatusDisplayLabel(transfer),
-          ...(isStoreOwner ? [transfer.totalAmount] : []),
-        ])
-      );
-      sheet.getRow(1).font = { bold: true };
-      sheet.columns.forEach((column) => {
-        column.width = 22;
-      });
-      const buffer = await workbook.xlsx.writeBuffer();
-      const url = URL.createObjectURL(
-        new Blob([buffer], {
-          type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        })
-      );
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = 'danh-sach-phieu-chuyen.xlsx';
-      link.click();
-      URL.revokeObjectURL(url);
-      showToast('Đã xuất danh sách phiếu chuyển ra Excel thành công.');
-    } catch {
-      showToast('Lỗi khi xuất tệp Excel.', 'warning');
-    } finally {
-      setIsExporting(false);
-    }
-  };
-
-  const renderStatus = (transfer: TransferOrder) => {
-    if (transfer.status === 'Returned') {
-      return (
-        <span
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '3px 10px',
-            borderRadius: 9999,
-            fontSize: 11.5,
-            fontWeight: 600,
-            backgroundColor: '#f5f3ff',
-            color: '#6d28d9',
-            border: '1px solid #ddd6fe',
-            whiteSpace: 'nowrap',
-          }}
-        >
-          Đã hoàn trả kho nguồn
-        </span>
-      );
-    }
-    if (transfer.status === 'Completed') {
-      if (transfer.hasDiscrepancy) {
-        return (
-          <span
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              padding: '3px 10px',
-              borderRadius: 9999,
-              fontSize: 11.5,
-              fontWeight: 600,
-              backgroundColor: '#fff7ed',
-              color: '#c2410c',
-              border: '1px solid #fed7aa',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            Hoàn tất có chênh lệch
-          </span>
-        );
-      }
-      return (
-        <span
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '3px 10px',
-            borderRadius: 9999,
-            fontSize: 11.5,
-            fontWeight: 600,
-            backgroundColor: '#f0fdf4',
-            color: '#15803d',
-            border: '1px solid #bbf7d0',
-            whiteSpace: 'nowrap',
-          }}
-        >
-          Hoàn tất
-        </span>
-      );
-    }
-
-    switch (transfer.status) {
-      case 'Pending':
-        return (
-          <span className="transfer-status transfer-status--pending">Chờ xuất kho</span>
-        );
-      case 'InTransit':
-        return (
-          <span
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              padding: '3px 10px',
-              borderRadius: 9999,
-              fontSize: 11.5,
-              fontWeight: 600,
-              backgroundColor: '#eff6ff',
-              color: '#1d4ed8',
-              border: '1px solid #bfdbfe',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            Đang chuyển
-          </span>
-        );
-      default:
-        return (
-          <span
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              padding: '3px 10px',
-              borderRadius: 9999,
-              fontSize: 11.5,
-              fontWeight: 600,
-              backgroundColor: '#fef2f2',
-              color: '#dc2626',
-              border: '1px solid #fecaca',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            Đã hủy
-          </span>
-        );
-    }
-  };
-
-  const tableColGroup = (
-    <colgroup>
-      <col style={{ width: 160 }} />
-      <col style={{ width: 145 }} />
-      <col style={{ width: 155 }} />
-      <col style={{ width: 200 }} />
-      <col style={{ width: 200 }} />
-      {isStoreOwner && <col style={{ width: 145 }} />}
-      <col style={{ width: 170 }} />
-    </colgroup>
-  );
-
-  const tableColumnCount = isStoreOwner ? 7 : 6;
 
   return (
     <div
@@ -532,43 +278,25 @@ export const TransferListPage: React.FC = () => {
         overflow: 'hidden',
       }}
     >
-      {/* Toast Notification */}
-      {toast && <AdminToast toast={toast} onClose={() => setToast(null)} />}
+      <AppToast toast={toast} onClose={() => setToast(null)} durationMs={3500} />
 
-      {/* ── 1. HEADER BAR ── */}
       <div className="so-list-header" style={{ minHeight: 44 }}>
         <div>
           <h1 className="so-list-title">
             <Truck size={22} color="var(--blue-primary, #0f766e)" />
             <span>Điều Chuyển Hàng Liên Chi Nhánh</span>
-            <span className="so-list-filter-badge">
-              {totalItems} phiếu
-            </span>
+            <span className="so-list-filter-badge">{totalItems} phiếu</span>
             {isLoading && (
-              <Loader2
-                size={16}
-                className="animate-spin"
-                style={{ color: 'var(--blue-primary, #0f766e)' }}
-              />
+              <Loader2 size={16} className="animate-spin" style={{ color: 'var(--blue-primary, #0f766e)' }} />
             )}
           </h1>
         </div>
 
         <div className="so-list-header-actions">
-          <button
-            type="button"
-            className="transfer-header-btn transfer-header-btn--secondary"
-            disabled={isExporting}
-            onClick={() => void exportExcel()}
-            title="Xuất danh sách phiếu chuyển ra tệp Excel"
-          >
-            {isExporting ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
-            <span>Xuất Excel</span>
-          </button>
           {isStoreOwner && (
             <button
               type="button"
-              className="transfer-header-btn transfer-header-btn--primary"
+              className="trf-btn trf-btn--primary"
               onClick={() => navigate(`${transferBasePath}/create`)}
               title="Tạo phiếu chuyển kho mới"
             >
@@ -579,384 +307,62 @@ export const TransferListPage: React.FC = () => {
         </div>
       </div>
 
-      {/* ── 2. FILTER CARD CSS GRID 4 CỘT x 2 DÒNG ── */}
-      <div className="so-list-filter" style={{ marginBottom: 8 }}>
-        {/* ROW 1 */}
-        <div className="so-filter-grid-4">
-          {/* Cột 1: Tìm kiếm */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-            <label className="so-list-filter-label" style={{ minWidth: 65 }}>
-              Tìm kiếm:
-            </label>
-            <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
-              <input
-                type="text"
-                className="so-list-filter-input"
-                style={{ width: '100%', paddingLeft: 28 }}
-                placeholder="Mã phiếu, ghi chú..."
-                value={searchInput}
-                onChange={(e) => setSearchInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    const nextSearch = searchInput.trim();
-                    if (nextSearch !== appliedSearch) {
-                      setPageIndex(1);
-                      setAppliedSearch(nextSearch);
-                    } else {
-                      loadTransfers();
-                    }
-                  }
-                }}
-              />
-              <Search
-                size={14}
-                style={{
-                  position: 'absolute',
-                  left: 8,
-                  top: '50%',
-                  transform: 'translateY(-50%)',
-                  color: '#94a3b8',
-                }}
-              />
-            </div>
-          </div>
+      <TransferListFilterBar
+        searchInput={searchInput}
+        fromBranchId={fromBranchId}
+        toBranchId={toBranchId}
+        statusDropdown={statusDropdown}
+        recvStatus={recvStatus}
+        timeRange={timeRange}
+        customDate={customDate}
+        dateField={dateField}
+        fromBranchOptions={fromBranchOptions}
+        toBranchOptions={toBranchOptions}
+        onSearchInputChange={setSearchInput}
+        onApplySearch={handleApplySearch}
+        onFromBranchChange={handleFromBranchChange}
+        onToBranchChange={handleToBranchChange}
+        onStatusDropdownChange={handleStatusDropdownChange}
+        onRecvStatusChange={handleRecvStatusChange}
+        onTimeRangeChange={handleTimeRangeChange}
+        onCustomDateChange={handleCustomDateChange}
+        onDateFieldChange={handleDateFieldChange}
+        onResetFilters={handleResetFilters}
+      />
 
-          {/* Cột 2: Kho gửi */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-            <label className="so-list-filter-label" style={{ minWidth: 60 }}>
-              Kho gửi:
-            </label>
-            <div className={`transfer-filter-select${fromBranchId ? ' transfer-filter-select--active' : ''}`}>
-              <SelectDropdown
-                ariaLabel="Lọc theo kho gửi"
-                value={fromBranchId}
-                options={fromBranchOptions}
-                onChange={setFromBranchId}
-                fullWidth
-              />
-            </div>
-          </div>
-
-          {/* Cột 3: Kho nhận */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-            <label className="so-list-filter-label" style={{ minWidth: 65 }}>
-              Kho nhận:
-            </label>
-            <div className={`transfer-filter-select${toBranchId ? ' transfer-filter-select--active' : ''}`}>
-              <SelectDropdown
-                ariaLabel="Lọc theo kho nhận"
-                value={toBranchId}
-                options={toBranchOptions}
-                onChange={setToBranchId}
-                fullWidth
-              />
-            </div>
-          </div>
-
-          {/* Cột 4: Trạng thái */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-            <label className="so-list-filter-label" style={{ minWidth: 68 }}>
-              Trạng thái:
-            </label>
-            <div className={`transfer-filter-select${statusDropdown !== 'ALL' ? ' transfer-filter-select--active' : ''}`}>
-              <SelectDropdown
-                ariaLabel="Lọc theo trạng thái phiếu chuyển"
-                value={statusDropdown}
-                options={TRANSFER_STATUS_OPTIONS}
-                onChange={handleStatusDropdownChange}
-                fullWidth
-              />
-            </div>
-          </div>
+      {loadError && (
+        <div role="alert" className="trf-error-banner" style={{ marginBottom: 8 }}>
+          <span>Không tải được danh sách điều chuyển: {loadError}</span>
+          <button type="button" className="trf-btn trf-btn--secondary trf-btn--sm" onClick={triggerReload}>
+            <RotateCcw size={13} /> Thử lại
+          </button>
         </div>
+      )}
 
-        {/* ROW 2 */}
-        <div className="so-filter-grid-4 so-filter-grid-row2">
-          {/* Cột 1: Tình trạng nhận hàng */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-            <label className="so-list-filter-label" style={{ minWidth: 65 }}>
-              Nhận hàng:
-            </label>
-            <div className={`transfer-filter-select${recvStatus !== 'all' ? ' transfer-filter-select--active' : ''}`}>
-              <SelectDropdown
-                ariaLabel="Lọc theo tình trạng nhận hàng"
-                value={recvStatus}
-                options={RECV_STATUS_OPTIONS}
-                onChange={(val) => setRecvStatus(val as 'all' | 'match' | 'mismatch')}
-                fullWidth
-              />
-            </div>
-          </div>
+      <TransferListTable
+        transfers={filteredTransfers}
+        isLoading={isLoading}
+        isStoreOwner={isStoreOwner}
+        userBranchId={userBranchId}
+        pageIndex={pageIndex}
+        pageSize={pageSize}
+        totalItems={totalItems}
+        onSelectTransfer={(t) => {
+          setSelectedTransfer(t);
+          setIsDetailModalOpen(true);
+        }}
+        onNavigateReceive={(id) => navigate(`${transferBasePath}/${id}/receive`)}
+        onPageChange={(page) => {
+          setIsLoading(true);
+          setPageIndex(page);
+        }}
+        onPageSizeChange={(size) => {
+          setIsLoading(true);
+          setPageSize(size);
+          setPageIndex(1);
+        }}
+      />
 
-          {/* Cột 2: Thời gian */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-            <label className="so-list-filter-label" style={{ minWidth: 60 }}>
-              Thời gian:
-            </label>
-            <div
-              className={`transfer-filter-select${timeRange !== 'all' ? ' transfer-filter-select--active' : ''}`}
-              style={timeRange === 'custom' ? { flex: '0 0 112px' } : undefined}
-            >
-              <SelectDropdown
-                ariaLabel="Lọc theo khoảng thời gian"
-                value={timeRange}
-                options={TIME_RANGE_OPTIONS}
-                onChange={(val) => setTimeRange(val as 'all' | 'this_month' | 'custom')}
-                fullWidth
-              />
-            </div>
-            {timeRange === 'custom' && (
-              <input
-                type="date"
-                className="so-list-filter-input"
-                style={{ flex: 1, minWidth: 105 }}
-                value={customDate}
-                onChange={(e) => setCustomDate(e.target.value)}
-              />
-            )}
-          </div>
-
-          {/* Cột 3: Lọc theo */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-            <label className="so-list-filter-label" style={{ minWidth: 60 }}>
-              Lọc theo:
-            </label>
-            <div className="transfer-filter-select">
-              <SelectDropdown
-                ariaLabel="Lọc theo loại ngày"
-                value={dateField}
-                options={DATE_FIELD_OPTIONS}
-                onChange={(val) => setDateField(val as 'transfer' | 'receive')}
-                fullWidth
-              />
-            </div>
-          </div>
-
-          {/* Cột 4: Nút Tìm kiếm & Đặt lại (icon-only) */}
-          <div
-            className="so-list-filter-actions"
-            style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', width: '100%' }}
-          >
-            <button
-              type="button"
-              className="so-list-filter-search transfer-filter-icon-btn"
-              onClick={() => {
-                const nextSearch = searchInput.trim();
-                if (nextSearch !== appliedSearch) {
-                  setPageIndex(1);
-                  setAppliedSearch(nextSearch);
-                } else {
-                  loadTransfers();
-                }
-              }}
-              aria-label="Tìm kiếm"
-              title="Tìm kiếm theo tiêu chí đã chọn"
-            >
-              <Search size={15} />
-            </button>
-            <button
-              type="button"
-              className="so-list-filter-reset transfer-filter-icon-btn"
-              onClick={handleResetFilters}
-              aria-label="Đặt lại"
-              title="Xóa bộ lọc về mặc định"
-            >
-              <RotateCcw size={14} />
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* ── 3. TABLE CARD VỚI FIXED HEADER & SCROLLABLE BODY ── */}
-      <div className="so-list-table-card">
-        {/* Fixed Head */}
-        <div
-          ref={headerRef}
-          className="so-list-table-head"
-          style={{ paddingRight: hasScrollY ? 6 : 0 }}
-        >
-          <table className="so-list-table" style={{ minWidth: 1050, tableLayout: 'fixed' }}>
-            {tableColGroup}
-            <thead>
-              <tr>
-                <th className="so-list-th">Mã Chuyển Hàng</th>
-                <th className="so-list-th">Ngày Chuyển</th>
-                <th className="so-list-th">Ngày Nhận</th>
-                <th className="so-list-th">Kho Gửi</th>
-                <th className="so-list-th">Kho Nhận</th>
-                {isStoreOwner && (
-                  <th className="so-list-th" style={{ textAlign: 'right' }}>
-                    Giá Trị Chuyển
-                  </th>
-                )}
-                <th className="so-list-th" style={{ textAlign: 'center' }}>
-                  Trạng Thái
-                </th>
-              </tr>
-            </thead>
-          </table>
-        </div>
-
-        {/* Scrollable Body */}
-        <div
-          ref={bodyRef}
-          className="so-list-table-body supplier-table-scroll-container"
-          onScroll={handleBodyScroll}
-        >
-          <table className="so-list-table" style={{ minWidth: 1050, tableLayout: 'fixed' }}>
-            {tableColGroup}
-            <tbody>
-              {filteredTransfers.map((t) => {
-                const isReceiving = t.status === 'InTransit';
-                const isReturned = t.status === 'Returned';
-
-                return (
-                  <tr
-                    key={t.id}
-                    className="so-list-row"
-                    onClick={() => {
-                      setSelectedTransfer(t);
-                      setIsDetailModalOpen(true);
-                    }}
-                    style={{ cursor: 'pointer' }}
-                  >
-                    {/* Mã phiếu */}
-                    <td className="so-list-td">
-                      <span className="so-list-code">{t.transferCode}</span>
-                    </td>
-
-                    {/* Ngày chuyển */}
-                    <td className="so-list-td" style={{ fontSize: 12.5, color: '#475569' }}>
-                      {t.transferDate}
-                    </td>
-
-                    {/* Ngày nhận / Nhận hàng button */}
-                    <td className="so-list-td" style={{ fontSize: 12.5, color: '#475569' }}>
-                      {isReturned ? (
-                        <span style={{ fontStyle: 'italic', color: '#6d28d9' }}>(Hoàn trả kho nguồn)</span>
-                      ) : t.receiveDate ? (
-                        t.receiveDate
-                      ) : isReceiving ? (
-                        isStoreOwner || user?.branchId === t.toBranchId ? (
-                          <button
-                            type="button"
-                            className="so-list-action-btn so-list-action-btn--success"
-                            style={{
-                              height: 26,
-                              padding: '0 8px',
-                              fontSize: 11.5,
-                            }}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              navigate(`${transferBasePath}/${t.id}/receive`);
-                            }}
-                          >
-                            <CheckCircle size={12} />
-                            <span>Nhận hàng</span>
-                          </button>
-                        ) : (
-                          <span style={{ fontStyle: 'italic', color: '#0284c7' }}>(Đang vận chuyển)</span>
-                        )
-                      ) : t.status === 'Pending' ? (
-                        <span style={{ fontStyle: 'italic', color: '#d97706' }}>(Chờ xuất kho)</span>
-                      ) : (
-                        <span style={{ fontStyle: 'italic', color: '#dc2626' }}>(Đã hủy)</span>
-                      )}
-                    </td>
-
-                    {/* Kho gửi */}
-                    <td
-                      className="so-list-td"
-                      style={{ fontWeight: 600, color: '#1e293b', whiteSpace: 'normal', lineHeight: 1.35 }}
-                      title={t.fromBranchName}
-                    >
-                      {t.fromBranchName}
-                    </td>
-
-                    {/* Kho nhận */}
-                    <td
-                      className="so-list-td"
-                      style={{ fontWeight: 600, color: '#1e293b', whiteSpace: 'normal', lineHeight: 1.35 }}
-                      title={t.toBranchName}
-                    >
-                      {t.toBranchName}
-                    </td>
-
-                    {/* Giá trị chuyển */}
-                    {isStoreOwner && (
-                      <td
-                        className="so-list-td"
-                        style={{
-                          textAlign: 'right',
-                          fontWeight: 700,
-                          color: isReturned ? '#94a3b8' : '#0f172a',
-                          textDecoration: isReturned ? 'line-through' : 'none',
-                          fontVariantNumeric: 'tabular-nums',
-                        }}
-                      >
-                        {t.totalAmount.toLocaleString('vi-VN')} đ
-                      </td>
-                    )}
-
-                    {/* Trạng thái */}
-                    <td className="so-list-td" style={{ textAlign: 'center' }}>
-                      {renderStatus(t)}
-                    </td>
-                  </tr>
-                );
-              })}
-
-              {isLoading && (
-                <tr>
-                  <td colSpan={tableColumnCount} style={{ padding: 28, textAlign: 'center' }}>
-                    <Loader2
-                      size={24}
-                      className="animate-spin"
-                      style={{ margin: '0 auto 8px', color: '#0F766E' }}
-                    />
-                    <div style={{ color: '#64748b', fontSize: 13, fontWeight: 500 }}>
-                      Đang tải danh sách phiếu chuyển...
-                    </div>
-                  </td>
-                </tr>
-              )}
-
-              {!isLoading && filteredTransfers.length === 0 && (
-                <tr>
-                  <td
-                    colSpan={tableColumnCount}
-                    style={{ padding: '40px 20px', textAlign: 'center', color: '#94a3b8' }}
-                  >
-                    <FileText size={40} style={{ margin: '0 auto 10px auto', opacity: 0.5 }} />
-                    <div style={{ fontSize: 15, fontWeight: 600, color: '#334155' }}>
-                      Không tìm thấy phiếu chuyển hàng nào
-                    </div>
-                    <div style={{ fontSize: 13, marginTop: 4, color: '#64748b' }}>
-                      Vui lòng kiểm tra lại điều kiện lọc hoặc tạo phiếu chuyển mới.
-                    </div>
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {/* ── 4. FOOTER PHÂN TRANG ── */}
-        <TablePagination
-          currentPage={pageIndex}
-          pageSize={pageSize}
-          totalItems={totalItems}
-          pageSizeOptions={[10, 15, 20, 50]}
-          onPageChange={(page) => setPageIndex(page)}
-          onPageSizeChange={(size) => {
-            setPageSize(size);
-            setPageIndex(1);
-          }}
-          itemLabel="phiếu chuyển"
-        />
-      </div>
-
-      {/* Modal Pop-up Chi tiết phiếu chuyển hàng */}
       <TransferDetailModal
         isOpen={isDetailModalOpen}
         transfer={selectedTransfer}

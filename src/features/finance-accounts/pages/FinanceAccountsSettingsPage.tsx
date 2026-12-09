@@ -61,6 +61,7 @@ export function FinanceAccountsSettingsPage() {
     createInitialAccountForm('Bank', null)
   );
   const [saving, setSaving] = useState(false);
+  const [ensuringBranchId, setEnsuringBranchId] = useState<string | null>(null);
 
   useEffect(() => {
     return () => {
@@ -141,7 +142,11 @@ export function FinanceAccountsSettingsPage() {
           activeTills: tills.filter((x) => x.isActive),
         };
       })
-      .filter((x) => x.items.length > 0);
+      .filter((x) => {
+        const branchStatus = (x.branch as BranchItemResponse).status;
+        const isActiveBranch = !branchStatus || branchStatus.toLowerCase() === 'active';
+        return x.items.length > 0 || isActiveBranch;
+      });
 
     const sharedDrawers = drawers
       .filter((x) => !x.branchId || !knownBranchIds.has(x.branchId))
@@ -348,6 +353,32 @@ export function FinanceAccountsSettingsPage() {
     }
   };
 
+  /** Khởi tạo bù Két sắt và Két quầy mặc định cho chi nhánh còn thiếu két. */
+  const handleEnsureBranchFunds = async (branchId: string, branchName: string) => {
+    setEnsuringBranchId(branchId);
+    try {
+      const result = await financeAccountsApi.ensureBranchFunds(branchId);
+      await load();
+      notify(
+        result.createdCount > 0
+          ? `Đã khởi tạo ${result.createdCount} két mặc định cho chi nhánh "${branchName}".`
+          : `Chi nhánh "${branchName}" đã có đủ Két sắt và Két quầy đang hoạt động.`
+      );
+    } catch (caught) {
+      notify(extractApiErrorMessage(caught, 'Không thể khởi tạo két mặc định cho chi nhánh.'), 'error');
+    } finally {
+      setEnsuringBranchId(null);
+    }
+  };
+
+  /** Mở Sổ quỹ và tự động lọc sẵn đúng chi nhánh của két sắt vừa bấm. */
+  const handleNavigateCashbook = (branchId?: string | null) => {
+    const targetUrl = branchId
+      ? `/store-owner/cashbook?branchId=${encodeURIComponent(branchId)}`
+      : '/store-owner/cashbook';
+    navigate(targetUrl);
+  };
+
   const renderMainContent = () => {
     if (loading) {
       return (
@@ -380,7 +411,9 @@ export function FinanceAccountsSettingsPage() {
         onOpenEdit={openEdit}
         onRequestDelete={setDeletingItem}
         onToggleStatus={(item) => void handleToggleStatus(item)}
-        onNavigateCashbook={() => navigate('/cashbook')}
+        ensuringBranchId={ensuringBranchId}
+        onEnsureBranchFunds={(branchId, branchName) => void handleEnsureBranchFunds(branchId, branchName)}
+        onNavigateCashbook={handleNavigateCashbook}
       />
     );
   };

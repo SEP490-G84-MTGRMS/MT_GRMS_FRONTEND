@@ -9,7 +9,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import type { TransferOrder, TransferItem } from '../types';
-import { AdminToast, type ToastState } from '../../admin/components';
+import { AppToast, type ToastState } from '../../../components/common';
 import { getTransferErrorMessage, transferService } from '../services/transferService';
 import { formatDateTimeVN } from '../utils/transferDate';
 import { useAuthStore } from '../../../stores/useAuthStore';
@@ -23,7 +23,7 @@ export const ReceiveTransferPage: React.FC = () => {
 
   const receiver = useAuthStore((state) => state.user?.fullName || state.user?.email);
   const [loadAttempt, setLoadAttempt] = useState(0);
-  const [loadState, setLoadState] = useState<'loading' | 'ready' | 'missing' | 'error'>('loading');
+  const [loadState, setLoadState] = useState<'loading' | 'ready' | 'missing' | 'error'>(id ? 'loading' : 'missing');
   const [transfer, setTransfer] = useState<TransferOrder | null>(null);
   const [items, setItems] = useState<TransferItem[]>([]);
   const [isSaving, setIsSaving] = useState(false);
@@ -43,13 +43,9 @@ export const ReceiveTransferPage: React.FC = () => {
   };
 
   useEffect(() => {
-    if (!id) {
-      setLoadState('missing');
-      return;
-    }
+    if (!id) return;
 
     let disposed = false;
-    setLoadState('loading');
     transferService.get(id).then((result) => {
       if (disposed) return;
       setTransfer(result);
@@ -63,21 +59,34 @@ export const ReceiveTransferPage: React.FC = () => {
     return () => { disposed = true; };
   }, [id, loadAttempt]);
 
-  if (loadState === 'loading' || (loadState === 'ready' && id !== transfer?.id)) {
+  const effectiveLoadState = id ? loadState : 'missing';
+
+  if (effectiveLoadState === 'loading' || (effectiveLoadState === 'ready' && id !== transfer?.id)) {
     return <div className="transfer-container" role="status"><Loader2 className="animate-spin" /> Đang tải phiếu chuyển…</div>;
   }
 
-  if (loadState !== 'ready' || !transfer || transfer.status !== 'InTransit') {
-    const message = loadState === 'missing' ? 'Không tìm thấy phiếu chuyển.'
-      : loadState === 'error' ? 'Không tải được phiếu chuyển.'
+  if (effectiveLoadState !== 'ready' || !transfer || transfer.status !== 'InTransit') {
+    const message = effectiveLoadState === 'missing' ? 'Không tìm thấy phiếu chuyển.'
+      : effectiveLoadState === 'error' ? 'Không tải được phiếu chuyển.'
       : 'Phiếu này không ở trạng thái đang chuyển.';
     return (
       <div className="transfer-container">
         <p role="alert">{message}</p>
-        <button type="button" className="btn-secondary-white" onClick={() => navigate(transferBasePath)}>Quay lại</button>
-        {loadState === 'error' && (
-          <button type="button" className="btn-primary-teal" onClick={() => setLoadAttempt((attempt) => attempt + 1)}>Thử lại</button>
-        )}
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button type="button" className="trf-btn trf-btn--secondary" onClick={() => navigate(transferBasePath)}>Quay lại</button>
+          {effectiveLoadState === 'error' && (
+            <button
+              type="button"
+              className="trf-btn trf-btn--primary"
+              onClick={() => {
+                setLoadState('loading');
+                setLoadAttempt((attempt) => attempt + 1);
+              }}
+            >
+              Thử lại
+            </button>
+          )}
+        </div>
       </div>
     );
   }
@@ -151,21 +160,18 @@ export const ReceiveTransferPage: React.FC = () => {
 
   return (
     <div className="transfer-container">
-      {toast && <AdminToast toast={toast} onClose={() => setToast(null)} />}
+      <AppToast toast={toast} onClose={() => setToast(null)} />
 
-      {/* Top Header Toolbar (Khớp Ảnh 3: Receive transfer) */}
+      {/* Top Header Toolbar */}
       <div
+        className="trf-card"
         style={{
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
-          background: '#ffffff',
-          padding: '16px 24px',
-          borderRadius: 24,
-          border: '1px solid #edf2f9',
-          boxShadow: '0 4px 16px rgba(15, 118, 110, 0.05)',
+          padding: '12px 16px',
           flexWrap: 'wrap',
-          gap: 16,
+          gap: 12,
         }}
       >
         {/* Trái: Link quay lại + Ô tìm kiếm */}
@@ -194,13 +200,13 @@ export const ReceiveTransferPage: React.FC = () => {
             <input
               type="text"
               className="filter-input"
-              style={{ paddingLeft: 36, borderRadius: 9999 }}
+              style={{ paddingLeft: 34, borderRadius: 6, height: 34 }}
               aria-label="Tìm hàng hóa"
               placeholder="Tìm theo mã hoặc tên hàng"
               value={searchKw}
               onChange={(e) => setSearchKw(e.target.value)}
             />
-            <Search size={15} style={{ position: 'absolute', left: 12, top: 11, color: '#94a3b8' }} />
+            <Search size={14} style={{ position: 'absolute', left: 10, top: 10, color: '#94a3b8' }} />
           </div>
         </div>
 
@@ -229,15 +235,12 @@ export const ReceiveTransferPage: React.FC = () => {
       <div className="transfer-receive-layout">
         {/* CỘT TRÁI: Bảng nhận hàng */}
         <div
+          className="trf-card"
           style={{
-            background: '#ffffff',
-            borderRadius: 24,
-            border: '1px solid #edf2f9',
-            boxShadow: '0 4px 16px rgba(15, 118, 110, 0.05)',
-            padding: 24,
+            padding: 18,
             display: 'flex',
             flexDirection: 'column',
-            gap: 16,
+            gap: 14,
           }}
         >
           {/* Tabs phân loại tình trạng */}
@@ -316,7 +319,7 @@ export const ReceiveTransferPage: React.FC = () => {
           </div>
 
           {/* Table */}
-          <div style={{ overflowX: 'auto', border: '1px solid #e2e8f0', borderRadius: 16 }}>
+          <div style={{ overflowX: 'auto', border: '1px solid #e2e8f0', borderRadius: 8 }}>
             <table className="transfer-table">
               <thead>
                 <tr>
@@ -422,39 +425,16 @@ export const ReceiveTransferPage: React.FC = () => {
               </tbody>
             </table>
           </div>
-
-          {/* Khung Hướng dẫn xác nhận nhận hàng */}
-          <div
-            style={{
-              padding: 16,
-              backgroundColor: '#f8fafc',
-              borderRadius: 16,
-              border: '1px solid #e2e8f0',
-              fontSize: 12.5,
-              color: '#475569',
-              lineHeight: 1.6,
-            }}
-          >
-            <div style={{ fontWeight: 700, color: '#1e293b', marginBottom: 4 }}>
-              Hướng dẫn xác nhận nhận hàng
-            </div>
-            <div>&bull; <b>SL nhận đạt:</b> Hệ thống mặc định điền đủ số lượng chuyển. Hãy kiểm đếm và sửa lại số lượng thực tế đạt chuẩn nhập kho.</div>
-            <div>&bull; <b>Chênh lệch (hỏng / thiếu):</b> Tự động tính bằng SL chuyển trừ SL nhận đạt và bắt buộc nhập lý do.</div>
-            <div>&bull; <b>Cập nhật kho tự động:</b> Hàng đạt tăng tồn kho chi nhánh đích, tự nhân bản sản phẩm nếu đích chưa có và tính lại giá vốn bình quân (WAC).</div>
-          </div>
         </div>
 
         {/* CỘT PHẢI: Thông tin phiếu & Ghi chú nhận */}
         <div
+          className="trf-card"
           style={{
-            background: '#ffffff',
-            borderRadius: 24,
-            border: '1px solid #edf2f9',
-            boxShadow: '0 4px 16px rgba(15, 118, 110, 0.05)',
-            padding: 24,
+            padding: 18,
             display: 'flex',
             flexDirection: 'column',
-            gap: 14,
+            gap: 12,
             fontSize: 13,
           }}
         >
@@ -508,7 +488,7 @@ export const ReceiveTransferPage: React.FC = () => {
               style={{
                 width: '100%',
                 minHeight: 70,
-                borderRadius: 12,
+                borderRadius: 6,
                 resize: 'vertical',
                 boxSizing: 'border-box',
               }}
@@ -521,10 +501,10 @@ export const ReceiveTransferPage: React.FC = () => {
           <div className="transfer-receive-actions">
             <button
               type="button"
-              className="btn-primary-teal"
+              className="trf-btn trf-btn--primary"
               onClick={handleConfirm}
               disabled={isSaving}
-              style={{ flex: 1, justifyContent: 'center' }}
+              style={{ flex: 1 }}
             >
               <Check size={15} /> {isSaving ? 'Đang xác nhận…' : 'Nhận hàng'}
             </button>

@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 
+export const MAX_SAFE_MONEY_AMOUNT = 9_999_999_999_999;
+
 export interface MoneyInputProps {
   id?: string;
   value: number;
@@ -18,8 +20,13 @@ export interface MoneyInputProps {
  * Convert integer money number to Vietnamese words
  */
 export function numberToVietnameseWords(num: number): string {
-  if (!num || isNaN(num) || num === 0) return 'Không đồng';
+  if (!num || !Number.isFinite(num) || num === 0) return 'Không đồng';
   if (num < 0) return 'Số tiền âm';
+
+  const floored = Math.floor(num);
+  if (!Number.isSafeInteger(floored) || floored > MAX_SAFE_MONEY_AMOUNT) {
+    return 'Số tiền vượt quá giới hạn cho phép';
+  }
 
   const units = ['', 'nghìn', 'triệu', 'tỷ', 'nghìn tỷ', 'triệu tỷ'];
   const digits = ['không', 'một', 'hai', 'ba', 'bốn', 'năm', 'sáu', 'bảy', 'tám', 'chín'];
@@ -55,7 +62,7 @@ export function numberToVietnameseWords(num: number): string {
   }
 
   const groups: number[] = [];
-  let temp = Math.floor(num);
+  let temp = floored;
   while (temp > 0) {
     groups.push(temp % 1000);
     temp = Math.floor(temp / 1000);
@@ -66,7 +73,8 @@ export function numberToVietnameseWords(num: number): string {
     const grp = groups[i];
     if (grp > 0) {
       const read = readGroupThree(grp, i === groups.length - 1);
-      result += `${read} ${units[i]} `;
+      const unit = units[i] ?? '';
+      result += unit ? `${read} ${unit} ` : `${read} `;
     }
   }
 
@@ -87,6 +95,9 @@ export const MoneyInput: React.FC<MoneyInputProps> = ({
   showWords = true,
   error,
 }) => {
+  const effectiveMax = max !== undefined ? Math.min(max, MAX_SAFE_MONEY_AMOUNT) : MAX_SAFE_MONEY_AMOUNT;
+  const [hitCeiling, setHitCeiling] = useState(false);
+
   const [displayValue, setDisplayValue] = useState<string>(
     value ? value.toLocaleString('vi-VN') : ''
   );
@@ -97,12 +108,25 @@ export const MoneyInput: React.FC<MoneyInputProps> = ({
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const raw = e.target.value.replace(/[^0-9]/g, '');
-    let num = parseInt(raw, 10);
-    if (isNaN(num)) num = 0;
-
-    if (max !== undefined && num > max) {
-      num = max;
+    if (!raw) {
+      setHitCeiling(false);
+      onChange(min > 0 ? min : 0);
+      setDisplayValue('');
+      return;
     }
+
+    // Chặn tràn số nguyên an toàn JS & cột decimal(18,2) trước khi parse
+    const isTooLong = raw.length > 15;
+    let num = isTooLong ? effectiveMax : parseInt(raw, 10);
+    if (!Number.isFinite(num) || isNaN(num)) num = 0;
+
+    if (num > effectiveMax) {
+      num = effectiveMax;
+      setHitCeiling(true);
+    } else {
+      setHitCeiling(isTooLong);
+    }
+
     if (min !== undefined && num < min) {
       num = min;
     }
@@ -112,6 +136,7 @@ export const MoneyInput: React.FC<MoneyInputProps> = ({
   };
 
   const isExceededMax = max !== undefined && value >= max;
+  const isExceededCeiling = max === undefined && hitCeiling && value >= MAX_SAFE_MONEY_AMOUNT;
 
   return (
     <div className={`money-input-wrapper ${className}`} style={{ width: '100%' }}>
@@ -199,6 +224,19 @@ export const MoneyInput: React.FC<MoneyInputProps> = ({
           }}
         >
           Đã đạt mức tối đa ({max?.toLocaleString('vi-VN')} đ) để bảo đảm không âm công nợ.
+        </div>
+      )}
+
+      {isExceededCeiling && (
+        <div
+          style={{
+            marginTop: '4px',
+            fontSize: '12px',
+            color: '#B45309',
+            fontWeight: 600,
+          }}
+        >
+          Số tiền tối đa cho phép là {MAX_SAFE_MONEY_AMOUNT.toLocaleString('vi-VN')} đ.
         </div>
       )}
 
