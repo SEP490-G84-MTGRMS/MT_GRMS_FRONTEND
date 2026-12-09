@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronDown, ChevronRight } from 'lucide-react';
+import { AlertCircle, ChevronDown, ChevronRight } from 'lucide-react';
 import type { StoreOwnerDashboardData } from '../api/dashboardApi';
 import { formatDashboardVnd } from '../utils/dashboardFormatters';
 
@@ -7,8 +7,15 @@ interface DashboardPnlCardProps {
   finance: StoreOwnerDashboardData['finance'];
 }
 
-const formatDeduction = (value: number) =>
-  value > 0 ? `−${formatDashboardVnd(value)}` : formatDashboardVnd(0);
+const formatDeduction = (value: number) => {
+  if (value > 0) {
+    return `−${formatDashboardVnd(value)}`;
+  }
+  if (value < 0) {
+    return `+${formatDashboardVnd(Math.abs(value))}`;
+  }
+  return formatDashboardVnd(0);
+};
 
 /**
  * Compact KiotViet-style 8-line P&L statement integrated directly into the Store Owner Dashboard.
@@ -119,14 +126,17 @@ export function DashboardPnlCard({ finance }: DashboardPnlCardProps) {
           </tr>
 
           <tr className={`owner-dash-pnl-total${finance.netProfit < 0 ? ' is-negative' : ''}`}>
-            <td>(8) Lợi nhuận thuần</td>
+            <td>(8) Lợi nhuận thuần (trước thuế HKD)</td>
             <td className="num">{formatDashboardVnd(finance.netProfit)}</td>
           </tr>
         </tbody>
       </table>
 
       {finance.cogsWarningNotice && (
-        <p className="owner-dash-note">{finance.cogsWarningNotice}</p>
+        <div className="owner-dash-note" role="status">
+          <AlertCircle size={15} aria-hidden="true" />
+          <span>{finance.cogsWarningNotice}</span>
+        </div>
       )}
     </section>
   );

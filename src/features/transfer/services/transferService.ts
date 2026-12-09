@@ -1,5 +1,5 @@
 import { httpClient } from '../../../api/httpClient';
-import type { BatchItem, TransferItem, TransferOrder } from '../types';
+import type { BatchItem, ProductUnitOption, TransferItem, TransferOrder } from '../types';
 import { formatDateTimeVN, isBatchExpired } from '../utils/transferDate';
 
 type ApiEnvelope<T> = { data?: T; Data?: T };
@@ -166,7 +166,7 @@ export const transferService = {
   },
 
   /** Loads active products belonging to a source branch. */
-  async products(branchId: string) {
+  async products(branchId: string): Promise<TransferItem[]> {
     const response = await httpClient.get<ApiEnvelope<ApiPage<Record<string, unknown>>>>(`/branches/${branchId}/products`, {
       params: { PageIndex: 1, PageSize: 500, Status: 'Active' },
     });
@@ -181,6 +181,25 @@ export const transferService = {
         const unit = String(product.stockUnit ?? product.baseUnit ?? product.unit ?? product.unitName ?? 'Cái');
         const price = Number(product.costPrice ?? product.averageCost ?? product.landedCostPerUnit ?? product.unitPrice ?? 0);
         const batches = Array.isArray(product.batches) ? (product.batches as Array<Record<string, unknown>>) : [];
+        const rawUnitPrices = Array.isArray(product.unitPrices)
+          ? (product.unitPrices as Array<Record<string, unknown>>)
+          : Array.isArray(product.units)
+            ? (product.units as Array<Record<string, unknown>>)
+            : [];
+        const unitsMap = new Map<string, ProductUnitOption>();
+        unitsMap.set(unit.toLowerCase(), { unitName: unit, conversionRate: 1, isBaseUnit: true });
+        for (const u of rawUnitPrices) {
+          const uName = String(u.unitName ?? u.name ?? '').trim();
+          const conv = Number(u.conversionRate ?? 1);
+          if (!uName || !Number.isFinite(conv) || conv <= 0) continue;
+          const isBase = Boolean(u.isBaseUnit) || uName.toLowerCase() === unit.toLowerCase();
+          unitsMap.set(uName.toLowerCase(), {
+            unitName: uName,
+            conversionRate: isBase ? 1 : conv,
+            isBaseUnit: isBase,
+          });
+        }
+        const units = Array.from(unitsMap.values()).sort((a, b) => (a.isBaseUnit === b.isBaseUnit ? a.conversionRate - b.conversionRate : a.isBaseUnit ? -1 : 1));
         const sellRawByWeight = product.sellRawByWeight !== undefined ? Boolean(product.sellRawByWeight) : true;
         return {
           id,
@@ -189,6 +208,9 @@ export const transferService = {
           productCode: code,
           productName: name,
           unitName: unit,
+          baseUnitName: unit,
+          conversionRate: 1,
+          units,
           onHandSender: stock,
           onHandReceiver: 0,
           sentQty: 1,

@@ -264,14 +264,13 @@ describe('Wave0TaxAuditProbe (Red tests for Tax, E-Invoice & Cache Invalidation)
         onMarkSubmitted={vi.fn()}
         onRequestDelete={vi.fn()}
         onExportJson={vi.fn().mockResolvedValue(undefined)}
-        onExportExcel={vi.fn().mockResolvedValue(undefined)}
       />,
     );
 
     const warningBanner = screen.getByRole('alert');
     expect(warningBanner).toBeInTheDocument();
     expect(warningBanner.textContent).toContain('4');
-    expect(screen.getByRole('button', { name: /Xuất Excel bảng kê/i })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /Xuất Excel bảng kê/i })).toBeNull();
     expect(screen.getByRole('button', { name: /Xuất gói Json/i })).toBeDisabled();
   });
 

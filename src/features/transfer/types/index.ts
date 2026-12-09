@@ -19,6 +19,12 @@ export interface BatchItem {
   isExpired?: boolean;
 }
 
+export interface ProductUnitOption {
+  unitName: string;
+  conversionRate: number;
+  isBaseUnit: boolean;
+}
+
 export interface TransferItem {
   id: string;
   sourceBranchStockId: string;
@@ -27,6 +33,9 @@ export interface TransferItem {
   productCode: string;
   productName: string;
   unitName: string;
+  baseUnitName?: string;
+  conversionRate?: number;
+  units?: ProductUnitOption[];
   onHandSender: number;
   onHandReceiver: number;
   sentQty: number;
@@ -65,16 +74,4 @@ export interface TransferOrder {
   totalAmount: number;
   note?: string;
   items: TransferItem[];
-}
-
-export interface TransferFilterState {
-  searchCode: string;
-  fromBranchId: string;
-  toBranchId: string;
-  statusList: TransferStatus[];
-  filterTransferDate: boolean;
-  filterReceiveDate: boolean;
-  timeRange: 'all' | 'this_month' | 'custom';
-  customDate?: string;
-  recvStatus: 'all' | 'match' | 'mismatch';
 }

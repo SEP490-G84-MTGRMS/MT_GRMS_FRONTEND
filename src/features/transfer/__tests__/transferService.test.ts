@@ -214,6 +214,11 @@ describe('transferService', () => {
       expect(products).toHaveLength(1);
       expect(products[0].unitPrice).toBe(18500);
       expect(products[0].sellRawByWeight).toBe(false);
+      expect(products[0].baseUnitName).toBe('Gói');
+      expect(products[0].conversionRate).toBe(1);
+      expect(products[0].units).toEqual([
+        { unitName: 'Gói', conversionRate: 1, isBaseUnit: true },
+      ]);
       expect(products[0].batches?.[0]).toEqual({
         id: 'bs-01',
         branchStockId: 'bs-01',
@@ -224,6 +229,40 @@ describe('transferService', () => {
         sellRawByWeight: false,
         isExpired: false,
       });
+    });
+
+    it('maps product unitPrices into sorted conversion units with base unit first', async () => {
+      vi.mocked(httpClient.get).mockResolvedValueOnce({
+        data: {
+          data: {
+            items: [
+              {
+                productId: 'prod-202',
+                sku: 'SKU202',
+                name: 'Bia Tiger',
+                baseUnit: 'Lon',
+                currentStock: 120,
+                costPrice: 15000,
+                hasBatches: false,
+                unitPrices: [
+                  { unitId: 'u-thung', unitName: 'Thùng', conversionRate: 24, isBaseUnit: false },
+                  { unitId: 'u-lon', unitName: 'Lon', conversionRate: 1, isBaseUnit: true },
+                  { unitId: 'u-loc', unitName: 'Lốc', conversionRate: 6, isBaseUnit: false },
+                ],
+              },
+            ],
+          },
+        },
+      });
+
+      const products = await transferService.products('branch-1');
+      expect(products).toHaveLength(1);
+      expect(products[0].baseUnitName).toBe('Lon');
+      expect(products[0].units).toEqual([
+        { unitName: 'Lon', conversionRate: 1, isBaseUnit: true },
+        { unitName: 'Lốc', conversionRate: 6, isBaseUnit: false },
+        { unitName: 'Thùng', conversionRate: 24, isBaseUnit: false },
+      ]);
     });
 
     it('calls GET /transfers/stock-batches and maps branchStockId', async () => {

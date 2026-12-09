@@ -12,19 +12,14 @@ export const TransferDetailPage: React.FC = () => {
   const transferBasePath = window.location.pathname.startsWith('/employee') ? '/employee/transfers' : '/store-owner/transfers';
 
   const [transfer, setTransfer] = useState<TransferOrder | null>(null);
-  const [loadState, setLoadState] = useState<'loading' | 'ready' | 'missing' | 'error'>('loading');
+  const [loadState, setLoadState] = useState<'loading' | 'ready' | 'missing' | 'error'>(id ? 'loading' : 'missing');
   const [errorMessage, setErrorMessage] = useState<string>('');
   const [loadAttempt, setLoadAttempt] = useState(0);
 
   useEffect(() => {
-    if (!id) {
-      setLoadState('missing');
-      return;
-    }
+    if (!id) return;
 
     let disposed = false;
-    setLoadState('loading');
-    setErrorMessage('');
     transferService
       .get(id)
       .then((result) => {
@@ -48,7 +43,9 @@ export const TransferDetailPage: React.FC = () => {
     };
   }, [id, loadAttempt]);
 
-  if (loadState === 'loading') {
+  const effectiveLoadState = id ? loadState : 'missing';
+
+  if (effectiveLoadState === 'loading') {
     return (
       <div className="transfer-container" role="status" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 32 }}>
         <Loader2 size={20} className="animate-spin" style={{ color: '#0F766E' }} />
@@ -57,20 +54,17 @@ export const TransferDetailPage: React.FC = () => {
     );
   }
 
-  if (loadState !== 'ready' || !transfer) {
-    const title = loadState === 'missing'
+  if (effectiveLoadState !== 'ready' || !transfer) {
+    const title = effectiveLoadState === 'missing'
       ? 'Không tìm thấy phiếu điều chuyển.'
       : errorMessage || 'Không thể tải thông tin phiếu điều chuyển.';
 
     return (
       <div
-        className="transfer-container"
+        className="transfer-container trf-card"
         style={{
           maxWidth: 520,
           margin: '48px auto',
-          background: '#ffffff',
-          borderRadius: 20,
-          border: '1px solid #e2e8f0',
           padding: 28,
           textAlign: 'center',
           display: 'flex',
@@ -79,23 +73,27 @@ export const TransferDetailPage: React.FC = () => {
           gap: 14,
         }}
       >
-        <AlertTriangle size={36} color={loadState === 'missing' ? '#d97706' : '#dc2626'} />
+        <AlertTriangle size={36} color={effectiveLoadState === 'missing' ? '#d97706' : '#dc2626'} />
         <p role="alert" style={{ margin: 0, fontSize: 15, fontWeight: 600, color: '#0f172a' }}>
           {title}
         </p>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'center' }}>
           <button
             type="button"
-            className="btn-secondary-white"
+            className="trf-btn trf-btn--secondary"
             onClick={() => navigate(transferBasePath)}
           >
             <ArrowLeft size={15} /> Quay lại danh sách điều chuyển
           </button>
-          {loadState === 'error' && (
+          {effectiveLoadState === 'error' && (
             <button
               type="button"
-              className="btn-primary-teal"
-              onClick={() => setLoadAttempt((attempt) => attempt + 1)}
+              className="trf-btn trf-btn--primary"
+              onClick={() => {
+                setLoadState('loading');
+                setErrorMessage('');
+                setLoadAttempt((attempt) => attempt + 1);
+              }}
             >
               <RotateCcw size={15} /> Thử lại
             </button>

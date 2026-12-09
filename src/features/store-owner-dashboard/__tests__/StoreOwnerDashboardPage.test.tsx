@@ -134,7 +134,7 @@ describe('StoreOwnerDashboardPage', () => {
     );
 
     expect(await screen.findByText('Tồn quỹ hiện tại')).toBeTruthy();
-    expect(screen.getByText('(8) Lợi nhuận thuần')).toBeTruthy();
+    expect(screen.getByText('(8) Lợi nhuận thuần (trước thuế HKD)')).toBeTruthy();
     expect(screen.getByText('Gạo ST25')).toBeTruthy();
     expect(screen.queryByRole('note')).toBeNull();
 
@@ -181,5 +181,58 @@ describe('StoreOwnerDashboardPage', () => {
     const note = await screen.findByRole('note');
     expect(note.textContent).toContain('Tài khoản ngân hàng dùng chung toàn chuỗi');
     expect(getStoreOwnerDashboard).toHaveBeenCalledWith('today', 'branch-1', expect.any(AbortSignal));
+  });
+
+  it('displays negative COGS reversal with a plus sign on pure-return days', async () => {
+    vi.mocked(getStoreOwnerDashboard).mockResolvedValue({
+      ...mockDashboardPayload,
+      finance: {
+        ...mockDashboardPayload.finance,
+        grossSales: 0,
+        discountAmount: 0,
+        returnAmount: 100000,
+        revenueDeductions: 100000,
+        netRevenue: -100000,
+        cogs: -70000,
+        grossProfit: -30000,
+        operatingExpenses: 0,
+        expenseBreakdown: [],
+        otherIncome: 0,
+        netProfit: -30000,
+      },
+    });
+
+    render(
+      <MemoryRouter>
+        <StoreOwnerDashboardPage />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('(4) Giá vốn hàng bán')).toBeTruthy();
+    expect(screen.getByText(/\+70\.000\s*₫/)).toBeTruthy();
+    expect(screen.getByText('(8) Lợi nhuận thuần (trước thuế HKD)')).toBeTruthy();
+  });
+
+  it('shows amber warning notice with exclamation icon when off-POS sales notice is present', async () => {
+    const noticeText =
+      'Không gồm 50.000.000 ₫ thu bán hàng ngoài POS (theo dõi riêng tại Sổ quỹ & Thuế HKD).';
+    vi.mocked(getStoreOwnerDashboard).mockResolvedValue({
+      ...mockDashboardPayload,
+      finance: {
+        ...mockDashboardPayload.finance,
+        cogsWarningNotice: noticeText,
+      },
+    });
+
+    render(
+      <MemoryRouter>
+        <StoreOwnerDashboardPage />
+      </MemoryRouter>,
+    );
+
+    const noticeSpan = await screen.findByText(noticeText);
+    const statusBanner = noticeSpan.closest('.owner-dash-note');
+    expect(statusBanner).toBeTruthy();
+    expect(statusBanner?.querySelector('svg')).toBeTruthy();
   });
 });
