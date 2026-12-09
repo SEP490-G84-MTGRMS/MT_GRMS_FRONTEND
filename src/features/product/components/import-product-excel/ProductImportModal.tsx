@@ -30,6 +30,7 @@ const DEFAULT_OPTIONS: InitialImportOptions = {
   replaceDuplicateName: false,
   replaceDuplicateBarcode: false,
   updateDescription: false,
+  updateSellingPrice: false,
 };
 
 const ACTION_META = {
@@ -245,6 +246,32 @@ export const ProductImportModal: FC<ProductImportModalProps> = ({
           <span>Có</span>
         </label>
       </div>
+
+      <div className="pim-option-group">
+        <div className="pim-option-heading">
+          <span>Cập nhật giá bán?</span>
+        </div>
+        <label className="pim-radio-label">
+          <input
+            type="radio"
+            name="updateSellingPrice"
+            className="pim-radio-input"
+            checked={!options.updateSellingPrice}
+            onChange={() => setOptions((prev) => ({ ...prev, updateSellingPrice: false }))}
+          />
+          <span>Không</span>
+        </label>
+        <label className="pim-radio-label">
+          <input
+            type="radio"
+            name="updateSellingPrice"
+            className="pim-radio-input"
+            checked={options.updateSellingPrice}
+            onChange={() => setOptions((prev) => ({ ...prev, updateSellingPrice: true }))}
+          />
+          <span>Có</span>
+        </label>
+      </div>
     </div>
   );
 
@@ -288,15 +315,15 @@ export const ProductImportModal: FC<ProductImportModalProps> = ({
             </tr>
           </thead>
           <tbody>
-            {result.rows.map((row) => {
+            {result.rows.map((row, index) => {
               const meta = ACTION_META[row.action];
               const isErrorRow = row.action === 'ERROR';
               return (
                 <tr
-                  key={`${row.rowNumber}-${row.productCode}`}
+                  key={`${row.rowNumber}-${row.productCode}-${index}`}
                   className={isErrorRow ? 'pim-row-error' : undefined}
                 >
-                  <td>{row.rowNumber}</td>
+                  <td title={`Dòng ${row.rowNumber} trong file Excel`}>{index + 1}</td>
                   <td className="pim-code-cell">{row.productCode}</td>
                   <td className="pim-name-cell">{row.productName}</td>
                   <td className="pim-num">
@@ -310,6 +337,12 @@ export const ProductImportModal: FC<ProductImportModalProps> = ({
                       <>
                         <strong>{row.initialStock.toLocaleString('vi-VN')}</strong> {row.baseUnit}
                       </>
+                    ) : row.action === 'CREATE' ? (
+                      <>
+                        0 {row.baseUnit}
+                      </>
+                    ) : row.action === 'UPDATE' ? (
+                      <span title="Ghi đè sản phẩm luôn giữ nguyên tồn kho hiện tại">Giữ nguyên</span>
                     ) : (
                       '—'
                     )}
