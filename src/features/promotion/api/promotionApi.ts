@@ -187,6 +187,7 @@ export interface VoucherBatchDto {
   description?: string;
   createdAt: string;
   allowWithPromotions?: boolean;
+  targetBranches?: string;
 }
 
 export interface VoucherBatchCreateRequest {
@@ -202,6 +203,7 @@ export interface VoucherBatchCreateRequest {
   prefix: string;
   description?: string;
   allowWithPromotions?: boolean;
+  targetBranches?: string;
 }
 
 export interface VoucherCodeDto {
@@ -283,6 +285,7 @@ export const promotionApi = {
     endDate: string;
     description?: string;
     allowWithPromotions?: boolean;
+    targetBranches?: string;
   }) {
     const res = await httpClient.put<{ success: boolean; data: VoucherBatchDto }>(`/vouchers/${id}`, data);
     return res.data?.data;
@@ -308,12 +311,19 @@ export const promotionApi = {
     return res.data?.data;
   },
 
-  async validateVoucher(code: string, cartTotal: number, customerId?: string, hasOtherPromotions?: boolean) {
+  async validateVoucher(
+    code: string,
+    cartTotal: number,
+    customerId?: string,
+    hasOtherPromotions?: boolean,
+    branchId?: string
+  ) {
     const res = await httpClient.post<{ success: boolean; message?: string; data?: ValidateVoucherResponse }>('/vouchers/validate', {
       code,
       cartTotal,
       customerId,
       hasOtherPromotions,
+      branchId,
     });
     if (res.data?.data) {
       return res.data.data;

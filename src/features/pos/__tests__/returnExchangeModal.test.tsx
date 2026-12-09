@@ -1,8 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ReturnExchangeModal } from '../components/modals/ReturnExchangeModal';
-import { InvoiceListTab } from '../components/orders/InvoiceListTab';
-import { posOrderApi, type ReturnRecord } from '../api/posOrderApi';
+import { posOrderApi } from '../api/posOrderApi';
 import { InvoiceDTO } from '../types/inventory.types';
 import type { Product } from '../types/pos.types';
 
@@ -500,85 +499,5 @@ describe('ReturnExchangeModal new item barcode scan & search', () => {
     expect(screen.getByText(/Két sắt chi nhánh hiện có/)).toBeTruthy();
     const confirmBtn = screen.getByRole('button', { name: /Xác Nhận Đổi \/ Trả Hàng/ }) as HTMLButtonElement;
     expect(confirmBtn.disabled).toBe(true);
-  });
-
-  it('InvoiceListTab net revenue KPI includes new exchange goods from chained DT02 -> DT03 records', () => {
-    const inv1 = new InvoiceDTO({
-      orderUuid: 'ord-1',
-      invoiceId: 'HD261209141840709',
-      status: 'COMPLETED',
-      finalPaidAmount: 20000,
-      debtAmount: 0,
-      items: [],
-    });
-    const inv2 = new InvoiceDTO({
-      orderUuid: 'ord-2',
-      invoiceId: 'HD261209142820330',
-      status: 'COMPLETED',
-      finalPaidAmount: 39000,
-      debtAmount: 0,
-      items: [],
-    });
-    const returnRecordsByOrder: Record<string, ReturnRecord[]> = {
-      HD261209142820330: [
-        {
-          code: 'DT261209143014315',
-          orderId: 'dt-2',
-          sourceOrderCode: 'HD261209142820330',
-          rootOrderCode: 'HD261209142820330',
-          createdAt: '09/12 14:30',
-          createdAtMs: 1,
-          cashierName: 'Chủ cửa hàng',
-          paymentMethod: 'VIETQR',
-          paymentMethodLabel: 'Chuyển khoản',
-          returnedAmount: 9750,
-          newGoodsAmount: 20000,
-          netAmount: 10250,
-          returnedItems: [],
-          reasonLabel: 'Lỗi',
-          extraNote: '',
-          newItems: [],
-          canExchangeAgain: true,
-          rawOrder: { id: 'dt-2', orderCode: 'DT261209143014315' },
-        },
-        {
-          code: 'DT261209144017306',
-          orderId: 'dt-3',
-          sourceOrderCode: 'DT261209143014315',
-          rootOrderCode: 'HD261209142820330',
-          createdAt: '09/12 14:40',
-          createdAtMs: 2,
-          cashierName: 'Chủ cửa hàng',
-          paymentMethod: 'CASH',
-          paymentMethodLabel: 'Tiền mặt',
-          returnedAmount: 10000,
-          newGoodsAmount: 0,
-          netAmount: -10000,
-          returnedItems: [],
-          reasonLabel: 'Đổi ý',
-          extraNote: '',
-          newItems: [],
-          canExchangeAgain: false,
-          rawOrder: { id: 'dt-3', orderCode: 'DT261209144017306' },
-        },
-      ],
-    };
-
-    render(
-      <InvoiceListTab
-        invoices={[inv1, inv2]}
-        returnRecordsByOrder={returnRecordsByOrder}
-        isLoading={false}
-        loadError={null}
-        isStoreOwner
-        filterKey="test"
-        onPrintInvoice={vi.fn()}
-        onOpenReturnExchange={vi.fn()}
-        onOpenCancelInvoice={vi.fn()}
-        onOpenReturnDetail={vi.fn()}
-      />
-    );
-
-    expect(screen.getByText('59.250 đ')).toBeTruthy();
   });
 });

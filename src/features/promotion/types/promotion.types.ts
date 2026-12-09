@@ -68,6 +68,7 @@ export interface VoucherBatchItem {
   codes: VoucherCodeItem[];
   description?: string;
   allowWithPromotions?: boolean;
+  branches?: string[];
 }
 
 export interface LoyaltySystemConfig {

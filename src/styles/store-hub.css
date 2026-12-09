@@ -11,6 +11,12 @@
   min-height: 0;
 }
 
+.store-hub-container--fixed {
+  height: 100%;
+  max-height: 100%;
+  overflow: hidden;
+}
+
 /* Sidebar */
 .store-hub-sidebar {
   width: 250px;
@@ -89,6 +95,12 @@
   min-width: 0;
   min-height: 0;
   padding: 0;
+}
+
+.store-hub-main--fixed {
+  height: 100%;
+  max-height: 100%;
+  overflow: hidden;
 }
 
 /* Top Status Bar matching KiotViet screenshot */
@@ -749,6 +761,14 @@
   .store-hub-container {
     flex-direction: column;
     gap: 14px;
+  }
+
+  .store-hub-container--fixed,
+  .store-hub-main--fixed {
+    flex: none;
+    height: auto;
+    max-height: none;
+    overflow: visible;
   }
 
   .store-hub-sidebar {

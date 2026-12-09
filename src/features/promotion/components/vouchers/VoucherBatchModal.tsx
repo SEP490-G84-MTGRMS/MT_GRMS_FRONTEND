@@ -15,6 +15,7 @@ interface VoucherBatchModalProps {
   onClose: () => void;
   onSaved: (batchName: string, isEdit: boolean) => Promise<void> | void;
   editingBatch?: VoucherBatchItem | null;
+  branches?: Array<{ id: string; name: string }>;
 }
 
 export const VoucherBatchModal: FC<VoucherBatchModalProps> = ({
@@ -22,6 +23,7 @@ export const VoucherBatchModal: FC<VoucherBatchModalProps> = ({
   onClose,
   onSaved,
   editingBatch,
+  branches = [],
 }) => {
   const [name, setName] = useState('');
   const [batchCode, setBatchCode] = useState('');
@@ -37,6 +39,7 @@ export const VoucherBatchModal: FC<VoucherBatchModalProps> = ({
   );
   const [description, setDescription] = useState('');
   const [allowWithPromotions, setAllowWithPromotions] = useState(true);
+  const [targetBranch, setTargetBranch] = useState('ALL');
   const [validationErrors, setValidationErrors] = useState<string[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -55,6 +58,7 @@ export const VoucherBatchModal: FC<VoucherBatchModalProps> = ({
       setEndDate(editingBatch.endDate);
       setDescription(stripVoucherConfigTag(editingBatch.description));
       setAllowWithPromotions(editingBatch.allowWithPromotions !== false);
+      setTargetBranch(editingBatch.branches?.[0] || 'ALL');
     } else {
       setName('');
       setBatchCode('');
@@ -68,6 +72,7 @@ export const VoucherBatchModal: FC<VoucherBatchModalProps> = ({
       setEndDate(new Date(Date.now() + 30 * 86400000).toLocaleDateString('en-CA'));
       setDescription('');
       setAllowWithPromotions(true);
+      setTargetBranch('ALL');
     }
   }, [editingBatch, isOpen]);
 
@@ -119,6 +124,7 @@ export const VoucherBatchModal: FC<VoucherBatchModalProps> = ({
           endDate: effectiveEndDate,
           description: cleanDescription,
           allowWithPromotions,
+          targetBranches: targetBranch,
         });
       } else {
         const effectiveBatchCode =
@@ -138,6 +144,7 @@ export const VoucherBatchModal: FC<VoucherBatchModalProps> = ({
           prefix: prefix.trim().toUpperCase(),
           description: cleanDescription,
           allowWithPromotions,
+          targetBranches: targetBranch,
         });
       }
 
@@ -297,6 +304,22 @@ export const VoucherBatchModal: FC<VoucherBatchModalProps> = ({
                   required
                 />
               </div>
+            </div>
+
+            <div className="form-group">
+              <label className="form-label">Chi nhánh áp dụng</label>
+              <select
+                value={targetBranch}
+                onChange={(e) => setTargetBranch(e.target.value)}
+                className="form-select-control"
+              >
+                <option value="ALL">Toàn hệ thống</option>
+                {branches.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
+                ))}
+              </select>
             </div>
 
             <div className="form-group">
