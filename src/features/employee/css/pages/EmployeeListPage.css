@@ -149,10 +149,6 @@
   table-layout: fixed;
 }
 
-.elv-col-checkbox {
-  width: 3.5%;
-}
-
 .elv-col-avatar {
   width: 4.5%;
 }
@@ -185,14 +181,10 @@
   width: 8%;
 }
 
-/* ─── 6. Định dạng ô dữ liệu, checkbox, huy hiệu & nút thao tác ─── */
+/* ─── 6. Định dạng ô dữ liệu, huy hiệu & nút thao tác ─── */
 .emp-table th.elv-cell-center,
 .emp-table td.elv-cell-center {
   text-align: center;
-}
-
-.elv-checkbox {
-  accent-color: #0F766E;
 }
 
 .emp-table td.elv-code-cell {

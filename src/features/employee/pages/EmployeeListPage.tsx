@@ -150,28 +150,6 @@ export const EmployeeListPage: React.FC = () => {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [showActionDropdown]);
 
-  // Selection
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
-
-  /** Chọn hoặc bỏ chọn toàn bộ nhân viên đang hiển thị trên trang hiện tại */
-  const handleSelectAll = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.checked) {
-      setSelectedIds(employees.map((item) => item.id));
-    } else {
-      setSelectedIds([]);
-    }
-  };
-
-  /** Bật/tắt chọn một dòng nhân viên (chặn nổi bọt sự kiện để không mở modal chi tiết) */
-  const handleToggleSelect = (id: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (selectedIds.includes(id)) {
-      setSelectedIds(selectedIds.filter((item) => item !== id));
-    } else {
-      setSelectedIds([...selectedIds, id]);
-    }
-  };
-
   /** Mở modal tạo mới hồ sơ nhân viên với dữ liệu form trống */
   const handleCreateNew = () => {
     setEditingEmployee(null);
@@ -312,7 +290,6 @@ export const EmployeeListPage: React.FC = () => {
       } else {
         setEmployees((prev) => prev.filter((e) => e.id !== target.id));
         setTotalItems((prev) => Math.max(0, prev - 1));
-        setSelectedIds((prev) => prev.filter((id) => id !== target.id));
         if (selectedDetailEmployee?.id === target.id) {
           setSelectedDetailEmployee(null);
         }
@@ -540,7 +517,6 @@ export const EmployeeListPage: React.FC = () => {
         <div className="emp-table-scroll supplier-table-scroll-container">
           <table className="emp-table elv-table">
             <colgroup>
-              <col className="elv-col-checkbox" />
               <col className="elv-col-avatar" />
               <col className="elv-col-code" />
               <col className="elv-col-name" />
@@ -552,14 +528,6 @@ export const EmployeeListPage: React.FC = () => {
             </colgroup>
             <thead>
               <tr>
-                <th className="elv-cell-center">
-                  <input
-                    type="checkbox"
-                    onChange={handleSelectAll}
-                    checked={employees.length > 0 && selectedIds.length === employees.length}
-                    className="elv-checkbox"
-                  />
-                </th>
                 <th className="elv-cell-center"></th>
                 <th>Mã NV</th>
                 <th>Tên nhân viên</th>
@@ -573,7 +541,7 @@ export const EmployeeListPage: React.FC = () => {
             <tbody>
               {isLoading ? (
                 <tr>
-                  <td colSpan={9} className="elv-state-cell elv-state-cell--loading">
+                  <td colSpan={8} className="elv-state-cell elv-state-cell--loading">
                     <div className="elv-loading-inline">
                       <RotateCw className="emp-spin-icon" size={18} />
                       <span>Đang tải danh sách nhân viên từ máy chủ...</span>
@@ -587,17 +555,6 @@ export const EmployeeListPage: React.FC = () => {
                     onClick={() => setSelectedDetailEmployee(emp)}
                     title="Nhấn để xem chi tiết nhân viên 360 độ"
                   >
-                    <td
-                      className="elv-cell-center"
-                      onClick={(e) => handleToggleSelect(emp.id, e)}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={selectedIds.includes(emp.id)}
-                        onChange={() => { }}
-                        className="elv-checkbox"
-                      />
-                    </td>
                     <td className="elv-cell-center">
                       <div className="emp-avatar-cell">
                         {emp.avatarUrl ? (
@@ -649,7 +606,7 @@ export const EmployeeListPage: React.FC = () => {
                 ))
               ) : (
                 <tr>
-                  <td colSpan={9} className="elv-state-cell elv-state-cell--empty">
+                  <td colSpan={8} className="elv-state-cell elv-state-cell--empty">
                     <p className="elv-empty-title">
                       Không tìm thấy nhân viên nào phù hợp với bộ lọc hiện tại
                     </p>
