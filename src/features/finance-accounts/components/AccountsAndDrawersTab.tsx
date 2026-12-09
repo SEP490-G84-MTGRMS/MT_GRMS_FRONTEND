@@ -26,7 +26,9 @@ interface AccountsAndDrawersTabProps {
   onOpenEdit: (item: FinanceAccountItem) => void;
   onRequestDelete: (item: FinanceAccountItem) => void;
   onToggleStatus: (item: FinanceAccountItem) => void;
-  onNavigateCashbook: () => void;
+  ensuringBranchId?: string | null;
+  onEnsureBranchFunds?: (branchId: string, branchName: string) => void;
+  onNavigateCashbook: (branchId?: string | null) => void;
 }
 
 /** Kiểm tra tài khoản/két có được mở hộp thoại sửa (sửa đầy đủ hoặc đổi tên nhận diện) hay không. */
@@ -47,6 +49,8 @@ export const AccountsAndDrawersTab: FC<AccountsAndDrawersTabProps> = ({
   onOpenEdit,
   onRequestDelete,
   onToggleStatus,
+  ensuringBranchId,
+  onEnsureBranchFunds,
   onNavigateCashbook,
 }) => {
   const [page, setPage] = useState(1);
@@ -54,7 +58,7 @@ export const AccountsAndDrawersTab: FC<AccountsAndDrawersTabProps> = ({
 
   const isAccountsMode = mode === 'accounts';
   const drawerCount = groupedDrawers.reduce((sum, g) => sum + g.items.length, 0);
-  const visibleCount = isAccountsMode ? displayBanks.length : drawerCount;
+  const visibleCount = isAccountsMode ? displayBanks.length : groupedDrawers.length;
 
   const totalItems = isAccountsMode ? displayBanks.length : groupedDrawers.length;
   const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
@@ -155,13 +159,25 @@ export const AccountsAndDrawersTab: FC<AccountsAndDrawersTabProps> = ({
                     </span>
                   </div>
                   {!isSharedGroup && (
-                    <button
-                      type="button"
-                      className="fa-act-btn fa-act-btn--teal"
-                      onClick={() => onOpenCreate('Till', branch.id)}
-                    >
-                      + Thêm két quầy
-                    </button>
+                    <div className="fa-actions">
+                      {(activeSafes.length === 0 || activeTills.length === 0) && onEnsureBranchFunds && (
+                        <button
+                          type="button"
+                          className="fa-act-btn"
+                          disabled={ensuringBranchId === branch.id}
+                          onClick={() => onEnsureBranchFunds(branch.id, branch.name)}
+                        >
+                          {ensuringBranchId === branch.id ? 'Đang khởi tạo...' : 'Khởi tạo két mặc định'}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="fa-act-btn fa-act-btn--teal"
+                        onClick={() => onOpenCreate('Till', branch.id)}
+                      >
+                        + Thêm két quầy
+                      </button>
+                    </div>
                   )}
                 </div>
 
@@ -172,34 +188,46 @@ export const AccountsAndDrawersTab: FC<AccountsAndDrawersTabProps> = ({
                   </div>
                 )}
 
-                <div className="fa-table-wrap">
-                  <table className="fa-data-table">
-                    <thead>
-                      <tr>
-                        <th>Két quỹ</th>
-                        <th style={{ width: 152 }}>Trạng thái</th>
-                        <th style={{ width: 135 }} className="fa-th-right">
-                          Số dư
-                        </th>
-                        <th style={{ width: 185 }} className="fa-th-right">
-                          Thao tác
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {orderedDrawers.map((item) => (
-                        <AccountRow
-                          key={item.id}
-                          item={item}
-                          onEdit={canOpenEditModal(item) ? () => onOpenEdit(item) : undefined}
-                          onDelete={item.canDelete ? () => onRequestDelete(item) : undefined}
-                          onToggle={() => onToggleStatus(item)}
-                          onDeposit={item.accountType === 'Safe' ? onNavigateCashbook : undefined}
-                        />
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                {orderedDrawers.length === 0 ? (
+                  <div className="fa-empty">
+                    <span>
+                      Chi nhánh chưa có két quỹ nào. Bấm &quot;Khởi tạo két mặc định&quot; để tạo sẵn 01 Két sắt và 01 Két quầy.
+                    </span>
+                  </div>
+                ) : (
+                  <div className="fa-table-wrap">
+                    <table className="fa-data-table">
+                      <thead>
+                        <tr>
+                          <th>Két quỹ</th>
+                          <th style={{ width: 152 }}>Trạng thái</th>
+                          <th style={{ width: 135 }} className="fa-th-right">
+                            Số dư
+                          </th>
+                          <th style={{ width: 185 }} className="fa-th-right">
+                            Thao tác
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {orderedDrawers.map((item) => (
+                          <AccountRow
+                            key={item.id}
+                            item={item}
+                            onEdit={canOpenEditModal(item) ? () => onOpenEdit(item) : undefined}
+                            onDelete={item.canDelete ? () => onRequestDelete(item) : undefined}
+                            onToggle={() => onToggleStatus(item)}
+                            onDeposit={
+                              item.accountType === 'Safe'
+                                ? () => onNavigateCashbook(item.branchId)
+                                : undefined
+                            }
+                          />
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
               </div>
             );
           })}

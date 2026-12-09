@@ -43,6 +43,13 @@ export interface SaveFinanceAccountPayload {
   isActive: boolean;
 }
 
+/** Kết quả khởi tạo bù két quầy và két sắt mặc định cho chi nhánh. */
+export interface EnsureBranchFundsResult {
+  branchId: string;
+  createdCount: number;
+  funds: FinanceAccountItem[];
+}
+
 /**
  * Client gọi API quản lý Tài khoản ngân hàng (VietQR động), Két sắt và Két quầy.
  */
@@ -58,6 +65,14 @@ export const financeAccountsApi = {
     const response = await financeHttpClient.post<ApiResponse<FinanceAccountItem>>(
       '/finance-accounts',
       payload
+    );
+    return response.data.data!;
+  },
+
+  /** Khởi tạo bù Két quầy và Két sắt mặc định cho chi nhánh nếu còn thiếu (idempotent). */
+  async ensureBranchFunds(branchId: string): Promise<EnsureBranchFundsResult> {
+    const response = await financeHttpClient.post<ApiResponse<EnsureBranchFundsResult>>(
+      `/finance-accounts/branches/${branchId}/ensure-funds`
     );
     return response.data.data!;
   },
