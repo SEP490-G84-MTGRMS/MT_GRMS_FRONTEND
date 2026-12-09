@@ -112,6 +112,7 @@ export const TransferCreateSummaryPanel: React.FC<TransferCreateSummaryPanelProp
         </label>
         <textarea
           className="filter-input"
+          maxLength={500}
           style={{ width: '100%', minHeight: 80, borderRadius: 6, resize: 'vertical', boxSizing: 'border-box' }}
           placeholder="Nhập ghi chú luân chuyển kho, lý do điều chuyển..."
           value={note}

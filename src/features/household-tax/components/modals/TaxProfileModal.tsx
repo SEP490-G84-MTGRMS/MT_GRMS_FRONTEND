@@ -102,6 +102,7 @@ const TaxProfileModalForm: FC<Omit<TaxProfileModalProps, 'open'>> = ({
           <input
             id="tax-code-input"
             type="text"
+            maxLength={50}
             className="tax-input"
             placeholder="Ví dụ: 0109887766 hoặc 12 số CCCD"
             value={taxCode}
@@ -115,6 +116,7 @@ const TaxProfileModalForm: FC<Omit<TaxProfileModalProps, 'open'>> = ({
           <input
             id="tax-authority-input"
             type="text"
+            maxLength={200}
             className="tax-input"
             placeholder="Ví dụ: Chi cục Thuế khu vực Quận 1"
             value={taxAuthorityName}
@@ -127,6 +129,7 @@ const TaxProfileModalForm: FC<Omit<TaxProfileModalProps, 'open'>> = ({
           <input
             id="tax-signer-input"
             type="text"
+            maxLength={150}
             className="tax-input"
             placeholder="Ví dụ: Nguyễn Văn An"
             value={taxSignerName}
@@ -141,6 +144,7 @@ const TaxProfileModalForm: FC<Omit<TaxProfileModalProps, 'open'>> = ({
           <input
             id="invoice-symbol-input"
             type="text"
+            maxLength={10}
             className="tax-input"
             placeholder="Ví dụ: 2C26MMT"
             value={defaultInvoiceSymbol}

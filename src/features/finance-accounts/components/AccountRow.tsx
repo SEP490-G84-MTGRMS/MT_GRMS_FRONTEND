@@ -11,6 +11,7 @@ interface AccountRowProps {
   onDelete?: () => void;
   onToggle: () => void;
   onDeposit?: () => void;
+  onSetDefaultVietQr?: () => void;
 }
 
 const ACCOUNT_STATUS_OPTIONS = [
@@ -27,6 +28,7 @@ export const AccountRow: FC<AccountRowProps> = ({
   onDelete,
   onToggle,
   onDeposit,
+  onSetDefaultVietQr,
 }) => {
   const isBank = item.accountType === 'Bank';
   const isSafe = item.accountType === 'Safe';
@@ -62,6 +64,11 @@ export const AccountRow: FC<AccountRowProps> = ({
             </span>
           )}
           <span className="fa-account-name">{item.accountName}</span>
+          {isBank && item.isDefaultForVietQr && (
+            <span className="fa-kind-tag safe" title="Tài khoản ưu tiên nhận VietQR mặc định của chi nhánh">
+              Mặc định VietQR
+            </span>
+          )}
         </div>
 
         {isBank ? (
@@ -118,6 +125,17 @@ export const AccountRow: FC<AccountRowProps> = ({
 
       <td className="fa-td-right">
         <div className="fa-actions">
+          {isBank && item.isActive && Boolean(item.branchId) && !item.isDefaultForVietQr && onSetDefaultVietQr && (
+            <button
+              type="button"
+              className="fa-act-btn"
+              onClick={onSetDefaultVietQr}
+              title="Đặt làm tài khoản nhận VietQR mặc định cho chi nhánh này"
+            >
+              Đặt mặc định
+            </button>
+          )}
+
           {isSafe && item.isActive && onDeposit && (
             <button
               type="button"

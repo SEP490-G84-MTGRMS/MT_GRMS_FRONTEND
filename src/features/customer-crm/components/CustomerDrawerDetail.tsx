@@ -39,10 +39,16 @@ export const CustomerDrawerDetail: FC<CustomerDrawerDetailProps> = ({
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<'info' | 'invoices' | 'payments'>('info');
   const [detailCustomer, setDetailCustomer] = useState<CustomerDto | null>(null);
+  const [detailError, setDetailError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setActiveTab('info');
+  }, [customer?.id]);
 
   useEffect(() => {
     let cancelled = false;
     setDetailCustomer(null);
+    setDetailError(null);
     if (!customer?.id) return () => { cancelled = true; };
 
     const needsDetail = !Array.isArray(customer.invoices) || !Array.isArray(customer.payments);
@@ -52,8 +58,13 @@ export const CustomerDrawerDetail: FC<CustomerDrawerDetailProps> = ({
       if (!cancelled && fetched) {
         setDetailCustomer(fetched);
       }
-    }).catch(() => {
-      // Ignore detail fetch failure and keep summary fields
+    }).catch((err: unknown) => {
+      if (!cancelled) {
+        const msg =
+          (err as { vietnameseMessage?: string; message?: string })?.vietnameseMessage ||
+          'Không thể tải chi tiết công nợ khách hàng. Vui lòng thử lại.';
+        setDetailError(msg);
+      }
     });
 
     return () => {
@@ -178,6 +189,22 @@ export const CustomerDrawerDetail: FC<CustomerDrawerDetailProps> = ({
 
         {/* Tab Content Body */}
         <div className="customer-drawer-body">
+          {detailError && (
+            <div
+              role="alert"
+              style={{
+                padding: '10px 14px',
+                background: '#FEF2F2',
+                border: '1px solid #FECACA',
+                borderRadius: '10px',
+                color: '#DC2626',
+                fontSize: '0.8rem',
+                marginBottom: '12px',
+              }}
+            >
+              {detailError}
+            </div>
+          )}
           {activeTab === 'info' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', fontSize: '0.84rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
@@ -290,9 +317,9 @@ export const CustomerDrawerDetail: FC<CustomerDrawerDetailProps> = ({
           {activeTab === 'payments' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
               {resolvedCustomer.payments && resolvedCustomer.payments.length > 0 ? (
-                resolvedCustomer.payments.map((p) => (
+                resolvedCustomer.payments.map((p, idx) => (
                   <div
-                    key={p.id}
+                    key={`${p.id}-${idx}`}
                     style={{
                       padding: '12px 14px',
                       background: '#F8FAFC',

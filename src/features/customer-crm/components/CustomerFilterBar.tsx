@@ -197,7 +197,7 @@ export const CustomerFilterBar: FC<CustomerFilterBarProps> = ({
                 fontWeight: 700,
                 backgroundColor: '#ccfbf1',
                 padding: '3px 8px',
-                borderRadius: 999,
+                borderRadius: 6,
                 whiteSpace: 'nowrap',
               }}
             >

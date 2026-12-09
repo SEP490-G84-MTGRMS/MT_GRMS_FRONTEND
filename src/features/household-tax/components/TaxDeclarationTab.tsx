@@ -318,7 +318,7 @@ export const TaxDeclarationTab: FC<TaxDeclarationTabProps> = ({
         <div className="tax-section-header">
           <div className="tax-section-title-inline">
             <Building2 size={16} className="tax-text-teal" />
-            <h3>Phân bổ theo chi nhánh hoạt động</h3>
+            <h3>Phân bổ doanh thu theo chi nhánh</h3>
           </div>
         </div>
         <div className="tax-table-scroll">

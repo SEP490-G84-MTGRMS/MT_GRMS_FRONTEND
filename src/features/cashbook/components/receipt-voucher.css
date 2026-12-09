@@ -27,10 +27,6 @@
   border: 1px solid #e2e8f0;
 }
 
-.kv-modal-dialog--sm {
-  max-width: 560px;
-}
-
 .kv-modal-dialog > form {
   display: flex;
   flex-direction: column;
@@ -272,12 +268,6 @@
   color: #b91c1c;
 }
 
-.kv-alert--info {
-  background: #f0fdfa;
-  border: 1px solid #99f6e4;
-  color: #115e59;
-}
-
 .kv-modal-footer {
   flex-shrink: 0;
   padding: 14px 22px;
@@ -325,11 +315,6 @@
 
 .kv-btn--primary:hover:not(:disabled) {
   background: #115e59;
-}
-
-.kv-btn--danger {
-  background: #dc2626;
-  color: #ffffff;
 }
 
 .kv-void-hint {

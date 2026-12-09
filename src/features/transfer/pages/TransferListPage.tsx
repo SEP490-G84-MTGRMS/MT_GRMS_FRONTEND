@@ -106,7 +106,10 @@ export const TransferListPage: React.FC = () => {
         statuses: selectedStatuses.length ? selectedStatuses : undefined,
         receiveStatus: recvStatus,
         fromDate: date,
-        toDate: timeRange === 'custom' && customDate ? customDate : undefined,
+        toDate:
+          timeRange === 'custom' && customDate
+            ? `${customDate}T00:00:00+07:00`
+            : undefined,
         dateField,
       };
     },

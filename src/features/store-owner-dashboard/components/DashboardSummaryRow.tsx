@@ -75,7 +75,7 @@ export function DashboardSummaryRow({
             <AlertCircle size={14} />
             <span className="owner-dash-shared-bank-text">
               Đang xem riêng <strong>{branchName}</strong>. Tài khoản ngân hàng dùng chung toàn chuỗi chỉ cộng khi xem{' '}
-              <strong>Toàn bộ chi nhánh</strong>.
+              <strong>Toàn chuỗi</strong>.
             </span>
             {onViewAllChain && (
               <button

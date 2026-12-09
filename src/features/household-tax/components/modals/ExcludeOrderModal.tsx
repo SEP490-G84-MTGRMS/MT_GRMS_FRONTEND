@@ -3,6 +3,7 @@ import { AlertTriangle, Info } from 'lucide-react';
 import { ModalShell } from '../../../../components/common';
 import { formatMoney } from '../../../../utils/formatters';
 import type { TaxRevenueBookRowDto } from '../../types/householdTax';
+import { TAX_FIELD_MAX_LENGTHS } from './taxModalConstants';
 
 interface ExcludeOrderModalProps {
   row: TaxRevenueBookRowDto | null;
@@ -82,6 +83,7 @@ const ExcludeOrderModalForm: FC<{
           id="exclude-reason-input"
           className="tax-textarea"
           rows={3}
+          maxLength={TAX_FIELD_MAX_LENGTHS.excludeReason}
           placeholder="Ví dụ: Đơn thử nghiệm máy POS nội bộ ngày khai trương"
           value={reason}
           onChange={(e) => setReason(e.target.value)}

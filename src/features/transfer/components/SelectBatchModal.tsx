@@ -182,6 +182,7 @@ const SelectBatchModalContent: React.FC<Omit<SelectBatchModalProps, 'isOpen'>> =
                   value={qty}
                   onChange={(e) => handleUpdateBatchQty(b.id, Number(e.target.value))}
                   min={0}
+                  step="any"
                   max={b.onHand}
                 />
               </div>

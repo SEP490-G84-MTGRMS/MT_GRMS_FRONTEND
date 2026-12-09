@@ -87,8 +87,9 @@ export const CustomerFormModal: FC<CustomerFormModalProps> = ({
       return;
     }
 
-    if (!validateVietnamesePhone(cleanPhone)) {
-      setErrorMsg('Số điện thoại không đúng định dạng Việt Nam (10 số, bắt đầu bằng 03, 05, 07, 08, 09).');
+    // Ở chế độ Sửa, ô SĐT bị khóa nên không chặn cập nhật tên/email/địa chỉ với dữ liệu SĐT lịch sử
+    if (!isEdit && !validateVietnamesePhone(cleanPhone)) {
+      setErrorMsg('Số điện thoại không đúng định dạng Việt Nam (10 số, bắt đầu bằng 03, 05, 07, 08, 09 hoặc +84).');
       return;
     }
 
@@ -96,11 +97,11 @@ export const CustomerFormModal: FC<CustomerFormModalProps> = ({
       await onSubmit({
         fullName: sanitizeCustomerText(fullName),
         phoneNumber: cleanPhone,
-        email: email.trim() || undefined,
-        address: sanitizeCustomerText(address) || undefined,
+        email: isEdit ? email.trim() : (email.trim() || undefined),
+        address: isEdit ? sanitizeCustomerText(address) : (sanitizeCustomerText(address) || undefined),
       });
     } catch (err: any) {
-      setErrorMsg(err.message || 'Có lỗi xảy ra khi lưu khách hàng.');
+      setErrorMsg(err?.vietnameseMessage || err?.message || 'Có lỗi xảy ra khi lưu khách hàng.');
     }
   };
 
@@ -153,6 +154,7 @@ export const CustomerFormModal: FC<CustomerFormModalProps> = ({
                 <input
                   type="text"
                   required
+                  maxLength={100}
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                   placeholder="VD: Nguyễn Văn A hoặc Tạp hóa Hoàng Mai"
@@ -172,6 +174,7 @@ export const CustomerFormModal: FC<CustomerFormModalProps> = ({
                 <input
                   type="tel"
                   required
+                  maxLength={20}
                   disabled={isEdit} // Không cho đổi SĐT sau khi tạo để giữ định danh
                   value={phoneNumber}
                   onChange={(e) => setPhoneNumber(e.target.value)}
@@ -198,6 +201,7 @@ export const CustomerFormModal: FC<CustomerFormModalProps> = ({
                 <Mail className="w-4 h-4 customer-search-icon" />
                 <input
                   type="email"
+                  maxLength={100}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="customer@gmail.com"
@@ -214,6 +218,7 @@ export const CustomerFormModal: FC<CustomerFormModalProps> = ({
                 <MapPin className="w-4 h-4 customer-search-icon" />
                 <input
                   type="text"
+                  maxLength={255}
                   value={address}
                   onChange={(e) => setAddress(e.target.value)}
                   placeholder="Số nhà, tên đường, Phường/Xã, Quận/Huyện"

@@ -57,6 +57,8 @@ export const CreateTransferPage: React.FC = () => {
 
   const [toast, setToast] = useState<ToastState | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadNonce, setReloadNonce] = useState(0);
 
   const showToast = useCallback((message: string, type: ToastState['type'] = 'success') => {
     setToast({ id: Date.now().toString(), message, type });
@@ -68,6 +70,7 @@ export const CreateTransferPage: React.FC = () => {
       : (branches.find((b) => b.id !== fromBranchId)?.id ?? '');
 
   useEffect(() => {
+    setLoadError(null);
     transferService
       .branches()
       .then((result) => {
@@ -84,19 +87,24 @@ export const CreateTransferPage: React.FC = () => {
           if (dup.note) setNote(dup.note);
           return;
         }
-        if (result.length > 0) setFromBranchId(result[0].id);
-        if (result.length > 1) setToBranchId(result[1].id);
+        if (result.length > 0) setFromBranchId((prev) => prev || result[0].id);
+        if (result.length > 1) setToBranchId((prev) => prev || result[1].id);
       })
-      .catch((error: unknown) => showToast(getTransferErrorMessage(error), 'warning'));
-  }, [showToast]);
+      .catch((error: unknown) => {
+        const message = getTransferErrorMessage(error);
+        setLoadError(message);
+        showToast(message, 'warning');
+      });
+  }, [showToast, reloadNonce]);
 
   useEffect(() => {
     if (!fromBranchId) return;
 
     let cancelled = false;
+    setLoadError(null);
     Promise.all([
       transferService.products(fromBranchId),
-      transferService.batches(fromBranchId).catch(() => []),
+      transferService.batches(fromBranchId),
     ])
       .then(([loadedProducts, loadedBatches]) => {
         if (cancelled) return;
@@ -202,13 +210,17 @@ export const CreateTransferPage: React.FC = () => {
         }
       })
       .catch((error: unknown) => {
-        if (!cancelled) showToast(getTransferErrorMessage(error), 'warning');
+        if (!cancelled) {
+          const message = getTransferErrorMessage(error);
+          setLoadError(message);
+          showToast(message, 'warning');
+        }
       });
 
     return () => {
       cancelled = true;
     };
-  }, [fromBranchId, showToast]);
+  }, [fromBranchId, showToast, reloadNonce]);
 
   useEffect(() => {
     if (!effectiveToBranchId) return;
@@ -581,6 +593,34 @@ export const CreateTransferPage: React.FC = () => {
           <span>{createdTime}</span>
         </div>
       </div>
+
+      {loadError && (
+        <div
+          role="alert"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+            padding: '10px 14px',
+            borderRadius: 8,
+            backgroundColor: '#fef2f2',
+            border: '1px solid #fecaca',
+            color: '#b91c1c',
+            fontSize: 13,
+          }}
+        >
+          <span>Không thể tải dữ liệu kho/lô hàng: {loadError}</span>
+          <button
+            type="button"
+            className="btn-secondary-pill"
+            onClick={() => setReloadNonce((n) => n + 1)}
+            style={{ borderRadius: 6, padding: '5px 12px', fontSize: 12.5, whiteSpace: 'nowrap' }}
+          >
+            Thử lại
+          </button>
+        </div>
+      )}
 
       <div className="transfer-create-layout">
         <TransferCreateItemsTable

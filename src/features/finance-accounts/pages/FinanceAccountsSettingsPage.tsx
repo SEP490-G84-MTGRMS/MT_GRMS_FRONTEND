@@ -14,7 +14,7 @@ import {
 import { AccountsAndDrawersTab, type DrawerGroupByBranch } from '../components/AccountsAndDrawersTab';
 import { FinanceAccountModal } from '../components/FinanceAccountModal';
 import { DeleteAccountConfirmModal } from '../components/DeleteAccountConfirmModal';
-import { AdminToast, type ToastState } from '../../admin/components';
+import { AppToast, type ToastState } from '../../../components/common/AppToast';
 import {
   VIETQR_BANKS,
   normalizeAccountHolderName,
@@ -353,6 +353,17 @@ export function FinanceAccountsSettingsPage() {
     }
   };
 
+  /** Đặt tài khoản ngân hàng của chi nhánh làm mặc định nhận VietQR tại POS. */
+  const handleSetDefaultVietQr = async (item: FinanceAccountItem) => {
+    try {
+      await financeAccountsApi.setDefaultVietQr(item.id);
+      await load();
+      notify(`Đã đặt "${item.accountName}" làm tài khoản nhận VietQR mặc định.`);
+    } catch (caught) {
+      notify(extractApiErrorMessage(caught, 'Không thể đặt làm tài khoản mặc định VietQR.'), 'error');
+    }
+  };
+
   /** Khởi tạo bù Két sắt và Két quầy mặc định cho chi nhánh còn thiếu két. */
   const handleEnsureBranchFunds = async (branchId: string, branchName: string) => {
     setEnsuringBranchId(branchId);
@@ -411,6 +422,7 @@ export function FinanceAccountsSettingsPage() {
         onOpenEdit={openEdit}
         onRequestDelete={setDeletingItem}
         onToggleStatus={(item) => void handleToggleStatus(item)}
+        onSetDefaultVietQr={(item) => void handleSetDefaultVietQr(item)}
         ensuringBranchId={ensuringBranchId}
         onEnsureBranchFunds={(branchId, branchName) => void handleEnsureBranchFunds(branchId, branchName)}
         onNavigateCashbook={handleNavigateCashbook}
@@ -474,7 +486,7 @@ export function FinanceAccountsSettingsPage() {
       />
 
       {toast && (
-        <AdminToast
+        <AppToast
           toast={toast}
           onClose={() => {
             if (toastTimerRef.current) clearTimeout(toastTimerRef.current);

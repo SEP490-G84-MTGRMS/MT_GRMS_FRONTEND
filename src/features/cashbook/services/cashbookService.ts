@@ -272,10 +272,15 @@ export const cashbookService = {
    * Hủy (đảo) một phiếu thủ công: ghi thêm bút toán bù trừ COMPENSATING, giữ nguyên phiếu gốc (append-only).
    * Header Idempotency-Key được financeHttpClient interceptor tự động gắn cho mọi POST request.
    */
-  async voidTransaction(transactionId: string, reason: string): Promise<LedgerTransaction> {
+  async voidTransaction(
+    transactionId: string,
+    reason: string,
+    idempotencyKey = generateUuidV7()
+  ): Promise<LedgerTransaction> {
     const res = await financeHttpClient.post<{ data: BackendCashbookEntryResponse }>(
       `/cashbook/entries/${transactionId}/void`,
-      { reason: reason.trim() }
+      { reason: reason.trim() },
+      { headers: { 'Idempotency-Key': idempotencyKey } }
     );
     return mapBackendEntryToLedgerTransaction(res.data.data);
   },
