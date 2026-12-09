@@ -148,8 +148,9 @@ export function validatePayslipPayment(params: {
     return 'Vui lòng nhập số tiền chi lớn hơn 0.';
   }
 
-  if (parsedAmount !== currentPayable) {
-    return `Số tiền thanh toán phải bằng đúng số tiền thực nhận của phiếu lương (${formatPaymentAmount(currentPayable)}đ).`;
+  const roundedPayable = Math.round(currentPayable);
+  if (parsedAmount !== roundedPayable) {
+    return `Số tiền thanh toán phải bằng đúng số tiền thực nhận của phiếu lương (${formatPaymentAmount(roundedPayable)}đ).`;
   }
 
   return null;

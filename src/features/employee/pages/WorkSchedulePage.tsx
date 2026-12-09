@@ -955,21 +955,49 @@ export const WorkSchedulePage: React.FC = () => {
     }
   };
 
-  /** Đồng bộ cục bộ trạng thái `active` / `inactive` của nhân viên khi thao tác từ modal Chi tiết 360° */
-  const handleToggleEmployeeStatus = (employeeId: string) => {
-    setEmployees((prev) =>
-      prev.map((e) => {
-        if (e.id === employeeId) {
-          const newStatus: EmployeeStatus = e.status === 'active' ? 'inactive' : 'active';
-          const updated: Employee = { ...e, status: newStatus };
-          if (selectedDetailEmployee?.id === employeeId) {
-            setSelectedDetailEmployee(updated);
+  /** Gọi API cập nhật trạng thái `active` / `inactive` của nhân viên khi thao tác từ modal Chi tiết 360° */
+  const handleToggleEmployeeStatus = async (employeeId: string) => {
+    const targetEmployee = employees.find((e) => e.id === employeeId);
+    if (!targetEmployee) {
+      return;
+    }
+
+    const newStatus: EmployeeStatus = targetEmployee.status === 'active' ? 'inactive' : 'active';
+    try {
+      await employeeApi.updateEmployeeStatus(employeeId, newStatus);
+      setEmployees((prev) =>
+        prev.map((e) => {
+          if (e.id === employeeId) {
+            const updated: Employee = { ...e, status: newStatus };
+            if (selectedDetailEmployee?.id === employeeId) {
+              setSelectedDetailEmployee(updated);
+            }
+            return updated;
           }
-          return updated;
-        }
-        return e;
-      })
-    );
+          return e;
+        })
+      );
+      setNotificationModal({
+        isOpen: true,
+        type: 'success',
+        title: 'Cập nhật trạng thái thành công',
+        message:
+          newStatus === 'active'
+            ? `Đã kích hoạt lại nhân viên "${targetEmployee.fullName}".`
+            : `Đã chuyển nhân viên "${targetEmployee.fullName}" sang trạng thái ngừng hoạt động.`,
+      });
+    } catch (err: any) {
+      const apiMessage =
+        err?.response?.data?.message ||
+        err?.message ||
+        'Không thể cập nhật trạng thái nhân viên. Vui lòng thử lại.';
+      setNotificationModal({
+        isOpen: true,
+        type: 'error',
+        title: 'Cập nhật trạng thái thất bại',
+        message: apiMessage,
+      });
+    }
   };
 
   /** Tải lại lịch và hiển thị thông báo thành công sau khi `AddScheduleModal` hoàn tất tạo/cập nhật */

@@ -258,6 +258,7 @@ const mapScheduleToAttendanceRecord = (
     plannedStartTime: formatAttendanceTime(s.plannedStartTime),
     plannedEndTime: formatAttendanceTime(s.plannedEndTime),
     status,
+    scheduleStatus: s.status ? String(s.status) : undefined,
     lateMinutes: effectiveLateMinutes,
     workHours: s.actualWorkHours > 0 ? s.actualWorkHours : (s.durationHours || 0),
     gpsLocation: s.branchName || 'Chi nhánh',
@@ -506,7 +507,7 @@ export const AttendancePage: React.FC = () => {
     (att: AttendanceRecord, type: ScheduleRequestType) => {
       setRequestModalSchedule({
         id: att.id,
-        workDate: att.dateStr || '',
+        workDate: att.workDateIso || att.dateStr || '',
         shiftName: att.shiftName || 'Ca làm',
         branchId: att.branchId || branches[0]?.id || '',
         plannedStartTime: att.plannedStartTime?.substring(0, 5) || '08:00',
