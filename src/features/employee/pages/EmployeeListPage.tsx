@@ -5,7 +5,6 @@ import {
   RotateCw,
   Search,
   Plus,
-  ClipboardCheck,
   MoreHorizontal,
   Download,
   Clock,
@@ -14,7 +13,6 @@ import {
 } from 'lucide-react';
 import type { Employee, Branch, EmployeeStatus } from '../types';
 import { employeeApi } from '../api/employeeApi';
-import { scheduleApprovalApi } from '../api/scheduleApprovalApi';
 import { matchesAnyVietnameseSearch } from '../lib/vietnamTime';
 import { exportEmployeesToExcel } from '../lib/employeeExcelExporter';
 import { useActiveBranchStore } from '../../../stores/useActiveBranchStore';
@@ -22,7 +20,6 @@ import {
   EmployeeFormModal,
   EmployeeDetailModal,
 } from '../components/employee-list';
-import { ApprovalRequestsModal } from '../components/approval-requests';
 import { NotificationModal, ConfirmModal, TablePagination } from '../../../components/common';
 import '../css/employee.css';
 import '../css/pages/EmployeeListPage.css';
@@ -40,14 +37,13 @@ export interface EmployeeNotificationState {
   message: string | React.ReactNode;
   itemCode?: string;
 }
-/** Component trang Danh sách nhân viên, quản lý tìm kiếm, lọc, thêm/sửa/xóa, xuất Excel và duyệt yêu cầu. */
+/** Component trang Danh sách nhân viên, quản lý tìm kiếm, lọc, thêm/sửa/xóa và xuất Excel. */
 export const EmployeeListPage: React.FC = () => {
   const navigate = useNavigate();
 
   // State data
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
-  const [pendingRequestCount, setPendingRequestCount] = useState<number>(0);
   const [totalItems, setTotalItems] = useState<number>(0);
   const [page, setPage] = useState<number>(1);
   const [pageSize, setPageSize] = useState<number>(10);
@@ -59,24 +55,15 @@ export const EmployeeListPage: React.FC = () => {
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
   const [notification, setNotification] = useState<EmployeeNotificationState | null>(null);
 
-  // Search input & Debounced filters
-  const [searchTerm, setSearchTerm] = useState('');
+  // Search input & Applied filters
+  const [searchInput, setSearchInput] = useState('');
+  const [appliedSearch, setAppliedSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
   const activeBranch = useActiveBranchStore((s) => s.activeBranch);
 
   useEffect(() => {
     setPage(1);
   }, [activeBranch?.id]);
-
-  // Debounce search input
-  const [debouncedKeyword, setDebouncedKeyword] = useState('');
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedKeyword(searchTerm);
-      setPage(1);
-    }, 350);
-    return () => clearTimeout(timer);
-  }, [searchTerm]);
 
   // Load branches
   useEffect(() => {
@@ -107,7 +94,7 @@ export const EmployeeListPage: React.FC = () => {
           ? activeBranch.id
           : undefined;
 
-      const trimmedKeyword = debouncedKeyword.trim();
+      const trimmedKeyword = appliedSearch.trim();
       const res = await employeeApi.getEmployeesPaged({
         branchId: currentBranchId,
         status: statusFilter !== 'all' ? statusFilter : undefined,
@@ -139,7 +126,7 @@ export const EmployeeListPage: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
-  }, [debouncedKeyword, activeBranch, statusFilter, page, pageSize]);
+  }, [appliedSearch, activeBranch, statusFilter, page, pageSize]);
 
   useEffect(() => {
     fetchEmployees();
@@ -149,7 +136,6 @@ export const EmployeeListPage: React.FC = () => {
   const [showFormModal, setShowFormModal] = useState(false);
   const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
   const [selectedDetailEmployee, setSelectedDetailEmployee] = useState<Employee | null>(null);
-  const [showApprovalModal, setShowApprovalModal] = useState(false);
   const [showActionDropdown, setShowActionDropdown] = useState(false);
   const actionDropdownRef = useRef<HTMLDivElement>(null);
 
@@ -374,21 +360,6 @@ export const EmployeeListPage: React.FC = () => {
     }
   };
 
-  /** Đếm số lượng đơn yêu cầu phê duyệt đang ở trạng thái Pending theo chi nhánh để hiển thị badge */
-  const fetchPendingApprovalCount = useCallback(async () => {
-    try {
-      const branchParam = activeBranch && activeBranch.id !== 'ALL' ? activeBranch.id : undefined;
-      const res = await scheduleApprovalApi.getPendingRequests(branchParam);
-      setPendingRequestCount(res.total ?? res.items.length);
-    } catch {
-      // Giữ nguyên số lượng hiện tại nếu lỗi mạng tạm thời
-    }
-  }, [activeBranch]);
-
-  useEffect(() => {
-    fetchPendingApprovalCount();
-  }, [fetchPendingApprovalCount]);
-
   /**
    * Xuất toàn bộ danh sách nhân viên khớp bộ lọc hiện tại ra file Excel (`.xlsx`),
    * ưu tiên sắp xếp nhân viên đang làm việc (`active`) lên đầu.
@@ -401,7 +372,7 @@ export const EmployeeListPage: React.FC = () => {
           ? activeBranch.id
           : undefined;
 
-      const trimmedKeyword = (searchTerm || debouncedKeyword).trim();
+      const trimmedKeyword = appliedSearch.trim();
       const res = await employeeApi.getEmployeesPaged({
         branchId: currentBranchId,
         status: statusFilter !== 'all' ? statusFilter : undefined,
@@ -462,16 +433,17 @@ export const EmployeeListPage: React.FC = () => {
     }
   };
 
-  /** Kích hoạt tìm kiếm ngay lập tức khi người dùng nhấn Enter (bỏ qua độ trễ debounce) */
-  const handleSearchEnter = () => {
-    setDebouncedKeyword(searchTerm);
+  /** Kích hoạt tìm kiếm khi người dùng nhấn Enter hoặc bấm nút Tìm kiếm */
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setAppliedSearch(searchInput.trim());
     setPage(1);
   };
 
   /** Xóa nhanh từ khóa tìm kiếm và đưa danh sách về trang 1 */
   const handleClearSearch = () => {
-    setSearchTerm('');
-    setDebouncedKeyword('');
+    setSearchInput('');
+    setAppliedSearch('');
     setPage(1);
   };
 
@@ -483,13 +455,14 @@ export const EmployeeListPage: React.FC = () => {
 
   /** Đặt lại toàn bộ bộ lọc tìm kiếm, trạng thái và phân trang về mặc định */
   const handleResetFilters = () => {
-    setSearchTerm('');
-    setDebouncedKeyword('');
+    setSearchInput('');
+    setAppliedSearch('');
     setStatusFilter('all');
     setPage(1);
   };
 
-  const hasActiveFilters = Boolean(searchTerm.trim()) || statusFilter !== 'all';
+  const hasActiveFilters =
+    Boolean(searchInput.trim() || appliedSearch.trim()) || statusFilter !== 'all';
 
   return (
     <div className="emp-page-container">
@@ -504,33 +477,34 @@ export const EmployeeListPage: React.FC = () => {
       <div className="elv-toolbar">
         <div className="elv-filter-row">
           {/* 1. Thanh tìm kiếm */}
-          <div className="emp-search-box elv-search-box">
-            <span className="emp-search-icon">
-              <Search size={16} />
-            </span>
-            <input
-              type="text"
-              placeholder="Tìm theo mã, tên, SĐT nhân viên..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  handleSearchEnter();
-                }
-              }}
-              className={searchTerm ? 'elv-search-input elv-search-input--has-clear' : 'elv-search-input'}
-            />
-            {searchTerm && (
-              <button
-                type="button"
-                onClick={handleClearSearch}
-                className="elv-search-clear-btn"
-                title="Xóa tìm kiếm"
-              >
-                &times;
-              </button>
-            )}
-          </div>
+          <form onSubmit={handleSearchSubmit} className="emp-search-form">
+            <div className="emp-search-box elv-search-box">
+              <span className="emp-search-icon">
+                <Search size={16} />
+              </span>
+              <input
+                type="text"
+                placeholder="Tìm theo mã, tên, SĐT nhân viên..."
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                className={searchInput ? 'elv-search-input elv-search-input--has-clear' : 'elv-search-input'}
+              />
+              {searchInput && (
+                <button
+                  type="button"
+                  onClick={handleClearSearch}
+                  className="elv-search-clear-btn"
+                  title="Xóa tìm kiếm"
+                >
+                  &times;
+                </button>
+              )}
+            </div>
+            <button type="submit" className="emp-btn emp-btn-secondary emp-search-submit-btn">
+              <Search size={14} />
+              <span>Tìm kiếm</span>
+            </button>
+          </form>
 
           {/* 2. Lọc Trạng thái (Dropdown) */}
           <div className="elv-status-filter">
@@ -563,18 +537,6 @@ export const EmployeeListPage: React.FC = () => {
           <button type="button" className="emp-btn emp-btn-primary" onClick={handleCreateNew}>
             <Plus size={16} />
             <span>Nhân viên</span>
-          </button>
-
-          <button
-            type="button"
-            className="emp-btn emp-btn-secondary emp-approval-btn"
-            onClick={() => setShowApprovalModal(true)}
-          >
-            <ClipboardCheck size={16} />
-            <span>Duyệt yêu cầu</span>
-            {pendingRequestCount > 0 && (
-              <span className="emp-pending-badge">{pendingRequestCount}</span>
-            )}
           </button>
 
           {/* Menu thao tác mở rộng (Xuất Excel, Cấu hình ca) */}
@@ -828,25 +790,6 @@ export const EmployeeListPage: React.FC = () => {
           if (target) {
             setEmployeeToDelete(target);
           }
-        }}
-      />
-
-      <ApprovalRequestsModal
-        isOpen={showApprovalModal}
-        onClose={() => setShowApprovalModal(false)}
-        branchId={
-          activeBranch && activeBranch.id !== 'ALL'
-            ? activeBranch.id
-            : undefined
-        }
-        onSuccess={() => {
-          fetchPendingApprovalCount();
-          setNotification({
-            isOpen: true,
-            type: 'success',
-            title: 'Đã xử lý yêu cầu',
-            message: 'Trạng thái phiếu yêu cầu đã được cập nhật vào hệ thống.',
-          });
         }}
       />
 

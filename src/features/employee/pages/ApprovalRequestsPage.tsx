@@ -16,7 +16,6 @@ import {
   ScheduleRequestType,
   ScheduleRequestTypeLabels,
   ScheduleApprovalStatus,
-  LeaveTypeLabels,
   type ScheduleApprovalRequestDto,
   type ReviewScheduleApprovalRequestDto,
 } from '../types/scheduleApprovalTypes';
@@ -52,8 +51,8 @@ export interface ApprovalNotificationState {
 interface ApprovalRequestsToolbarProps {
   /** Trạng thái đang tải dữ liệu để hiển thị hiệu ứng xoay trên nút Làm mới */
   isLoading: boolean;
-  /** Từ khóa tìm kiếm hiện tại (mã NV, tên nhân viên, lý do) */
-  searchTerm: string;
+  /** Từ khóa tìm kiếm đang nhập (mã NV, tên nhân viên, lý do) */
+  searchInput: string;
   /** Chi nhánh đang được chọn đồng bộ từ layout tổng */
   activeBranch: ActiveBranch | null;
   /** Loại đơn đang lọc (`'ALL'` hoặc giá trị `ScheduleRequestType`) */
@@ -64,8 +63,12 @@ interface ApprovalRequestsToolbarProps {
   hasActiveFilters: boolean;
   /** Callback tải lại danh sách đơn yêu cầu */
   onRefresh: () => void;
-  /** Callback cập nhật từ khóa tìm kiếm */
-  onSearchChange: (value: string) => void;
+  /** Callback cập nhật ô nhập từ khóa tìm kiếm */
+  onSearchInputChange: (value: string) => void;
+  /** Callback áp dụng từ khóa tìm kiếm khi nhấn Enter hoặc bấm Tìm kiếm */
+  onSearchSubmit: (e: React.FormEvent) => void;
+  /** Callback xóa nhanh từ khóa tìm kiếm */
+  onSearchClear: () => void;
   /** Callback thay đổi bộ lọc loại đơn */
   onTypeChange: (value: string) => void;
   /** Callback thay đổi bộ lọc trạng thái duyệt */
@@ -77,12 +80,14 @@ interface ApprovalRequestsToolbarProps {
 /** Thanh tiêu đề và bộ lọc (từ khóa, loại đơn, trạng thái, đặt lại) của trang Duyệt đơn yêu cầu. */
 const ApprovalRequestsToolbar: React.FC<ApprovalRequestsToolbarProps> = ({
   isLoading,
-  searchTerm,
+  searchInput,
   selectedType,
   selectedStatus,
   hasActiveFilters,
   onRefresh,
-  onSearchChange,
+  onSearchInputChange,
+  onSearchSubmit,
+  onSearchClear,
   onTypeChange,
   onStatusChange,
   onResetFilters,
@@ -110,28 +115,34 @@ const ApprovalRequestsToolbar: React.FC<ApprovalRequestsToolbarProps> = ({
       <div className="arl-filter-bar">
         <div className="arl-filter-group">
           {/* Ô tìm kiếm */}
-          <div className="emp-search-box arl-search-box">
-            <span className="emp-search-icon">
-              <Search size={16} />
-            </span>
-            <input
-              type="text"
-              placeholder="Tìm theo mã NV, tên, lý do..."
-              value={searchTerm}
-              onChange={(e) => onSearchChange(e.target.value)}
-              className={`arl-search-input ${searchTerm ? 'arl-search-input--has-value' : ''}`}
-            />
-            {searchTerm && (
-              <button
-                type="button"
-                onClick={() => onSearchChange('')}
-                className="arl-search-clear-btn"
-                title="Xóa tìm kiếm"
-              >
-                &times;
-              </button>
-            )}
-          </div>
+          <form onSubmit={onSearchSubmit} className="emp-search-form">
+            <div className="emp-search-box arl-search-box">
+              <span className="emp-search-icon">
+                <Search size={16} />
+              </span>
+              <input
+                type="text"
+                placeholder="Tìm theo mã NV, tên, lý do..."
+                value={searchInput}
+                onChange={(e) => onSearchInputChange(e.target.value)}
+                className={`arl-search-input ${searchInput ? 'arl-search-input--has-value' : ''}`}
+              />
+              {searchInput && (
+                <button
+                  type="button"
+                  onClick={onSearchClear}
+                  className="arl-search-clear-btn"
+                  title="Xóa tìm kiếm"
+                >
+                  &times;
+                </button>
+              )}
+            </div>
+            <button type="submit" className="emp-btn emp-btn-secondary emp-search-submit-btn">
+              <Search size={14} />
+              <span>Tìm kiếm</span>
+            </button>
+          </form>
 
           {/* Lọc Loại đơn */}
           <div className="arl-select-type-wrap">
@@ -144,8 +155,6 @@ const ApprovalRequestsToolbar: React.FC<ApprovalRequestsToolbarProps> = ({
               <option value={ScheduleRequestType.Overtime}>Làm thêm giờ (OT)</option>
               <option value={ScheduleRequestType.CheckInIncident}>Yêu cầu Check-in (Vào ca)</option>
               <option value={ScheduleRequestType.CheckOutIncident}>Yêu cầu Check-out (Ra ca)</option>
-              <option value={ScheduleRequestType.ShiftSwap}>Đổi ca làm việc</option>
-              <option value={ScheduleRequestType.LeaveRequest}>Xin nghỉ ca</option>
             </select>
           </div>
 
@@ -347,13 +356,6 @@ const ApprovalRequestsTable: React.FC<ApprovalRequestsTableProps> = ({
                       <div className="arl-cell-detail-box">
                         <div>{req.reason}</div>
 
-                        {req.requestType === ScheduleRequestType.LeaveRequest && (
-                          <div className="arl-cell-sub-note">
-                            Loại nghỉ: {req.leaveType ? LeaveTypeLabels[req.leaveType] : 'Xin nghỉ'}
-                            {req.isPaidLeave && ' (Có lương)'}
-                          </div>
-                        )}
-
                         {req.requestType === ScheduleRequestType.Overtime && (
                           <div className="arl-cell-sub-note">
                             Thời gian tăng ca:{' '}
@@ -439,7 +441,8 @@ export const ApprovalRequestsPage: React.FC = () => {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Filters
-  const [searchTerm, setSearchTerm] = useState('');
+  const [searchInput, setSearchInput] = useState('');
+  const [appliedSearch, setAppliedSearch] = useState('');
   const [selectedType, setSelectedType] = useState<string>('ALL');
   const [selectedStatus, setSelectedStatus] = useState<string>('ALL');
 
@@ -450,7 +453,6 @@ export const ApprovalRequestsPage: React.FC = () => {
   const [isConfirmModalOpen, setIsConfirmModalOpen] = useState<boolean>(false);
   const [reviewNote, setReviewNote] = useState<string>('');
   const [approvedMinutes, setApprovedMinutes] = useState<number>(60);
-  const [isPaidLeave, setIsPaidLeave] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [reviewError, setReviewError] = useState<string | null>(null);
 
@@ -501,10 +503,10 @@ export const ApprovalRequestsPage: React.FC = () => {
   const filteredRequests = useMemo(() => {
     return requests.filter((req) => {
       if (
-        searchTerm.trim() &&
+        appliedSearch.trim() &&
         !matchesAnyVietnameseSearch(
           [req.employeeName, req.employeeCode, req.reason, req.shiftName],
-          searchTerm
+          appliedSearch
         )
       ) {
         return false;
@@ -516,7 +518,7 @@ export const ApprovalRequestsPage: React.FC = () => {
 
       return true;
     });
-  }, [requests, searchTerm, activeBranch]);
+  }, [requests, appliedSearch, activeBranch]);
 
   const totalItems = filteredRequests.length;
   const paginatedRequests = useMemo(
@@ -525,11 +527,31 @@ export const ApprovalRequestsPage: React.FC = () => {
   );
 
   const hasActiveFilters =
-    Boolean(searchTerm) || selectedType !== 'ALL' || selectedStatus !== 'ALL';
+    Boolean(searchInput.trim() || appliedSearch.trim()) ||
+    selectedType !== 'ALL' ||
+    selectedStatus !== 'ALL';
+
+  /** Áp dụng từ khóa tìm kiếm khi nhấn Enter hoặc bấm Tìm kiếm */
+  const handleSearchSubmit = useCallback(
+    (e: React.FormEvent) => {
+      e.preventDefault();
+      setAppliedSearch(searchInput.trim());
+      setPage(1);
+    },
+    [searchInput]
+  );
+
+  /** Xóa nhanh từ khóa tìm kiếm và đưa phân trang về trang 1 */
+  const handleSearchClear = useCallback(() => {
+    setSearchInput('');
+    setAppliedSearch('');
+    setPage(1);
+  }, []);
 
   /** Đặt lại bộ lọc tìm kiếm, loại đơn, trạng thái và đưa phân trang về trang 1 */
   const handleResetFilters = useCallback(() => {
-    setSearchTerm('');
+    setSearchInput('');
+    setAppliedSearch('');
     setSelectedType('ALL');
     setSelectedStatus('ALL');
     setPage(1);
@@ -541,7 +563,6 @@ export const ApprovalRequestsPage: React.FC = () => {
     setIsApproveAction(approve);
     setReviewNote(approve ? 'Đã duyệt yêu cầu' : 'Từ chối yêu cầu do không đủ điều kiện');
     setApprovedMinutes(req.requestedOvertimeMinutes || 60);
-    setIsPaidLeave(req.isPaidLeave);
     setReviewError(null);
     setIsConfirmModalOpen(true);
   }, []);
@@ -579,12 +600,8 @@ export const ApprovalRequestsPage: React.FC = () => {
         reviewNote: reviewNote.trim(),
       };
 
-      if (isApproveAction) {
-        if (selectedRequest.requestType === ScheduleRequestType.Overtime) {
-          payload.approvedOvertimeMinutes = approvedMinutes;
-        } else if (selectedRequest.requestType === ScheduleRequestType.LeaveRequest) {
-          payload.isPaidLeave = isPaidLeave;
-        }
+      if (isApproveAction && selectedRequest.requestType === ScheduleRequestType.Overtime) {
+        payload.approvedOvertimeMinutes = approvedMinutes;
       }
 
       await scheduleApprovalApi.reviewRequest(selectedRequest.id, payload);
@@ -627,16 +644,15 @@ export const ApprovalRequestsPage: React.FC = () => {
     <div className="emp-page-container">
       <ApprovalRequestsToolbar
         isLoading={isLoading}
-        searchTerm={searchTerm}
+        searchInput={searchInput}
         activeBranch={activeBranch}
         selectedType={selectedType}
         selectedStatus={selectedStatus}
         hasActiveFilters={hasActiveFilters}
         onRefresh={fetchRequests}
-        onSearchChange={(val) => {
-          setSearchTerm(val);
-          setPage(1);
-        }}
+        onSearchInputChange={setSearchInput}
+        onSearchSubmit={handleSearchSubmit}
+        onSearchClear={handleSearchClear}
         onTypeChange={(val) => {
           setSelectedType(val);
           setPage(1);
@@ -683,13 +699,11 @@ export const ApprovalRequestsPage: React.FC = () => {
         isApproveAction={isApproveAction}
         reviewNote={reviewNote}
         approvedMinutes={approvedMinutes}
-        isPaidLeave={isPaidLeave}
         submitting={isSubmitting}
         reviewError={reviewError}
         showSummaryDetails
         onChangeReviewNote={setReviewNote}
         onChangeApprovedMinutes={setApprovedMinutes}
-        onChangeIsPaidLeave={setIsPaidLeave}
         onOpenLightbox={handleOpenLightbox}
         onClose={() => setIsConfirmModalOpen(false)}
         onSubmit={handleConfirmReview}

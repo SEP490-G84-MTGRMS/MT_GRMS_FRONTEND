@@ -1,7 +1,11 @@
 import { useEffect, useState, type FC, type FormEvent } from 'react';
 import { AlertCircle, Loader2, X } from 'lucide-react';
 import { employeeWorkShiftApi } from '../../api/employeeWorkShiftApi';
-import type { WorkShiftHandoverSummaryDto, WorkShiftScheduleInfo } from '../../types/workShiftTypes';
+import type {
+  WorkShiftHandoverSummaryDto,
+  WorkShiftScheduleInfo,
+  WorkShiftTillOptionDto,
+} from '../../types/workShiftTypes';
 import { useAuthStore } from '../../../../stores/useAuthStore';
 import '../../css/components/WorkShiftModals.css';
 
@@ -18,6 +22,7 @@ export interface EmployeeOpenWorkShiftModalProps {
 }
 
 const MAX_CASH_AMOUNT = 999_999_999_999;
+const OPENING_DISCREPANCY_THRESHOLD = 1000;
 
 /** Định dạng số tiền hiển thị trong ô nhập (phân cách hàng nghìn bằng dấu phẩy). */
 const formatMoneyInput = (value: number): string => {
@@ -48,6 +53,9 @@ export const EmployeeOpenWorkShiftModal: FC<EmployeeOpenWorkShiftModalProps> = (
   canCancel = true,
 }) => {
   const { user } = useAuthStore();
+  const [tills, setTills] = useState<WorkShiftTillOptionDto[]>([]);
+  const [selectedTillId, setSelectedTillId] = useState<string>('');
+  const [isLoadingTills, setIsLoadingTills] = useState<boolean>(false);
   const [openingFloatInput, setOpeningFloatInput] = useState<string>('');
   const [shiftName, setShiftName] = useState<string>('');
   const [startedAtLabel, setStartedAtLabel] = useState<string>('');
@@ -72,12 +80,93 @@ export const EmployeeOpenWorkShiftModal: FC<EmployeeOpenWorkShiftModalProps> = (
     setOpeningFloatInput(
       suggestedOpeningFloat != null && suggestedOpeningFloat > 0 ? formatMoneyInput(suggestedOpeningFloat) : ''
     );
-  }, [isOpen, branchId, activeSchedule?.shiftName, suggestedOpeningFloat]);
+
+    if (!branchId.trim()) {
+      setTills([]);
+      setSelectedTillId('');
+      return;
+    }
+
+    let cancelled = false;
+    setIsLoadingTills(true);
+    employeeWorkShiftApi
+      .getBranchTills(branchId)
+      .then((list) => {
+        if (cancelled) return;
+        setTills(list);
+        const preferred =
+          (tillId && list.find((t) => t.tillId === tillId && !t.isOccupied)) ||
+          list.find((t) => !t.isOccupied) ||
+          null;
+        setSelectedTillId(preferred?.tillId || '');
+        const preferredExpected =
+          preferred?.expectedOpeningFloat != null && preferred.expectedOpeningFloat > 0
+            ? preferred.expectedOpeningFloat
+            : preferred?.suggestedOpeningFloat ?? null;
+        if (preferredExpected != null && preferredExpected > 0) {
+          setOpeningFloatInput(formatMoneyInput(preferredExpected));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setTills([]);
+          setSelectedTillId(tillId || '');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingTills(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, branchId, tillId, activeSchedule?.shiftName, suggestedOpeningFloat]);
 
   if (!isOpen) return null;
 
   const cashierDisplayName = user?.fullName || user?.email || 'Nhân viên';
   const openingFloat = parseMoneyInput(openingFloatInput);
+  const selectedTill = tills.find((t) => t.tillId === selectedTillId) || null;
+  const effectiveSuggestedFloat =
+    selectedTill?.expectedOpeningFloat !== undefined && selectedTill?.expectedOpeningFloat !== null
+      ? Math.round(Number(selectedTill.expectedOpeningFloat))
+      : selectedTill?.suggestedOpeningFloat !== undefined && selectedTill?.suggestedOpeningFloat !== null
+      ? Math.round(Number(selectedTill.suggestedOpeningFloat))
+      : suggestedOpeningFloat != null
+      ? Math.round(Number(suggestedOpeningFloat))
+      : null;
+  // Khi ca trước chưa được Chủ duyệt bàn giao (chưa hạch toán sổ quỹ),
+  // tiền thực tế đang nằm trong két là expectedOpeningFloat (RetainedFloatAmount ca trước), không phải số dư sổ quỹ cũ.
+  const displayDrawerBalance = Math.max(
+    0,
+    effectiveSuggestedFloat ?? Math.round(Number(selectedTill?.systemDrawerBalance ?? 0))
+  );
+  const hasPendingHandover = Boolean(selectedTill?.hasPendingHandover);
+  const hasExpectedBalance =
+    effectiveSuggestedFloat !== null &&
+    (effectiveSuggestedFloat > 0 || selectedTill?.suggestedOpeningFloat != null);
+  const openingDiscrepancy = hasExpectedBalance && effectiveSuggestedFloat !== null
+    ? openingFloat - effectiveSuggestedFloat
+    : 0;
+  const requiresOpeningDiscrepancyNote =
+    hasExpectedBalance && Math.abs(openingDiscrepancy) >= OPENING_DISCREPANCY_THRESHOLD;
+  const allTillsOccupied = !isLoadingTills && tills.length > 0 && tills.every((t) => t.isOccupied);
+
+  /** Cập nhật két quầy được chọn và đồng bộ lại gợi ý tiền mặt đầu ca từ ca trước trên két đó. */
+  const handleTillChange = (nextTillId: string) => {
+    setSelectedTillId(nextTillId);
+    setErrorMsg(null);
+    const nextTill = tills.find((t) => t.tillId === nextTillId);
+    const nextExpected =
+      nextTill?.expectedOpeningFloat != null && nextTill.expectedOpeningFloat > 0
+        ? nextTill.expectedOpeningFloat
+        : nextTill?.suggestedOpeningFloat ?? null;
+    if (nextExpected != null && nextExpected > 0) {
+      setOpeningFloatInput(formatMoneyInput(nextExpected));
+    } else if (nextTill) {
+      setOpeningFloatInput('');
+    }
+  };
 
   /** Xử lý nhập tiền mặt đầu ca chỉ cho phép chữ số nguyên. */
   const handleOpeningFloatChange = (raw: string) => {
@@ -101,8 +190,26 @@ export const EmployeeOpenWorkShiftModal: FC<EmployeeOpenWorkShiftModalProps> = (
       setErrorMsg('Chưa xác định được chi nhánh làm việc.');
       return;
     }
+    if (allTillsOccupied) {
+      setErrorMsg('Tất cả két quầy của chi nhánh đang có nhân viên sử dụng.');
+      return;
+    }
+    if (tills.length > 0 && !selectedTillId) {
+      setErrorMsg('Vui lòng chọn két quầy để mở ca bán hàng.');
+      return;
+    }
     if (!Number.isSafeInteger(openingFloat) || openingFloat < 0 || openingFloat > MAX_CASH_AMOUNT) {
       setErrorMsg('Tiền mặt đầu ca phải là số nguyên từ 0 đến 999.999.999.999đ.');
+      return;
+    }
+    if (requiresOpeningDiscrepancyNote && !notes.trim()) {
+      const diffText =
+        openingDiscrepancy > 0
+          ? `+${openingDiscrepancy.toLocaleString('vi-VN')}đ`
+          : `${openingDiscrepancy.toLocaleString('vi-VN')}đ`;
+      setErrorMsg(
+        `Tiền mặt đầu ca chênh lệch ${diffText} so với số dư kỳ vọng của két (${(effectiveSuggestedFloat ?? 0).toLocaleString('vi-VN')}đ). Vui lòng nhập ghi chú giải trình.`
+      );
       return;
     }
     if (notes.trim().length > 500) {
@@ -115,7 +222,7 @@ export const EmployeeOpenWorkShiftModal: FC<EmployeeOpenWorkShiftModalProps> = (
       const openedSummary = await employeeWorkShiftApi.openWorkShift({
         branchId,
         openingFloat,
-        tillId: tillId || undefined,
+        tillId: selectedTillId || tillId || undefined,
         shiftName: shiftName.trim() || 'Ca bán hàng',
         notes: notes.trim() || undefined,
       });
@@ -190,11 +297,66 @@ export const EmployeeOpenWorkShiftModal: FC<EmployeeOpenWorkShiftModalProps> = (
             </div>
 
             <div className="shm-form-row">
+              <label htmlFor="emp-shm-till-select" className="shm-label">
+                Két quầy <span style={{ color: '#dc2626' }}>*</span>
+              </label>
+              {isLoadingTills ? (
+                <div className="shm-static-value" style={{ color: '#64748b', fontSize: 13 }}>
+                  <Loader2 size={14} className="animate-spin" />
+                  <span>Đang tải danh sách két quầy...</span>
+                </div>
+              ) : (
+                <select
+                  id="emp-shm-till-select"
+                  className="shm-line-input"
+                  value={selectedTillId}
+                  onChange={(e) => handleTillChange(e.target.value)}
+                  disabled={isLoading || tills.length === 0 || allTillsOccupied}
+                  required={tills.length > 0}
+                >
+                  {tills.length === 0 ? (
+                    <option value="">Két quầy mặc định</option>
+                  ) : (
+                    <>
+                      {!selectedTillId && <option value="">-- Chọn két quầy --</option>}
+                      {tills.map((t) => (
+                        <option key={t.tillId} value={t.tillId} disabled={t.isOccupied}>
+                          {t.isOccupied
+                            ? `${t.tillName} (Đang dùng — ${t.occupiedByCashierName || 'Thu ngân'}${t.occupiedByShiftCode ? ` · ${t.occupiedByShiftCode}` : ''})`
+                            : t.tillName}
+                        </option>
+                      ))}
+                    </>
+                  )}
+                </select>
+              )}
+              {allTillsOccupied && (
+                <span className="shm-hint" style={{ color: '#b91c1c' }}>
+                  Tất cả két quầy của chi nhánh đang có nhân viên sử dụng.
+                </span>
+              )}
+            </div>
+
+            <div className="shm-form-row">
               <span className="shm-label">Giờ bắt đầu</span>
               <div className="shm-readonly-box">
                 <span>{startedAtLabel}</span>
               </div>
             </div>
+
+            {selectedTill && (
+              <div className="shm-form-row">
+                <span className="shm-label">Số dư két hiện tại</span>
+                <div className="shm-readonly-box">
+                  <span>{displayDrawerBalance.toLocaleString('vi-VN')} đ</span>
+                </div>
+                {hasPendingHandover && (
+                  <span className="shm-hint" style={{ color: '#b45309' }}>
+                    Theo tiền để lại ca trước (đang chờ Chủ duyệt bàn giao vào sổ quỹ).
+                  </span>
+                )}
+              </div>
+            )}
 
             <div className="shm-form-row">
               <label htmlFor="emp-shm-opening-float" className="shm-label">
@@ -208,28 +370,52 @@ export const EmployeeOpenWorkShiftModal: FC<EmployeeOpenWorkShiftModalProps> = (
                 value={openingFloatInput}
                 onChange={(e) => handleOpeningFloatChange(e.target.value)}
                 placeholder="0"
-                disabled={isLoading}
+                disabled={isLoading || allTillsOccupied}
               />
-              {suggestedOpeningFloat !== null && (
+              {effectiveSuggestedFloat !== null && effectiveSuggestedFloat !== undefined && (
                 <span className="shm-hint">
-                  Bàn giao từ ca trước: {suggestedOpeningFloat.toLocaleString('vi-VN')} đ
+                  Số dư kỳ vọng đầu ca{selectedTill ? ` trên ${selectedTill.tillName}` : ''}: {effectiveSuggestedFloat.toLocaleString('vi-VN')} đ
                 </span>
               )}
             </div>
 
+            {requiresOpeningDiscrepancyNote && (
+              <div
+                className="shm-alert shm-alert--error"
+                role="alert"
+                style={{ background: '#fffbeb', color: '#92400e', borderColor: '#fcd34d' }}
+              >
+                <AlertCircle size={16} style={{ flexShrink: 0, marginTop: 1 }} />
+                <span>
+                  Chênh lệch đầu ca:{' '}
+                  <strong>
+                    {openingDiscrepancy > 0
+                      ? `+${openingDiscrepancy.toLocaleString('vi-VN')} đ (Thừa)`
+                      : `${openingDiscrepancy.toLocaleString('vi-VN')} đ (Thiếu)`}
+                  </strong>{' '}
+                  so với số dư két kỳ vọng. Vui lòng nhập lý do giải trình bên dưới.
+                </span>
+              </div>
+            )}
+
             <div className="shm-form-row">
               <label htmlFor="emp-shm-open-notes" className="shm-label">
-                Ghi chú
+                Ghi chú {requiresOpeningDiscrepancyNote && <span style={{ color: '#dc2626' }}>*</span>}
               </label>
               <input
                 id="emp-shm-open-notes"
                 type="text"
                 className="shm-line-input"
-                placeholder="Nhập ghi chú"
+                placeholder={
+                  requiresOpeningDiscrepancyNote
+                    ? 'Bắt buộc nhập lý do chênh lệch tiền đầu ca...'
+                    : 'Nhập ghi chú'
+                }
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 disabled={isLoading}
                 maxLength={500}
+                required={requiresOpeningDiscrepancyNote}
               />
             </div>
           </div>
@@ -249,7 +435,7 @@ export const EmployeeOpenWorkShiftModal: FC<EmployeeOpenWorkShiftModalProps> = (
               <button
                 type="submit"
                 className="shm-btn shm-btn--primary"
-                disabled={isLoading}
+                disabled={isLoading || isLoadingTills || allTillsOccupied}
               >
                 {isLoading && <Loader2 size={15} className="animate-spin" />}
                 <span>{isLoading ? 'Đang mở ca...' : 'Mở ca'}</span>

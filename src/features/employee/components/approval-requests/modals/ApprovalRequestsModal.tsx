@@ -21,7 +21,6 @@ import {
   ScheduleRequestType,
   ScheduleRequestTypeLabels,
   ScheduleApprovalStatus,
-  LeaveTypeLabels,
   type ScheduleApprovalRequestDto,
   type ReviewScheduleApprovalRequestDto,
 } from '../../../types/scheduleApprovalTypes';
@@ -134,14 +133,6 @@ export const ApprovalRequestCard: React.FC<ApprovalRequestCardProps> = ({
           {r.reason}
         </div>
 
-        {r.requestType === ScheduleRequestType.LeaveRequest && (
-          <div className="arl-card-leave-row">
-            <span className="arl-card-reason-label">Loại nghỉ: </span>
-            {r.leaveType ? LeaveTypeLabels[r.leaveType] : 'Xin nghỉ'}
-            {r.isPaidLeave ? ' (Có lương)' : ' (Không lương)'}
-          </div>
-        )}
-
         {r.requestType === ScheduleRequestType.Overtime && (
           <div className="arl-card-ot-row">
             Số phút đề xuất OT: <b>{r.requestedOvertimeMinutes} phút</b>
@@ -250,7 +241,6 @@ export const ApprovalRequestsModal: React.FC<ApprovalRequestsModalProps> = ({
   const [isConfirmModalOpen, setIsConfirmModalOpen] = useState<boolean>(false);
   const [reviewNote, setReviewNote] = useState<string>('');
   const [approvedMinutes, setApprovedMinutes] = useState<number>(60);
-  const [isPaidLeave, setIsPaidLeave] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [reviewError, setReviewError] = useState<string | null>(null);
 
@@ -302,7 +292,6 @@ export const ApprovalRequestsModal: React.FC<ApprovalRequestsModalProps> = ({
     setIsApproveAction(approve);
     setReviewNote(approve ? 'Đã duyệt yêu cầu' : 'Từ chối yêu cầu do không đủ điều kiện');
     setApprovedMinutes(req.requestedOvertimeMinutes || 60);
-    setIsPaidLeave(req.isPaidLeave);
     setReviewError(null);
     setIsConfirmModalOpen(true);
   }, []);
@@ -331,12 +320,8 @@ export const ApprovalRequestsModal: React.FC<ApprovalRequestsModalProps> = ({
         reviewNote: reviewNote.trim(),
       };
 
-      if (isApproveAction) {
-        if (selectedRequest.requestType === ScheduleRequestType.Overtime) {
-          payload.approvedOvertimeMinutes = approvedMinutes;
-        } else if (selectedRequest.requestType === ScheduleRequestType.LeaveRequest) {
-          payload.isPaidLeave = isPaidLeave;
-        }
+      if (isApproveAction && selectedRequest.requestType === ScheduleRequestType.Overtime) {
+        payload.approvedOvertimeMinutes = approvedMinutes;
       }
 
       await scheduleApprovalApi.reviewRequest(selectedRequest.id, payload);
@@ -366,16 +351,12 @@ export const ApprovalRequestsModal: React.FC<ApprovalRequestsModalProps> = ({
   const tabs = [
     { key: 'ALL', label: `Tất cả (${requests.length})` },
     {
-      key: ScheduleRequestType.LeaveRequest,
-      label: `Nghỉ phép (${getCountByType(ScheduleRequestType.LeaveRequest)})`,
-    },
-    {
-      key: ScheduleRequestType.ShiftSwap,
-      label: `Đổi ca (${getCountByType(ScheduleRequestType.ShiftSwap)})`,
-    },
-    {
       key: ScheduleRequestType.CheckInIncident,
-      label: `Sự cố công (${getCountByType(ScheduleRequestType.CheckInIncident)})`,
+      label: `Vào ca (${getCountByType(ScheduleRequestType.CheckInIncident)})`,
+    },
+    {
+      key: ScheduleRequestType.CheckOutIncident,
+      label: `Ra ca (${getCountByType(ScheduleRequestType.CheckOutIncident)})`,
     },
     {
       key: ScheduleRequestType.Overtime,
@@ -468,12 +449,10 @@ export const ApprovalRequestsModal: React.FC<ApprovalRequestsModalProps> = ({
         isApproveAction={isApproveAction}
         reviewNote={reviewNote}
         approvedMinutes={approvedMinutes}
-        isPaidLeave={isPaidLeave}
         submitting={isSubmitting}
         reviewError={reviewError}
         onChangeReviewNote={setReviewNote}
         onChangeApprovedMinutes={setApprovedMinutes}
-        onChangeIsPaidLeave={setIsPaidLeave}
         onClose={() => setIsConfirmModalOpen(false)}
         onSubmit={handleConfirmReview}
       />
