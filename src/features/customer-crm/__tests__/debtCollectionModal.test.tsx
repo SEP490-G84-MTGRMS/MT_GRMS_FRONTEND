@@ -52,7 +52,6 @@ const mockAccounts: CashAccount[] = [
     currentBalance: 80000000,
     isActive: true,
     isDefault: true,
-    sepayConnectionStatus: 'NotConfigured',
     tenantPrefix: 'AN02',
   },
   {
@@ -67,27 +66,11 @@ const mockAccounts: CashAccount[] = [
     accountType: 'BANK',
     currentBalance: 30000000,
     isActive: true,
-    sepayConnectionStatus: 'NotConfigured',
-    tenantPrefix: 'AN02',
-  },
-  {
-    id: 'acc-bank-sepay',
-    branchId: 'b-1',
-    branchName: 'Chi nhánh 1',
-    accountName: 'ACB SePay Tự Động',
-    accountNumber: '1122334455',
-    bankName: 'ACB',
-    bankCode: 'ACB',
-    accountHolderName: 'CUA HANG TEST',
-    accountType: 'BANK',
-    currentBalance: 45000000,
-    isActive: true,
-    sepayConnectionStatus: 'Connected',
     tenantPrefix: 'AN02',
   },
 ];
 
-describe('DebtCollectionModal - Two-Drawer Rule & SePay Auto Reconciliation', () => {
+describe('DebtCollectionModal - Two-Drawer Rule & Dynamic VietQR', () => {
   const openModal = () =>
     render(
       <DebtCollectionModal
@@ -163,25 +146,6 @@ describe('DebtCollectionModal - Two-Drawer Rule & SePay Auto Reconciliation', ()
     expect(options.length).toBe(1);
     expect(options[0].textContent).toContain('Két sắt chủ tiệm');
     expect(options[0].textContent).not.toContain('Két tiền quầy');
-  });
-
-  it('uses THUNO customerCode QR content and disables manual submit when SePay Connected bank is selected', async () => {
-    openModal();
-    await waitFor(() =>
-      expect(screen.getByRole('combobox', { name: /Tài khoản ngân hàng nhận tiền/ }).textContent).toContain(
-        'Vietcombank Doanh Nghiệp'
-      )
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: /^Thu hết$/ }));
-    selectAccountOption(/Tài khoản ngân hàng nhận tiền/, /ACB SePay Tự Động/);
-
-    const img = screen.getByRole('img') as HTMLImageElement;
-    const url = new URL(img.src);
-    expect(url.searchParams.get('addInfo')).toBe('AN02 THUNO KH001');
-    expect(screen.getByText(/Đối soát tự động SePay đang hoạt động/i)).toBeDefined();
-    expect(screen.queryByRole('checkbox', { name: /đã kiểm tra tiền vào tài khoản/i })).toBeNull();
-    expect(screen.queryByRole('button', { name: /^Thu 5.000.000/ })).toBeNull();
   });
 
   it('submits selected Safe account when confirming cash debt collection', async () => {

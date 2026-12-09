@@ -68,6 +68,8 @@ export interface ShiftDetailResponse {
   totalBankRevenue: number;
   totalOrdersCount: number;
   expectedCash: number;
+  totalCashRefunds?: number;
+  returnOrdersCount?: number;
   actualCashCounted?: number | null;
   discrepancy?: number | null;
   retainedFloatAmount: number;

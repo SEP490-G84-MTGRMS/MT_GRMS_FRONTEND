@@ -335,6 +335,9 @@ export const PosReceiptModal: FC<PosReceiptModalProps> = ({
                 <div>Địa chỉ: {receiptData.customer.address || '---'}</div>
                 <div>Số điện thoại: {receiptData.customer.phone || '---'}</div>
                 <div>Tổng điểm tích lũy: {receiptData.customer.loyaltyPoints ?? 0} điểm</div>
+                {receiptData.pointsAdjustmentLabel && (
+                  <div>Điều chỉnh điểm: {receiptData.pointsAdjustmentLabel}</div>
+                )}
               </div>
             ) : (
               <div className="pos-receipt-customer">

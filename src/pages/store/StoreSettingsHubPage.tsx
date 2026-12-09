@@ -39,7 +39,7 @@ const VALID_TABS: StoreHubTabKey[] = [
   "finance-accounts",
 ];
 
-/** Trung tâm Cài đặt cửa hàng: quản lý thông tin cửa hàng, chi nhánh, gói dịch vụ, ví và tài khoản ngân hàng/SePay. */
+/** Trung tâm Cài đặt cửa hàng: quản lý thông tin cửa hàng, chi nhánh, gói dịch vụ, ví và tài khoản ngân hàng VietQR. */
 export const StoreSettingsHubPage: FC = () => {
   const navigate = useNavigate();
   const queryClient = useContext(QueryClientContext);

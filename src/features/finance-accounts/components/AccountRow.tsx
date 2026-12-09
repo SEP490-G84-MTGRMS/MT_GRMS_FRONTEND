@@ -1,44 +1,32 @@
 import type { FC } from 'react';
-import { Pencil, RefreshCw, Trash2 } from 'lucide-react';
+import { Pencil, Trash2 } from 'lucide-react';
 import type { FinanceAccountItem } from '../api/financeAccountsApi';
-import { isSepaySupportedBank, resolveBankDisplayName } from '../../../utils/vietQrHelper';
+import { resolveBankDisplayName } from '../../../utils/vietQrHelper';
 import { formatAccountMoney } from '../utils/financeAccountHelpers';
 
 interface AccountRowProps {
   item: FinanceAccountItem;
-  isVerifyingSepay?: boolean;
-  onConnect?: () => void;
-  onDisconnectSepay?: () => void;
-  onResumeSepay?: () => void;
-  onVerifySepay?: () => void;
   onEdit?: () => void;
   onDelete?: () => void;
   onToggle: () => void;
+  onSetDefaultQr?: () => void;
   onDeposit?: () => void;
 }
 
-type AccountStatusTone = 'ok' | 'manual' | 'err' | 'off';
+type AccountStatusTone = 'ok' | 'manual' | 'off';
 
 /** Xác định nhãn và màu trạng thái hiển thị cho từng loại tài khoản / két quỹ. */
 function resolveAccountStatus(item: FinanceAccountItem): {
   tone: AccountStatusTone;
   label: string;
 } {
-  if (item.accountType !== 'Bank') {
-    return item.isActive
-      ? { tone: 'ok', label: 'Đang hoạt động' }
-      : { tone: 'off', label: 'Tạm ngưng' };
+  if (!item.isActive) {
+    return { tone: 'off', label: 'Tạm ngưng' };
   }
-  if (item.sepayConnectionStatus === 'Connected') {
-    return { tone: 'ok', label: 'SePay tự động' };
+  if (item.accountType === 'Bank' && item.branchId && item.isDefaultForVietQr) {
+    return { tone: 'manual', label: 'Đang nhận QR' };
   }
-  if (item.sepayConnectionStatus === 'Error') {
-    return { tone: 'err', label: 'Lỗi SePay' };
-  }
-  if (item.isActive) {
-    return { tone: 'manual', label: 'VietQR thủ công' };
-  }
-  return { tone: 'off', label: 'Tạm ngưng' };
+  return { tone: 'ok', label: 'Đang hoạt động' };
 }
 
 /**
@@ -46,25 +34,14 @@ function resolveAccountStatus(item: FinanceAccountItem): {
  */
 export const AccountRow: FC<AccountRowProps> = ({
   item,
-  isVerifyingSepay,
-  onConnect,
-  onDisconnectSepay,
-  onResumeSepay,
-  onVerifySepay,
   onEdit,
   onDelete,
   onToggle,
+  onSetDefaultQr,
   onDeposit,
 }) => {
   const isBank = item.accountType === 'Bank';
   const isSafe = item.accountType === 'Safe';
-  const isSepayConnected = item.sepayConnectionStatus === 'Connected';
-  const isSepayPaused = item.sepayConnectionStatus === 'Paused';
-  const isSepayError = item.sepayConnectionStatus === 'Error';
-
-  // Chỉ cho kết nối mới/kết nối lại khi ngân hàng thuộc danh sách SePay hỗ trợ
-  const canConnectSepay =
-    isBank && !isSepayConnected && !isSepayPaused && isSepaySupportedBank(item.bankCode);
   const displayBankName = isBank ? resolveBankDisplayName(item.bankCode, item.bankName) : '';
 
   const bankMetaText = isBank
@@ -81,15 +58,17 @@ export const AccountRow: FC<AccountRowProps> = ({
 
   const { tone: statusTone, label: statusLabel } = resolveAccountStatus(item);
 
-  // Nhãn & chú thích cho nút bật/tắt trạng thái theo đúng loại (ngân hàng vs két quỹ)
   let toggleLabel = 'Tạm ngưng';
   let toggleTitle = isBank ? 'Tạm ngưng tài khoản ngân hàng này' : 'Tạm ngưng két này';
   if (!item.isActive) {
     toggleLabel = isBank ? 'Kích hoạt' : 'Đổi sang két này';
     toggleTitle = isBank
-      ? 'Kích hoạt làm tài khoản nhận VietQR chính của chi nhánh'
+      ? 'Kích hoạt lại tài khoản ngân hàng này'
       : 'Đổi sang két này (két cùng loại đang hoạt động sẽ tự tắt)';
   }
+
+  const canPickAsDefaultQr =
+    isBank && item.isActive && Boolean(item.branchId) && !item.isDefaultForVietQr && Boolean(onSetDefaultQr);
 
   return (
     <tr className={!item.isActive ? 'fa-tr--inactive' : undefined}>
@@ -112,15 +91,11 @@ export const AccountRow: FC<AccountRowProps> = ({
               : 'Mở ca và thu tiền mặt tại quầy POS'}
           </div>
         )}
-
-        {isBank && isSepayError && (
-          <div className="fa-cell-error">Không kết nối được SePay</div>
-        )}
       </td>
 
       {isBank && (
         <td>
-          <span className="fa-branch-text">{item.branchName || 'Toàn hệ thống'}</span>
+          <span className="fa-branch-text">{item.branchName || 'Toàn cửa hàng'}</span>
         </td>
       )}
 
@@ -134,44 +109,14 @@ export const AccountRow: FC<AccountRowProps> = ({
 
       <td className="fa-td-right">
         <div className="fa-actions">
-          {canConnectSepay && onConnect && (
-            <button type="button" className="fa-act-btn fa-act-btn--teal" onClick={onConnect}>
-              {isSepayError ? 'Kết nối lại SePay' : 'Kết nối SePay'}
-            </button>
-          )}
-
-          {isBank && isSepayPaused && onResumeSepay && (
+          {canPickAsDefaultQr && onSetDefaultQr && (
             <button
               type="button"
-              className="fa-act-btn fa-act-btn--teal"
-              onClick={onResumeSepay}
-              title="Xác minh lại token với SePay và bật lại chế độ tự động"
+              className="fa-act-btn fa-act-btn--activate"
+              onClick={onSetDefaultQr}
+              title="Đặt làm tài khoản mặc định nhận VietQR tại POS cho chi nhánh này"
             >
-              Bật lại SePay
-            </button>
-          )}
-
-          {isBank && isSepayConnected && onVerifySepay && (
-            <button
-              type="button"
-              className="fa-icon-btn"
-              disabled={isVerifyingSepay}
-              onClick={onVerifySepay}
-              title="Kiểm tra kết nối SePay"
-              aria-label="Kiểm tra kết nối SePay"
-            >
-              <RefreshCw size={13} className={isVerifyingSepay ? 'fa-spin' : ''} />
-            </button>
-          )}
-
-          {isBank && isSepayConnected && onDisconnectSepay && (
-            <button
-              type="button"
-              className="fa-act-btn"
-              onClick={onDisconnectSepay}
-              title="Chuyển sang VietQR thủ công (vẫn lưu cấu hình SePay để bật lại)"
-            >
-              Chuyển thủ công
+              Chọn nhận QR
             </button>
           )}
 
@@ -189,8 +134,13 @@ export const AccountRow: FC<AccountRowProps> = ({
           <button
             type="button"
             className={`fa-act-btn ${!item.isActive ? 'fa-act-btn--activate' : ''}`}
+            disabled={item.canToggleStatus === false}
             onClick={onToggle}
-            title={toggleTitle}
+            title={
+              item.canToggleStatus === false
+                ? item.toggleStatusBlockedReason || 'Không thể thay đổi trạng thái mục này.'
+                : toggleTitle
+            }
           >
             {toggleLabel}
           </button>
@@ -200,8 +150,8 @@ export const AccountRow: FC<AccountRowProps> = ({
               type="button"
               className="fa-icon-btn"
               onClick={onEdit}
-              title="Sửa thông tin"
-              aria-label="Sửa"
+              title={item.canEditIdentity === false ? 'Đổi tên nhận diện' : 'Sửa thông tin'}
+              aria-label={item.canEditIdentity === false ? 'Đổi tên nhận diện' : 'Sửa'}
             >
               <Pencil size={13} />
             </button>
@@ -212,7 +162,7 @@ export const AccountRow: FC<AccountRowProps> = ({
               type="button"
               className="fa-icon-btn danger"
               onClick={onDelete}
-              title="Xóa mục chưa phát sinh giao dịch"
+              title="Xóa"
               aria-label="Xóa"
             >
               <Trash2 size={13} />

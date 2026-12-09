@@ -193,6 +193,7 @@ export class ReceiptDataDTO {
   appliedPromotionSummary?: string;
   pointsDiscountAmount: number = 0;
   pointsRedeemed?: number;
+  pointsAdjustmentLabel?: string;
   finalAmount: number = 0;
   paymentMethodText: string = 'Tiền mặt';
   paymentSplits?: PaymentSplitItem[];

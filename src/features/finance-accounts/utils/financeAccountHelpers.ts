@@ -1,8 +1,5 @@
 import type { FinanceAccountType, SaveFinanceAccountPayload } from '../api/financeAccountsApi';
 
-export const SEPAY_WEBHOOK_URL =
-  import.meta.env.VITE_SEPAY_WEBHOOK_URL || 'https://thviet.store/api/payments/sepay-webhook';
-
 export const formatAccountMoney = new Intl.NumberFormat('vi-VN', {
   style: 'currency',
   currency: 'VND',

@@ -15,6 +15,7 @@ import {
   type ReturnRecord,
 } from '../api/posOrderApi';
 import { posShiftApi } from '../api/posShiftApi';
+import type { ShiftDetailResponse } from '../types/posShift.types';
 import { employeeApi } from '../../employee/api/employeeApi';
 import { useAuthStore } from '../../../stores/useAuthStore';
 import { PosReceiptModal } from '../components/PosReceiptModal';
@@ -109,8 +110,15 @@ const buildInvoiceReceiptData = (
   const itemDiscountAmount = Math.round(
     invoice.items.reduce((sum, it) => sum + (it.isGift ? 0 : Math.max(0, Number(it.discountAmount || 0))), 0)
   );
-  const resolvedCashTendered =
-    invoice.cashTendered && invoice.cashTendered > 0 ? invoice.cashTendered : invoice.finalPaidAmount;
+  const cashSplitTotal = (invoice.paymentSplits ?? [])
+    .filter((s) => s.method === 'CASH')
+    .reduce((sum, s) => sum + Number(s.amount || 0), 0);
+  const hasPaymentSplits = Boolean(invoice.paymentSplits && invoice.paymentSplits.length > 0);
+  const resolvedCashTendered = hasPaymentSplits
+    ? cashSplitTotal + Math.max(0, Number(invoice.changeAmount || 0))
+    : invoice.cashTendered && invoice.cashTendered > 0
+      ? invoice.cashTendered
+      : invoice.finalPaidAmount;
   const orderDiscountAmount =
     invoice.promotionDiscountAmount && invoice.promotionDiscountAmount > 0
       ? Math.round(invoice.promotionDiscountAmount)
@@ -123,6 +131,8 @@ const buildInvoiceReceiptData = (
               (invoice.pointsDiscountAmount || 0)
           )
         );
+  const pointsAdjustmentMatch = invoice.note?.match(/\[ĐIỂM ĐIỀU CHỈNH:\s*([^\]]+)\]/i);
+  const pointsAdjustmentLabel = pointsAdjustmentMatch?.[1]?.trim() || undefined;
   return {
     storeName: tenantName || resolvedBranchName || 'SIÊU THỊ THỰC PHẨM',
     storeAddress: branch.address || '',
@@ -155,6 +165,7 @@ const buildInvoiceReceiptData = (
     appliedPromotionSummary: invoice.appliedPromotionSummary || undefined,
     pointsDiscountAmount: invoice.pointsDiscountAmount || 0,
     pointsRedeemed: invoice.pointsRedeemed || undefined,
+    pointsAdjustmentLabel,
     finalAmount: invoice.finalPaidAmount + (invoice.debtAmount || 0),
     paymentMethodText: isPartialCredit ? 'Ghi nợ · Trả trước một phần' : invoice.paymentMethodLabel || 'Tiền mặt',
     paymentSplits:
@@ -198,7 +209,8 @@ export const InvoiceManagementPage: FC = () => {
     return dbBranches.find((b) => b.id === id) || { id, name: 'Chi nhánh được phân công' };
   }, [user?.branchId, dbBranches]);
   const [branchFilter, setBranchFilter] = useState<string>(() => pendingBranchId || (isStoreOwner ? 'ALL' : assignedBranch.id));
-  const [activeShiftCash, setActiveShiftCash] = useState<number | undefined>(undefined);
+  const [activeShift, setActiveShift] = useState<ShiftDetailResponse | null>(null);
+  const activeShiftCash = activeShift?.expectedCash;
   const shiftRequestIdRef = useRef(0);
 
   const [invoices, setInvoices] = useState<InvoiceDTO[]>([]);
@@ -259,12 +271,12 @@ export const InvoiceManagementPage: FC = () => {
   /** Cập nhật số dư tiền mặt két ca hiện tại của chi nhánh để kiểm tra hạn mức hoàn tiền đổi/trả. */
   const refreshActiveShift = useCallback(() => {
     const requestId = ++shiftRequestIdRef.current;
-    setActiveShiftCash(undefined);
+    setActiveShift(null);
     if (!activeShiftTargetBranchId || activeShiftTargetBranchId === 'ALL') return;
     posShiftApi
       .getCurrentShift(activeShiftTargetBranchId)
-      .then((shift) => { if (requestId === shiftRequestIdRef.current) setActiveShiftCash(shift?.expectedCash); })
-      .catch(() => { if (requestId === shiftRequestIdRef.current) setActiveShiftCash(undefined); });
+      .then((shift) => { if (requestId === shiftRequestIdRef.current) setActiveShift(shift ?? null); })
+      .catch(() => { if (requestId === shiftRequestIdRef.current) setActiveShift(null); });
   }, [activeShiftTargetBranchId]);
 
   useEffect(() => { refreshActiveShift(); }, [refreshActiveShift]);
@@ -325,8 +337,15 @@ export const InvoiceManagementPage: FC = () => {
     if (!isStoreOwner) return 'SHIFT';
     const branchId = returnExchangeModalInvoice?.branchId;
     if (!branchId) return 'SAFE';
-    return sessionStorage.getItem(`mtgrms_owner_shift_mode_${branchId}`) === 'attach' ? 'SHIFT' : 'SAFE';
-  }, [isStoreOwner, returnExchangeModalInvoice?.branchId]);
+    const hasOpenBranchShift = Boolean(
+      activeShift &&
+      activeShift.branchId === branchId &&
+      (activeShift.status === 'Open' || activeShift.status === 1)
+    );
+    if (!hasOpenBranchShift) return 'SAFE';
+    // Đồng bộ quy tắc với POS: chi nhánh đang có ca mở thì Chủ mặc định đi cùng ca (trừ khi đã chọn chế độ bán riêng két sắt)
+    return sessionStorage.getItem(`mtgrms_owner_shift_mode_${branchId}`) === 'shiftless' ? 'SAFE' : 'SHIFT';
+  }, [isStoreOwner, returnExchangeModalInvoice?.branchId, activeShift]);
 
   const filteredInvoices = useMemo(() => {
     const codeQ = searchQuery.trim().toLowerCase();

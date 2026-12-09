@@ -83,6 +83,28 @@ function fmtTime(t?: string | null): string {
 }
 
 /**
+ * Phân tích chuỗi hệ số OT (`"150%"`, `"200%"`, `"1.5x"`) sang hệ số thập phân (vd: `1.5`, `2.0`).
+ */
+function parseOtMultiplier(raw?: string | null, fallback = 1.5): number {
+  if (!raw) return fallback;
+  const cleaned = raw.trim().replace(/%/g, '').replace(/x/gi, '').trim();
+  const parsed = Number(cleaned);
+  if (!Number.isFinite(parsed) || parsed <= 0) return fallback;
+  return parsed >= 10 ? Math.round((parsed / 100) * 100) / 100 : Math.round(parsed * 100) / 100;
+}
+
+/**
+ * Kiểm tra chuỗi ngày `YYYY-MM-DD` có rơi vào Chủ nhật hay không.
+ */
+function isSundayDate(workDate?: string | null): boolean {
+  if (!workDate) return false;
+  const datePart = workDate.split('T')[0];
+  const [y, m, d] = datePart.split('-').map(Number);
+  if (!y || !m || !d) return false;
+  return new Date(y, m - 1, d).getDay() === 0;
+}
+
+/**
  * Modal xem chi tiết phiếu lương cá nhân:
  * - Tải dữ liệu chi tiết phiếu lương, danh sách ca chấm công trong kỳ và lazy-load lịch sử chi trả từ Sổ quỹ.
  * - Cho phép chuyển đổi qua lại giữa 3 tab và mở sub-modal đối chiếu công thức tính Lương chính.
@@ -122,6 +144,8 @@ export const PayslipDetailModal: React.FC<PayslipDetailModalProps> = ({
 
   /** Cờ điều khiển đóng/mở sub-modal diễn giải cách tính Lương chính */
   const [showBaseSalaryModal, setShowBaseSalaryModal] = useState<boolean>(false);
+  /** Cờ điều khiển đóng/mở sub-modal diễn giải chi tiết Làm thêm (OT) */
+  const [showOvertimeModal, setShowOvertimeModal] = useState<boolean>(false);
   /** Loại sub-modal chi tiết đang mở cho Phụ cấp / Thưởng / Phạt - Khấu trừ */
   const [detailBreakdownModal, setDetailBreakdownModal] = useState<
     'allowance' | 'bonus' | 'penalty' | null
@@ -136,6 +160,7 @@ export const PayslipDetailModal: React.FC<PayslipDetailModalProps> = ({
     if (isOpen) {
       setActiveTab('payment');
       setShowBaseSalaryModal(false);
+      setShowOvertimeModal(false);
       setDetailBreakdownModal(null);
       setSchedules([]);
       setScheduleError(null);
@@ -450,9 +475,14 @@ export const PayslipDetailModal: React.FC<PayslipDetailModalProps> = ({
 
           <div className="pdm-amount-row">
             <span className="pdm-label">Làm thêm :</span>
-            <span className="pdm-amount-accent">
+            <button
+              type="button"
+              onClick={() => setShowOvertimeModal(true)}
+              title="Xem chi tiết cách tính làm thêm (OT)"
+              className="pdm-base-salary-link"
+            >
               {formatPayslipAmount(payslip.overtimePay)}
-            </span>
+            </button>
           </div>
 
           <div className="pdm-amount-row">
@@ -874,6 +904,187 @@ export const PayslipDetailModal: React.FC<PayslipDetailModalProps> = ({
   };
 
   /**
+   * Render sub-modal diễn giải chi tiết từng ca Làm thêm (OT) đã duyệt:
+   * ngày, ca làm việc, số giờ OT hợp lệ (trần 12h/ca), đơn giá giờ, hệ số ngày thường/Chủ nhật và thành tiền.
+   */
+  const renderOvertimeDialog = (payslip: PayslipDetailedRecord) => {
+    const isHourly = payslip.salaryType === 'HOURLY';
+    const isShift = payslip.salaryType === 'SHIFT';
+    const baseRate = payslip.baseRate || 0;
+    const standardDays = payslip.standardDays || 26;
+    const standardDayHours = payslip.standardDayHours || 8;
+    const weekdayMultiplier = parseOtMultiplier(payslip.otWeekday, 1.5);
+    const sundayMultiplier = parseOtMultiplier(payslip.otSunday, 2.0);
+    const weekdayLabel = `${Math.round(weekdayMultiplier * 100)}%`;
+    const sundayLabel = `${Math.round(sundayMultiplier * 100)}%`;
+
+    const salaryTypeTitle = isHourly
+      ? 'Theo giờ làm việc'
+      : isShift
+        ? 'Theo ca làm việc'
+        : 'Theo ngày công chuẩn';
+
+    const getHourlyRate = (shiftDurationHours?: number): number => {
+      if (isHourly) return baseRate;
+      if (isShift) {
+        const effectiveHours =
+          shiftDurationHours && shiftDurationHours > 0 ? shiftDurationHours : standardDayHours;
+        return effectiveHours > 0 ? Math.round((baseRate / effectiveHours) * 100) / 100 : 0;
+      }
+      const totalStandardHours = standardDays * standardDayHours;
+      return totalStandardHours > 0 ? Math.round((baseRate / totalStandardHours) * 100) / 100 : 0;
+    };
+
+    const otRows = schedules
+      .filter((s) => {
+        const isLeave =
+          s.status === 'OnLeave' ||
+          s.approvalType === 'PAID_LEAVE' ||
+          s.approvalType === 'UNPAID_LEAVE';
+        return (
+          s.status === 'Completed' &&
+          !isLeave &&
+          (s.overtimeMinutes || 0) > 0 &&
+          s.approvalStatus === 'Approved'
+        );
+      })
+      .map((s) => {
+        const rawOtHours = Math.round(((s.overtimeMinutes || 0) / 60) * 100) / 100;
+        const durationHours = s.durationHours || 0;
+        const actualHours = s.actualWorkHours || 0;
+        const actualIncludesOt =
+          durationHours > 0 &&
+          actualHours > durationHours &&
+          Math.abs(actualHours - (durationHours + rawOtHours)) < 0.05;
+        const inShiftHours = actualIncludesOt ? durationHours : actualHours;
+        const maxAllowedOt = Math.max(0, 12 - inShiftHours);
+        const shiftOtHours = Math.min(maxAllowedOt, rawOtHours);
+        const hourlyRate = getHourlyRate(durationHours);
+        const sunday = isSundayDate(s.workDate);
+        const multiplier = sunday ? sundayMultiplier : weekdayMultiplier;
+        const amount = Math.round(shiftOtHours * hourlyRate * multiplier);
+
+        return {
+          id: s.id,
+          dateDisplay: (s.workDate || '').split('T')[0].split('-').reverse().join('/'),
+          shiftName: s.shiftName || 'Ca làm việc',
+          otHours: shiftOtHours,
+          hourlyRate,
+          multiplierLabel: sunday ? `CN (${sundayLabel})` : `Thường (${weekdayLabel})`,
+          amount,
+        };
+      });
+
+    const hasOvertime = otRows.length > 0 || (payslip.otHours || 0) > 0 || (payslip.overtimePay || 0) > 0;
+
+    return (
+      <div
+        className="emp-modal-overlay pdm-base-overlay"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) setShowOvertimeModal(false);
+        }}
+      >
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Chi tiết làm thêm"
+          className="pdm-base-dialog"
+        >
+          <div className="pdm-base-header">
+            <div className="pdm-base-header-info">
+              <h3 className="pdm-base-title">Làm thêm (OT)</h3>
+              <div className="pdm-base-meta">
+                <span>Nhân viên: {payslip.employeeName}</span>
+                <span className="pdm-base-sep">|</span>
+                <span>Loại lương: {salaryTypeTitle}</span>
+                <span className="pdm-base-sep">|</span>
+                <span>
+                  Hệ số: Thường {weekdayLabel} · CN {sundayLabel}
+                </span>
+              </div>
+            </div>
+            <button
+              type="button"
+              className="emp-modal-close-btn"
+              onClick={() => setShowOvertimeModal(false)}
+              aria-label="Đóng chi tiết làm thêm"
+            >
+              &times;
+            </button>
+          </div>
+
+          <div className="pdm-base-body">
+            {!hasOvertime ? (
+              <div className="pdm-itemized-empty">
+                Không có giờ làm thêm (OT) nào được duyệt trong kỳ lương này.
+              </div>
+            ) : (
+              <table className="pdm-base-table pdm-itemized-table">
+                <thead>
+                  <tr>
+                    <th>Ngày</th>
+                    <th>Ca làm việc</th>
+                    <th>Giờ OT</th>
+                    <th>Đơn giá/giờ</th>
+                    <th>Hệ số</th>
+                    <th>Thành tiền</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {otRows.length > 0 ? (
+                    otRows.map((row) => (
+                      <tr key={row.id}>
+                        <td className="pdm-base-cell">{row.dateDisplay}</td>
+                        <td className="pdm-base-cell">{row.shiftName}</td>
+                        <td className="pdm-base-cell">{row.otHours}h</td>
+                        <td className="pdm-base-cell">{formatPayslipAmount(row.hourlyRate)}</td>
+                        <td className="pdm-base-cell">{row.multiplierLabel}</td>
+                        <td className="pdm-base-cell-earned">{formatPayslipAmount(row.amount)}</td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td className="pdm-base-cell" colSpan={2}>
+                        Tổng OT trong kỳ {payslip.periodMonth}
+                      </td>
+                      <td className="pdm-base-cell">{payslip.otHours || 0}h</td>
+                      <td className="pdm-base-cell">{formatPayslipAmount(getHourlyRate())}</td>
+                      <td className="pdm-base-cell">{weekdayLabel}</td>
+                      <td className="pdm-base-cell-earned">
+                        {formatPayslipAmount(payslip.overtimePay)}
+                      </td>
+                    </tr>
+                  )}
+                  <tr className="pdm-itemized-total-row">
+                    <td className="pdm-base-cell pdm-itemized-col-name" colSpan={2}>
+                      Tổng cộng
+                    </td>
+                    <td className="pdm-base-cell">{payslip.otHours || 0}h</td>
+                    <td className="pdm-base-cell" colSpan={2} />
+                    <td className="pdm-base-cell-earned">
+                      {formatPayslipAmount(payslip.overtimePay)}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            )}
+          </div>
+
+          <div className="pdm-base-footer">
+            <button
+              type="button"
+              className="emp-btn emp-btn-secondary pdm-base-close-btn"
+              onClick={() => setShowOvertimeModal(false)}
+            >
+              Bỏ qua
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  /**
    * Render sub-modal chi tiết từng khoản Phụ cấp / Thưởng / Phạt - Khấu trừ
    * khi người dùng click vào tổng số tiền tương ứng trên phiếu lương.
    */
@@ -1103,6 +1314,9 @@ export const PayslipDetailModal: React.FC<PayslipDetailModalProps> = ({
 
       {/* Sub-modal chi tiết Lương chính */}
       {showBaseSalaryModal && effectivePayslip && renderBaseSalaryDialog(effectivePayslip)}
+
+      {/* Sub-modal chi tiết Làm thêm (OT) */}
+      {showOvertimeModal && effectivePayslip && renderOvertimeDialog(effectivePayslip)}
 
       {/* Sub-modal chi tiết Phụ cấp / Thưởng / Phạt - Khấu trừ */}
       {detailBreakdownModal &&
