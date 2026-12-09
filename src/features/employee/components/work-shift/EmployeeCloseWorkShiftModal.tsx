@@ -86,7 +86,7 @@ export const EmployeeCloseWorkShiftModal: FC<EmployeeCloseWorkShiftModalProps> =
       const initActual = Math.max(0, Math.round(Number(initialSummary.expectedCash ?? 0)));
       setActualCash(initActual);
       setRetainedFloat(computeDefaultRetained(initActual, Number(initialSummary.openingFloat ?? 0)));
-      setNotes(initialSummary.notes || '');
+      setNotes('');
     }
 
     const loadSummary = async () => {
@@ -98,7 +98,7 @@ export const EmployeeCloseWorkShiftModal: FC<EmployeeCloseWorkShiftModalProps> =
         const nextActual = Math.max(0, Math.round(Number(latest.expectedCash ?? 0)));
         setActualCash(nextActual);
         setRetainedFloat(computeDefaultRetained(nextActual, Number(latest.openingFloat ?? 0)));
-        setNotes(latest.notes || '');
+        setNotes('');
       } catch (err: unknown) {
         if (cancelled) return;
         const axiosErr = err as { response?: { data?: { message?: string } }; message?: string };
@@ -473,13 +473,32 @@ export const EmployeeCloseWorkShiftModal: FC<EmployeeCloseWorkShiftModalProps> =
 
               <div>
                 <label htmlFor="emp-shm-handover-notes" className="shm-final-label">
-                  Ghi chú {requiresDiscrepancyNote && <span style={{ color: '#dc2626' }}>*</span>}
+                  Ghi chú đóng ca {requiresDiscrepancyNote && <span style={{ color: '#dc2626' }}>*</span>}
                 </label>
+                {summaryData?.notes && (
+                  <div
+                    style={{
+                      fontSize: '12px',
+                      color: '#64748b',
+                      marginBottom: '6px',
+                      backgroundColor: '#f8fafc',
+                      padding: '4px 8px',
+                      borderRadius: '4px',
+                      border: '1px solid #e2e8f0',
+                    }}
+                  >
+                    Ghi chú đầu ca: {summaryData.notes}
+                  </div>
+                )}
                 <input
                   id="emp-shm-handover-notes"
                   type="text"
                   className="shm-line-input"
-                  placeholder="Nhập ghi chú. Ví dụ: mua hàng hết 50k"
+                  placeholder={
+                    requiresDiscrepancyNote
+                      ? 'Bắt buộc nhập lý do chênh lệch cuối ca...'
+                      : 'Nhập ghi chú đóng ca (nếu có)'
+                  }
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   disabled={isSubmitting}

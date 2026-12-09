@@ -272,8 +272,36 @@ export function buildScheduleRequestPayload(params: {
     const datePrefix = resolveIsoDatePrefix(selectedSchedule.workDate);
     payload.requestedCheckInTime = `${datePrefix}T${safeFormatTime(checkInTime, '08:00')}:00`;
   } else if (requestType === ScheduleRequestType.CheckOutIncident) {
-    const datePrefix = resolveIsoDatePrefix(selectedSchedule.workDate);
-    payload.requestedCheckOutTime = `${datePrefix}T${safeFormatTime(checkOutTime, '17:00')}:00`;
+    const baseDatePrefix = resolveIsoDatePrefix(selectedSchedule.workDate);
+    const formattedOut = safeFormatTime(checkOutTime, '17:00');
+    const formattedPlannedStart = safeFormatTime(selectedSchedule.plannedStartTime, '08:00');
+    const formattedPlannedEnd = safeFormatTime(selectedSchedule.plannedEndTime, '17:00');
+
+    const toMinutes = (hhmm: string): number => {
+      const parts = hhmm.split(':');
+      const h = Number(parts[0]) || 0;
+      const m = Number(parts[1]) || 0;
+      return h * 60 + m;
+    };
+
+    const outMinutes = toMinutes(formattedOut);
+    const startMinutes = toMinutes(formattedPlannedStart);
+    const endMinutes = toMinutes(formattedPlannedEnd);
+    const isOvernightShift = endMinutes <= startMinutes;
+
+    let checkOutDatePrefix = baseDatePrefix;
+    if (isOvernightShift && outMinutes < startMinutes) {
+      const dateParts = baseDatePrefix.split('-').map(Number);
+      if (dateParts.length === 3 && !dateParts.some(Number.isNaN)) {
+        const nextDay = new Date(Date.UTC(dateParts[0], dateParts[1] - 1, dateParts[2] + 1));
+        const y = nextDay.getUTCFullYear();
+        const m = String(nextDay.getUTCMonth() + 1).padStart(2, '0');
+        const d = String(nextDay.getUTCDate()).padStart(2, '0');
+        checkOutDatePrefix = `${y}-${m}-${d}`;
+      }
+    }
+
+    payload.requestedCheckOutTime = `${checkOutDatePrefix}T${formattedOut}:00`;
   } else if (requestType === ScheduleRequestType.Overtime) {
     payload.requestedOvertimeMinutes = overtimeMinutes;
   }
