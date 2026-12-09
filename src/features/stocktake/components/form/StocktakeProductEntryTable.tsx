@@ -58,6 +58,9 @@ const formatExpiry = (iso?: string | null) => {
   return d.toLocaleDateString('vi-VN');
 };
 
+const formatCurrency = (val: number): string =>
+  new Intl.NumberFormat('vi-VN').format(Math.round(Number(val) || 0));
+
 const thSticky: CSSProperties = {
   padding: '9px 8px',
   position: 'sticky',
@@ -455,7 +458,7 @@ export const StocktakeProductEntryTable: FC<StocktakeProductEntryTableProps> = (
               padding: '0 14px',
               borderRadius: 8,
               border: 'none',
-              backgroundColor: '#0066ff',
+              backgroundColor: 'var(--blue-primary, #0f766e)',
               color: '#ffffff',
               fontSize: 12,
               fontWeight: 700,
@@ -609,6 +612,11 @@ export const StocktakeProductEntryTable: FC<StocktakeProductEntryTableProps> = (
                   const groupSystem = group.reduce((s, l) => s + l.systemQty, 0);
                   const groupActual = group.reduce((s, l) => s + l.actualQty, 0);
                   const groupVar = groupActual - groupSystem;
+                  const productCostPrice =
+                    Number(group[0].unitCost) > 0
+                      ? Number(group[0].unitCost)
+                      : catalogProducts.find((p) => p.productId === productId)?.avgCost ??
+                        (Number(group[0].unitCost) || 0);
 
                   rows.push(
                     <tr key={`grp-${productId}-${groupStart}`} style={{ backgroundColor: '#f0f6ff' }}>
@@ -622,8 +630,16 @@ export const StocktakeProductEntryTable: FC<StocktakeProductEntryTableProps> = (
                         }}
                       >
                         {group[0].sku} · {group[0].productName}
-                        <span style={{ fontWeight: 600, color: '#64748b', marginLeft: 8 }}>
-                          ({group.length} lô)
+                        <span
+                          style={{
+                            fontWeight: 600,
+                            color: '#64748b',
+                            marginLeft: 8,
+                            fontFamily: "'JetBrains Mono', Consolas, monospace",
+                            fontVariantNumeric: 'tabular-nums',
+                          }}
+                        >
+                          (Giá vốn: {formatCurrency(productCostPrice)} đ)
                         </span>
                       </td>
                       <td

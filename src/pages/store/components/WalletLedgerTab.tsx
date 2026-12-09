@@ -134,6 +134,9 @@ export const WalletLedgerTab: FC<WalletLedgerTabProps> = ({
 
   const filteredList = liveTransactions.filter((t) => {
     if (filterType === 'ALL') return true;
+    if (filterType === 'PURCHASE_PLAN') {
+      return t.type === 'PURCHASE_PLAN' || t.type === 'UPGRADE_PLAN';
+    }
     return t.type === filterType;
   });
 
