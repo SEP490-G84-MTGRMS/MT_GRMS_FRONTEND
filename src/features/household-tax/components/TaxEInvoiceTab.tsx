@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState, type FC } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
-  Download,
   Edit3,
   Eye,
   FileCheck2,
@@ -40,7 +39,6 @@ interface TaxEInvoiceTabProps {
   onMarkSubmitted: (invoice: EInvoiceDto) => void;
   onRequestDelete: (invoice: EInvoiceDto) => void;
   onExportJson: (keywordOverride?: string) => Promise<void>;
-  onExportExcel: (keywordOverride?: string) => Promise<void>;
 }
 
 const ADJUSTMENT_LABELS: Record<EInvoiceAdjustmentType, string> = {
@@ -81,7 +79,6 @@ export const TaxEInvoiceTab: FC<TaxEInvoiceTabProps> = ({
   onMarkSubmitted,
   onRequestDelete,
   onExportJson,
-  onExportExcel,
 }) => {
   const storeBranches = useActiveBranchStore((s) => s.branches);
   const effectiveBranches = branches ?? storeBranches;
@@ -136,25 +133,6 @@ export const TaxEInvoiceTab: FC<TaxEInvoiceTabProps> = ({
           <span className="tax-branch-scope-note">Tờ khai thuế luôn hợp nhất toàn chuỗi</span>
         </div>
         <div className="tax-inline-actions">
-          <button
-            type="button"
-            className="tax-btn tax-btn--secondary"
-            disabled={isExporting || rows.length === 0 || totalInvalidCount > 0}
-            title={
-              totalInvalidCount > 0
-                ? 'Còn hóa đơn chưa đạt chuẩn kiểm duyệt, vui lòng sửa trước khi xuất.'
-                : 'Xuất bảng kê hóa đơn điện tử ra Excel'
-            }
-            onClick={() => {
-              if (keywordDraft.trim() !== (query.keyword ?? '').trim()) {
-                onQueryChange({ keyword: keywordDraft, page: 1 });
-              }
-              void onExportExcel(keywordDraft);
-            }}
-          >
-            <Download size={15} />
-            <span>{isExporting ? 'Đang xuất...' : 'Xuất Excel bảng kê'}</span>
-          </button>
           <button
             type="button"
             className="tax-btn tax-btn--primary"

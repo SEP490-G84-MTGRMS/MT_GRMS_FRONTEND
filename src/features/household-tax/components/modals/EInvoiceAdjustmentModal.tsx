@@ -1,6 +1,7 @@
 import { useState, type FC, type FormEvent } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { ModalShell, MoneyInput } from '../../../../components/common';
+import { MAX_SAFE_MONEY_AMOUNT } from '../../../../components/common/MoneyInput';
 import type {
   CreateAdjustmentEInvoiceRequest,
   EInvoiceAdjustmentType,
@@ -52,6 +53,10 @@ const EInvoiceAdjustmentModalForm: FC<{
     const effectiveAmount = isInfoOnly ? 0 : amountValue;
     if (!isInfoOnly && (!Number.isFinite(effectiveAmount) || effectiveAmount <= 0)) {
       setErrorMsg('Số tiền điều chỉnh tăng hoặc giảm phải lớn hơn 0 đồng.');
+      return;
+    }
+    if (!isInfoOnly && effectiveAmount > MAX_SAFE_MONEY_AMOUNT) {
+      setErrorMsg(`Số tiền điều chỉnh không được vượt quá ${MAX_SAFE_MONEY_AMOUNT.toLocaleString('vi-VN')} đồng.`);
       return;
     }
     const trimmedDate = invoiceDate.trim();
@@ -187,7 +192,7 @@ const EInvoiceAdjustmentModalForm: FC<{
             value={isInfoOnly ? 0 : amountValue}
             disabled={isInfoOnly}
             showWords={!isInfoOnly}
-            className="tax-input"
+            className="tax-money-input"
             placeholder={isInfoOnly ? 'Khóa 0 đồng khi chỉnh thông tin' : 'Ví dụ: 50.000'}
             onChange={(val) => setAmountValue(val)}
           />
