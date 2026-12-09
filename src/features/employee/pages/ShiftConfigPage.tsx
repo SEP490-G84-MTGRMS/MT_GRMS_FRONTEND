@@ -52,8 +52,8 @@ export const ShiftConfigPage: React.FC = () => {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Bộ lọc & phân trang
-  const [searchTerm, setSearchTerm] = useState('');
-  const [debouncedSearchTerm, setDebouncedSearchTerm] = useState('');
+  const [searchInput, setSearchInput] = useState('');
+  const [appliedSearch, setAppliedSearch] = useState('');
   const [filterStatus, setFilterStatus] = useState<ShiftStatusFilter>('all');
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [pageSize, setPageSize] = useState<number>(10);
@@ -86,14 +86,6 @@ export const ShiftConfigPage: React.FC = () => {
       });
   }, []);
 
-  // Debounce từ khóa tìm kiếm 300ms
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedSearchTerm(searchTerm);
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [searchTerm]);
-
   /**
    * Tải song song danh sách ca làm việc phân trang và danh sách đầy đủ ca của chi nhánh
    * (phục vụ validate trùng ca); tự lọc tiếng Việt không dấu phía Client khi có từ khóa.
@@ -107,7 +99,7 @@ export const ShiftConfigPage: React.FC = () => {
         filterStatus === 'active' ? true : filterStatus === 'inactive' ? false : undefined;
       const branchIdParam = activeBranch && activeBranch.id !== 'ALL' ? activeBranch.id : undefined;
 
-      const trimmedKeyword = debouncedSearchTerm.trim();
+      const trimmedKeyword = appliedSearch.trim();
       const [pagedResult, fullBranchList] = await Promise.all([
         shiftConfigApi.getShiftConfigsPaged({
           branchId: branchIdParam,
@@ -140,15 +132,23 @@ export const ShiftConfigPage: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
-  }, [debouncedSearchTerm, activeBranch, filterStatus, currentPage, pageSize]);
+  }, [appliedSearch, activeBranch, filterStatus, currentPage, pageSize]);
 
   useEffect(() => {
     fetchShifts();
   }, [fetchShifts]);
 
-  /** Cập nhật từ khóa tìm kiếm ca và đưa về trang 1 */
-  const handleSearchChange = (value: string) => {
-    setSearchTerm(value);
+  /** Áp dụng từ khóa tìm kiếm ca khi nhấn Enter hoặc bấm Tìm kiếm */
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setAppliedSearch(searchInput.trim());
+    setCurrentPage(1);
+  };
+
+  /** Xóa nhanh từ khóa tìm kiếm ca và đưa về trang 1 */
+  const handleClearSearch = () => {
+    setSearchInput('');
+    setAppliedSearch('');
     setCurrentPage(1);
   };
 
@@ -160,8 +160,8 @@ export const ShiftConfigPage: React.FC = () => {
 
   /** Đặt lại từ khóa, trạng thái lọc và phân trang về mặc định */
   const handleResetFilters = () => {
-    setSearchTerm('');
-    setDebouncedSearchTerm('');
+    setSearchInput('');
+    setAppliedSearch('');
     setFilterStatus('all');
     setCurrentPage(1);
   };
@@ -285,7 +285,8 @@ export const ShiftConfigPage: React.FC = () => {
     activeBranch && activeBranch.id !== 'ALL' ? activeBranch.id : branches[0]?.id;
 
   /** Cờ xác định có ít nhất một điều kiện lọc/tìm kiếm đang bật để kích hoạt nút Đặt lại */
-  const hasActiveFilters = Boolean(searchTerm.trim()) || filterStatus !== 'all';
+  const hasActiveFilters =
+    Boolean(searchInput.trim() || appliedSearch.trim()) || filterStatus !== 'all';
 
   return (
     <div className="emp-page-container">
@@ -300,28 +301,34 @@ export const ShiftConfigPage: React.FC = () => {
       <div className="scl-toolbar">
         <div className="scl-filters">
           {/* 1. Ô tìm kiếm theo tên/mã ca làm việc */}
-          <div className="emp-search-box scl-search-box">
-            <span className="emp-search-icon">
-              <Search size={16} />
-            </span>
-            <input
-              type="text"
-              placeholder="Tìm theo ca làm việc..."
-              value={searchTerm}
-              onChange={(e) => handleSearchChange(e.target.value)}
-              className={`scl-search-input${searchTerm ? ' scl-search-input--has-value' : ''}`}
-            />
-            {searchTerm && (
-              <button
-                type="button"
-                onClick={() => handleSearchChange('')}
-                className="scl-search-clear"
-                title="Xóa tìm kiếm"
-              >
-                &times;
-              </button>
-            )}
-          </div>
+          <form onSubmit={handleSearchSubmit} className="emp-search-form">
+            <div className="emp-search-box scl-search-box">
+              <span className="emp-search-icon">
+                <Search size={16} />
+              </span>
+              <input
+                type="text"
+                placeholder="Tìm theo ca làm việc..."
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                className={`scl-search-input${searchInput ? ' scl-search-input--has-value' : ''}`}
+              />
+              {searchInput && (
+                <button
+                  type="button"
+                  onClick={handleClearSearch}
+                  className="scl-search-clear"
+                  title="Xóa tìm kiếm"
+                >
+                  &times;
+                </button>
+              )}
+            </div>
+            <button type="submit" className="emp-btn emp-btn-secondary emp-search-submit-btn">
+              <Search size={14} />
+              <span>Tìm kiếm</span>
+            </button>
+          </form>
 
           {/* 2. Dropdown lọc trạng thái hoạt động */}
           <div className="scl-status-wrap">

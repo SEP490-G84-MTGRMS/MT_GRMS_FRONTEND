@@ -34,7 +34,6 @@ describe('CreateScheduleRequestModal — Complaint status rules (InProgress & Co
       status: ScheduleApprovalStatus.Pending,
       reason: 'Khiếu nại giờ vào ca thực tế',
       evidenceImageUrls: [],
-      isPaidLeave: false,
       createdAt: new Date().toISOString(),
       workDate: '2026-11-24',
       shiftName: 'Ca Sáng',
