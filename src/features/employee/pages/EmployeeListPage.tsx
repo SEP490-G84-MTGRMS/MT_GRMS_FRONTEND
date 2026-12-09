@@ -5,7 +5,6 @@ import {
   RotateCw,
   Search,
   Plus,
-  ClipboardCheck,
   MoreHorizontal,
   Download,
   Clock,
@@ -14,7 +13,6 @@ import {
 } from 'lucide-react';
 import type { Employee, Branch, EmployeeStatus } from '../types';
 import { employeeApi } from '../api/employeeApi';
-import { scheduleApprovalApi } from '../api/scheduleApprovalApi';
 import { matchesAnyVietnameseSearch } from '../lib/vietnamTime';
 import { exportEmployeesToExcel } from '../lib/employeeExcelExporter';
 import { useActiveBranchStore } from '../../../stores/useActiveBranchStore';
@@ -22,7 +20,6 @@ import {
   EmployeeFormModal,
   EmployeeDetailModal,
 } from '../components/employee-list';
-import { ApprovalRequestsModal } from '../components/approval-requests';
 import { NotificationModal, ConfirmModal, TablePagination } from '../../../components/common';
 import '../css/employee.css';
 import '../css/pages/EmployeeListPage.css';
@@ -40,14 +37,13 @@ export interface EmployeeNotificationState {
   message: string | React.ReactNode;
   itemCode?: string;
 }
-/** Component trang Danh sách nhân viên, quản lý tìm kiếm, lọc, thêm/sửa/xóa, xuất Excel và duyệt yêu cầu. */
+/** Component trang Danh sách nhân viên, quản lý tìm kiếm, lọc, thêm/sửa/xóa và xuất Excel. */
 export const EmployeeListPage: React.FC = () => {
   const navigate = useNavigate();
 
   // State data
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
-  const [pendingRequestCount, setPendingRequestCount] = useState<number>(0);
   const [totalItems, setTotalItems] = useState<number>(0);
   const [page, setPage] = useState<number>(1);
   const [pageSize, setPageSize] = useState<number>(10);
@@ -140,7 +136,6 @@ export const EmployeeListPage: React.FC = () => {
   const [showFormModal, setShowFormModal] = useState(false);
   const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
   const [selectedDetailEmployee, setSelectedDetailEmployee] = useState<Employee | null>(null);
-  const [showApprovalModal, setShowApprovalModal] = useState(false);
   const [showActionDropdown, setShowActionDropdown] = useState(false);
   const actionDropdownRef = useRef<HTMLDivElement>(null);
 
@@ -365,21 +360,6 @@ export const EmployeeListPage: React.FC = () => {
     }
   };
 
-  /** Đếm số lượng đơn yêu cầu phê duyệt đang ở trạng thái Pending theo chi nhánh để hiển thị badge */
-  const fetchPendingApprovalCount = useCallback(async () => {
-    try {
-      const branchParam = activeBranch && activeBranch.id !== 'ALL' ? activeBranch.id : undefined;
-      const res = await scheduleApprovalApi.getPendingRequests(branchParam);
-      setPendingRequestCount(res.total ?? res.items.length);
-    } catch {
-      // Giữ nguyên số lượng hiện tại nếu lỗi mạng tạm thời
-    }
-  }, [activeBranch]);
-
-  useEffect(() => {
-    fetchPendingApprovalCount();
-  }, [fetchPendingApprovalCount]);
-
   /**
    * Xuất toàn bộ danh sách nhân viên khớp bộ lọc hiện tại ra file Excel (`.xlsx`),
    * ưu tiên sắp xếp nhân viên đang làm việc (`active`) lên đầu.
@@ -557,18 +537,6 @@ export const EmployeeListPage: React.FC = () => {
           <button type="button" className="emp-btn emp-btn-primary" onClick={handleCreateNew}>
             <Plus size={16} />
             <span>Nhân viên</span>
-          </button>
-
-          <button
-            type="button"
-            className="emp-btn emp-btn-secondary emp-approval-btn"
-            onClick={() => setShowApprovalModal(true)}
-          >
-            <ClipboardCheck size={16} />
-            <span>Duyệt yêu cầu</span>
-            {pendingRequestCount > 0 && (
-              <span className="emp-pending-badge">{pendingRequestCount}</span>
-            )}
           </button>
 
           {/* Menu thao tác mở rộng (Xuất Excel, Cấu hình ca) */}
@@ -822,25 +790,6 @@ export const EmployeeListPage: React.FC = () => {
           if (target) {
             setEmployeeToDelete(target);
           }
-        }}
-      />
-
-      <ApprovalRequestsModal
-        isOpen={showApprovalModal}
-        onClose={() => setShowApprovalModal(false)}
-        branchId={
-          activeBranch && activeBranch.id !== 'ALL'
-            ? activeBranch.id
-            : undefined
-        }
-        onSuccess={() => {
-          fetchPendingApprovalCount();
-          setNotification({
-            isOpen: true,
-            type: 'success',
-            title: 'Đã xử lý yêu cầu',
-            message: 'Trạng thái phiếu yêu cầu đã được cập nhật vào hệ thống.',
-          });
         }}
       />
 
