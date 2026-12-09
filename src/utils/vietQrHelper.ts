@@ -151,3 +151,17 @@ export function buildVietQrUrl(input: {
   });
   return `https://img.vietqr.io/image/${bankCode}-${accountNumber}-compact2.svg?${params}`;
 }
+
+/** Định dạng nhãn hiển thị một tài khoản ngân hàng trong dropdown nhận chuyển khoản POS & Đổi/Trả (đủ STK, không tag phạm vi). */
+export function formatPosBankOptionLabel(acc: {
+  bankCode?: string | null;
+  bankName?: string | null;
+  accountNumber?: string | null;
+  accountName: string;
+  isDefaultForVietQr?: boolean;
+}): string {
+  const bankLabel = acc.bankCode || acc.bankName || '';
+  const suffix = acc.isDefaultForVietQr ? ' (Mặc định)' : '';
+  const left = [bankLabel, acc.accountNumber].filter(Boolean).join(' · ');
+  return left ? `${left} — ${acc.accountName}${suffix}` : `${acc.accountName}${suffix}`;
+}

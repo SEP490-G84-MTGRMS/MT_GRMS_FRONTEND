@@ -9,7 +9,8 @@ import {
   Split,
   RotateCcw,
 } from 'lucide-react';
-import type { Customer, PaymentMethod, SplitPaymentState } from '../types/pos.types';
+import type { Customer, PaymentMethod, PosBankAccountOption, SplitPaymentState } from '../types/pos.types';
+import { formatPosBankOptionLabel } from '../../../utils/vietQrHelper';
 import { useAuthStore } from '../../../stores/useAuthStore';
 import { PosCustomerPicker } from './PosCustomerPicker';
 
@@ -45,7 +46,10 @@ interface Props {
   onCashTenderedChange: (val: number) => void;
   splitPayment?: SplitPaymentState;
   onSplitPaymentChange?: (next: SplitPaymentState) => void;
-  onOpenVietQrModal: () => void;
+  bankAccounts?: PosBankAccountOption[];
+  selectedBankAccountId?: string;
+  onSelectBankAccount?: (accountId: string) => void;
+  isLoadingBankAccounts?: boolean;
   onSubmitCheckout: () => void;
   customerSearchList: Customer[];
   isCheckoutDisabled?: boolean;
@@ -101,7 +105,10 @@ export const PosPaymentPanel: FC<Props> = ({
   onCashTenderedChange,
   splitPayment,
   onSplitPaymentChange,
-  onOpenVietQrModal,
+  bankAccounts,
+  selectedBankAccountId,
+  onSelectBankAccount,
+  isLoadingBankAccounts = false,
   onSubmitCheckout,
   customerSearchList,
   isCheckoutDisabled = false,
@@ -212,6 +219,48 @@ export const PosPaymentPanel: FC<Props> = ({
   const debtRemainingToRecord = Math.max(0, finalAmount - debtPrepaidCash);
 
   /** Hiển thị thẻ đối chiếu công nợ khách hàng (Nợ hiện tại, Trả trước, Ghi nợ đơn này, Tổng nợ sau đơn). */
+  /** Render dropdown chọn tài khoản ngân hàng đang hoạt động (chi nhánh hoặc toàn cửa hàng) cho VietQR và Thanh toán kết hợp. */
+  const renderBankAccountSelector = (inSplitBox = false) => {
+    if (bankAccounts === undefined) return null;
+    if (isLoadingBankAccounts && bankAccounts.length === 0) {
+      return (
+        <div className={`pos-kv-bank-picker ${inSplitBox ? 'pos-kv-bank-picker--split' : ''}`}>
+          <span className="pos-kv-bank-picker-label">Đang tải tài khoản ngân hàng...</span>
+        </div>
+      );
+    }
+    if (bankAccounts.length === 0) {
+      return (
+        <div className="pos-kv-bank-empty">
+          Chi nhánh chưa có tài khoản ngân hàng đang hoạt động (hoặc tài khoản dùng chung toàn cửa hàng).
+        </div>
+      );
+    }
+
+    const currentValue =
+      selectedBankAccountId && bankAccounts.some((b) => b.id === selectedBankAccountId)
+        ? selectedBankAccountId
+        : bankAccounts[0].id;
+
+    return (
+      <div className={`pos-kv-bank-picker ${inSplitBox ? 'pos-kv-bank-picker--split' : ''}`}>
+        <label className="pos-kv-bank-picker-label">Tài khoản nhận chuyển khoản</label>
+        <select
+          className="pos-kv-bank-select"
+          aria-label="Tài khoản nhận chuyển khoản"
+          value={currentValue}
+          onChange={(e) => onSelectBankAccount?.(e.target.value)}
+        >
+          {bankAccounts.map((acc) => (
+            <option key={acc.id} value={acc.id}>
+              {formatPosBankOptionLabel(acc)}
+            </option>
+          ))}
+        </select>
+      </div>
+    );
+  };
+
   const renderCustomerDebtLedger = (debtAddAmount: number, prepaidCashAmount = 0) => {
     if (!customer || isWalkIn) {
       return (
@@ -595,8 +644,11 @@ export const PosPaymentPanel: FC<Props> = ({
 
         {paymentMethod === 'vietqr' && (
           <div className="pos-kv-qr-box">
-            <QrCode size={16} className="pos-kv-qr-icon" />
-            <span>VIETQR — Tự động tạo mã QR khớp số tiền khi bấm Thanh toán</span>
+            <div className="pos-kv-qr-hint">
+              <QrCode size={16} className="pos-kv-qr-icon" />
+              <span>VIETQR — Tự động tạo mã QR khớp số tiền khi bấm Thanh toán</span>
+            </div>
+            {renderBankAccountSelector(false)}
           </div>
         )}
 
@@ -673,6 +725,8 @@ export const PosPaymentPanel: FC<Props> = ({
                   />
                 </div>
               </div>
+
+              {splitBank > 0 && renderBankAccountSelector(true)}
 
               {/* Ghi nợ (Chủ cửa hàng) */}
               {isStoreOwner && (
@@ -769,11 +823,7 @@ export const PosPaymentPanel: FC<Props> = ({
         title={disabledTooltip || disabledReason}
         onClick={() => {
           if (isCheckoutDisabled) return;
-          if (paymentMethod === 'vietqr') {
-            onOpenVietQrModal();
-          } else {
-            onSubmitCheckout();
-          }
+          onSubmitCheckout();
         }}
       >
         {isCheckoutDisabled && disabledReason
