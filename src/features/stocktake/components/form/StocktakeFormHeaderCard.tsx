@@ -1,26 +1,17 @@
 import type { CSSProperties, FC, ReactNode } from 'react';
 import { GrnDateTimePicker } from '../../../goods-receipt/components/form/GrnDateTimePicker';
 
-export interface StocktakeBranchOption {
-  id: string;
-  label: string;
-}
-
 interface StocktakeFormHeaderCardProps {
   stocktakeCode: string;
-  branchId: string;
-  branches: StocktakeBranchOption[];
   createdBy: string;
   stocktakeTime: string;
   statusLabel: string;
-  canPickBranch: boolean;
   disabled?: boolean;
   totalLines?: number;
   discrepancyLines?: number;
   totalSystemQty?: number;
   totalActualQty?: number;
   totalVarianceQty?: number;
-  onBranchChange: (branchId: string) => void;
   onStocktakeTimeChange: (next: string) => void;
 }
 
@@ -67,34 +58,16 @@ const fmtNum = (val: number): string =>
 
 export const StocktakeFormHeaderCard: FC<StocktakeFormHeaderCardProps> = ({
   stocktakeCode,
-  branchId,
-  branches,
   createdBy,
   stocktakeTime,
   statusLabel,
-  canPickBranch,
   disabled = false,
   totalLines = 0,
   totalSystemQty = 0,
   totalActualQty = 0,
   totalVarianceQty = 0,
-  onBranchChange,
   onStocktakeTimeChange,
 }) => {
-  const resolveBranchLabel = (id: string) =>
-    branches.find((b) => b.id === id)?.label || id || '—';
-
-  const readOnlyBox: CSSProperties = {
-    ...controlBase,
-    backgroundColor: '#f8fafc',
-    borderColor: '#e2e8f0',
-    color: '#0f172a',
-    fontWeight: 600,
-    display: 'flex',
-    alignItems: 'center',
-    overflow: 'hidden',
-  };
-
   const statTileStyle: CSSProperties = {
     padding: '8px 10px',
     borderRadius: 8,
@@ -156,35 +129,6 @@ export const StocktakeFormHeaderCard: FC<StocktakeFormHeaderCardProps> = ({
       </div>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
-        <InlineFieldRow label="Chi nhánh kiểm">
-          {canPickBranch && !disabled ? (
-            <select
-              value={branchId}
-              onChange={(e) => onBranchChange(e.target.value)}
-              style={{
-                ...controlBase,
-                fontWeight: 600,
-                color: '#0f172a',
-                backgroundColor: '#ffffff',
-                cursor: 'pointer',
-              }}
-            >
-              <option value="">-- Chọn chi nhánh --</option>
-              {branches.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.label}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <div style={readOnlyBox}>
-              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {resolveBranchLabel(branchId)}
-              </span>
-            </div>
-          )}
-        </InlineFieldRow>
-
         <InlineFieldRow label="Người lập phiếu">
           <input
             type="text"
