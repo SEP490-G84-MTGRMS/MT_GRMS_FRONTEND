@@ -22,6 +22,7 @@ export interface SelectDropdownProps {
   active?: boolean;
   portal?: boolean;
   disabled?: boolean;
+  title?: string;
   triggerStyle?: CSSProperties;
   triggerClassName?: string;
 }
@@ -43,6 +44,7 @@ export const SelectDropdown: FC<SelectDropdownProps> = ({
   active = false,
   portal = false,
   disabled = false,
+  title,
   triggerStyle,
   triggerClassName = '',
 }) => {
@@ -167,7 +169,7 @@ export const SelectDropdown: FC<SelectDropdownProps> = ({
         aria-label={ariaLabel}
         aria-expanded={isOpen}
         aria-haspopup="listbox"
-        title={activeOption?.label ?? ''}
+        title={title ?? activeOption?.label ?? ''}
         style={combinedTriggerStyle}
         className={`app-select-trigger${compact ? ' app-select-trigger--compact' : ''}${
           fullWidth ? ' app-select-trigger--full' : ''

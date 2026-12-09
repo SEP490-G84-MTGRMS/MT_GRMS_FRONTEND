@@ -1567,7 +1567,8 @@
   background: #ffffff;
   font-size: 13px;
   font-weight: 600;
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-sans, 'Be Vietnam Pro', 'Segoe UI', Arial, sans-serif);
+  font-variant-numeric: tabular-nums;
 }
 
 .promo-vprint-preview-wrap {
@@ -1609,7 +1610,8 @@
   border: 1px dashed #cbd5e1;
   border-radius: 6px;
   padding: 14px 12px;
-  font-family: var(--font-mono, 'JetBrains Mono', Consolas, 'Courier New', monospace);
+  font-family: var(--font-sans, 'Be Vietnam Pro', 'Segoe UI', Arial, sans-serif);
+  font-variant-numeric: tabular-nums;
   font-size: 11px;
   line-height: 1.4;
   color: #0f172a;
@@ -1618,32 +1620,6 @@
 
 .promo-voucher-preview-hidden {
   display: none;
-}
-
-.promo-vprint-watermark {
-  position: absolute;
-  top: 40%;
-  left: 50%;
-  transform: translate(-50%, -50%) rotate(-25deg);
-  padding: 4px 12px;
-  font-weight: 900;
-  font-size: 12px;
-  letter-spacing: 0.05em;
-  opacity: 0.85;
-  pointer-events: none;
-  text-align: center;
-}
-
-.promo-vprint-watermark.is-used {
-  border: 2px solid #ef4444;
-  color: #ef4444;
-  background: rgba(254, 242, 242, 0.9);
-}
-
-.promo-vprint-watermark.is-expired {
-  border: 2px solid #94a3b8;
-  color: #64748b;
-  background: rgba(241, 245, 249, 0.9);
 }
 
 .promo-vprint-slip-head {
@@ -1714,10 +1690,6 @@
   color: #047857;
 }
 
-.promo-vprint-code-status.is-used {
-  color: #b91c1c;
-}
-
 .promo-vprint-details {
   font-size: 10.5px;
   border-bottom: 1px dashed #334155;
@@ -1741,15 +1713,6 @@
 .promo-vprint-row-scope {
   color: #0f766e;
   text-align: right;
-}
-
-.promo-vprint-used-note {
-  margin-top: 4px;
-  padding: 4px;
-  background: #fef2f2;
-  border-radius: 4px;
-  color: #991b1b;
-  font-size: 9.5px;
 }
 
 .promo-vprint-terms {
@@ -1833,6 +1796,8 @@
     display: block !important;
   }
   .pos-58-voucher-paper {
+    font-family: var(--font-sans, 'Be Vietnam Pro', 'Segoe UI', Arial, sans-serif) !important;
+    font-variant-numeric: tabular-nums;
     page-break-after: always;
     break-after: page;
   }

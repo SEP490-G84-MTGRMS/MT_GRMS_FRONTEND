@@ -17,6 +17,7 @@ import {
 import { posShiftApi } from '../api/posShiftApi';
 import type { ShiftDetailResponse } from '../types/posShift.types';
 import { employeeApi } from '../../employee/api/employeeApi';
+import { financeAccountsApi } from '../../finance-accounts/api/financeAccountsApi';
 import { useAuthStore } from '../../../stores/useAuthStore';
 import { PosReceiptModal } from '../components/PosReceiptModal';
 import { PosSelectDropdown } from '../components/PosSelectDropdown';
@@ -152,6 +153,7 @@ const buildInvoiceReceiptData = (
       : null,
     items: invoice.items.map((it) => ({
       name: it.productName,
+      unitName: it.unitName || undefined,
       quantity: it.quantity,
       unitPrice: it.isGift ? 0 : Math.round(it.unitPrice),
       totalAmount: it.isGift ? 0 : Math.round(it.unitPrice * it.quantity),
@@ -212,6 +214,8 @@ export const InvoiceManagementPage: FC = () => {
   const [activeShift, setActiveShift] = useState<ShiftDetailResponse | null>(null);
   const activeShiftCash = activeShift?.expectedCash;
   const shiftRequestIdRef = useRef(0);
+  const [activeSafeCash, setActiveSafeCash] = useState<number | undefined>(undefined);
+  const safeCashRequestIdRef = useRef(0);
 
   const [invoices, setInvoices] = useState<InvoiceDTO[]>([]);
   const [returnRecordsByOrder, setReturnRecordsByOrder] = useState<Record<string, ReturnRecord[]>>({});
@@ -268,16 +272,16 @@ export const InvoiceManagementPage: FC = () => {
 
   // Nạp số dư tiền mặt két ca theo chi nhánh đang mở đổi/trả hoặc đang lọc
   const activeShiftTargetBranchId = returnExchangeModalInvoice?.branchId || (branchFilter !== 'ALL' ? branchFilter : assignedBranch.id);
-  /** Cập nhật số dư tiền mặt két ca hiện tại của chi nhánh để kiểm tra hạn mức hoàn tiền đổi/trả. */
+  /** Cập nhật số dư tiền mặt két ca hiện tại của thu ngân để kiểm tra hạn mức hoàn tiền đổi/trả. */
   const refreshActiveShift = useCallback(() => {
     const requestId = ++shiftRequestIdRef.current;
     setActiveShift(null);
-    if (!activeShiftTargetBranchId || activeShiftTargetBranchId === 'ALL') return;
+    if (isStoreOwner || !activeShiftTargetBranchId || activeShiftTargetBranchId === 'ALL') return;
     posShiftApi
       .getCurrentShift(activeShiftTargetBranchId)
       .then((shift) => { if (requestId === shiftRequestIdRef.current) setActiveShift(shift ?? null); })
       .catch(() => { if (requestId === shiftRequestIdRef.current) setActiveShift(null); });
-  }, [activeShiftTargetBranchId]);
+  }, [isStoreOwner, activeShiftTargetBranchId]);
 
   useEffect(() => { refreshActiveShift(); }, [refreshActiveShift]);
 
@@ -326,6 +330,27 @@ export const InvoiceManagementPage: FC = () => {
     return () => controller.abort();
   }, [returnExchangeModalInvoice?.branchId]);
 
+  // Nạp số dư két sắt chi nhánh cho Chủ cửa hàng khi mở modal Đổi/Trả
+  useEffect(() => {
+    const requestId = ++safeCashRequestIdRef.current;
+    const branchId = returnExchangeModalInvoice?.branchId;
+    setActiveSafeCash(undefined);
+    if (!isStoreOwner || !branchId) return;
+
+    financeAccountsApi
+      .list()
+      .then((accounts) => {
+        if (requestId !== safeCashRequestIdRef.current) return;
+        const branchSafe = accounts.find(
+          (acc) => acc.accountType === 'Safe' && acc.isActive && acc.branchId === branchId
+        );
+        setActiveSafeCash(branchSafe ? Number(branchSafe.currentBalance ?? 0) : undefined);
+      })
+      .catch(() => {
+        if (requestId === safeCashRequestIdRef.current) setActiveSafeCash(undefined);
+      });
+  }, [isStoreOwner, returnExchangeModalInvoice?.branchId]);
+
   const availableBranches = useMemo<BranchOption[]>(() => {
     if (!isStoreOwner) return [assignedBranch];
     const seen = new Set<string>();
@@ -333,19 +358,8 @@ export const InvoiceManagementPage: FC = () => {
     return [{ id: 'ALL', name: 'Tất cả chi nhánh (Toàn chuỗi)' }, ...list];
   }, [isStoreOwner, assignedBranch, dbBranches]);
 
-  const returnCashFundSource: 'SHIFT' | 'SAFE' = useMemo(() => {
-    if (!isStoreOwner) return 'SHIFT';
-    const branchId = returnExchangeModalInvoice?.branchId;
-    if (!branchId) return 'SAFE';
-    const hasOpenBranchShift = Boolean(
-      activeShift &&
-      activeShift.branchId === branchId &&
-      (activeShift.status === 'Open' || activeShift.status === 1)
-    );
-    if (!hasOpenBranchShift) return 'SAFE';
-    // Đồng bộ quy tắc với POS: chi nhánh đang có ca mở thì Chủ mặc định đi cùng ca (trừ khi đã chọn chế độ bán riêng két sắt)
-    return sessionStorage.getItem(`mtgrms_owner_shift_mode_${branchId}`) === 'shiftless' ? 'SAFE' : 'SHIFT';
-  }, [isStoreOwner, returnExchangeModalInvoice?.branchId, activeShift]);
+  // Chủ cửa hàng luôn thu/chi hoàn tiền trực tiếp từ Két sắt; nhân viên dùng Két quầy của ca mình đang mở
+  const returnCashFundSource: 'SHIFT' | 'SAFE' = isStoreOwner ? 'SAFE' : 'SHIFT';
 
   const filteredInvoices = useMemo(() => {
     const codeQ = searchQuery.trim().toLowerCase();
@@ -457,6 +471,18 @@ export const InvoiceManagementPage: FC = () => {
   };
 
   const invoiceFilterKey = `${branchFilter}|${searchQuery}|${customerQuery}|${timePreset}|${paymentMethodFilter}|${statusFilter}`;
+  const detailReturnBranch = detailReturnRecord
+    ? dbBranches.find((b) => b.id === detailReturnRecord.rawOrder.branchId) || assignedBranch
+    : undefined;
+  const detailReturnTenantHotline = (user as { tenantHotline?: string } | null)?.tenantHotline;
+  const detailReturnStoreInfo = detailReturnRecord
+    ? {
+        storeName: user?.tenantName,
+        branchName: detailReturnRecord.rawOrder.branchName || detailReturnBranch?.name,
+        address: detailReturnBranch?.address,
+        phone: detailReturnBranch?.phone || detailReturnTenantHotline || user?.phone,
+      }
+    : undefined;
 
   return (
     <div className="invoice-management pos-shift-page-root flex flex-col h-full w-full min-h-0 overflow-hidden">
@@ -585,6 +611,7 @@ export const InvoiceManagementPage: FC = () => {
 
       <ReturnRecordDetailModal
         record={detailReturnRecord}
+        storeInfo={detailReturnStoreInfo}
         onClose={() => setDetailReturnRecord(null)}
         onExchangeAgain={(record) => {
           setDetailReturnRecord(null);
@@ -596,10 +623,10 @@ export const InvoiceManagementPage: FC = () => {
         isOpen={Boolean(returnExchangeModalInvoice)}
         invoice={returnExchangeModalInvoice}
         availableProducts={exchangeBranchProducts}
-        currentDrawerCash={returnCashFundSource === 'SHIFT' ? activeShiftCash : undefined}
+        currentDrawerCash={returnCashFundSource === 'SHIFT' ? activeShiftCash : activeSafeCash}
         isStoreOwner={isStoreOwner}
         cashFundSource={returnCashFundSource}
-        refundSourceLabel={returnCashFundSource === 'SHIFT' ? 'Két quầy của ca đang tham gia' : 'Két sắt của chi nhánh hóa đơn'}
+        refundSourceLabel={returnCashFundSource === 'SHIFT' ? 'Két quầy ca hiện tại của bạn' : 'Két sắt của chi nhánh hóa đơn'}
         onClose={() => setReturnExchangeModalInvoice(null)}
         onSaved={handleReturnExchangeSaved}
       />

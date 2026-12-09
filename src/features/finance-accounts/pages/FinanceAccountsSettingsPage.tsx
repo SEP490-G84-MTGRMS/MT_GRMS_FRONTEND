@@ -348,17 +348,6 @@ export function FinanceAccountsSettingsPage() {
     }
   };
 
-  /** Đổi tài khoản ngân hàng mặc định nhận VietQR tại POS của chi nhánh mà không tạm ngưng tài khoản cũ. */
-  const handleSetDefaultQr = async (item: FinanceAccountItem) => {
-    try {
-      await financeAccountsApi.setDefaultVietQr(item.id);
-      await load();
-      notify(`Đã chuyển mặc định nhận VietQR của chi nhánh sang "${item.accountName}".`);
-    } catch (caught) {
-      notify(extractApiErrorMessage(caught, 'Không thể đổi tài khoản nhận VietQR.'), 'error');
-    }
-  };
-
   const renderMainContent = () => {
     if (loading) {
       return (
@@ -391,7 +380,6 @@ export function FinanceAccountsSettingsPage() {
         onOpenEdit={openEdit}
         onRequestDelete={setDeletingItem}
         onToggleStatus={(item) => void handleToggleStatus(item)}
-        onSetDefaultQr={(item) => void handleSetDefaultQr(item)}
         onNavigateCashbook={() => navigate('/cashbook')}
       />
     );

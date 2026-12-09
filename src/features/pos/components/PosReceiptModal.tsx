@@ -141,7 +141,7 @@ export const PosReceiptModal: FC<PosReceiptModalProps> = ({
               <span>STT&nbsp;&nbsp;Tên hàng</span>
               <span className="pos-receipt-nowrap">Thành tiền</span>
             </div>
-            <div className="pos-receipt-col-sub">Đơn giá / Số lượng</div>
+            <div className="pos-receipt-col-sub">Đơn giá / Số lượng / ĐVT</div>
             <div className="pos-receipt-divider" />
 
             <div className="pos-receipt-items">
@@ -152,7 +152,9 @@ export const PosReceiptModal: FC<PosReceiptModalProps> = ({
                   </div>
                   <div className="pos-receipt-row pos-receipt-item-price">
                     <span>
-                      {item.quantity} x {item.isGift ? '0 (Tặng KM)' : formatMoney(item.unitPrice)}
+                      {item.quantity}
+                      {item.unitName ? ` ${item.unitName}` : ''} x{' '}
+                      {item.isGift ? '0 (Tặng KM)' : formatMoney(item.unitPrice)}
                     </span>
                     <span className="pos-receipt-right pos-receipt-nowrap">
                       {item.isGift ? '0' : formatMoney(item.totalAmount)}

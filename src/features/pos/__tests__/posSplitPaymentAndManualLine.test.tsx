@@ -51,7 +51,6 @@ describe('PosPaymentPanel — Split Payment & Clean Debt Ledger', () => {
         cashTendered={100000}
         onCashTenderedChange={vi.fn()}
         onSplitPaymentChange={onSplitPaymentChange}
-        onOpenVietQrModal={vi.fn()}
         onSubmitCheckout={vi.fn()}
         customerSearchList={[sampleCustomer]}
       />
@@ -89,7 +88,6 @@ describe('PosPaymentPanel — Split Payment & Clean Debt Ledger', () => {
         onCashTenderedChange={vi.fn()}
         splitPayment={{ cashAmount: 100000, bankAmount: 0, debtAmount: 22000 }}
         onSplitPaymentChange={vi.fn()}
-        onOpenVietQrModal={vi.fn()}
         onSubmitCheckout={vi.fn()}
         customerSearchList={[sampleCustomer]}
       />
@@ -101,6 +99,120 @@ describe('PosPaymentPanel — Split Payment & Clean Debt Ledger', () => {
     expect(screen.getByText('Nợ hiện tại')).toBeInTheDocument();
     expect(screen.getByText('Tổng nợ sau đơn')).toBeInTheDocument();
     expect(screen.getByText('22.000 đ')).toBeInTheDocument();
+  });
+
+  it('shows active bank account dropdown for VietQR and Mixed payments when bankAmount > 0', () => {
+    const onSelectBankAccount = vi.fn();
+    const bankOptions = [
+      {
+        id: 'bank-branch-1',
+        accountName: 'VCB Cầu Giấy',
+        bankCode: 'VCB',
+        bankName: 'Vietcombank',
+        accountNumber: '0123456789',
+        accountHolderName: 'NGUYEN VAN A',
+        scope: 'Branch',
+        isDefaultForVietQr: true,
+      },
+      {
+        id: 'bank-shared-1',
+        accountName: 'MB Tổng Toàn Chuỗi',
+        bankCode: 'MB',
+        bankName: 'MBBank',
+        accountNumber: '0987654321',
+        accountHolderName: 'NGUYEN VAN A',
+        scope: 'Shared',
+        isDefaultForVietQr: false,
+      },
+    ];
+
+    const { rerender } = render(
+      <PosPaymentPanel
+        customer={sampleCustomer}
+        onSelectCustomer={vi.fn()}
+        onOpenAddCustomerModal={vi.fn()}
+        totalItemAmount={150000}
+        totalItemQuantity={1}
+        orderDiscountPercent={0}
+        couponCode=""
+        onCouponCodeChange={vi.fn()}
+        usePoints={false}
+        onToggleUsePoints={vi.fn()}
+        paymentMethod="vietqr"
+        onPaymentMethodChange={vi.fn()}
+        cashTendered={0}
+        onCashTenderedChange={vi.fn()}
+        bankAccounts={bankOptions}
+        selectedBankAccountId="bank-branch-1"
+        onSelectBankAccount={onSelectBankAccount}
+        onSubmitCheckout={vi.fn()}
+        customerSearchList={[sampleCustomer]}
+      />
+    );
+
+    const qrSelect = screen.getByLabelText('Tài khoản nhận chuyển khoản') as HTMLSelectElement;
+    expect(qrSelect.value).toBe('bank-branch-1');
+    expect(qrSelect.options[0].textContent).toBe('VCB · 0123456789 — VCB Cầu Giấy (Mặc định)');
+    expect(qrSelect.options[1].textContent).toBe('MB · 0987654321 — MB Tổng Toàn Chuỗi');
+    fireEvent.change(qrSelect, { target: { value: 'bank-shared-1' } });
+    expect(onSelectBankAccount).toHaveBeenCalledWith('bank-shared-1');
+
+    // Mixed với bankAmount = 0 -> ẩn dropdown ngân hàng
+    rerender(
+      <PosPaymentPanel
+        customer={sampleCustomer}
+        onSelectCustomer={vi.fn()}
+        onOpenAddCustomerModal={vi.fn()}
+        totalItemAmount={150000}
+        totalItemQuantity={1}
+        orderDiscountPercent={0}
+        couponCode=""
+        onCouponCodeChange={vi.fn()}
+        usePoints={false}
+        onToggleUsePoints={vi.fn()}
+        paymentMethod="mixed"
+        onPaymentMethodChange={vi.fn()}
+        cashTendered={0}
+        onCashTenderedChange={vi.fn()}
+        splitPayment={{ cashAmount: 100000, bankAmount: 0, debtAmount: 50000 }}
+        onSplitPaymentChange={vi.fn()}
+        bankAccounts={bankOptions}
+        selectedBankAccountId="bank-shared-1"
+        onSelectBankAccount={onSelectBankAccount}
+        onSubmitCheckout={vi.fn()}
+        customerSearchList={[sampleCustomer]}
+      />
+    );
+    expect(screen.queryByLabelText('Tài khoản nhận chuyển khoản')).not.toBeInTheDocument();
+
+    // Mixed với bankAmount > 0 -> hiện dropdown chọn TK ngân hàng ngay trong khối thanh toán kết hợp
+    rerender(
+      <PosPaymentPanel
+        customer={sampleCustomer}
+        onSelectCustomer={vi.fn()}
+        onOpenAddCustomerModal={vi.fn()}
+        totalItemAmount={150000}
+        totalItemQuantity={1}
+        orderDiscountPercent={0}
+        couponCode=""
+        onCouponCodeChange={vi.fn()}
+        usePoints={false}
+        onToggleUsePoints={vi.fn()}
+        paymentMethod="mixed"
+        onPaymentMethodChange={vi.fn()}
+        cashTendered={0}
+        onCashTenderedChange={vi.fn()}
+        splitPayment={{ cashAmount: 50000, bankAmount: 100000, debtAmount: 0 }}
+        onSplitPaymentChange={vi.fn()}
+        bankAccounts={bankOptions}
+        selectedBankAccountId="bank-shared-1"
+        onSelectBankAccount={onSelectBankAccount}
+        onSubmitCheckout={vi.fn()}
+        customerSearchList={[sampleCustomer]}
+      />
+    );
+    const mixedSelect = screen.getByLabelText('Tài khoản nhận chuyển khoản') as HTMLSelectElement;
+    expect(mixedSelect.value).toBe('bank-shared-1');
   });
 });
 

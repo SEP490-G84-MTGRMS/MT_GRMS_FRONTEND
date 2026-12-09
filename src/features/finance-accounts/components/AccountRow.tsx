@@ -1,5 +1,6 @@
 import type { FC } from 'react';
 import { Pencil, Trash2 } from 'lucide-react';
+import { SelectDropdown } from '../../../components/common';
 import type { FinanceAccountItem } from '../api/financeAccountsApi';
 import { resolveBankDisplayName } from '../../../utils/vietQrHelper';
 import { formatAccountMoney } from '../utils/financeAccountHelpers';
@@ -9,25 +10,13 @@ interface AccountRowProps {
   onEdit?: () => void;
   onDelete?: () => void;
   onToggle: () => void;
-  onSetDefaultQr?: () => void;
   onDeposit?: () => void;
 }
 
-type AccountStatusTone = 'ok' | 'manual' | 'off';
-
-/** Xác định nhãn và màu trạng thái hiển thị cho từng loại tài khoản / két quỹ. */
-function resolveAccountStatus(item: FinanceAccountItem): {
-  tone: AccountStatusTone;
-  label: string;
-} {
-  if (!item.isActive) {
-    return { tone: 'off', label: 'Tạm ngưng' };
-  }
-  if (item.accountType === 'Bank' && item.branchId && item.isDefaultForVietQr) {
-    return { tone: 'manual', label: 'Đang nhận QR' };
-  }
-  return { tone: 'ok', label: 'Đang hoạt động' };
-}
+const ACCOUNT_STATUS_OPTIONS = [
+  { value: 'active', label: 'Đang hoạt động' },
+  { value: 'inactive', label: 'Tạm ngưng' },
+] as const;
 
 /**
  * Một dòng dữ liệu trong bảng Tài khoản ngân hàng hoặc Két quỹ.
@@ -37,44 +26,31 @@ export const AccountRow: FC<AccountRowProps> = ({
   onEdit,
   onDelete,
   onToggle,
-  onSetDefaultQr,
   onDeposit,
 }) => {
   const isBank = item.accountType === 'Bank';
   const isSafe = item.accountType === 'Safe';
   const displayBankName = isBank ? resolveBankDisplayName(item.bankCode, item.bankName) : '';
+  const displayAccountNumber = item.accountNumber || item.maskedAccountNumber || 'Chưa có STK';
 
   const bankMetaText = isBank
     ? [
-      displayBankName && !item.accountName.toLowerCase().includes(displayBankName.toLowerCase())
-        ? displayBankName
-        : null,
-      item.maskedAccountNumber ?? 'Chưa có STK',
-      item.accountHolderName || null,
-    ]
-      .filter(Boolean)
-      .join(' · ')
+        displayBankName && !item.accountName.toLowerCase().includes(displayBankName.toLowerCase())
+          ? displayBankName
+          : null,
+        displayAccountNumber,
+        item.accountHolderName || null,
+      ]
+        .filter(Boolean)
+        .join(' · ')
     : '';
 
-  const { tone: statusTone, label: statusLabel } = resolveAccountStatus(item);
-
-  // Nhãn & chú thích cho nút bật/tắt trạng thái theo đúng loại (ngân hàng, két sắt 1:1 vs két quầy 1..N)
-  let toggleLabel = 'Tạm ngưng';
-  let toggleTitle = isBank ? 'Tạm ngưng tài khoản ngân hàng này' : 'Tạm ngưng két này';
-  if (!item.isActive) {
-    if (isSafe) {
-      toggleLabel = 'Đổi sang két này';
-      toggleTitle = 'Đổi sang két sắt này (két sắt đang hoạt động sẽ tự tắt)';
-    } else {
-      toggleLabel = 'Kích hoạt';
-      toggleTitle = isBank
-        ? 'Kích hoạt lại tài khoản ngân hàng này'
-        : 'Kích hoạt lại két quầy này để mở ca bán hàng';
-    }
-  }
-
-  const canPickAsDefaultQr =
-    isBank && item.isActive && Boolean(item.branchId) && !item.isDefaultForVietQr && Boolean(onSetDefaultQr);
+  const isStatusDisabled = item.canToggleStatus === false;
+  const statusTooltip = isStatusDisabled
+    ? item.toggleStatusBlockedReason || 'Không thể thay đổi trạng thái mục này.'
+    : !item.isActive && isSafe
+      ? 'Chuyển sang Đang hoạt động sẽ tự tắt két sắt đang dùng của chi nhánh'
+      : 'Đổi trạng thái hoạt động';
 
   return (
     <tr className={!item.isActive ? 'fa-tr--inactive' : undefined}>
@@ -106,7 +82,34 @@ export const AccountRow: FC<AccountRowProps> = ({
       )}
 
       <td>
-        <span className={`fa-badge fa-badge--${statusTone}`}>{statusLabel}</span>
+        <SelectDropdown
+          ariaLabel={`Trạng thái ${item.accountName}`}
+          value={item.isActive ? 'active' : 'inactive'}
+          options={ACCOUNT_STATUS_OPTIONS}
+          compact
+          portal
+          menuMinWidth={138}
+          disabled={isStatusDisabled}
+          title={statusTooltip}
+          triggerStyle={{
+            height: 26,
+            padding: '0 8px',
+            borderRadius: 6,
+            fontSize: 11.5,
+            fontWeight: 600,
+            backgroundColor: item.isActive ? '#ecfdf5' : '#f1f5f9',
+            color: item.isActive ? '#047857' : '#475569',
+            border: item.isActive ? '1px solid #a7f3d0' : '1px solid #cbd5e1',
+            opacity: isStatusDisabled ? 0.72 : undefined,
+            cursor: isStatusDisabled ? 'not-allowed' : undefined,
+          }}
+          onChange={(nextStatus) => {
+            const nextActive = nextStatus === 'active';
+            if (nextActive !== item.isActive) {
+              onToggle();
+            }
+          }}
+        />
       </td>
 
       <td className="fa-td-right">
@@ -115,17 +118,6 @@ export const AccountRow: FC<AccountRowProps> = ({
 
       <td className="fa-td-right">
         <div className="fa-actions">
-          {canPickAsDefaultQr && onSetDefaultQr && (
-            <button
-              type="button"
-              className="fa-act-btn fa-act-btn--activate"
-              onClick={onSetDefaultQr}
-              title="Đặt làm tài khoản mặc định nhận VietQR tại POS cho chi nhánh này"
-            >
-              Chọn nhận QR
-            </button>
-          )}
-
           {isSafe && item.isActive && onDeposit && (
             <button
               type="button"
@@ -136,20 +128,6 @@ export const AccountRow: FC<AccountRowProps> = ({
               Nạp tiền két
             </button>
           )}
-
-          <button
-            type="button"
-            className={`fa-act-btn ${!item.isActive ? 'fa-act-btn--activate' : ''}`}
-            disabled={item.canToggleStatus === false}
-            onClick={onToggle}
-            title={
-              item.canToggleStatus === false
-                ? item.toggleStatusBlockedReason || 'Không thể thay đổi trạng thái mục này.'
-                : toggleTitle
-            }
-          >
-            {toggleLabel}
-          </button>
 
           {onEdit && (
             <button

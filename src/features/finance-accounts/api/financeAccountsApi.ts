@@ -89,9 +89,4 @@ export const financeAccountsApi = {
   async setStatus(id: string, isActive: boolean): Promise<void> {
     await financeHttpClient.patch(`/finance-accounts/${id}/status`, { isActive });
   },
-
-  /** Đặt tài khoản ngân hàng đang hoạt động của chi nhánh làm mặc định nhận VietQR tại POS. */
-  async setDefaultVietQr(id: string): Promise<void> {
-    await financeHttpClient.patch(`/finance-accounts/${id}/default-vietqr`);
-  },
 };

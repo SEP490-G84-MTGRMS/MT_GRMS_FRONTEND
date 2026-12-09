@@ -248,7 +248,7 @@ export const FinanceAccountModal: FC<FinanceAccountModalProps> = ({
                   value={form.branchId ?? ''}
                   onChange={(e) => onChangeForm({ ...form, branchId: e.target.value || null })}
                 >
-                  <option value="">Toàn cửa hàng (Chỉ Sổ quỹ / Chuyển quỹ — không QR POS)</option>
+                  <option value="">Toàn cửa hàng (dùng chung mọi chi nhánh)</option>
                   {branches.map((b) => (
                     <option key={b.id} value={b.id}>
                       {b.name}
@@ -259,21 +259,21 @@ export const FinanceAccountModal: FC<FinanceAccountModalProps> = ({
 
               {!form.branchId && (
                 <div className="fa-form-note wide">
-                  <b>Tài khoản toàn cửa hàng:</b> Chỉ dùng cho Sổ quỹ, Chuyển quỹ nội bộ, trả lương
-                  và nhà cung cấp — không dùng để hiện mã VietQR bán hàng tại quầy POS.
+                  <b>Tài khoản toàn cửa hàng:</b> Dùng chung cho Sổ quỹ, Chuyển quỹ nội bộ và có thể
+                  chọn nhận chuyển khoản VietQR tại quầy POS của mọi chi nhánh.
                 </div>
               )}
 
               {!editingItem && existingDefaultBankForBranch && (
                 <div className="fa-branch-replace-note wide">
-                  Chi nhánh này đang nhận VietQR qua <b>{existingDefaultBankForBranch.accountName}</b> (
+                  Chi nhánh này đang ưu tiên nhận VietQR qua <b>{existingDefaultBankForBranch.accountName}</b> (
                   {resolveBankDisplayName(
                     existingDefaultBankForBranch.bankCode,
                     existingDefaultBankForBranch.bankName
                   )}{' '}
-                  · {existingDefaultBankForBranch.maskedAccountNumber}). Lưu tài khoản mới sẽ chuyển mặc
+                  · {existingDefaultBankForBranch.accountNumber || existingDefaultBankForBranch.maskedAccountNumber}). Lưu tài khoản mới sẽ chuyển mặc
                   định nhận VietQR sang tài khoản mới; tài khoản cũ vẫn giữ trạng thái Đang hoạt động trên
-                  Sổ quỹ.
+                  POS và Sổ quỹ.
                 </div>
               )}
 

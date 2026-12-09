@@ -27,7 +27,7 @@ export const DeleteAccountConfirmModal: FC<DeleteAccountConfirmModalProps> = ({
           Bạn có chắc muốn xóa <b>{item.accountName}</b>
           {item.accountType === 'Bank'
             ? ` (${resolveBankDisplayName(item.bankCode, item.bankName)} · ${
-                item.maskedAccountNumber ?? ''
+                item.accountNumber || item.maskedAccountNumber || ''
               })`
             : ''}{' '}
           không? Tài khoản này chưa phát sinh giao dịch nào.

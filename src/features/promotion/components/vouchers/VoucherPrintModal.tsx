@@ -1,6 +1,6 @@
 import { useState, useMemo, type FC } from 'react';
 import { Printer, X, AlertTriangle } from 'lucide-react';
-import type { VoucherBatchItem, VoucherCodeItem, VoucherCodeStatus } from '../../types/promotion.types';
+import type { VoucherBatchItem, VoucherCodeItem } from '../../types/promotion.types';
 import { printThermalElementById } from '../../../../utils/printHtmlDocument';
 import { useAuthStore } from '../../../../stores/useAuthStore';
 import {
@@ -25,23 +25,7 @@ const getTodayLocalDateStr = (): string => {
   return `${yyyy}-${mm}-${dd}`;
 };
 
-/** Lấy nhãn trạng thái tiếng Việt ngắn cho dropdown chọn mã voucher. */
-const getVoucherCodeStatusOptionLabel = (status: VoucherCodeStatus): string => {
-  if (status === 'UNUSED') return 'Chưa dùng';
-  if (status === 'USED') return 'ĐÃ DÙNG';
-  if (status === 'EXPIRED') return 'HẾT HẠN';
-  return 'ĐANG KHÓA';
-};
-
-/** Lấy nhãn trạng thái hiển thị trực tiếp trên phiếu in nhiệt voucher. */
-const getVoucherSlipStatusLabel = (status: VoucherCodeStatus): string => {
-  if (status === 'USED') return 'ĐÃ SỬ DỤNG';
-  if (status === 'EXPIRED') return 'HẾT HẠN';
-  if (status === 'LOCKED') return 'ĐANG KHÓA';
-  return 'CHƯA DÙNG - CÒN HIỆU LỰC';
-};
-
-/** Modal xem trước và in phiếu Voucher khổ nhiệt 58mm trực tiếp qua trình duyệt web. */
+/** Modal xem trước và in phiếu Voucher chưa sử dụng khổ nhiệt 58mm trực tiếp qua trình duyệt web. */
 export const VoucherPrintModal: FC<VoucherPrintModalProps> = ({
   isOpen,
   onClose,
@@ -52,20 +36,25 @@ export const VoucherPrintModal: FC<VoucherPrintModalProps> = ({
   const { user } = useAuthStore();
   const storeActiveBranch = useActiveBranchStore((s) => s.activeBranch);
 
-  const [printMode, setPrintMode] = useState<'SINGLE' | 'BATCH'>(initialCode ? 'SINGLE' : 'BATCH');
-  const [selectedCode, setSelectedCode] = useState<VoucherCodeItem | null>(
-    initialCode || availableCodes[0] || null
-  );
-
   const unusedCodes = useMemo(
     () => availableCodes.filter((c) => c.status === 'UNUSED'),
     [availableCodes]
   );
 
-  const [batchPrintQty, setBatchPrintQty] = useState<number>(() => {
-    const count = availableCodes.filter((c) => c.status === 'UNUSED').length;
-    return count > 0 ? count : 10;
-  });
+  const initialUnusedCode = initialCode?.status === 'UNUSED' ? initialCode : null;
+  const [printMode, setPrintMode] = useState<'SINGLE' | 'BATCH'>(initialUnusedCode ? 'SINGLE' : 'BATCH');
+  const [selectedCodeId, setSelectedCodeId] = useState<string>(
+    initialUnusedCode?.id || unusedCodes[0]?.id || ''
+  );
+
+  const selectedCode = useMemo(
+    () => unusedCodes.find((c) => c.id === selectedCodeId) ?? unusedCodes[0] ?? null,
+    [unusedCodes, selectedCodeId]
+  );
+
+  const [batchPrintQty, setBatchPrintQty] = useState<number>(() =>
+    unusedCodes.length > 0 ? unusedCodes.length : 10
+  );
 
   const tenantName = useMemo(() => {
     if (user?.tenantName && user.tenantName.trim()) {
@@ -91,11 +80,11 @@ export const VoucherPrintModal: FC<VoucherPrintModalProps> = ({
   }, [storeActiveBranch]);
 
   const codesToPrint: VoucherCodeItem[] = useMemo(() => {
+    if (unusedCodes.length === 0) return [];
     if (printMode === 'SINGLE') {
       return selectedCode ? [selectedCode] : [];
     }
-    const maxQty = Math.max(1, unusedCodes.length);
-    const targetQty = Math.max(1, Math.min(batchPrintQty, maxQty));
+    const targetQty = Math.max(1, Math.min(batchPrintQty, unusedCodes.length));
     return unusedCodes.slice(0, targetQty);
   }, [printMode, selectedCode, batchPrintQty, unusedCodes]);
 
@@ -116,30 +105,16 @@ export const VoucherPrintModal: FC<VoucherPrintModalProps> = ({
       );
     }
 
-    if (printMode === 'SINGLE' && selectedCode) {
-      if (selectedCode.status === 'USED') {
-        warnings.push(
-          `Mã [${selectedCode.code}] ĐÃ ĐƯỢC SỬ DỤNG${selectedCode.orderCode ? ` trên hóa đơn ${selectedCode.orderCode}` : ''}${selectedCode.usedAt ? ` lúc ${selectedCode.usedAt}` : ''}. Phiếu in ra sẽ đóng dấu [ĐÃ SỬ DỤNG - VÔ HIỆU HÓA].`
-        );
-      } else if (selectedCode.status === 'EXPIRED') {
-        warnings.push(`Mã [${selectedCode.code}] ĐÃ HẾT HẠN sử dụng.`);
-      } else if (selectedCode.status === 'LOCKED') {
-        warnings.push(`Mã [${selectedCode.code}] đang ở trạng thái KHÓA.`);
-      }
-    }
-
-    if (printMode === 'BATCH') {
-      if (unusedCodes.length === 0) {
-        warnings.push('Đợt này hiện không còn mã nào ở trạng thái "Chưa dùng" để in hàng loạt!');
-      } else if (batchPrintQty > unusedCodes.length) {
-        warnings.push(
-          `Số lượng yêu cầu in (${batchPrintQty}) nhiều hơn số mã chưa dùng còn lại (${unusedCodes.length}). Hệ thống sẽ in tối đa ${unusedCodes.length} mã.`
-        );
-      }
+    if (unusedCodes.length === 0) {
+      warnings.push('Đợt này hiện không còn mã nào ở trạng thái "Chưa dùng" để in!');
+    } else if (printMode === 'BATCH' && batchPrintQty > unusedCodes.length) {
+      warnings.push(
+        `Số lượng yêu cầu in (${batchPrintQty}) nhiều hơn số mã chưa dùng còn lại (${unusedCodes.length}). Hệ thống sẽ in tối đa ${unusedCodes.length} mã.`
+      );
     }
 
     return warnings;
-  }, [batch, printMode, selectedCode, unusedCodes, batchPrintQty]);
+  }, [batch, printMode, unusedCodes, batchPrintQty]);
 
   if (!isOpen || !batch) return null;
 
@@ -255,20 +230,17 @@ export const VoucherPrintModal: FC<VoucherPrintModalProps> = ({
             </div>
           )}
 
-          {printMode === 'SINGLE' && (
+          {printMode === 'SINGLE' && unusedCodes.length > 0 && (
             <div className="promo-vprint-single-box">
-              <label className="promo-vprint-single-label">Chọn mã voucher cần in:</label>
+              <label className="promo-vprint-single-label">Chọn mã voucher chưa dùng cần in:</label>
               <select
                 value={selectedCode?.id || ''}
-                onChange={(e) => {
-                  const found = availableCodes.find((c) => c.id === e.target.value);
-                  setSelectedCode(found || null);
-                }}
+                onChange={(e) => setSelectedCodeId(e.target.value)}
                 className="promo-vprint-single-select"
               >
-                {availableCodes.map((c) => (
+                {unusedCodes.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.code} — [{getVoucherCodeStatusOptionLabel(c.status)}]
+                    {c.code}
                     {c.customerName ? ` (${c.customerName})` : ''}
                   </option>
                 ))}
@@ -282,12 +254,10 @@ export const VoucherPrintModal: FC<VoucherPrintModalProps> = ({
             </div>
 
             {codesToPrint.length === 0 ? (
-              <div className="promo-vprint-empty">Không có mã nào phù hợp để in.</div>
+              <div className="promo-vprint-empty">Không có mã voucher chưa dùng nào để in.</div>
             ) : (
               <div id="voucher-thermal-print-area" className="promo-vprint-area">
                 {codesToPrint.map((codeItem, index) => {
-                  const isUsed = codeItem.status === 'USED';
-                  const isExpired = codeItem.status === 'EXPIRED';
                   const previewHiddenClass = index >= 3 ? 'promo-voucher-preview-hidden' : '';
 
                   return (
@@ -295,17 +265,6 @@ export const VoucherPrintModal: FC<VoucherPrintModalProps> = ({
                       key={codeItem.id || index}
                       className={`pos-58-voucher-paper printable-receipt ${previewHiddenClass}`}
                     >
-                      {isUsed && (
-                        <div className="promo-vprint-watermark is-used">
-                          ĐÃ SỬ DỤNG
-                          <br />
-                          VÔ HIỆU HÓA
-                        </div>
-                      )}
-                      {isExpired && (
-                        <div className="promo-vprint-watermark is-expired">HẾT HẠN</div>
-                      )}
-
                       <div className="promo-vprint-slip-head">
                         <div className="promo-vprint-store-name">{storeDisplayName}</div>
                         {activeBranch?.name && (
@@ -327,9 +286,7 @@ export const VoucherPrintModal: FC<VoucherPrintModalProps> = ({
                       <div className="promo-vprint-code-box">
                         <div className="promo-vprint-code-label">MÃ VOUCHER</div>
                         <div className="promo-vprint-code-value">{codeItem.code}</div>
-                        <div className={`promo-vprint-code-status ${isUsed ? 'is-used' : ''}`}>
-                          [{getVoucherSlipStatusLabel(codeItem.status)}]
-                        </div>
+                        <div className="promo-vprint-code-status">[CHƯA DÙNG - CÒN HIỆU LỰC]</div>
                       </div>
 
                       <div className="promo-vprint-details">
@@ -365,14 +322,6 @@ export const VoucherPrintModal: FC<VoucherPrintModalProps> = ({
                           <div className="promo-vprint-row promo-vprint-row-scope">
                             <span>Cấp riêng cho:</span>
                             <span>{codeItem.customerName}</span>
-                          </div>
-                        )}
-                        {isUsed && (
-                          <div className="promo-vprint-used-note">
-                            <div>
-                              Đã dùng trên HĐ: <strong>{codeItem.orderCode || 'HD-POS'}</strong>
-                            </div>
-                            {codeItem.usedAt && <div>Thời điểm: {codeItem.usedAt}</div>}
                           </div>
                         )}
                       </div>

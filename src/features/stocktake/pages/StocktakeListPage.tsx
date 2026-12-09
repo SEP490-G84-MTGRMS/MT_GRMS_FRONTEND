@@ -629,7 +629,7 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
               <tbody>
                 {sortedItems.map((item, idx) => {
                   const st = stocktakeStatusBadge(item.status);
-                  const canEdit = item.status === 'DRAFT';
+                  const canEdit = item.status === 'DRAFT' && item.reasonType !== 'CUSTOMER_RETURN';
                   const isHighlighted = highlightId === item.id;
                   const defaultRowBg = isHighlighted ? '#f0fdfa' : '#ffffff';
 
