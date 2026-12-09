@@ -2,10 +2,8 @@ export type StocktakeStatus = 'DRAFT' | 'COMPLETED';
 
 export type StocktakeReasonType =
   | 'PERIODIC'
-  | 'ANOMALY'
-  | 'OFF_POS_SALE'
   | 'INTERNAL_USE'
-  | 'OWNER_REQUEST'
+  | 'OFF_POS_SALE'
   | 'CUSTOMER_RETURN';
 
 export interface StocktakeCountUnitOption {

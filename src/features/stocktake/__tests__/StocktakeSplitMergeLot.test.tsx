@@ -315,7 +315,7 @@ describe('InventoryListPage, StocktakeListPage & StocktakeDetailPage UI updates'
 
     expect(screen.queryByRole('columnheader', { name: /Chi nhánh/i })).not.toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: /Loại phiếu/i })).toBeInTheDocument();
-    expect(screen.getByText('Kiểm kê định kỳ')).toBeInTheDocument();
+    expect(screen.getByText('Kiểm kê & Cân bằng kho')).toBeInTheDocument();
     expect(screen.getByLabelText('Loại phiếu kiểm kê')).toBeInTheDocument();
     expect(container.querySelector('.so-list-table-card--fit')).toBeInTheDocument();
     expect(container.querySelector('.so-list-table-card--dense')).not.toBeInTheDocument();
@@ -373,7 +373,7 @@ describe('InventoryListPage, StocktakeListPage & StocktakeDetailPage UI updates'
     });
 
     expect(screen.getByText(/Loại kiểm kê:/i)).toBeInTheDocument();
-    expect(screen.getByText('Kiểm kê định kỳ')).toBeInTheDocument();
+    expect(screen.getByText('Kiểm kê & Cân bằng kho')).toBeInTheDocument();
 
     // Bỏ badge trạng thái ở header, thẻ Thông tin Chi nhánh và thanh tóm tắt trên bảng
     expect(screen.queryByText('Đã cân bằng kho')).not.toBeInTheDocument();

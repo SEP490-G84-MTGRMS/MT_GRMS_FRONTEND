@@ -4,6 +4,7 @@ import { SelectDropdown } from '../../../../components/common';
 import {
   STOCKTAKE_MANUAL_REASON_OPTIONS,
   getStocktakeReasonMeta,
+  normalizeStocktakeReasonType,
 } from '../../utils/stocktakeReasonTypes';
 
 interface StocktakeFormHeaderCardProps {
@@ -79,7 +80,8 @@ export const StocktakeFormHeaderCard: FC<StocktakeFormHeaderCardProps> = ({
   onStocktakeTimeChange,
   onReasonTypeChange,
 }) => {
-  const isCustomerReturnReason = reasonType.toUpperCase() === 'CUSTOMER_RETURN';
+  const normalizedReasonType = normalizeStocktakeReasonType(reasonType);
+  const isCustomerReturnReason = normalizedReasonType === 'CUSTOMER_RETURN';
   const reasonOptions = isCustomerReturnReason
     ? [{ value: 'CUSTOMER_RETURN', label: getStocktakeReasonMeta('CUSTOMER_RETURN').label }]
     : STOCKTAKE_MANUAL_REASON_OPTIONS;
@@ -170,7 +172,7 @@ export const StocktakeFormHeaderCard: FC<StocktakeFormHeaderCardProps> = ({
           <SelectDropdown
             id="stocktake-reason-type"
             ariaLabel="Loại phiếu kiểm kê"
-            value={reasonType}
+            value={normalizedReasonType}
             options={reasonOptions}
             fullWidth
             portal
