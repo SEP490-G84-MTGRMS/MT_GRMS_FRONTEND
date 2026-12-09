@@ -126,6 +126,7 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
     user?.fullName || (isStoreOwner ? 'Chủ cửa hàng' : 'Nhân viên')
   );
   const [stocktakeTime, setStocktakeTime] = useState<string>(() => toLocalDateTimeValue());
+  const [reasonType, setReasonType] = useState<string>('PERIODIC');
   const [status, setStatus] = useState<string>('DRAFT');
   const [note, setNote] = useState<string>('');
   const [lines, setLines] = useState<UpsertStocktakeLineInput[]>([]);
@@ -353,6 +354,7 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
           detail.createdByName || user?.fullName || (isStoreOwner ? 'Chủ cửa hàng' : 'Nhân viên')
         );
         setStocktakeTime(toLocalDateTimeValue(detail.createdAt));
+        setReasonType((detail.reasonType || 'PERIODIC').toUpperCase());
         setStatus(detail.status);
         setNote(detail.note || '');
         setLines(
@@ -732,7 +734,7 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
     try {
       const payload = {
         branchId,
-        reasonType: 'PERIODIC',
+        reasonType: reasonType || 'PERIODIC',
         note: note.trim() || null,
         completeImmediately,
         createdByName: createdByName || user?.fullName || null,
@@ -959,14 +961,17 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
             stocktakeCode={stocktakeCode}
             createdBy={createdByName}
             stocktakeTime={stocktakeTime}
+            reasonType={reasonType}
             statusLabel={!isEditMode ? 'Khởi tạo' : STATUS_LABELS[status] || status}
             disabled={isSaving}
+            reasonDisabled={isEditMode && status !== 'DRAFT'}
             totalLines={lines.length}
             discrepancyLines={discrepancyLinesCount}
             totalSystemQty={totalSystemQty}
             totalActualQty={totalActualQty}
             totalVarianceQty={totalVarianceQty}
             onStocktakeTimeChange={setStocktakeTime}
+            onReasonTypeChange={setReasonType}
           />
 
           <StocktakeFormFooter

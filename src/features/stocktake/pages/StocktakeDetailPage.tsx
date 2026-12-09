@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { AdminToast, type ToastState } from '../../admin/components';
 import { stocktakeApi } from '../api/stocktakeApi';
+import { getStocktakeReasonMeta } from '../utils/stocktakeReasonTypes';
 import type { StocktakeDetail } from '../types/stocktake.types';
 import { formatStocktakeBatchCode } from '../utils/stocktakeLotExpand';
 import '../../purchase-order/purchase-order.css';
@@ -120,6 +121,7 @@ export const StocktakeDetailPage: FC<{ defaultRole?: 'store_owner' | 'employee' 
   }
 
   const isDraft = detail.status === 'DRAFT';
+  const reasonMeta = getStocktakeReasonMeta(detail.reasonType);
 
   const steps = [
     { key: 'DRAFT', label: '1. Lập phiếu & Đếm thực tế' },
@@ -333,7 +335,24 @@ export const StocktakeDetailPage: FC<{ defaultRole?: 'store_owner' | 'employee' 
             <UserCheck size={14} />
             <span>Người lập &amp; Thời gian</span>
           </div>
-          <div style={{ marginTop: 8, fontSize: 12.5, color: '#334155' }}>
+          <div style={{ marginTop: 8, fontSize: 12.5, color: '#334155', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            <span>Loại kiểm kê:</span>
+            <span
+              style={{
+                display: 'inline-block',
+                padding: '2px 8px',
+                borderRadius: 9999,
+                fontSize: 11.5,
+                fontWeight: 600,
+                backgroundColor: reasonMeta.bg,
+                color: reasonMeta.color,
+                border: `1px solid ${reasonMeta.border}`,
+              }}
+            >
+              {reasonMeta.label}
+            </span>
+          </div>
+          <div style={{ marginTop: 4, fontSize: 12.5, color: '#334155' }}>
             Người kiểm kê: <b>{detail.createdByName || 'Nhân viên'}</b>
           </div>
           <div style={{ fontSize: 12, color: '#475569', marginTop: 4 }}>

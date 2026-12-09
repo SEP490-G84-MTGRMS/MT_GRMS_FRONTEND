@@ -1,18 +1,26 @@
 import type { CSSProperties, FC, ReactNode } from 'react';
 import { GrnDateTimePicker } from '../../../goods-receipt/components/form/GrnDateTimePicker';
+import { SelectDropdown } from '../../../../components/common';
+import {
+  STOCKTAKE_MANUAL_REASON_OPTIONS,
+  getStocktakeReasonMeta,
+} from '../../utils/stocktakeReasonTypes';
 
 interface StocktakeFormHeaderCardProps {
   stocktakeCode: string;
   createdBy: string;
   stocktakeTime: string;
+  reasonType?: string;
   statusLabel: string;
   disabled?: boolean;
+  reasonDisabled?: boolean;
   totalLines?: number;
   discrepancyLines?: number;
   totalSystemQty?: number;
   totalActualQty?: number;
   totalVarianceQty?: number;
   onStocktakeTimeChange: (next: string) => void;
+  onReasonTypeChange?: (next: string) => void;
 }
 
 const controlBase: CSSProperties = {
@@ -60,14 +68,21 @@ export const StocktakeFormHeaderCard: FC<StocktakeFormHeaderCardProps> = ({
   stocktakeCode,
   createdBy,
   stocktakeTime,
+  reasonType = 'PERIODIC',
   statusLabel,
   disabled = false,
+  reasonDisabled = false,
   totalLines = 0,
   totalSystemQty = 0,
   totalActualQty = 0,
   totalVarianceQty = 0,
   onStocktakeTimeChange,
+  onReasonTypeChange,
 }) => {
+  const isCustomerReturnReason = reasonType.toUpperCase() === 'CUSTOMER_RETURN';
+  const reasonOptions = isCustomerReturnReason
+    ? [{ value: 'CUSTOMER_RETURN', label: getStocktakeReasonMeta('CUSTOMER_RETURN').label }]
+    : STOCKTAKE_MANUAL_REASON_OPTIONS;
   const statTileStyle: CSSProperties = {
     padding: '8px 10px',
     borderRadius: 8,
@@ -148,6 +163,20 @@ export const StocktakeFormHeaderCard: FC<StocktakeFormHeaderCardProps> = ({
             value={stocktakeTime}
             disabled={disabled}
             onChange={onStocktakeTimeChange}
+          />
+        </InlineFieldRow>
+
+        <InlineFieldRow label="Loại kiểm kê">
+          <SelectDropdown
+            id="stocktake-reason-type"
+            ariaLabel="Loại phiếu kiểm kê"
+            value={reasonType}
+            options={reasonOptions}
+            fullWidth
+            portal
+            disabled={disabled || reasonDisabled || isCustomerReturnReason}
+            triggerStyle={{ height: 34, borderRadius: 8, fontSize: 12.5 }}
+            onChange={(value) => onReasonTypeChange?.(value)}
           />
         </InlineFieldRow>
 
