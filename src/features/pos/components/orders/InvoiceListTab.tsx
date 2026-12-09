@@ -142,8 +142,12 @@ const renderCancelledBanner = (inv: InvoiceDTO) => {
   );
 };
 
-/** Render cột tổng giá vốn và lãi gộp (chỉ hiển thị cho Chủ cửa hàng). */
-const renderCostAndProfitSummary = (inv: InvoiceDTO, isStoreOwner: boolean) => {
+/** Render cột tổng giá vốn và lãi gộp (đã trừ phần đã đổi/trả, chỉ hiển thị cho Chủ cửa hàng). */
+const renderCostAndProfitSummary = (
+  inv: InvoiceDTO,
+  isStoreOwner: boolean,
+  returnRecords: ReturnRecord[]
+) => {
   if (!isStoreOwner) return null;
   const totalCost = inv.items.reduce(
     (sum, it) => sum + Number(it.costPriceAtSale || 0) * Number(it.quantity || 0),
@@ -151,19 +155,25 @@ const renderCostAndProfitSummary = (inv: InvoiceDTO, isStoreOwner: boolean) => {
   );
   if (totalCost <= 0) return null;
 
-  const orderRevenue = Math.max(0, inv.totalMerchandiseAmount - inv.totalDiscount);
-  const grossProfit = Math.round(orderRevenue - totalCost);
+  const returnedRevenue = returnRecords.reduce((sum, rec) => sum + (rec.returnedAmount || 0), 0);
+  const returnedCost = inv.items.reduce((sum, it) => {
+    const retQty = getAllocationsReturnedQty(it.stockAllocations, it.conversionRate);
+    return sum + retQty * Number(it.costPriceAtSale || 0);
+  }, 0);
+  const effectiveCost = Math.max(0, totalCost - returnedCost);
+  const orderRevenue = Math.max(0, inv.totalMerchandiseAmount - inv.totalDiscount - returnedRevenue);
+  const grossProfit = Math.round(orderRevenue - effectiveCost);
   const profitClass = getGrossProfitClass(grossProfit);
 
   return (
     <div className="inv-detail-cost-col">
       <div className="inv-detail-total-row">
-        <span>Tổng giá vốn</span>
-        <strong>{Math.round(totalCost).toLocaleString('vi-VN')} đ</strong>
+        <span>{returnedRevenue > 0 ? 'Giá vốn còn lại' : 'Tổng giá vốn'}</span>
+        <strong>{Math.round(effectiveCost).toLocaleString('vi-VN')} đ</strong>
       </div>
       {inv.status !== 'CANCELLED' && (
         <div className="inv-detail-total-row">
-          <span>Lãi gộp</span>
+          <span>{returnedRevenue > 0 ? 'Lãi gộp sau trả' : 'Lãi gộp'}</span>
           <strong className={profitClass}>{grossProfit.toLocaleString('vi-VN')} đ</strong>
         </div>
       )}
@@ -215,11 +225,12 @@ export const InvoiceListTab: FC<InvoiceListTabProps> = ({
       Math.round(
         invoices.reduce((sum, inv) => {
           if (inv.status !== 'COMPLETED') return sum;
-          const returnedFromRecords = (returnRecordsByOrder[inv.invoiceId] || []).reduce(
-            (rs, rec) => rs + (rec.returnedAmount || 0),
+          // Cộng hàng đổi mới và trừ hàng khách trả của toàn bộ phiếu DT thuộc hóa đơn (kể cả đổi/trả nhiều cấp)
+          const exchangeNetDelta = (returnRecordsByOrder[inv.invoiceId] || []).reduce(
+            (rs, rec) => rs + (rec.newGoodsAmount || 0) - (rec.returnedAmount || 0),
             0
           );
-          return sum + Math.max(0, inv.finalPaidAmount + (inv.debtAmount || 0) - returnedFromRecords);
+          return sum + Math.max(0, inv.finalPaidAmount + (inv.debtAmount || 0) + exchangeNetDelta);
         }, 0)
       ),
     [invoices, returnRecordsByOrder]
@@ -717,7 +728,7 @@ export const InvoiceListTab: FC<InvoiceListTabProps> = ({
                                 )}
                               </div>
                               <div className="inv-detail-summary-wrap">
-                                {renderCostAndProfitSummary(inv, isStoreOwner)}
+                                {renderCostAndProfitSummary(inv, isStoreOwner, returnRecords)}
                                 <div className="inv-detail-totals">
                                   <div className="inv-detail-total-row">
                                     <span>Tổng tiền hàng</span>

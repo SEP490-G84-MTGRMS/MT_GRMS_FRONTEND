@@ -348,6 +348,16 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
     stocktakeApi
       .getById(id)
       .then((detail) => {
+        if (detail.reasonType === 'CUSTOMER_RETURN') {
+          navigate(`${basePath}/${detail.id}`, {
+            replace: true,
+            state: {
+              toastMessage: 'Phiếu kiểm kê hàng lỗi đổi/trả không hỗ trợ chỉnh sửa số liệu thủ công.',
+              toastType: 'warning',
+            },
+          });
+          return;
+        }
         setBranchId(detail.branchId);
         setStocktakeCode(detail.code || '');
         setCreatedByName(
@@ -438,11 +448,11 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
       prev.map((line, i) =>
         i === idx
           ? {
-              ...line,
-              unit: unitName,
-              countUnit: unitName,
-              countToStockRate: toStockRate > 0 ? toStockRate : 1,
-            }
+            ...line,
+            unit: unitName,
+            countUnit: unitName,
+            countToStockRate: toStockRate > 0 ? toStockRate : 1,
+          }
           : line
       )
     );
@@ -571,10 +581,10 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
       prev.map((l, i) =>
         i === idx
           ? {
-              ...l,
-              expiryDate: nextDate || null,
-              batchCode: /^\d{4}-\d{2}-\d{2}$/.test(nextDate) ? nextDate.replace(/-/g, '') : null,
-            }
+            ...l,
+            expiryDate: nextDate || null,
+            batchCode: /^\d{4}-\d{2}-\d{2}$/.test(nextDate) ? nextDate.replace(/-/g, '') : null,
+          }
           : l
       )
     );
@@ -824,8 +834,8 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
         siblingLines={
           splitSourceIndex !== null && lines[splitSourceIndex]
             ? lines
-                .map((line, index) => ({ index, line }))
-                .filter((x) => x.line.productId === lines[splitSourceIndex].productId)
+              .map((line, index) => ({ index, line }))
+              .filter((x) => x.line.productId === lines[splitSourceIndex].productId)
             : []
         }
         onClose={() => setSplitSourceIndex(null)}
@@ -841,8 +851,8 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
         groupLines={
           mergeProductId
             ? lines
-                .map((line, index) => ({ index, line }))
-                .filter((x) => x.line.productId === mergeProductId)
+              .map((line, index) => ({ index, line }))
+              .filter((x) => x.line.productId === mergeProductId)
             : []
         }
         onClose={() => setMergeProductId(null)}

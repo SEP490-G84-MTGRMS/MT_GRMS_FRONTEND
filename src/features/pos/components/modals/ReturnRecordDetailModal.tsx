@@ -1,9 +1,18 @@
 import type { FC } from 'react';
-import { RotateCcw, X } from 'lucide-react';
+import { Printer, RotateCcw, X } from 'lucide-react';
 import type { ReturnRecord } from '../../api/posOrderApi';
+import { printThermalElementById } from '../../../../utils/printHtmlDocument';
+
+interface ReturnReceiptStoreInfo {
+  storeName?: string;
+  branchName?: string;
+  address?: string;
+  phone?: string;
+}
 
 interface ReturnRecordDetailModalProps {
   record: ReturnRecord | null;
+  storeInfo?: ReturnReceiptStoreInfo;
   onClose: () => void;
   onExchangeAgain: (record: ReturnRecord) => void;
 }
@@ -18,10 +27,34 @@ const getReturnNetSummaryLabel = (record: ReturnRecord): string => {
 /** Modal xem chi tiết một phiếu Đổi/Trả hàng và cho phép thực hiện đổi/trả tiếp. */
 export const ReturnRecordDetailModal: FC<ReturnRecordDetailModalProps> = ({
   record,
+  storeInfo,
   onClose,
   onExchangeAgain,
 }) => {
   if (!record) return null;
+
+  const isExchange = record.newItems.length > 0;
+  const slipTitle = isExchange ? 'PHIẾU ĐỔI HÀNG' : 'PHIẾU TRẢ HÀNG';
+  const rawStoreName = (storeInfo?.storeName || '').trim();
+  const rawBranchName = (storeInfo?.branchName || '').trim();
+  let primaryStoreTitle = rawStoreName || 'SIÊU THỊ MINI';
+  let secondaryBranchLine = '';
+  if (rawBranchName) {
+    if (!rawStoreName || rawBranchName.toLowerCase().includes(rawStoreName.toLowerCase())) {
+      primaryStoreTitle = rawBranchName;
+    } else if (rawBranchName.toLowerCase() !== rawStoreName.toLowerCase()) {
+      secondaryBranchLine = rawBranchName;
+    }
+  }
+
+  /** In phiếu Đổi/Trả hàng khổ nhiệt 58mm tách biệt khỏi hóa đơn bán gốc. */
+  const handlePrintReturnSlip = () => {
+    printThermalElementById(
+      'pos-return-receipt-print-area',
+      `${isExchange ? 'Phiếu đổi hàng' : 'Phiếu trả hàng'} ${record.code}`,
+      { paperWidthMm: 58 }
+    );
+  };
 
   return (
     <div className="pos-modal-overlay" onClick={onClose}>
@@ -195,9 +228,121 @@ export const ReturnRecordDetailModal: FC<ReturnRecordDetailModalProps> = ({
               <span>Đổi/Trả tiếp</span>
             </button>
           )}
+          <button
+            type="button"
+            className="inv-return-btn-print"
+            onClick={handlePrintReturnSlip}
+          >
+            <Printer size={13} />
+            <span>In phiếu</span>
+          </button>
           <button type="button" className="inv-return-btn-close" onClick={onClose}>
             Đóng
           </button>
+        </div>
+
+        {/* Mẫu phiếu Đổi/Trả khổ nhiệt 58mm ẩn trên giao diện, chỉ dùng khi bấm In phiếu */}
+        <div
+          id="pos-return-receipt-print-area"
+          className="pos-receipt-paper printable-receipt inv-return-print-source"
+        >
+          <div className="pos-receipt-center">
+            <div className="pos-receipt-store-name">{primaryStoreTitle}</div>
+            {secondaryBranchLine && <div className="pos-receipt-store-sub">{secondaryBranchLine}</div>}
+            {storeInfo?.address && <div className="pos-receipt-store-sub">Địa chỉ: {storeInfo.address}</div>}
+            {storeInfo?.phone && <div className="pos-receipt-store-sub">Hotline: {storeInfo.phone}</div>}
+            <div className="pos-receipt-title">{slipTitle}</div>
+          </div>
+
+          <div className="pos-receipt-meta">
+            <div>Số phiếu: {record.code}</div>
+            <div>Đơn gốc: {record.sourceOrderCode}</div>
+            {record.createdAt && (
+              <div className="pos-receipt-row">
+                <span className="pos-receipt-nowrap">Ngày lập:</span>
+                <span className="pos-receipt-right">{record.createdAt}</span>
+              </div>
+            )}
+            <div>Người lập: {record.cashierName}</div>
+            {record.reasonLabel && <div>Lý do: {record.reasonLabel}</div>}
+          </div>
+
+          <div className="pos-receipt-divider" />
+          <div className="pos-receipt-section-title">Hàng khách trả</div>
+          <div className="pos-receipt-items">
+            {record.returnedItems.length > 0 ? (
+              record.returnedItems.map((it, idx) => (
+                <div key={`ret-print-${it.productName}-${idx}`}>
+                  <div className="pos-receipt-item-name">
+                    {idx + 1}. {it.productName}
+                  </div>
+                  <div className="pos-receipt-row pos-receipt-item-price">
+                    <span>
+                      {it.qtyText}
+                      {it.conditionLabel && it.conditionLabel !== '—' ? ` (${it.conditionLabel})` : ''}
+                    </span>
+                    <span className="pos-receipt-right pos-receipt-nowrap">{it.amountText}</span>
+                  </div>
+                </div>
+              ))
+            ) : (
+              <div className="pos-receipt-row">
+                <span>Tổng giá trị hàng trả</span>
+                <span className="pos-receipt-right pos-receipt-nowrap">
+                  {record.returnedAmount.toLocaleString('vi-VN')} đ
+                </span>
+              </div>
+            )}
+          </div>
+
+          {isExchange && (
+            <>
+              <div className="pos-receipt-divider" />
+              <div className="pos-receipt-section-title">Hàng đổi mới</div>
+              <div className="pos-receipt-items">
+                {record.newItems.map((it, idx) => (
+                  <div key={`new-print-${it.itemId || idx}`}>
+                    <div className="pos-receipt-item-name">
+                      {idx + 1}. {it.productName}
+                    </div>
+                    <div className="pos-receipt-row pos-receipt-item-price">
+                      <span>
+                        {it.quantity} {it.unitName} x {Math.round(it.unitPrice).toLocaleString('vi-VN')}
+                      </span>
+                      <span className="pos-receipt-right pos-receipt-nowrap">
+                        {Math.round(it.totalAmount).toLocaleString('vi-VN')} đ
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+
+          <div className="pos-receipt-divider" />
+          <div className="pos-receipt-row">
+            <span>Tiền hàng trả:</span>
+            <span className="pos-receipt-right pos-receipt-nowrap">
+              {record.returnedAmount.toLocaleString('vi-VN')} đ
+            </span>
+          </div>
+          {record.newGoodsAmount > 0 && (
+            <div className="pos-receipt-row">
+              <span>Tiền hàng đổi mới:</span>
+              <span className="pos-receipt-right pos-receipt-nowrap">
+                {record.newGoodsAmount.toLocaleString('vi-VN')} đ
+              </span>
+            </div>
+          )}
+          <div className="pos-receipt-row pos-receipt-row-total">
+            <span>{getReturnNetSummaryLabel(record)}:</span>
+            <span className="pos-receipt-right pos-receipt-nowrap">
+              {Math.abs(record.netAmount).toLocaleString('vi-VN')} đ
+            </span>
+          </div>
+
+          <div className="pos-receipt-divider" />
+          <div className="pos-receipt-footer-thanks">CẢM ƠN QUÝ KHÁCH!</div>
         </div>
       </div>
     </div>

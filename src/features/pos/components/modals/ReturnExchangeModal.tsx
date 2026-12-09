@@ -2,10 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FC } from 'react';
 import { AlertTriangle, Search, Trash2, X } from 'lucide-react';
 import type { InvoiceDTO, InvoiceItemDTO, InvoiceStockAllocation } from '../../types/inventory.types';
-import type { Product } from '../../types/pos.types';
+import type { PosBankAccountOption, Product } from '../../types/pos.types';
 import { PosProductSearchInput } from '../PosProductSearchInput';
 import { extractPosApiError, posOrderApi, resolveItemConversionRate } from '../../api/posOrderApi';
 import { generateUuidV7 } from '../../../../utils/uuid';
+import { buildVietQrUrl, formatPosBankOptionLabel, resolveBankDisplayName } from '../../../../utils/vietQrHelper';
 import './return-exchange-modal.css';
 
 export interface ReturnExchangeSavedResult {
@@ -77,6 +78,9 @@ export const ReturnExchangeModal: FC<ReturnExchangeModalProps> = ({
   const [lotExpiryDates, setLotExpiryDates] = useState<Record<string, string>>({});
   const [newItems, setNewItems] = useState<ExchangeNewItem[]>([]);
   const [settlementMethod, setSettlementMethod] = useState('CASH');
+  const [bankAccounts, setBankAccounts] = useState<PosBankAccountOption[]>([]);
+  const [isLoadingBankAccounts, setIsLoadingBankAccounts] = useState(false);
+  const [selectedBankAccountId, setSelectedBankAccountId] = useState('');
   const [returnReason, setReturnReason] = useState('DEFECTIVE');
   const [note, setNote] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
@@ -93,6 +97,7 @@ export const ReturnExchangeModal: FC<ReturnExchangeModalProps> = ({
     setShowOnlySelectedReturns(false);
     setNewItems([]);
     setSettlementMethod('CASH');
+    setSelectedBankAccountId('');
     setReturnReason('DEFECTIVE');
     setNote('');
     setFormError(null);
@@ -114,6 +119,31 @@ export const ReturnExchangeModal: FC<ReturnExchangeModalProps> = ({
       .catch(() => { if (!controller.signal.aborted) setLotExpiryDates({}); });
     return () => controller.abort();
   }, [isOpen, invoice]);
+
+  // Nạp danh sách TK ngân hàng đang hoạt động (chi nhánh hóa đơn + toàn cửa hàng) để nhận chuyển khoản chênh lệch
+  useEffect(() => {
+    setBankAccounts([]);
+    setSelectedBankAccountId('');
+    if (!isOpen || !invoice?.branchId) return;
+
+    const controller = new AbortController();
+    setIsLoadingBankAccounts(true);
+    posOrderApi
+      .getPosBankAccounts(invoice.branchId, controller.signal)
+      .then((list) => {
+        if (controller.signal.aborted) return;
+        const safeList = list || [];
+        setBankAccounts(safeList);
+        if (safeList.length > 0) setSelectedBankAccountId(safeList[0].id);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setBankAccounts([]);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setIsLoadingBankAccounts(false);
+      });
+    return () => controller.abort();
+  }, [isOpen, invoice?.branchId]);
 
   const indexedReturnItems = useMemo(
     () => (invoice?.items || []).map((item, idx) => ({ item, idx, lineKey: getInvoiceLineKey(item, idx) })),
@@ -149,9 +179,27 @@ export const ReturnExchangeModal: FC<ReturnExchangeModalProps> = ({
     invoice.paymentMethod === 'CREDIT' ||
     invoice.paymentMethod === 'DEBT' ||
     (invoice.debtAmount || 0) > 0;
+  const isSafeFundSource = (cashFundSource ?? (isStoreOwner ? 'SAFE' : 'SHIFT')) === 'SAFE';
+  const fundBalanceLabel = isSafeFundSource ? 'Số dư két sắt:' : 'Số dư két ca:';
   const isDrawerCashInsufficient = netAmount < 0 && !isCreditReturn && currentDrawerCash !== undefined && refundAmount > currentDrawerCash;
+  const isVietQrExtraSelected = netAmount > 0 && settlementMethod === 'VIETQR';
+  const effectiveSelectedBank =
+    bankAccounts.find((b) => b.id === selectedBankAccountId) ?? bankAccounts[0] ?? null;
+  const isBankMissingForVietQr =
+    isVietQrExtraSelected && Boolean(invoice.branchId) && !isLoadingBankAccounts && !effectiveSelectedBank;
+  const exchangeQrTransferContent = `DOI TRA ${invoice.invoiceId}`;
+  const exchangeQrUrl =
+    isVietQrExtraSelected && effectiveSelectedBank
+      ? buildVietQrUrl({
+        bankCode: effectiveSelectedBank.bankCode,
+        accountNumber: effectiveSelectedBank.accountNumber,
+        accountHolderName: effectiveSelectedBank.accountHolderName,
+        amount: Math.round(netAmount),
+        description: exchangeQrTransferContent,
+      })
+      : null;
   const hasAnySelection = Object.values(returnQtys).some((q) => q > 0) || newItems.length > 0;
-  const isConfirmDisabled = isSubmitting || !hasAnySelection || isDrawerCashInsufficient;
+  const isConfirmDisabled = isSubmitting || !hasAnySelection || isDrawerCashInsufficient || isBankMissingForVietQr;
   const showReturnFilterBar = indexedReturnItems.length > 3 || Boolean(returnSearchQuery) || selectedReturnCount > 0;
 
   /** Đóng modal an toàn (chặn đóng khi đang gửi yêu cầu Đổi/Trả lên server). */
@@ -316,7 +364,15 @@ export const ReturnExchangeModal: FC<ReturnExchangeModalProps> = ({
       return;
     }
     if (isDrawerCashInsufficient) {
-      setFormError(`Tiền mặt trong két quầy (${currentDrawerCash?.toLocaleString('vi-VN')} đ) không đủ để hoàn ${refundAmount.toLocaleString('vi-VN')} đ. Vui lòng nạp thêm tiền vào két ca.`);
+      setFormError(
+        isSafeFundSource
+          ? `Két sắt chi nhánh hiện có ${currentDrawerCash?.toLocaleString('vi-VN')} đ, không đủ để hoàn ${refundAmount.toLocaleString('vi-VN')} đ. Vui lòng nạp thêm tiền vào két sắt trên Sổ quỹ.`
+          : `Tiền mặt trong két quầy (${currentDrawerCash?.toLocaleString('vi-VN')} đ) không đủ để hoàn ${refundAmount.toLocaleString('vi-VN')} đ. Vui lòng nạp thêm tiền vào két ca.`
+      );
+      return;
+    }
+    if (isBankMissingForVietQr) {
+      setFormError('Chi nhánh chưa có tài khoản ngân hàng đang hoạt động để nhận chuyển khoản VietQR.');
       return;
     }
 
@@ -330,6 +386,7 @@ export const ReturnExchangeModal: FC<ReturnExchangeModalProps> = ({
         reason: returnReason,
         note,
         cashFundSource: cashFundSource ?? (isStoreOwner ? 'SAFE' : 'SHIFT'),
+        ...(isVietQrExtraSelected && effectiveSelectedBank ? { financeAccountId: effectiveSelectedBank.id } : {}),
       };
       const signature = JSON.stringify({ targetOrderId, payload });
       if (idempotencyRef.current?.signature !== signature) {
@@ -408,7 +465,7 @@ export const ReturnExchangeModal: FC<ReturnExchangeModalProps> = ({
             </div>
             <div className="ret-ex-meta">
               Hóa đơn <strong>{invoice.invoiceId}</strong> · Khách hàng: <strong>{invoice.customerName || 'Khách lẻ'}</strong>
-              {currentDrawerCash !== undefined && <> · Tiền mặt két ca: <strong>{currentDrawerCash.toLocaleString('vi-VN')} đ</strong></>}
+              {currentDrawerCash !== undefined && <> · {fundBalanceLabel} <strong>{currentDrawerCash.toLocaleString('vi-VN')} đ</strong></>}
             </div>
           </div>
           <button type="button" className="ret-ex-close" onClick={handleSafeClose} disabled={isSubmitting} aria-label="Đóng">
@@ -668,16 +725,87 @@ export const ReturnExchangeModal: FC<ReturnExchangeModalProps> = ({
               </div>
             )}
 
+            {isVietQrExtraSelected && (
+              <div className="ret-ex-vietqr-panel">
+                <div className="ret-ex-vietqr-bank-row">
+                  <label htmlFor="ret-ex-bank-select" className="ret-ex-label">
+                    Tài khoản nhận chuyển khoản
+                  </label>
+                  {isLoadingBankAccounts ? (
+                    <div className="ret-ex-vietqr-hint">Đang tải danh sách tài khoản ngân hàng...</div>
+                  ) : bankAccounts.length > 0 ? (
+                    <select
+                      id="ret-ex-bank-select"
+                      aria-label="Tài khoản nhận chuyển khoản đổi trả"
+                      className="ret-ex-control"
+                      value={effectiveSelectedBank?.id ?? ''}
+                      onChange={(e) => setSelectedBankAccountId(e.target.value)}
+                    >
+                      {bankAccounts.map((acc) => (
+                        <option key={acc.id} value={acc.id}>
+                          {formatPosBankOptionLabel(acc)}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <div className="ret-ex-vietqr-warn">
+                      Chi nhánh chưa có tài khoản ngân hàng đang hoạt động để nhận VietQR.
+                    </div>
+                  )}
+                </div>
+
+                {effectiveSelectedBank && (
+                  <div className="ret-ex-vietqr-preview">
+                    {exchangeQrUrl && (
+                      <img
+                        src={exchangeQrUrl}
+                        alt={`Mã VietQR thu thêm ${Math.round(netAmount).toLocaleString('vi-VN')} đ`}
+                        className="ret-ex-vietqr-img"
+                      />
+                    )}
+                    <div className="ret-ex-vietqr-meta">
+                      <div>
+                        Ngân hàng:{' '}
+                        <strong>
+                          {resolveBankDisplayName(effectiveSelectedBank.bankCode, effectiveSelectedBank.bankName)}
+                        </strong>
+                      </div>
+                      <div>
+                        Số tài khoản: <strong>{effectiveSelectedBank.accountNumber}</strong>
+                      </div>
+                      {effectiveSelectedBank.accountHolderName && (
+                        <div>
+                          Chủ tài khoản: <strong>{effectiveSelectedBank.accountHolderName}</strong>
+                        </div>
+                      )}
+                      <div>
+                        Số tiền thu thêm:{' '}
+                        <strong className="ret-ex-vietqr-amount">
+                          {Math.round(netAmount).toLocaleString('vi-VN')} đ
+                        </strong>
+                      </div>
+                      <div>
+                        Nội dung CK: <strong>{exchangeQrTransferContent}</strong>
+                      </div>
+                      <div className="ret-ex-vietqr-note">
+                        Kiểm tra tiền đã vào tài khoản ngân hàng trước khi bấm &quot;Xác Nhận Đổi / Trả Hàng&quot;.
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
             {netAmount < 0 && (
               <div className="ret-ex-settlement-bar">
                 <span>
                   {isCreditReturn
-                    ? <><strong>Trừ công nợ khách hàng</strong> · Phần dư vượt nợ (nếu có) hoàn từ {refundSourceLabel || (currentDrawerCash !== undefined ? 'Két ca hiện tại' : 'Két sắt chi nhánh')}</>
-                    : <>Nguồn chi hoàn: <strong>{refundSourceLabel || (currentDrawerCash !== undefined ? 'Két ca hiện tại' : 'Két sắt chi nhánh')}</strong></>}
+                    ? <><strong>Trừ công nợ khách hàng</strong> · Phần dư vượt nợ (nếu có) hoàn từ {refundSourceLabel || (isSafeFundSource ? 'Két sắt chi nhánh' : 'Két ca hiện tại')}</>
+                    : <>Nguồn chi hoàn: <strong>{refundSourceLabel || (isSafeFundSource ? 'Két sắt chi nhánh' : 'Két ca hiện tại')}</strong></>}
                 </span>
                 {!isCreditReturn && currentDrawerCash !== undefined && (
                   <span className={`ret-ex-drawer-balance ${isDrawerCashInsufficient ? 'is-insufficient' : ''}`}>
-                    Số dư két ca: <strong>{currentDrawerCash.toLocaleString('vi-VN')} đ</strong>
+                    {fundBalanceLabel} <strong>{currentDrawerCash.toLocaleString('vi-VN')} đ</strong>
                   </span>
                 )}
               </div>
@@ -691,8 +819,17 @@ export const ReturnExchangeModal: FC<ReturnExchangeModalProps> = ({
               <div className="ret-ex-error-box">
                 <AlertTriangle size={16} className="ret-ex-alert-icon" />
                 <div>
-                  Két ca hiện có <strong>{currentDrawerCash?.toLocaleString('vi-VN')} đ</strong>, không đủ để hoàn{' '}
-                  <strong>{refundAmount.toLocaleString('vi-VN')} đ</strong>. Vui lòng nạp thêm tiền vào két ca trước khi hoàn tiền.
+                  {isSafeFundSource ? (
+                    <>
+                      Két sắt chi nhánh hiện có <strong>{currentDrawerCash?.toLocaleString('vi-VN')} đ</strong>, không đủ để hoàn{' '}
+                      <strong>{refundAmount.toLocaleString('vi-VN')} đ</strong>. Vui lòng nạp thêm tiền vào két sắt trên Sổ quỹ trước khi hoàn tiền.
+                    </>
+                  ) : (
+                    <>
+                      Két ca hiện có <strong>{currentDrawerCash?.toLocaleString('vi-VN')} đ</strong>, không đủ để hoàn{' '}
+                      <strong>{refundAmount.toLocaleString('vi-VN')} đ</strong>. Vui lòng nạp thêm tiền vào két ca trước khi hoàn tiền.
+                    </>
+                  )}
                 </div>
               </div>
             )}
@@ -717,7 +854,15 @@ export const ReturnExchangeModal: FC<ReturnExchangeModalProps> = ({
               className="ret-ex-btn-confirm"
               onClick={handleSubmit}
               disabled={isConfirmDisabled}
-              title={isDrawerCashInsufficient ? 'Tiền két quầy không đủ để hoàn tiền' : undefined}
+              title={
+                isDrawerCashInsufficient
+                  ? isSafeFundSource
+                    ? 'Tiền trong két sắt chi nhánh không đủ để hoàn tiền'
+                    : 'Tiền két quầy không đủ để hoàn tiền'
+                  : isBankMissingForVietQr
+                    ? 'Chưa có tài khoản ngân hàng nhận VietQR'
+                    : undefined
+              }
             >
               {isSubmitting ? 'Đang xử lý...' : 'Xác Nhận Đổi / Trả Hàng'}
             </button>

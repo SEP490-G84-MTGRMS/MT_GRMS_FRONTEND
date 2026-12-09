@@ -10,6 +10,8 @@ export interface ConfirmDialogProps {
   variant?: 'danger' | 'warning' | 'primary';
   onConfirm: () => void;
   onCancel: () => void;
+  /** Tùy chọn xử lý riêng khi bấm nút X hoặc nền tối (mặc định dùng onCancel). */
+  onDismiss?: () => void;
 }
 
 export const ConfirmDialog: FC<ConfirmDialogProps> = ({
@@ -21,8 +23,11 @@ export const ConfirmDialog: FC<ConfirmDialogProps> = ({
   variant = 'danger',
   onConfirm,
   onCancel,
+  onDismiss,
 }) => {
   if (!isOpen) return null;
+
+  const handleDismiss = onDismiss ?? onCancel;
 
   const confirmBg =
     variant === 'danger' ? '#dc2626' : variant === 'warning' ? '#d97706' : '#0f766e';
@@ -31,7 +36,7 @@ export const ConfirmDialog: FC<ConfirmDialogProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      onClick={onCancel}
+      onClick={handleDismiss}
       style={{
         position: 'fixed',
         inset: 0,
@@ -71,7 +76,7 @@ export const ConfirmDialog: FC<ConfirmDialogProps> = ({
           </div>
           <button
             type="button"
-            onClick={onCancel}
+            onClick={handleDismiss}
             aria-label="Đóng"
             style={{ background: 'transparent', border: 'none', color: '#64748b', cursor: 'pointer', padding: 4 }}
           >

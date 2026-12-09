@@ -300,6 +300,8 @@ export function printThermalElementById(
       box-shadow: none !important;
       background: #ffffff !important;
       overflow: hidden !important;
+      font-family: var(--font-sans, 'Be Vietnam Pro', 'Segoe UI', Arial, sans-serif) !important;
+      font-variant-numeric: tabular-nums;
       font-size: 7.5pt !important;
       line-height: 1.28 !important;
     }

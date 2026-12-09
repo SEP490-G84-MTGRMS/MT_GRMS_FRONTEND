@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { AlertOctagon, AlertTriangle, ShieldAlert, Zap, Clock } from 'lucide-react';
 import { AdminToast, type ToastState } from '../../admin/components';
 import { ConfirmDialog } from '../../../components/common';
-import type { OrderTab, CartItem, Product, Customer, ReceiptData, PaymentMethod, PaymentSplitItem } from '../types/pos.types';
+import type { OrderTab, CartItem, Product, Customer, ReceiptData, PaymentMethod, PaymentSplitItem, PosBankAccountOption } from '../types/pos.types';
 import { PosHeader } from '../components/PosHeader';
 import {
   PosCartTable,
@@ -48,8 +48,6 @@ import { promotionApi, type LoyaltyConfigDto, type CartGiftItemDto } from '../..
 import { employeeApi } from '../../employee/api/employeeApi';
 import { useAuthStore } from '../../../stores/useAuthStore';
 import '../pos.css';
-
-type OwnerShiftMode = 'attach' | 'shiftless';
 
 /** Tạo key lưu trữ localStorage tách biệt theo tenant và người dùng. */
 const getPosStorageScope = (tenantId: string, userId: string): string =>
@@ -360,7 +358,6 @@ export const PosCheckoutPage: FC = () => {
   const [isCloseShiftModalOpen, setIsCloseShiftModalOpen] = useState(false);
   /** Giờ kết ca (HH:mm) hiển thị trên banner nhắc sắp hết ca khi còn <= 15 phút. */
   const [shiftEndingSoonLabel, setShiftEndingSoonLabel] = useState<string | null>(null);
-  const [ownerShiftMode, setOwnerShiftMode] = useState<OwnerShiftMode | null>(null);
 
   // Tab Đa đơn hàng (Multi-tab orders) được lưu trữ riêng biệt theo từng TenantId
   const [tabs, setTabs] = useState<OrderTab[]>(() => getInitialTabs(currentTenantId, currentUserId));
@@ -373,8 +370,11 @@ export const PosCheckoutPage: FC = () => {
     title: string;
     message: string;
     confirmLabel?: string;
+    cancelLabel?: string;
     variant?: 'danger' | 'warning' | 'primary';
     onConfirm: () => void;
+    onCancel?: () => void;
+    onDismiss?: () => void;
   } | null>(null);
   const [isInventoryLookupOpen, setIsInventoryLookupOpen] = useState(false);
   const [inventoryLookupProduct, setInventoryLookupProduct] = useState<Product | null>(null);
@@ -546,25 +546,14 @@ export const PosCheckoutPage: FC = () => {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
   }, []);
 
-  // Kiểm tra ca làm việc & Chế độ bán hàng của Chủ cửa hàng (REQ-OWNER-SHIFT-MODE-01 & REQ-OWNER-SHIFTLESS-04)
+  // Kiểm tra ca làm việc thu ngân (Chủ cửa hàng luôn bán tách riêng thẳng vào Két sắt, không gắn vào ca nhân viên)
   const checkShiftStatus = useCallback(async (options?: { suppressAutoOpenModal?: boolean }) => {
     if (!activeBranch?.id || !isValidGuid(activeBranch.id)) return;
     try {
       if (isStoreOwner) {
         setCashierEligibility(null);
         setIsOpenShiftModalOpen(false);
-        const shift = await posShiftApi.getCurrentShift(activeBranch.id);
-        setCurrentShift(shift);
-
-        const storageKey = `mtgrms_owner_shift_mode_${activeBranch.id}`;
-        const savedMode = sessionStorage.getItem(storageKey) as OwnerShiftMode | null;
-
-        if (shift && (shift.status === 'Open' || shift.status === 1)) {
-          setOwnerShiftMode(savedMode === 'shiftless' ? 'shiftless' : 'attach');
-        } else {
-          // Chi nhánh không có ca mở -> mặc định bán riêng shiftless
-          setOwnerShiftMode('shiftless');
-        }
+        setCurrentShift(null);
         return;
       }
 
@@ -667,9 +656,13 @@ export const PosCheckoutPage: FC = () => {
   type PendingOrderRecord = Awaited<ReturnType<typeof posOrderApi.createOrder>> & {
     qrExpiresAtMs?: number;
     qrAmount?: number;
+    qrMethod?: 'vietqr' | 'mixed';
     shiftId?: string | null;
     branchId?: string;
+    financeAccountId?: string | null;
   };
+  const [branchBankAccounts, setBranchBankAccounts] = useState<PosBankAccountOption[]>([]);
+  const [isLoadingBankAccounts, setIsLoadingBankAccounts] = useState(false);
   const [pendingPaymentOrdersByTab, setPendingPaymentOrdersByTab] = useState<Record<number, PendingOrderRecord | null>>(() => {
     try {
       const saved = localStorage.getItem(`mtgrms_pos_pending_qr_${getPosStorageScope(currentTenantId, currentUserId)}`);
@@ -719,6 +712,44 @@ export const PosCheckoutPage: FC = () => {
   // Tab hiện tại & đơn chờ thanh toán VietQR riêng theo từng tab (cho phép ẩn tạm QR để bán đơn khác)
   const currentTab = tabs.find((t) => t.id === activeTabId) || tabs[0];
   const pendingPaymentOrder = pendingPaymentOrdersByTab[currentTab.id] ?? null;
+
+  // Nạp danh sách TK ngân hàng đang hoạt động (chi nhánh hiện tại + toàn cửa hàng) cho dropdown Chuyển khoản & Kết hợp
+  useEffect(() => {
+    if (!activeBranch?.id || !isValidGuid(activeBranch.id)) {
+      setBranchBankAccounts([]);
+      return;
+    }
+    const controller = new AbortController();
+    setIsLoadingBankAccounts(true);
+    posOrderApi
+      .getPosBankAccounts(activeBranch.id, controller.signal)
+      .then((list) => {
+        if (!controller.signal.aborted) {
+          setBranchBankAccounts(list);
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setBranchBankAccounts([]);
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setIsLoadingBankAccounts(false);
+        }
+      });
+    return () => controller.abort();
+  }, [activeBranch?.id, currentTenantId]);
+
+  const effectiveSelectedBankAccountId = useMemo(() => {
+    if (
+      currentTab.selectedBankAccountId &&
+      branchBankAccounts.some((b) => b.id === currentTab.selectedBankAccountId)
+    ) {
+      return currentTab.selectedBankAccountId;
+    }
+    return branchBankAccounts[0]?.id ?? '';
+  }, [currentTab.selectedBankAccountId, branchBankAccounts]);
   // Chỉ cộng bù phần tồn DB đã bị trừ bởi chính đơn chờ chuyển khoản VietQR (PendingPayment) của tab đang mở
   const effectiveHeldBonusByKey = useMemo<Record<string, number> | undefined>(() => {
     if (pendingPaymentOrder?.items?.length) {
@@ -1645,6 +1676,7 @@ export const PosCheckoutPage: FC = () => {
     const receiptItems = backendOrder?.items?.length
       ? backendOrder.items.map((bi) => ({
         name: bi.productName,
+        unitName: bi.unitName || undefined,
         quantity: bi.quantity,
         unitPrice: bi.isGift ? 0 : bi.unitPrice,
         // Thành tiền từng dòng hiển thị nguyên giá trước khuyến mãi/voucher cấp hóa đơn để khớp với Tổng cộng ngay bên dưới
@@ -1654,6 +1686,7 @@ export const PosCheckoutPage: FC = () => {
       : [
         ...currentTab.cart.map((c) => ({
           name: c.product.name,
+          unitName: c.unit || c.product.baseUnit || undefined,
           quantity: c.quantity,
           unitPrice: c.unitPrice,
           totalAmount: Math.round(c.unitPrice * c.quantity),
@@ -1661,6 +1694,7 @@ export const PosCheckoutPage: FC = () => {
         })),
         ...effectiveGiftItems.map((g) => ({
           name: g.productName,
+          unitName: g.unitName || undefined,
           quantity: g.quantity,
           unitPrice: 0,
           totalAmount: 0,
@@ -1803,9 +1837,7 @@ export const PosCheckoutPage: FC = () => {
           ? `Chủ cửa hàng: ${user?.fullName || 'Chủ cửa hàng'}`
           : user?.fullName || 'Thu ngân POS',
       pointsRedeemed: effectivePointsToRedeem,
-      shiftId: isStoreOwner
-        ? (ownerShiftMode === 'attach' ? currentShift?.id || null : null)
-        : currentShift?.id || null,
+      shiftId: isStoreOwner ? null : currentShift?.id || null,
       voucherCode: currentTab.couponCode.trim() || null,
       appliedPromotionId: !isManualDiscountWinning ? effectivePromoId : null,
       appliedPromotionSummary: effectivePromoLabels.length > 0 ? effectivePromoLabels.join('; ') : null,
@@ -1813,6 +1845,10 @@ export const PosCheckoutPage: FC = () => {
       voucherDiscountAmount: couponDiscountAmount,
       pointsDiscountAmount: pointsDeduction,
       isPendingPayment,
+      financeAccountId:
+        paymentMethodBackend === 'VIETQR' || (isMixed && (normalizedSplit?.bankAmount ?? 0) > 0)
+          ? effectiveSelectedBankAccountId || null
+          : null,
     };
   };
 
@@ -1944,11 +1980,12 @@ export const PosCheckoutPage: FC = () => {
       return;
     }
 
-    // Kiểm tra cấu hình VietQR động của chi nhánh TRƯỚC khi tạo đơn PendingPayment (tránh sinh đơn rác & giữ tồn sai - DEF-SC19-002)
+    // Kiểm tra cấu hình VietQR động của tài khoản đã chọn TRƯỚC khi tạo đơn PendingPayment (tránh sinh đơn rác & giữ tồn sai - DEF-SC19-002)
     try {
       const qrData = await posOrderApi.getPublicQrConfig({
         tenantId: user?.tenantId,
         branchId: activeBranch.id,
+        financeAccountId: effectiveSelectedBankAccountId || undefined,
       });
       if (!qrData?.paymentAccountId || !qrData?.bankCode || !qrData?.bankAccountNumber || qrData?.isActive === false) {
         showToast('Chi nhánh chưa có tài khoản VietQR đang hoạt động. Vui lòng liên hệ chủ cửa hàng.', 'error');
@@ -1967,9 +2004,15 @@ export const PosCheckoutPage: FC = () => {
 
     // Kiểm tra đơn chờ thanh toán lưu trên tab (tránh tạo đơn trùng nếu khách đã chuyển tiền ở nền!)
     if (pendingPaymentOrder) {
+      const targetQrMethod: 'vietqr' | 'mixed' = effectiveQrMethod === 'mixed' ? 'mixed' : 'vietqr';
+      const existingQrMethod: 'vietqr' | 'mixed' =
+        pendingPaymentOrder.qrMethod ??
+        (String(pendingPaymentOrder.paymentMethod || '').toUpperCase() === 'MIXED' ? 'mixed' : 'vietqr');
       const isPendingNotExpired = Boolean(pendingPaymentOrder.qrExpiresAtMs && pendingPaymentOrder.qrExpiresAtMs > Date.now());
       const isSameBranch = !pendingPaymentOrder.branchId || pendingPaymentOrder.branchId === activeBranch.id;
       const isSameShift = !pendingPaymentOrder.shiftId || pendingPaymentOrder.shiftId === (currentShift?.id ?? null);
+      const isSameBankAccount =
+        !effectiveSelectedBankAccountId || pendingPaymentOrder.financeAccountId === effectiveSelectedBankAccountId;
       let isServerStillPending = false;
 
       if (isSameBranch && isSameShift) {
@@ -1994,6 +2037,8 @@ export const PosCheckoutPage: FC = () => {
 
       if (
         isServerStillPending &&
+        isSameBankAccount &&
+        existingQrMethod === targetQrMethod &&
         pendingPaymentOrder.finalAmount === finalAmount &&
         (pendingPaymentOrder.qrAmount ?? pendingPaymentOrder.finalAmount) === targetQrAmount
       ) {
@@ -2001,7 +2046,7 @@ export const PosCheckoutPage: FC = () => {
         return;
       }
 
-      // Chỉ gọi hủy lên server nếu đơn cũ thật sự vẫn đang PendingPayment trên server (khác số tiền)
+      // Chỉ gọi hủy lên server nếu đơn cũ thật sự vẫn đang PendingPayment trên server (khác số tiền hoặc đổi TK nhận)
       if (isServerStillPending) {
         try {
           await posOrderApi.cancelOrder(pendingPaymentOrder.id, {
@@ -2022,9 +2067,11 @@ export const PosCheckoutPage: FC = () => {
       setPendingPaymentOrder({
         ...heldOrder,
         qrAmount: targetQrAmount,
+        qrMethod: effectiveQrMethod === 'mixed' ? 'mixed' : 'vietqr',
         qrExpiresAtMs: Date.now() + 5 * 60 * 1000,
         shiftId: currentShift?.id ?? null,
         branchId: activeBranch.id,
+        financeAccountId: effectiveSelectedBankAccountId || null,
       });
       setIsVietQrOpen(true);
       refreshBranchProducts(activeBranch.id);
@@ -2203,15 +2250,7 @@ export const PosCheckoutPage: FC = () => {
         errMsg.includes('Ca bán hàng được chọn đã kết thúc') ||
         errMsg.includes('chốt ca (Closing)')
       ) {
-        if (isStoreOwner) {
-          setOwnerShiftMode('shiftless');
-          if (activeBranch?.id) {
-            sessionStorage.setItem(`mtgrms_owner_shift_mode_${activeBranch.id}`, 'shiftless');
-          }
-          showToast('Ca bán hàng vừa kết thúc hoặc đang kiểm đếm. Đã tự động chuyển sang chế độ bán riêng két sắt.', 'info');
-        } else {
-          showToast('Ca bán hàng đã đóng hoặc đang kiểm đếm: ' + errMsg, 'error');
-        }
+        showToast('Ca bán hàng đã đóng hoặc đang kiểm đếm: ' + errMsg, 'error');
       } else if (errMsg && (errMsg.toLowerCase().includes('tồn kho') || errMsg.toLowerCase().includes('hết hàng'))) {
         refreshBranchProducts(activeBranch.id);
         showToast(`Cảnh báo kho: ${errMsg}`, 'warning');
@@ -2305,6 +2344,58 @@ export const PosCheckoutPage: FC = () => {
       }
     }
 
+    /** Mở lại QR đang chờ hoặc hỏi xác nhận hủy mã cũ tạo mã mới khi phương thức, số tiền CK hoặc TK nhận thay đổi. */
+    const openOrConfirmPendingQr = (targetQrAmount: number, targetMethod: 'vietqr' | 'mixed') => {
+      if (!pendingPaymentOrder) {
+        void handleStartVietQrPayment(targetQrAmount, targetMethod);
+        return;
+      }
+
+      const existingQrAmount = pendingPaymentOrder.qrAmount ?? pendingPaymentOrder.finalAmount;
+      const existingMethod: 'vietqr' | 'mixed' =
+        pendingPaymentOrder.qrMethod ??
+        (String(pendingPaymentOrder.paymentMethod || '').toUpperCase() === 'MIXED' ? 'mixed' : 'vietqr');
+      const existingBankId = pendingPaymentOrder.financeAccountId ?? null;
+      const nextBankId = effectiveSelectedBankAccountId || null;
+
+      const hasQrParamChanged =
+        existingMethod !== targetMethod ||
+        Math.abs(existingQrAmount - targetQrAmount) > 1 ||
+        Math.abs((pendingPaymentOrder.finalAmount ?? 0) - finalAmount) > 1 ||
+        (Boolean(nextBankId) && existingBankId !== nextBankId);
+
+      if (!hasQrParamChanged) {
+        setIsVietQrOpen(true);
+        return;
+      }
+
+      const formatBankLabel = (accountId: string | null) => {
+        const matched = accountId ? branchBankAccounts.find((b) => b.id === accountId) : undefined;
+        if (!matched) return 'TK mặc định';
+        const bankPrefix = [matched.bankName || matched.bankCode, matched.accountNumber].filter(Boolean).join(' ');
+        return bankPrefix ? `${bankPrefix} (${matched.accountName})` : matched.accountName;
+      };
+      const methodLabel = (m: 'vietqr' | 'mixed') => (m === 'mixed' ? 'Kết hợp' : 'Chuyển khoản');
+
+      setConfirmDialog({
+        title: 'Thông tin chuyển khoản đã thay đổi',
+        message:
+          `Đơn chờ ${pendingPaymentOrder.orderCode} đang tạo QR ${existingQrAmount.toLocaleString('vi-VN')} đ ` +
+          `(${methodLabel(existingMethod)} · ${formatBankLabel(existingBankId)}).\n` +
+          `Nếu khách CHƯA chuyển tiền, bạn có muốn hủy mã cũ để tạo mã mới ${targetQrAmount.toLocaleString('vi-VN')} đ ` +
+          `(${methodLabel(targetMethod)} · ${formatBankLabel(nextBankId)}) không?`,
+        variant: 'warning',
+        cancelLabel: 'Mở lại QR cũ',
+        confirmLabel: 'Hủy cũ & tạo QR mới',
+        onCancel: () => setIsVietQrOpen(true),
+        onDismiss: () => setConfirmDialog(null),
+        onConfirm: () => {
+          setConfirmDialog(null);
+          void handleStartVietQrPayment(targetQrAmount, targetMethod);
+        },
+      });
+    };
+
     if (currentTab.paymentMethod === 'mixed') {
       const cashAmt = Math.max(0, Math.round(currentTab.splitPayment?.cashAmount ?? 0));
       const bankAmt = Math.max(0, Math.round(currentTab.splitPayment?.bankAmount ?? 0));
@@ -2327,28 +2418,13 @@ export const PosCheckoutPage: FC = () => {
         return;
       }
       if (bankAmt > 0) {
-        if (!pendingPaymentOrder) {
-          handleStartVietQrPayment(bankAmt, 'mixed');
-          return;
-        }
-        const expectedExisting = pendingPaymentOrder.qrAmount ?? pendingPaymentOrder.finalAmount;
-        if (Math.abs(expectedExisting - bankAmt) > 1) {
-          showToast(
-            `Đơn chờ QR ${pendingPaymentOrder.orderCode} đang có số tiền chuyển khoản ${expectedExisting.toLocaleString('vi-VN')} đ. Hãy hủy đơn QR cũ trong màn QR trước khi đổi số tiền.`,
-            'warning'
-          );
-        }
-        setIsVietQrOpen(true);
+        openOrConfirmPendingQr(bankAmt, 'mixed');
         return;
       }
     }
 
     if (currentTab.paymentMethod === 'vietqr') {
-      if (!pendingPaymentOrder) {
-        handleStartVietQrPayment();
-        return;
-      }
-      setIsVietQrOpen(true);
+      openOrConfirmPendingQr(finalAmount, 'vietqr');
       return;
     }
 
@@ -3121,7 +3197,10 @@ export const PosCheckoutPage: FC = () => {
               onCashTenderedChange={(val) => updateCurrentTab({ cashTendered: val })}
               splitPayment={currentTab.splitPayment}
               onSplitPaymentChange={(next) => updateCurrentTab({ splitPayment: next })}
-              onOpenVietQrModal={handleStartVietQrPayment}
+              bankAccounts={branchBankAccounts}
+              selectedBankAccountId={effectiveSelectedBankAccountId}
+              onSelectBankAccount={(accountId) => updateCurrentTab({ selectedBankAccountId: accountId })}
+              isLoadingBankAccounts={isLoadingBankAccounts}
               onSubmitCheckout={handleCheckoutSubmit}
               customerSearchList={customers}
               isCheckoutDisabled={Boolean(shiftBlockedReason)}
@@ -3311,9 +3390,15 @@ export const PosCheckoutPage: FC = () => {
         title={confirmDialog?.title}
         message={confirmDialog?.message || ''}
         confirmLabel={confirmDialog?.confirmLabel}
+        cancelLabel={confirmDialog?.cancelLabel}
         variant={confirmDialog?.variant}
         onConfirm={() => confirmDialog?.onConfirm()}
-        onCancel={() => setConfirmDialog(null)}
+        onCancel={() => {
+          const customCancel = confirmDialog?.onCancel;
+          setConfirmDialog(null);
+          customCancel?.();
+        }}
+        onDismiss={confirmDialog?.onDismiss}
       />
     </div>
   );
