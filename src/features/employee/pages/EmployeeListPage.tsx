@@ -6,7 +6,6 @@ import {
   Search,
   Plus,
   MoreHorizontal,
-  Download,
   Clock,
   User,
   Trash2,
@@ -14,7 +13,6 @@ import {
 import type { Employee, Branch, EmployeeStatus } from '../types';
 import { employeeApi } from '../api/employeeApi';
 import { matchesAnyVietnameseSearch } from '../lib/vietnamTime';
-import { exportEmployeesToExcel } from '../lib/employeeExcelExporter';
 import { useActiveBranchStore } from '../../../stores/useActiveBranchStore';
 import {
   EmployeeFormModal,
@@ -360,79 +358,6 @@ export const EmployeeListPage: React.FC = () => {
     }
   };
 
-  /**
-   * Xuất toàn bộ danh sách nhân viên khớp bộ lọc hiện tại ra file Excel (`.xlsx`),
-   * ưu tiên sắp xếp nhân viên đang làm việc (`active`) lên đầu.
-   */
-  const handleExportExcel = async () => {
-    setShowActionDropdown(false);
-    try {
-      const currentBranchId =
-        activeBranch && activeBranch.id && activeBranch.id !== 'ALL'
-          ? activeBranch.id
-          : undefined;
-
-      const trimmedKeyword = appliedSearch.trim();
-      const res = await employeeApi.getEmployeesPaged({
-        branchId: currentBranchId,
-        status: statusFilter !== 'all' ? statusFilter : undefined,
-        page: 1,
-        pageSize: 10000,
-      });
-
-      const filteredItems = trimmedKeyword
-        ? res.items.filter((emp) =>
-            matchesAnyVietnameseSearch(
-              [emp.fullName, emp.employeeCode, emp.phone, emp.citizenId, emp.email],
-              trimmedKeyword
-            )
-          )
-        : res.items;
-
-      const sortedItems = [...filteredItems].sort((a, b) => {
-        const aActive = a.status === 'active' ? 0 : 1;
-        const bActive = b.status === 'active' ? 0 : 1;
-        return aActive - bActive;
-      });
-
-      if (sortedItems.length === 0) {
-        setNotification({
-          isOpen: true,
-          type: 'warning',
-          title: 'Không có dữ liệu',
-          message: 'Không có nhân viên nào phù hợp với bộ lọc hiện tại để xuất file Excel.',
-        });
-        return;
-      }
-
-      const statusLabel =
-        statusFilter === 'active'
-          ? 'Đang làm việc'
-          : statusFilter === 'inactive'
-            ? 'Đã nghỉ việc'
-            : 'Tất cả trạng thái';
-
-      await exportEmployeesToExcel(sortedItems, {
-        branchName: activeBranch?.name,
-        statusLabel,
-      });
-
-      setNotification({
-        isOpen: true,
-        type: 'success',
-        title: 'Xuất Excel thành công',
-        message: `Đã xuất danh sách ${sortedItems.length} nhân viên ra file Excel (.xlsx).`,
-      });
-    } catch (err: any) {
-      setNotification({
-        isOpen: true,
-        type: 'error',
-        title: 'Xuất Excel thất bại',
-        message: err?.response?.data?.message || err?.message || 'Không thể xuất file Excel danh sách nhân viên.',
-      });
-    }
-  };
-
   /** Kích hoạt tìm kiếm khi người dùng nhấn Enter hoặc bấm nút Tìm kiếm */
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -539,7 +464,7 @@ export const EmployeeListPage: React.FC = () => {
             <span>Nhân viên</span>
           </button>
 
-          {/* Menu thao tác mở rộng (Xuất Excel, Cấu hình ca) */}
+          {/* Menu thao tác mở rộng (Cấu hình ca) */}
           <div ref={actionDropdownRef} className="elv-action-dropdown">
             <button
               type="button"
@@ -554,14 +479,6 @@ export const EmployeeListPage: React.FC = () => {
                 <button
                   type="button"
                   className="elv-action-menu-item"
-                  onClick={handleExportExcel}
-                >
-                  <Download size={15} />
-                  <span>Xuất file Excel</span>
-                </button>
-                <button
-                  type="button"
-                  className="elv-action-menu-item elv-action-menu-item--divided"
                   onClick={() => {
                     navigate('/store-owner/employees/shifts');
                     setShowActionDropdown(false);

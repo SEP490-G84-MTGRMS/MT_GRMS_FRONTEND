@@ -13,7 +13,6 @@ import {
   Clock,
   User,
   X,
-  ArrowLeftRight,
   History,
   Edit3,
   LogIn,
@@ -37,9 +36,6 @@ import { NotificationModal, TablePagination } from '../../../components/common';
 import {
   AddScheduleModal,
   ScheduleScopeConfirmModal,
-  SwapScheduleModal,
-  isScheduleEligibleForSwap,
-  type SwapScheduleInitialData,
 } from '../components/work-schedule';
 import type {
   ScheduleScopeType,
@@ -98,12 +94,11 @@ interface ScheduleItemContextMenuProps {
   onCreateRequest: (item: ScheduleAssignment, type: ScheduleRequestType) => void;
   onOpenHistory: (item: ScheduleAssignment) => void;
   onEditAssignment: (item: ScheduleAssignment) => void;
-  onSwapAssignment?: (item: ScheduleAssignment) => void;
 }
 
 /**
  * Menu ngữ cảnh nổi khi click vào một thẻ ca làm việc trên bảng lịch (cả chế độ theo nhân viên và theo ca).
- * Cung cấp các hành động: Xin nghỉ ca, Đổi ca, Sự cố Check-in/Check-out, OT, Lịch sử yêu cầu và Cập nhật ca.
+ * Cung cấp các hành động: Sự cố Check-in/Check-out, OT, Lịch sử yêu cầu và Cập nhật ca.
  */
 const ScheduleItemContextMenu: React.FC<ScheduleItemContextMenuProps> = ({
   item,
@@ -116,7 +111,6 @@ const ScheduleItemContextMenu: React.FC<ScheduleItemContextMenuProps> = ({
   onCreateRequest,
   onOpenHistory,
   onEditAssignment,
-  onSwapAssignment,
 }) => {
   /** Đóng menu ngữ cảnh và mở modal tạo phiếu yêu cầu với loại yêu cầu tương ứng. */
   const triggerRequest = (type: ScheduleRequestType) => {
@@ -189,31 +183,6 @@ const ScheduleItemContextMenu: React.FC<ScheduleItemContextMenuProps> = ({
         {!isEmployeeRole && (
           <>
             <div className="wsl-context-menu-divider" />
-            {onSwapAssignment &&
-              (() => {
-                const canSwap = isScheduleEligibleForSwap(item);
-                return (
-                  <button
-                    type="button"
-                    className="wsl-context-menu-btn"
-                    disabled={!canSwap}
-                    style={!canSwap ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}
-                    title={
-                      canSwap
-                        ? 'Đổi ca làm việc cho nhân viên khác cùng chi nhánh'
-                        : 'Ca đã chấm công hoặc đã nghỉ, không thể đổi ca'
-                    }
-                    onClick={() => {
-                      if (!canSwap) return;
-                      onClose();
-                      onSwapAssignment(item);
-                    }}
-                  >
-                    <ArrowLeftRight size={14} color={canSwap ? '#0070F4' : '#94A3B8'} />
-                    <span>Đổi ca làm việc</span>
-                  </button>
-                );
-              })()}
             <button
               type="button"
               className="wsl-context-menu-btn"
@@ -274,7 +243,6 @@ export const WorkSchedulePage: React.FC = () => {
 
   // Modal & menu state
   const [showAddModal, setShowAddModal] = useState(false);
-  const [swappingSchedule, setSwappingSchedule] = useState<SwapScheduleInitialData | null>(null);
   const [requestModalSchedule, setRequestModalSchedule] = useState<RequestModalScheduleInfo | null>(null);
   const [requestModalInitialType, setRequestModalInitialType] = useState<ScheduleRequestType>(
     ScheduleRequestType.CheckInIncident
@@ -623,30 +591,6 @@ export const WorkSchedulePage: React.FC = () => {
     setSelectedDay(assignment.dayOfWeek);
     setEditingAssignment(assignment);
     setShowAddModal(true);
-  };
-
-  /** Mở modal đổi ca làm việc 2 cột (chỉ cho Chủ cửa hàng khi ca chưa chấm công) */
-  const handleSwapAssignment = (assignment: ScheduleAssignment) => {
-    if (isEmployeeRole) return;
-    const resolvedBranchId = assignment.branchId || branches[0]?.id || '';
-    const dayObj = weekData.days.find((d) => d.key === assignment.dayOfWeek);
-    let resolvedWorkDate = '';
-    if (assignment.workDate) {
-      resolvedWorkDate = assignment.workDate.slice(0, 10);
-    } else if (dayObj?.fullDate instanceof Date) {
-      const y = dayObj.fullDate.getFullYear();
-      const m = String(dayObj.fullDate.getMonth() + 1).padStart(2, '0');
-      const d = String(dayObj.fullDate.getDate()).padStart(2, '0');
-      resolvedWorkDate = `${y}-${m}-${d}`;
-    } else if (assignment.dateStr) {
-      resolvedWorkDate = assignment.dateStr;
-    }
-    setSwappingSchedule({
-      scheduleId: assignment.id,
-      employeeId: assignment.employeeId,
-      branchId: resolvedBranchId,
-      workDate: resolvedWorkDate,
-    });
   };
 
   /** Mở modal gửi phiếu yêu cầu (OT, sự cố chấm công) gắn với ca được chọn */
@@ -1358,7 +1302,6 @@ export const WorkSchedulePage: React.FC = () => {
                                       onCreateRequest={handleOpenCreateRequest}
                                       onOpenHistory={handleOpenHistory}
                                       onEditAssignment={handleEditAssignment}
-                                      onSwapAssignment={handleSwapAssignment}
                                     />
                                   )}
                                 </div>
@@ -1535,7 +1478,6 @@ export const WorkSchedulePage: React.FC = () => {
                                       onCreateRequest={handleOpenCreateRequest}
                                       onOpenHistory={handleOpenHistory}
                                       onEditAssignment={handleEditAssignment}
-                                      onSwapAssignment={handleSwapAssignment}
                                     />
                                   )}
                                 </div>
@@ -1589,22 +1531,6 @@ export const WorkSchedulePage: React.FC = () => {
         onSuccess={handleScheduleModalSuccess}
         onUpdate={handleUpdateAssignment}
         onDelete={handleDeleteFromModal}
-      />
-
-      {/* Modal Đổi Ca Làm Việc (2 cột: Nhân viên | Đổi cho nhân viên) */}
-      <SwapScheduleModal
-        isOpen={!!swappingSchedule}
-        onClose={() => setSwappingSchedule(null)}
-        initialSchedule={swappingSchedule}
-        onSuccess={(result) => {
-          fetchSchedules();
-          setNotificationModal({
-            isOpen: true,
-            type: 'success',
-            title: 'Đổi ca làm việc thành công',
-            message: result.message || 'Đã cập nhật lịch đổi ca thành công.',
-          });
-        }}
       />
 
       {/* Modal Chi Tiết Lịch Làm Việc Của Nhân Viên (360 độ - tab Lịch làm việc) */}

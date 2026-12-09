@@ -1,7 +1,7 @@
 /**
  * Trang Quản lý Bảng tính lương & Phiếu lương (`PayslipManagementPage`):
- * Quản lý trạng thái lọc kỳ tháng / chi nhánh / trạng thái, tính lại lương, thanh toán hàng loạt,
- * xuất Excel và điều phối các modal Khởi tạo bảng lương, Chi tiết, Thanh toán / Tạm ứng, Xác nhận và Thông báo.
+ * Quản lý trạng thái lọc kỳ tháng / chi nhánh / trạng thái, tính lại lương, thanh toán hàng loạt
+ * và điều phối các modal Khởi tạo bảng lương, Chi tiết, Thanh toán / Tạm ứng, Xác nhận và Thông báo.
  */
 import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import { useLocation } from 'react-router-dom';
@@ -9,7 +9,6 @@ import {
   Search,
   Plus,
   MoreHorizontal,
-  Download,
   RefreshCw,
   RotateCw,
   Building2,
@@ -26,7 +25,6 @@ import {
   extractErrorMessage,
 } from '../api/payslipApi';
 import { getVietnamCurrentMonthIso, matchesAnyVietnameseSearch } from '../lib/vietnamTime';
-import { exportPayslipsToExcel } from '../lib/employeeExcelExporter';
 import { useAuthStore } from '../../../stores/useAuthStore';
 import { useActiveBranchStore } from '../../../stores/useActiveBranchStore';
 import { ConfirmModal, NotificationModal } from '../../../components/common';
@@ -402,36 +400,6 @@ export const PayslipManagementPage: React.FC = () => {
     }
   };
 
-  /** Xuất danh sách phiếu lương hiện đang lọc ra file Excel (.xlsx) kèm công thức tổng hợp */
-  const handleExportExcel = async () => {
-    setShowActionDropdown(false);
-    if (filteredPayslips.length === 0) {
-      showNotification(
-        'warning',
-        'Không có dữ liệu',
-        'Không có phiếu lương nào phù hợp với bộ lọc hiện tại để xuất file Excel.'
-      );
-      return;
-    }
-    try {
-      await exportPayslipsToExcel(filteredPayslips, {
-        periodMonth,
-        branchName: activeBranch?.name,
-      });
-      showNotification(
-        'success',
-        'Xuất Excel thành công',
-        `Đã xuất bảng lương ${filteredPayslips.length} nhân sự ra tệp Excel (.xlsx).`
-      );
-    } catch (err: any) {
-      showNotification(
-        'error',
-        'Xuất Excel thất bại',
-        extractErrorMessage(err, 'Không thể xuất file Excel bảng lương.')
-      );
-    }
-  };
-
   /** Áp dụng từ khóa tìm kiếm khi nhấn Enter hoặc bấm Tìm kiếm */
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -587,20 +555,20 @@ export const PayslipManagementPage: React.FC = () => {
           )}
         </div>
 
-        {/* Dropdown Tính lại lương / Xuất Excel */}
-        <div className="emp-header-actions">
-          <div ref={actionDropdownRef} className="psl-dropdown-wrapper">
-            <button
-              type="button"
-              className="emp-btn emp-btn-secondary psl-dropdown-trigger"
-              onClick={() => setShowActionDropdown((prev) => !prev)}
-            >
-              <MoreHorizontal size={18} />
-            </button>
+        {/* Dropdown Tính lại lương (chỉ hiển thị cho Chủ cửa hàng) */}
+        {isOwnerOrAdmin && (
+          <div className="emp-header-actions">
+            <div ref={actionDropdownRef} className="psl-dropdown-wrapper">
+              <button
+                type="button"
+                className="emp-btn emp-btn-secondary psl-dropdown-trigger"
+                onClick={() => setShowActionDropdown((prev) => !prev)}
+              >
+                <MoreHorizontal size={18} />
+              </button>
 
-            {showActionDropdown && (
-              <div className="psl-dropdown-menu">
-                {isOwnerOrAdmin && (
+              {showActionDropdown && (
+                <div className="psl-dropdown-menu">
                   <button
                     type="button"
                     className={`psl-dropdown-item psl-dropdown-item--recalc${isRecalculating ? ' psl-dropdown-item--disabled' : ''}`}
@@ -612,19 +580,11 @@ export const PayslipManagementPage: React.FC = () => {
                       {isRecalculating ? 'Đang tính lại...' : `Tính lại lương kỳ ${monthLabel}`}
                     </span>
                   </button>
-                )}
-                <button
-                  type="button"
-                  className="psl-dropdown-item"
-                  onClick={handleExportExcel}
-                >
-                  <Download size={14} />
-                  <span>Xuất file Excel</span>
-                </button>
-              </div>
-            )}
+                </div>
+              )}
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
       {/* Banner báo lỗi khi tải danh sách phiếu lương thất bại */}
