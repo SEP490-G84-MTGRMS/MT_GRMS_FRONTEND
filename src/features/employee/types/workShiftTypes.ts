@@ -45,6 +45,8 @@ export interface WorkShiftTillOptionDto {
   occupiedByShiftCode?: string | null;
   occupiedByCashierName?: string | null;
   suggestedOpeningFloat?: number | null;
+  systemDrawerBalance?: number;
+  expectedOpeningFloat?: number;
 }
 
 export interface OpenEmployeeWorkShiftRequest {

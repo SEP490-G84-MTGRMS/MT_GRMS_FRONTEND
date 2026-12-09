@@ -22,6 +22,7 @@ export interface EmployeeOpenWorkShiftModalProps {
 }
 
 const MAX_CASH_AMOUNT = 999_999_999_999;
+const OPENING_DISCREPANCY_THRESHOLD = 1000;
 
 /** Định dạng số tiền hiển thị trong ô nhập (phân cách hàng nghìn bằng dấu phẩy). */
 const formatMoneyInput = (value: number): string => {
@@ -98,8 +99,12 @@ export const EmployeeOpenWorkShiftModal: FC<EmployeeOpenWorkShiftModalProps> = (
           list.find((t) => !t.isOccupied) ||
           null;
         setSelectedTillId(preferred?.tillId || '');
-        if (preferred?.suggestedOpeningFloat != null && preferred.suggestedOpeningFloat > 0) {
-          setOpeningFloatInput(formatMoneyInput(preferred.suggestedOpeningFloat));
+        const preferredExpected =
+          preferred?.expectedOpeningFloat != null && preferred.expectedOpeningFloat > 0
+            ? preferred.expectedOpeningFloat
+            : preferred?.suggestedOpeningFloat ?? null;
+        if (preferredExpected != null && preferredExpected > 0) {
+          setOpeningFloatInput(formatMoneyInput(preferredExpected));
         }
       })
       .catch(() => {
@@ -122,10 +127,23 @@ export const EmployeeOpenWorkShiftModal: FC<EmployeeOpenWorkShiftModalProps> = (
   const cashierDisplayName = user?.fullName || user?.email || 'Nhân viên';
   const openingFloat = parseMoneyInput(openingFloatInput);
   const selectedTill = tills.find((t) => t.tillId === selectedTillId) || null;
+  const systemDrawerBalance = Math.max(0, Math.round(Number(selectedTill?.systemDrawerBalance ?? 0)));
   const effectiveSuggestedFloat =
-    selectedTill?.suggestedOpeningFloat !== undefined && selectedTill?.suggestedOpeningFloat !== null
-      ? selectedTill.suggestedOpeningFloat
-      : suggestedOpeningFloat;
+    selectedTill?.expectedOpeningFloat !== undefined && selectedTill?.expectedOpeningFloat !== null
+      ? Math.round(Number(selectedTill.expectedOpeningFloat))
+      : selectedTill?.suggestedOpeningFloat !== undefined && selectedTill?.suggestedOpeningFloat !== null
+      ? Math.round(Number(selectedTill.suggestedOpeningFloat))
+      : suggestedOpeningFloat != null
+      ? Math.round(Number(suggestedOpeningFloat))
+      : null;
+  const hasExpectedBalance =
+    effectiveSuggestedFloat !== null &&
+    (effectiveSuggestedFloat > 0 || selectedTill?.suggestedOpeningFloat != null);
+  const openingDiscrepancy = hasExpectedBalance && effectiveSuggestedFloat !== null
+    ? openingFloat - effectiveSuggestedFloat
+    : 0;
+  const requiresOpeningDiscrepancyNote =
+    hasExpectedBalance && Math.abs(openingDiscrepancy) >= OPENING_DISCREPANCY_THRESHOLD;
   const allTillsOccupied = !isLoadingTills && tills.length > 0 && tills.every((t) => t.isOccupied);
 
   /** Cập nhật két quầy được chọn và đồng bộ lại gợi ý tiền mặt đầu ca từ ca trước trên két đó. */
@@ -133,8 +151,12 @@ export const EmployeeOpenWorkShiftModal: FC<EmployeeOpenWorkShiftModalProps> = (
     setSelectedTillId(nextTillId);
     setErrorMsg(null);
     const nextTill = tills.find((t) => t.tillId === nextTillId);
-    if (nextTill?.suggestedOpeningFloat != null && nextTill.suggestedOpeningFloat > 0) {
-      setOpeningFloatInput(formatMoneyInput(nextTill.suggestedOpeningFloat));
+    const nextExpected =
+      nextTill?.expectedOpeningFloat != null && nextTill.expectedOpeningFloat > 0
+        ? nextTill.expectedOpeningFloat
+        : nextTill?.suggestedOpeningFloat ?? null;
+    if (nextExpected != null && nextExpected > 0) {
+      setOpeningFloatInput(formatMoneyInput(nextExpected));
     } else if (nextTill) {
       setOpeningFloatInput('');
     }
@@ -172,6 +194,16 @@ export const EmployeeOpenWorkShiftModal: FC<EmployeeOpenWorkShiftModalProps> = (
     }
     if (!Number.isSafeInteger(openingFloat) || openingFloat < 0 || openingFloat > MAX_CASH_AMOUNT) {
       setErrorMsg('Tiền mặt đầu ca phải là số nguyên từ 0 đến 999.999.999.999đ.');
+      return;
+    }
+    if (requiresOpeningDiscrepancyNote && !notes.trim()) {
+      const diffText =
+        openingDiscrepancy > 0
+          ? `+${openingDiscrepancy.toLocaleString('vi-VN')}đ`
+          : `${openingDiscrepancy.toLocaleString('vi-VN')}đ`;
+      setErrorMsg(
+        `Tiền mặt đầu ca chênh lệch ${diffText} so với số dư kỳ vọng của két (${(effectiveSuggestedFloat ?? 0).toLocaleString('vi-VN')}đ). Vui lòng nhập ghi chú giải trình.`
+      );
       return;
     }
     if (notes.trim().length > 500) {
@@ -306,6 +338,15 @@ export const EmployeeOpenWorkShiftModal: FC<EmployeeOpenWorkShiftModalProps> = (
               </div>
             </div>
 
+            {selectedTill && (
+              <div className="shm-form-row">
+                <span className="shm-label">Số dư két hiện tại</span>
+                <div className="shm-readonly-box">
+                  <span>{systemDrawerBalance.toLocaleString('vi-VN')} đ</span>
+                </div>
+              </div>
+            )}
+
             <div className="shm-form-row">
               <label htmlFor="emp-shm-opening-float" className="shm-label">
                 Tiền mặt đầu ca
@@ -322,24 +363,48 @@ export const EmployeeOpenWorkShiftModal: FC<EmployeeOpenWorkShiftModalProps> = (
               />
               {effectiveSuggestedFloat !== null && effectiveSuggestedFloat !== undefined && (
                 <span className="shm-hint">
-                  Bàn giao từ ca trước{selectedTill ? ` trên ${selectedTill.tillName}` : ''}: {effectiveSuggestedFloat.toLocaleString('vi-VN')} đ
+                  Số dư kỳ vọng đầu ca{selectedTill ? ` trên ${selectedTill.tillName}` : ''}: {effectiveSuggestedFloat.toLocaleString('vi-VN')} đ
                 </span>
               )}
             </div>
 
+            {requiresOpeningDiscrepancyNote && (
+              <div
+                className="shm-alert shm-alert--error"
+                role="alert"
+                style={{ background: '#fffbeb', color: '#92400e', borderColor: '#fcd34d' }}
+              >
+                <AlertCircle size={16} style={{ flexShrink: 0, marginTop: 1 }} />
+                <span>
+                  Chênh lệch đầu ca:{' '}
+                  <strong>
+                    {openingDiscrepancy > 0
+                      ? `+${openingDiscrepancy.toLocaleString('vi-VN')} đ (Thừa)`
+                      : `${openingDiscrepancy.toLocaleString('vi-VN')} đ (Thiếu)`}
+                  </strong>{' '}
+                  so với số dư két kỳ vọng. Vui lòng nhập lý do giải trình bên dưới.
+                </span>
+              </div>
+            )}
+
             <div className="shm-form-row">
               <label htmlFor="emp-shm-open-notes" className="shm-label">
-                Ghi chú
+                Ghi chú {requiresOpeningDiscrepancyNote && <span style={{ color: '#dc2626' }}>*</span>}
               </label>
               <input
                 id="emp-shm-open-notes"
                 type="text"
                 className="shm-line-input"
-                placeholder="Nhập ghi chú"
+                placeholder={
+                  requiresOpeningDiscrepancyNote
+                    ? 'Bắt buộc nhập lý do chênh lệch tiền đầu ca...'
+                    : 'Nhập ghi chú'
+                }
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 disabled={isLoading}
                 maxLength={500}
+                required={requiresOpeningDiscrepancyNote}
               />
             </div>
           </div>

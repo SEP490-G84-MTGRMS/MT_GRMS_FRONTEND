@@ -151,6 +151,17 @@ export const ShiftDetailModal: FC<{
             <div><small>Nộp két an toàn / Chủ</small><b className="shift-primary">{formatVnd(shift.droppedToSafeAmount ?? 0)}</b></div>
           </div>
 
+          {Math.abs(shift.openingDiscrepancy ?? 0) >= 1000 && (
+            <div className="shift-note shift-note--danger">
+              <b>Cảnh báo chênh lệch đầu ca</b>
+              Kỳ vọng từ ca trước: {formatVnd(shift.openingFloatExpected ?? 0)} · Nhân viên khai báo: {formatVnd(shift.openingFloat ?? 0)} (
+              {(shift.openingDiscrepancy ?? 0) > 0
+                ? `Thừa +${formatVnd(shift.openingDiscrepancy ?? 0)}`
+                : `Thiếu ${formatVnd(shift.openingDiscrepancy ?? 0)}`}
+              ).
+            </div>
+          )}
+
           {shift.discrepancyReason && (
             <div className="shift-note shift-note--danger">
               <b>Lý do giải trình chênh lệch</b>
@@ -262,6 +273,13 @@ export const ShiftHandoverModal: FC<{
         </div>
 
         <div className="shift-modal-body">
+          {Math.abs(shift.openingDiscrepancy ?? 0) >= 1000 && (
+            <div className="shift-note shift-note--danger">
+              <b>Cảnh báo lệch đầu ca ({(shift.openingDiscrepancy ?? 0) > 0 ? `+${formatVnd(shift.openingDiscrepancy ?? 0)}` : formatVnd(shift.openingDiscrepancy ?? 0)})</b>
+              Ca trước để lại {formatVnd(shift.openingFloatExpected ?? 0)}, nhưng ca này khai báo đầu ca {formatVnd(shift.openingFloat ?? 0)}. Nếu xác nhận duyệt, hệ thống sẽ tạo bút toán điều chỉnh đầu ca (OPEN-ADJ) vào số dư két quầy.
+            </div>
+          )}
+
           <div className="shift-ledger">
             <div className="shift-ledger-row"><span className="shift-muted">Thực đếm cuối ca</span><b className="shift-num">{formatVnd(shift.actualCashCounted ?? shift.expectedCash)}</b></div>
             <div className="shift-ledger-row"><span className="shift-muted">Để lại két ca sau</span><span className="shift-num">{formatVnd(shift.retainedFloatAmount || 0)}</span></div>
@@ -336,6 +354,13 @@ export const ForceCloseShiftModal: FC<{
         </div>
 
         <div className="shift-modal-body">
+          {Math.abs(shift.openingDiscrepancy ?? 0) >= 1000 && (
+            <div className="shift-note shift-note--danger">
+              <b>Cảnh báo lệch đầu ca ({(shift.openingDiscrepancy ?? 0) > 0 ? `+${formatVnd(shift.openingDiscrepancy ?? 0)}` : formatVnd(shift.openingDiscrepancy ?? 0)})</b>
+              Ca trước để lại {formatVnd(shift.openingFloatExpected ?? 0)}, nhưng ca này khai báo đầu ca {formatVnd(shift.openingFloat ?? 0)}. Nếu xác nhận duyệt, hệ thống sẽ tạo bút toán điều chỉnh đầu ca (OPEN-ADJ) vào số dư két quầy.
+            </div>
+          )}
+
           <div className="shift-ledger">
             <div className="shift-ledger-row"><span className="shift-muted">Lý thuyết trong két</span><b className="shift-num shift-primary">{formatVnd(expected)}</b></div>
             <div className="shift-ledger-row"><span className="shift-muted">Chênh lệch tạm tính</span><b className={`shift-num ${diff < 0 ? 'shift-minus' : 'shift-plus'}`}>{diff > 0 ? `+${formatVnd(diff)}` : formatVnd(diff)}</b></div>
