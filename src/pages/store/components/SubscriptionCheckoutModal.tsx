@@ -17,7 +17,6 @@ import type { SubscriptionPlanItem, StoreInfo } from "../storeData";
 import {
   storeApi,
   mapStoreProblemMessage,
-  type ProUpgradeQuote,
 } from "../api/storeApi";
 
 interface SubscriptionCheckoutModalProps {
@@ -51,21 +50,12 @@ export const SubscriptionCheckoutModal: FC<SubscriptionCheckoutModalProps> = ({
   );
 
   // 3 chu kỳ: 3 tháng | 6 tháng | 1 năm (12 tháng)
-  const [cycle, setCycle] = useState<"keep" | "3m" | "6m" | "12m">(
-    isUpgrade ? "keep" : "6m",
-  );
+  const [cycle, setCycle] = useState<"3m" | "6m" | "12m">("6m");
   const [extraBranches, setExtraBranches] = useState<number>(0);
   const [hasStaffAddon, setHasStaffAddon] = useState<boolean>(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [isCompleted, setIsCompleted] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [quote, setQuote] = useState<{
-    months: number;
-    branches: number;
-    data: ProUpgradeQuote;
-  } | null>(null);
-  const [quoteError, setQuoteError] = useState<string | null>(null);
-  const [quoteRefresh, setQuoteRefresh] = useState(0);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const idempotencyKeyRef = useRef<string>(crypto.randomUUID());
 
@@ -113,7 +103,7 @@ export const SubscriptionCheckoutModal: FC<SubscriptionCheckoutModalProps> = ({
   }, [isProcessing, onClose]);
 
   let months = 12;
-  if (isTrialPlan || cycle === "keep") {
+  if (isTrialPlan) {
     months = 0;
   } else if (cycle === "3m") {
     months = 3;
@@ -126,38 +116,11 @@ export const SubscriptionCheckoutModal: FC<SubscriptionCheckoutModalProps> = ({
     bonusMonths = 1;
   }
 
-  let currentQuote: ProUpgradeQuote | null = null;
-  if (isUpgrade && quote && quote.months === months && quote.branches === extraBranches) {
-    currentQuote = quote.data;
-  }
-
   useEffect(() => {
     idempotencyKeyRef.current = crypto.randomUUID();
   }, [months, extraBranches, hasStaffAddon]);
 
-  useEffect(() => {
-    if (!isUpgrade) return;
-    let active = true;
-    storeApi
-      .quoteProUpgrade({ planCode: "PRO", months, extraBranches })
-      .then((res) => {
-        if (!active) return;
-        if (res.success && res.data) {
-          setQuote({ months, branches: extraBranches, data: res.data });
-          setQuoteError(null);
-        } else {
-          setQuoteError(res.message || "Không lấy được báo giá nâng cấp.");
-        }
-      })
-      .catch((err: unknown) => {
-        if (active) setQuoteError(mapStoreProblemMessage(err));
-      });
-    return () => {
-      active = false;
-    };
-  }, [isUpgrade, months, extraBranches, quoteRefresh]);
-
-  // Tính toán chi phí bằng if / else rõ ràng
+  // Tính toán chi phí bằng if / else đơn giản (1 luồng chung cho mua mới, gia hạn và nâng cấp)
   let basePrice = 0;
   let branchAddonPrice = 0;
   let staffAddonPrice = 0;
@@ -172,18 +135,11 @@ export const SubscriptionCheckoutModal: FC<SubscriptionCheckoutModalProps> = ({
 
   const subTotal = basePrice + branchAddonPrice + staffAddonPrice;
   const vatAmount = Math.round(subTotal * 0.1); // VAT 10%
-  let grandTotal = subTotal + vatAmount;
-  if (isUpgrade) {
-    grandTotal = currentQuote ? currentQuote.total : 0;
-  }
+  const grandTotal = subTotal + vatAmount;
 
   let hasEnoughWalletBalance = true;
   if (!isTrialPlan) {
-    if (isUpgrade && !currentQuote) {
-      hasEnoughWalletBalance = false;
-    } else {
-      hasEnoughWalletBalance = storeInfo.walletBalance >= grandTotal;
-    }
+    hasEnoughWalletBalance = storeInfo.walletBalance >= grandTotal;
   }
   const missingAmount = Math.max(0, grandTotal - storeInfo.walletBalance);
 
@@ -230,7 +186,6 @@ export const SubscriptionCheckoutModal: FC<SubscriptionCheckoutModalProps> = ({
 
   const handleConfirmPayment = async () => {
     setErrorMessage(null);
-    if (isUpgrade && !currentQuote) return;
     if (!isTrialPlan && !hasEnoughWalletBalance) {
       setErrorMessage(
         `Số dư ví gian hàng không đủ. Vui lòng nạp thêm ${new Intl.NumberFormat("vi-VN").format(missingAmount)} đ vào ví.`,
@@ -279,9 +234,6 @@ export const SubscriptionCheckoutModal: FC<SubscriptionCheckoutModalProps> = ({
         hasStaffManagementAddon: isPro ? true : hasStaffAddon,
         requestId: idempotencyKeyRef.current,
         paymentMethod: "Wallet",
-        quoteAt: currentQuote?.quoteAt,
-        expectedExpiry: currentQuote?.expectedExpiry,
-        expectedTotal: currentQuote?.total,
       });
 
       if (res.success && res.data) {
@@ -305,12 +257,17 @@ export const SubscriptionCheckoutModal: FC<SubscriptionCheckoutModalProps> = ({
     } catch (err: unknown) {
       setIsProcessing(false);
       setErrorMessage(mapStoreProblemMessage(err));
-      if (isUpgrade) {
-        setQuote(null);
-        setQuoteRefresh((value) => value + 1);
-      }
     }
   };
+
+  let submitButtonLabel = "Xác nhận thanh toán";
+  if (isProcessing) {
+    submitButtonLabel = "Đang xử lý...";
+  } else if (isTrialPlan) {
+    submitButtonLabel = "Kích hoạt dùng thử 3 ngày (0 đ)";
+  } else if (!hasEnoughWalletBalance) {
+    submitButtonLabel = "Số dư ví không đủ";
+  }
 
   return (
     <div
@@ -632,9 +589,7 @@ export const SubscriptionCheckoutModal: FC<SubscriptionCheckoutModalProps> = ({
                     <strong>Thời hạn:</strong>{" "}
                     {isTrialPlan
                       ? "3 ngày trải nghiệm"
-                      : isUpgrade && cycle === "keep"
-                        ? "Giữ ngày hết hạn hiện tại"
-                        : `${months} tháng${bonusMonths > 0 ? " (+1 tháng)" : ""}`}
+                      : `${months} tháng${bonusMonths > 0 ? " (+1 tháng)" : ""}`}
                   </span>
                 </div>
               </div>
@@ -855,19 +810,23 @@ export const SubscriptionCheckoutModal: FC<SubscriptionCheckoutModalProps> = ({
                       }}
                     >
                       {isUpgrade
-                        ? "1. Chọn thời hạn Pro"
+                        ? "1. Chọn thời hạn nâng cấp Pro"
                         : "1. Chọn chu kỳ gia hạn"}
                     </label>
                     {isUpgrade && (
-                      <button
-                        type="button"
-                        className="btn btn-outline"
-                        aria-pressed={cycle === "keep"}
-                        disabled={isProcessing}
-                        onClick={() => setCycle("keep")}
+                      <div
+                        style={{
+                          marginBottom: 10,
+                          padding: "8px 12px",
+                          borderRadius: 10,
+                          backgroundColor: "#F0F6FF",
+                          border: "1px solid #DBE9FE",
+                          fontSize: 12,
+                          color: "#1E40AF",
+                        }}
                       >
-                        {cycle === "keep" ? "✓ " : ""}Giữ ngày hết hạn hiện tại
-                      </button>
+                        Nâng cấp lên Gói Pro sẽ áp dụng ngay từ hôm nay theo chu kỳ bạn chọn.
+                      </div>
                     )}
                     <div
                       style={{
@@ -1332,8 +1291,7 @@ export const SubscriptionCheckoutModal: FC<SubscriptionCheckoutModalProps> = ({
                       )}
                     </div>
 
-                    {!hasEnoughWalletBalance &&
-                      (!isUpgrade || currentQuote) && (
+                    {!hasEnoughWalletBalance && (
                         <div
                           style={{
                             marginTop: 8,
@@ -1377,142 +1335,75 @@ export const SubscriptionCheckoutModal: FC<SubscriptionCheckoutModalProps> = ({
                       fontSize: 12.5,
                     }}
                   >
-                    {isUpgrade ? (
-                      <div aria-live="polite">
-                        {currentQuote ? (
-                          <>
-                            <div>
-                              Pro cho thời gian còn lại (gồm thuế):{" "}
-                              {currentQuote.remainingPro.toLocaleString(
-                                "vi-VN",
-                              )}{" "}
-                              đ
-                            </div>
-                            <div>
-                              Khấu trừ gói Thường và tiện ích còn lại:{" "}
-                              {Math.min(
-                                currentQuote.credit,
-                                currentQuote.remainingPro,
-                              ).toLocaleString("vi-VN")}{" "}
-                              đ
-                            </div>
-                            {currentQuote.additionalTerm > 0 && (
-                              <div>
-                                Kỳ mua thêm từ{" "}
-                                {new Date(
-                                  currentQuote.expectedExpiry,
-                                ).toLocaleDateString("vi-VN", {
-                                  timeZone: "Asia/Ho_Chi_Minh",
-                                })}{" "}
-                                (gồm thuế):{" "}
-                                {currentQuote.additionalTerm.toLocaleString(
-                                  "vi-VN",
-                                )}{" "}
-                                đ
-                              </div>
-                            )}
-                            {currentQuote.branches > 0 && (
-                              <div>
-                                Chi nhánh thêm trong thời gian còn lại:{" "}
-                                {currentQuote.branches.toLocaleString("vi-VN")}{" "}
-                                đ
-                              </div>
-                            )}
-                            <div>
-                              Hết hạn lúc{" "}
-                              {new Date(currentQuote.expiresAt).toLocaleString(
-                                "vi-VN",
-                                { timeZone: "Asia/Ho_Chi_Minh" },
-                              )}
-                            </div>
-                          </>
-                        ) : quoteError ? (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setQuoteError(null);
-                              setQuoteRefresh((value) => value + 1);
-                            }}
-                          >
-                            {quoteError} Lấy lại báo giá
-                          </button>
-                        ) : (
-                          "Đang lấy báo giá…"
-                        )}
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        color: "#64748B",
+                      }}
+                    >
+                      <span>
+                        {planDisplayName} ({months} tháng
+                        {bonusMonths > 0 ? " + tặng 1 tháng" : ""}):
+                      </span>
+                      <span
+                        style={{
+                          fontWeight: 600,
+                          color: "#0F172A",
+                          fontVariantNumeric: "tabular-nums",
+                        }}
+                      >
+                        {new Intl.NumberFormat("vi-VN").format(basePrice)} đ
+                      </span>
+                    </div>
+
+                    {(extraBranches > 0 || hasStaffAddon) && (
+                      <div
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          color: "#64748B",
+                        }}
+                      >
+                        <span>
+                          {extraBranches > 0
+                            ? `Thêm ${extraBranches} chi nhánh (${months} tháng)`
+                            : `Option Quản lý nhân viên (${months} tháng)`}
+                          :
+                        </span>
+                        <span
+                          style={{
+                            fontWeight: 600,
+                            color: "#0F172A",
+                            fontVariantNumeric: "tabular-nums",
+                          }}
+                        >
+                          {new Intl.NumberFormat("vi-VN").format(
+                            branchAddonPrice + staffAddonPrice,
+                          )}{" "}
+                          đ
+                        </span>
                       </div>
-                    ) : (
-                      <>
-                        <div
-                          style={{
-                            display: "flex",
-                            justifyContent: "space-between",
-                            color: "#64748B",
-                          }}
-                        >
-                          <span>
-                            {planDisplayName} ({months} tháng
-                            {bonusMonths > 0 ? " + tặng 1 tháng" : ""}):
-                          </span>
-                          <span
-                            style={{
-                              fontWeight: 600,
-                              color: "#0F172A",
-                              fontVariantNumeric: "tabular-nums",
-                            }}
-                          >
-                            {new Intl.NumberFormat("vi-VN").format(basePrice)} đ
-                          </span>
-                        </div>
-
-                        {(extraBranches > 0 || hasStaffAddon) && (
-                          <div
-                            style={{
-                              display: "flex",
-                              justifyContent: "space-between",
-                              color: "#64748B",
-                            }}
-                          >
-                            <span>
-                              {extraBranches > 0
-                                ? `Thêm ${extraBranches} chi nhánh (${months} tháng)`
-                                : `Option Quản lý nhân viên (${months} tháng)`}
-                              :
-                            </span>
-                            <span
-                              style={{
-                                fontWeight: 600,
-                                color: "#0F172A",
-                                fontVariantNumeric: "tabular-nums",
-                              }}
-                            >
-                              {new Intl.NumberFormat("vi-VN").format(
-                                branchAddonPrice + staffAddonPrice,
-                              )}{" "}
-                              đ
-                            </span>
-                          </div>
-                        )}
-
-                        <div
-                          style={{
-                            display: "flex",
-                            justifyContent: "space-between",
-                            color: "#64748B",
-                          }}
-                        >
-                          <span>Thuế GTGT (VAT 10%):</span>
-                          <span
-                            style={{
-                              fontWeight: 600,
-                              color: "#0F172A",
-                              fontVariantNumeric: "tabular-nums",
-                            }}
-                          >
-                            {new Intl.NumberFormat("vi-VN").format(vatAmount)} đ
-                          </span>
-                        </div>
-                      </>
                     )}
+
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        color: "#64748B",
+                      }}
+                    >
+                      <span>Thuế GTGT (VAT 10%):</span>
+                      <span
+                        style={{
+                          fontWeight: 600,
+                          color: "#0F172A",
+                          fontVariantNumeric: "tabular-nums",
+                        }}
+                      >
+                        {new Intl.NumberFormat("vi-VN").format(vatAmount)} đ
+                      </span>
+                    </div>
 
                     <div
                       style={{
@@ -1626,15 +1517,7 @@ export const SubscriptionCheckoutModal: FC<SubscriptionCheckoutModalProps> = ({
                     fontFamily: "var(--font-sans)",
                   }}
                 >
-                  {isProcessing
-                    ? "Đang xử lý..."
-                    : isTrialPlan
-                      ? "Kích hoạt dùng thử 3 ngày (0 đ)"
-                      : isUpgrade && !currentQuote
-                        ? "Chờ báo giá"
-                        : hasEnoughWalletBalance
-                          ? "Xác nhận thanh toán"
-                          : "Số dư ví không đủ"}
+                  {submitButtonLabel}
                 </button>
               </div>
             </div>
