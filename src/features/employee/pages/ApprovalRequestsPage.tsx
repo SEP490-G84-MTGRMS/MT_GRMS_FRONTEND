@@ -254,7 +254,8 @@ const ApprovalRequestsTable: React.FC<ApprovalRequestsTableProps> = ({
 
       {/* Bảng dữ liệu chính và chân trang phân trang */}
       <div className="emp-table-container arl-table-container">
-        <table className="emp-table">
+        <div className="emp-table-scroll">
+          <table className="emp-table">
           <thead>
             <tr>
               <th className="arl-col-code">Mã NV</th>
@@ -340,7 +341,9 @@ const ApprovalRequestsTable: React.FC<ApprovalRequestsTableProps> = ({
                     </td>
                     <td>
                       <div className="arl-cell-detail-box">
-                        <div>{req.reason}</div>
+                        <div className="arl-cell-text-clamp" title={req.reason}>
+                          {req.reason}
+                        </div>
 
                         {req.requestType === ScheduleRequestType.Overtime && (
                           <div className="arl-cell-sub-note">
@@ -384,7 +387,9 @@ const ApprovalRequestsTable: React.FC<ApprovalRequestsTableProps> = ({
                     <td>
                       {req.reviewNote ? (
                         <div className="arl-cell-review-box">
-                          <div>{req.reviewNote}</div>
+                          <div className="arl-cell-text-clamp" title={req.reviewNote}>
+                            {req.reviewNote}
+                          </div>
                         </div>
                       ) : (
                         <span className="arl-cell-dash">—</span>
@@ -396,6 +401,7 @@ const ApprovalRequestsTable: React.FC<ApprovalRequestsTableProps> = ({
             )}
           </tbody>
         </table>
+        </div>
 
         <div className="emp-table-footer">
           <TablePagination

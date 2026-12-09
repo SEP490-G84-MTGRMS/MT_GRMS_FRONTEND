@@ -27,7 +27,7 @@ import {
 import { getVietnamCurrentMonthIso, matchesAnyVietnameseSearch } from '../lib/vietnamTime';
 import { useAuthStore } from '../../../stores/useAuthStore';
 import { useActiveBranchStore } from '../../../stores/useActiveBranchStore';
-import { ConfirmModal, NotificationModal } from '../../../components/common';
+import { ConfirmModal, NotificationModal, TablePagination } from '../../../components/common';
 import {
   CreatePayslipModal,
   PayslipDetailModal,
@@ -102,6 +102,8 @@ export const PayslipManagementPage: React.FC = () => {
   const [appliedSearch, setAppliedSearch] = useState<string>('');
   const [periodMonth, setPeriodMonth] = useState<string>(() => getVietnamCurrentMonthIso());
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'UNPAID' | 'PAID'>('ALL');
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const [pageSize, setPageSize] = useState<number>(10);
 
   // Modals & dropdown
   const [isCreateOpen, setIsCreateOpen] = useState<boolean>(false);
@@ -207,6 +209,24 @@ export const PayslipManagementPage: React.FC = () => {
       )
     );
   }, [payslips, appliedSearch, isOwnerOrAdmin]);
+
+  // Reset về trang 1 khi thay đổi điều kiện lọc hoặc chi nhánh
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [appliedSearch, periodMonth, statusFilter, activeBranch?.id]);
+
+  // Giữ trang hiện tại nằm trong phạm vi hợp lệ khi tổng số bản ghi thay đổi
+  useEffect(() => {
+    const totalPages = Math.max(1, Math.ceil(filteredPayslips.length / pageSize));
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [filteredPayslips.length, pageSize, currentPage]);
+
+  const paginatedPayslips = useMemo(() => {
+    const startIndex = (currentPage - 1) * pageSize;
+    return filteredPayslips.slice(startIndex, startIndex + pageSize);
+  }, [filteredPayslips, currentPage, pageSize]);
 
   const currentMonthIso = useMemo(() => getVietnamCurrentMonthIso(), []);
 
@@ -615,7 +635,8 @@ export const PayslipManagementPage: React.FC = () => {
           </div>
         )}
 
-        <table className="emp-table psl-table">
+        <div className="emp-table-scroll">
+          <table className="emp-table psl-table">
           <thead>
             <tr>
               <th className="psl-col-code">Mã Payslip</th>
@@ -669,7 +690,7 @@ export const PayslipManagementPage: React.FC = () => {
                 </td>
               </tr>
             ) : (
-              filteredPayslips.map((item) => {
+              paginatedPayslips.map((item) => {
                 const isPaid = item.status === 'PAID';
                 const initials = item.employeeName.split(' ').pop()?.charAt(0).toUpperCase() || 'E';
 
@@ -760,6 +781,21 @@ export const PayslipManagementPage: React.FC = () => {
             )}
           </tbody>
         </table>
+        </div>
+
+        <TablePagination
+          currentPage={currentPage}
+          pageSize={pageSize}
+          totalItems={filteredPayslips.length}
+          pageSizeOptions={[10, 20, 50]}
+          onPageChange={setCurrentPage}
+          onPageSizeChange={(newSize) => {
+            setPageSize(newSize);
+            setCurrentPage(1);
+          }}
+          itemLabel="phiếu lương"
+          isLoading={isLoading}
+        />
       </div>
 
       {/* Modal Khởi tạo bảng lương */}

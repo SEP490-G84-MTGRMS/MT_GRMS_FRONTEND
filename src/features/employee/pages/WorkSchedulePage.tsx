@@ -861,7 +861,8 @@ export const WorkSchedulePage: React.FC = () => {
       {/* Work Schedule Grid */}
       {viewMode === 'by_employee' ? (
         <div className="emp-table-container">
-          <table className="emp-table wsl-table">
+          <div className="emp-table-scroll">
+            <table className="emp-table wsl-table">
             <thead>
               <tr>
                 <th className="wsl-col-employee">Nhân viên</th>
@@ -931,10 +932,12 @@ export const WorkSchedulePage: React.FC = () => {
                                             color: item.shiftColor,
                                           }
                                     }
-                                    title="Bấm để xem chi tiết và chỉnh sửa ca làm việc"
+                                    title={`${isOnLeave ? `[Nghỉ] ${item.shiftName}` : item.shiftName} — Bấm để xem chi tiết và chỉnh sửa ca làm việc`}
                                   >
-                                    <span>
-                                      {isOnLeave ? `[Nghỉ] ${item.shiftName}` : item.shiftName}
+                                    <span className="wsl-shift-chip-label">
+                                      <span className="wsl-shift-chip-text">
+                                        {isOnLeave ? `[Nghỉ] ${item.shiftName}` : item.shiftName}
+                                      </span>
                                       {item.approvalType === 'OVERTIME_SHIFT' && (
                                         <span className="wsl-ot-badge">OT</span>
                                       )}
@@ -975,6 +978,7 @@ export const WorkSchedulePage: React.FC = () => {
               )}
             </tbody>
           </table>
+          </div>
 
           <TablePagination
             currentPage={currentPage}
@@ -992,7 +996,8 @@ export const WorkSchedulePage: React.FC = () => {
         </div>
       ) : (
         <div className="emp-table-container">
-          <table className="emp-table wsl-table">
+          <div className="emp-table-scroll">
+            <table className="emp-table wsl-table">
             <thead>
               <tr>
                 <th className="wsl-col-shift">Ca làm việc</th>
@@ -1061,7 +1066,7 @@ export const WorkSchedulePage: React.FC = () => {
                                         ? 'wsl-emp-card wsl-emp-card--leave'
                                         : 'wsl-emp-card'
                                     }
-                                    title="Bấm để xem chi tiết và chỉnh sửa ca làm việc"
+                                    title={`${isOnLeave ? `[Nghỉ] ${item.employeeName || ''}` : item.employeeName || ''} — Bấm để xem chi tiết và chỉnh sửa ca làm việc`}
                                   >
                                     <div
                                       className={
@@ -1070,15 +1075,19 @@ export const WorkSchedulePage: React.FC = () => {
                                           : 'wsl-emp-card-name'
                                       }
                                     >
-                                      <User size={13} color={isOnLeave ? '#7E22CE' : '#0F766E'} />
-                                      <span>
+                                      <User
+                                        size={13}
+                                        color={isOnLeave ? '#7E22CE' : '#0F766E'}
+                                        style={{ flexShrink: 0 }}
+                                      />
+                                      <span className="wsl-emp-card-name-text">
                                         {isOnLeave
                                           ? `[Nghỉ] ${item.employeeName || ''}`
                                           : item.employeeName || ''}
-                                        {item.approvalType === 'OVERTIME_SHIFT' && (
-                                          <span className="wsl-ot-badge">OT</span>
-                                        )}
                                       </span>
+                                      {item.approvalType === 'OVERTIME_SHIFT' && (
+                                        <span className="wsl-ot-badge">OT</span>
+                                      )}
                                     </div>
                                     {sh.id === 'custom' && item.shiftTime && (
                                       <div className="wsl-custom-time-badge">{item.shiftTime}</div>
@@ -1099,6 +1108,7 @@ export const WorkSchedulePage: React.FC = () => {
               )}
             </tbody>
           </table>
+          </div>
 
           <TablePagination
             currentPage={shiftCurrentPage}

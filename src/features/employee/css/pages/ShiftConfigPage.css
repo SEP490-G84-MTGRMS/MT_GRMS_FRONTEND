@@ -61,9 +61,13 @@
 
 .emp-form-select.scl-status-select {
   height: 40px;
+  line-height: 38px;
   padding: 0 12px;
   font-size: 13px;
   background: #F8FAFC;
+  box-sizing: border-box;
+  text-align: center;
+  text-align-last: center;
 }
 
 .scl-reset-btn {

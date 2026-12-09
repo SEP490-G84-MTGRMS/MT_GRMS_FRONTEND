@@ -985,7 +985,8 @@ export const AttendancePage: React.FC = () => {
             </button>
           </div>
         ) : (
-          <table className="emp-table attl-table">
+          <div className="emp-table-scroll">
+            <table className="emp-table attl-table">
             <colgroup>
               <col className="attl-col-shift" />
               {weekData.days.map((d) => (
@@ -1201,6 +1202,7 @@ export const AttendancePage: React.FC = () => {
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </div>
 

@@ -201,7 +201,7 @@
 }
 
 .emp-table-container.attl-table-container {
-  overflow-x: auto;
+  overflow: hidden;
 }
 
 .attl-state-box {
