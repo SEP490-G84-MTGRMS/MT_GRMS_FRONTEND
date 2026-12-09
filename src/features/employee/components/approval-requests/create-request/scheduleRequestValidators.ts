@@ -92,11 +92,17 @@ export function resolveIsoDatePrefix(workDate?: string | null): string {
  * @param reason Nội dung lý do giải trình người dùng nhập
  * @returns Thông báo lỗi tiếng Việt hoặc `null` nếu hợp lệ
  */
-export function validateReason(reason: string): string | null {
-  if (!reason.trim()) {
+export function validateReason(
+  reason: string,
+  requestType?: ScheduleRequestType
+): string | null {
+  const isRequired =
+    requestType === undefined || requestType === ScheduleRequestType.Overtime;
+
+  if (isRequired && !reason.trim()) {
     return 'Vui lòng nhập lý do giải trình.';
   }
-  if (reason.trim().length < 5) {
+  if (isRequired && reason.trim().length < 5) {
     return 'Lý do giải trình tối thiểu 5 ký tự.';
   }
   if (reason.length > 500) {
@@ -214,8 +220,15 @@ export function getOptionDisabledReason(params: {
     if (selectedSchedule.approvalType?.toUpperCase() === 'OVERTIME_SHIFT') {
       return 'Ca này là ca tăng ca (OVERTIME_SHIFT), không thể gửi thêm đơn OT';
     }
-    if (!selectedSchedule.checkInTime) {
-      return 'Chỉ gửi đơn OT kéo dài sau khi đã Check-in vào ca (OT trước ca / nguyên buổi do Chủ tạo ca OT)';
+    const normalizedStatus = (selectedSchedule.status ?? '').toUpperCase();
+    const hasCheckedIn =
+      Boolean(selectedSchedule.checkInTime) ||
+      normalizedStatus === 'INPROGRESS' ||
+      normalizedStatus === 'COMPLETED' ||
+      pendingRequests.some((r) => r.requestType === ScheduleRequestType.CheckInIncident) ||
+      approvedRequests.some((r) => r.requestType === ScheduleRequestType.CheckInIncident);
+    if (!hasCheckedIn) {
+      return 'Cần Check-in vào ca trước khi gửi đơn OT (OT trước ca do Chủ tạo ca OT)';
     }
   }
 

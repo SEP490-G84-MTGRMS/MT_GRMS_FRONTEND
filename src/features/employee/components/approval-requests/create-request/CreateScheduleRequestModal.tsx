@@ -135,7 +135,8 @@ export const CreateScheduleRequestModal: React.FC<CreateScheduleRequestModalProp
   });
 
   /** Kết quả kiểm tra lỗi hợp lệ của lý do giải trình và số phút OT */
-  const reasonError = validateReason(reason);
+  const isReasonRequired = requestType === ScheduleRequestType.Overtime;
+  const reasonError = validateReason(reason, requestType);
   const overtimeError = validateOvertimeMinutes(requestType, overtimeMinutes);
 
   /**
@@ -702,11 +703,18 @@ export const CreateScheduleRequestModal: React.FC<CreateScheduleRequestModalProp
               </div>
             )}
 
-            {/* Khu vực nhập lý do giải trình bắt buộc kèm bộ đếm ký tự */}
+            {/* Khu vực nhập lý do giải trình kèm bộ đếm ký tự (bắt buộc với OT, tùy chọn với Check-in/Check-out) */}
             <div>
               <div className="csr-label-row">
                 <label className="csr-field-label-inline">
-                  Lý do giải trình <span className="csr-required-star">*</span>
+                  Lý do giải trình{' '}
+                  {isReasonRequired ? (
+                    <span className="csr-required-star">*</span>
+                  ) : (
+                    <span style={{ fontWeight: 400, color: '#64748B', fontSize: 12 }}>
+                      (không bắt buộc)
+                    </span>
+                  )}
                 </label>
                 <span
                   className={`csr-char-count${reason.length > 500 ? ' csr-char-count--over' : ''}`}
@@ -726,8 +734,12 @@ export const CreateScheduleRequestModal: React.FC<CreateScheduleRequestModalProp
                   if (!reasonTouched) setReasonTouched(true);
                 }}
                 onBlur={() => setReasonTouched(true)}
-                placeholder="Nhập lý do gửi yêu cầu (tối thiểu 5 ký tự)..."
-                required
+                placeholder={
+                  isReasonRequired
+                    ? 'Nhập lý do gửi yêu cầu (tối thiểu 5 ký tự)...'
+                    : 'Nhập lý do gửi yêu cầu (không bắt buộc)...'
+                }
+                required={isReasonRequired}
               />
               {reasonTouched && reasonError && (
                 <div className="csr-field-error">• {reasonError}</div>

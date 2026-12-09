@@ -22,7 +22,6 @@ import {
 } from 'lucide-react';
 import type { AttendanceRecord, Branch } from '../types';
 import { getShiftColor, scheduleApi, type ScheduleResponse } from '../api/scheduleApi';
-import { scheduleApprovalApi } from '../api/scheduleApprovalApi';
 import { shiftConfigApi, type ShiftConfigDto } from '../api/shiftConfigApi';
 import { attendancePolicyApi, type AttendancePolicyDto } from '../api/attendancePolicyApi';
 import { employeeApi } from '../api/employeeApi';
@@ -33,7 +32,6 @@ import { useAuthStore } from '../../../stores/useAuthStore';
 import { useActiveBranchStore } from '../../../stores/useActiveBranchStore';
 import { AttendanceDetailModal } from '../components/attendance';
 import {
-  ApprovalRequestsModal,
   CreateScheduleRequestModal,
   ScheduleRequestsHistoryModal,
 } from '../components/approval-requests';
@@ -83,6 +81,7 @@ export interface AttendanceRequestModalScheduleInfo {
   checkOutTime?: string | null;
   checkInMethod?: string | null;
   checkOutMethod?: string | null;
+  approvalType?: string | null;
 }
 
 const DAY_KEYS: Array<'CN' | 'T2' | 'T3' | 'T4' | 'T5' | 'T6' | 'T7'> = [
@@ -436,7 +435,6 @@ export const AttendancePage: React.FC = () => {
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
   const [todayMySchedules, setTodayMySchedules] = useState<ScheduleResponse[]>([]);
   const [shifts, setShifts] = useState<ShiftRowItem[]>([]);
-  const [pendingAttendanceCount, setPendingAttendanceCount] = useState<number>(0);
   const [branches, setBranches] = useState<Branch[]>([]);
   const [notification, setNotification] = useState<AttendanceNotificationState | null>(null);
 
@@ -475,7 +473,6 @@ export const AttendancePage: React.FC = () => {
   // Modals state
   const [selectedRecord, setSelectedRecord] = useState<AttendanceRecord | null>(null);
   const [detailModalMode, setDetailModalMode] = useState<'view' | 'edit'>('edit');
-  const [showApprovalModal, setShowApprovalModal] = useState(false);
   const [requestModalSchedule, setRequestModalSchedule] =
     useState<AttendanceRequestModalScheduleInfo | null>(null);
   const [requestModalInitialType, setRequestModalInitialType] = useState<ScheduleRequestType>(
@@ -515,6 +512,11 @@ export const AttendancePage: React.FC = () => {
         plannedStartTime: att.plannedStartTime?.substring(0, 5) || '08:00',
         plannedEndTime: att.plannedEndTime?.substring(0, 5) || '17:00',
         employeeId: att.employeeId,
+        status: att.scheduleStatus,
+        checkInTime: att.checkInTime || null,
+        checkOutTime: att.checkOutTime || null,
+        checkInMethod: att.checkInMethod || null,
+        approvalType: att.approvalType || null,
       });
       setRequestModalInitialType(type);
       setShowCreateRequestModal(true);
@@ -637,28 +639,9 @@ export const AttendancePage: React.FC = () => {
     }
   }, [weekData.fromDateIso, weekData.toDateIso, activeBranch, isEmployeeRole]);
 
-  /** Đếm số đơn yêu cầu đang chờ duyệt theo chi nhánh để hiển thị badge trên nút Duyệt chấm công (chỉ Owner) */
-  const fetchPendingApprovalCount = useCallback(async () => {
-    if (!isStoreOwnerOrAdmin) {
-      setPendingAttendanceCount(0);
-      return;
-    }
-    try {
-      const branchParam = activeBranch && activeBranch.id !== 'ALL' ? activeBranch.id : undefined;
-      const res = await scheduleApprovalApi.getPendingRequests(branchParam);
-      setPendingAttendanceCount(res.total ?? res.items.length);
-    } catch {
-      // Giữ nguyên số đếm hiện tại nếu lỗi mạng tạm thời
-    }
-  }, [activeBranch, isStoreOwnerOrAdmin]);
-
   useEffect(() => {
     fetchAttendanceData();
   }, [fetchAttendanceData]);
-
-  useEffect(() => {
-    fetchPendingApprovalCount();
-  }, [fetchPendingApprovalCount]);
 
   const filteredRecords = useMemo(() => {
     if (!appliedSearch.trim()) return records;
@@ -728,6 +711,7 @@ export const AttendancePage: React.FC = () => {
         checkOutTime: targetSchedule.checkOutTime,
         checkInMethod: targetSchedule.checkInMethod,
         checkOutMethod: targetSchedule.checkOutMethod,
+        approvalType: targetSchedule.approvalType,
       });
       setRequestModalInitialType(type);
       setShowCreateRequestModal(true);
@@ -948,22 +932,6 @@ export const AttendancePage: React.FC = () => {
             <RotateCw size={13} />
             <span>Đặt lại bộ lọc</span>
           </button>
-        </div>
-
-        <div className="emp-header-actions attl-header-actions">
-          {!isEmployeeRole && (
-            <button
-              type="button"
-              className="emp-btn emp-btn-secondary emp-approval-btn attl-inline-btn"
-              onClick={() => setShowApprovalModal(true)}
-            >
-              <ClipboardCheck size={15} />
-              <span>Duyệt chấm công</span>
-              {pendingAttendanceCount > 0 && (
-                <span className="emp-pending-badge">{pendingAttendanceCount}</span>
-              )}
-            </button>
-          )}
         </div>
       </div>
 
@@ -1260,25 +1228,6 @@ export const AttendancePage: React.FC = () => {
         onRequestIncident={(rec, type) => {
           setSelectedRecord(null);
           handleOpenCreateRequest(rec, type);
-        }}
-      />
-
-      {/* Modal Duyệt chấm công */}
-      <ApprovalRequestsModal
-        isOpen={showApprovalModal}
-        onClose={() => setShowApprovalModal(false)}
-        branchId={
-          activeBranch && activeBranch.id !== 'ALL' ? activeBranch.id : undefined
-        }
-        onSuccess={() => {
-          fetchAttendanceData();
-          fetchPendingApprovalCount();
-          setNotification({
-            isOpen: true,
-            type: 'success',
-            title: 'Đã xử lý yêu cầu',
-            message: 'Trạng thái phiếu yêu cầu đã được cập nhật vào hệ thống.',
-          });
         }}
       />
 

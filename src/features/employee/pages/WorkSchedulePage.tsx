@@ -68,6 +68,11 @@ export interface RequestModalScheduleInfo {
   plannedStartTime: string;
   plannedEndTime: string;
   employeeId: string;
+  status?: string | null;
+  checkInTime?: string | null;
+  checkOutTime?: string | null;
+  checkInMethod?: string | null;
+  approvalType?: string | null;
 }
 
 /** Tọa độ cố định (`position: fixed`) tính theo viewport để neo menu ngữ cảnh không bị tràn màn hình. */
@@ -657,6 +662,11 @@ export const WorkSchedulePage: React.FC = () => {
       plannedStartTime: item.shiftTime?.split('-')?.[0]?.trim() || '08:00',
       plannedEndTime: item.shiftTime?.split('-')?.[1]?.trim() || '12:00',
       employeeId: item.employeeId,
+      status: item.status ?? null,
+      checkInTime: item.checkInTime ?? null,
+      checkOutTime: item.checkOutTime ?? null,
+      checkInMethod: item.checkInMethod ?? null,
+      approvalType: item.approvalType ?? null,
     });
     setRequestModalInitialType(defaultType);
     setShowCreateRequestModal(true);
