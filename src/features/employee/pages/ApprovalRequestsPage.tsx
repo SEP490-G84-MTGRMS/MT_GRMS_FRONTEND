@@ -17,32 +17,21 @@ import {
   ScheduleRequestTypeLabels,
   ScheduleApprovalStatus,
   type ScheduleApprovalRequestDto,
-  type ReviewScheduleApprovalRequestDto,
 } from '../types/scheduleApprovalTypes';
-import type { ActiveBranch } from '../types';
 import { scheduleApprovalApi } from '../api/scheduleApprovalApi';
 import { matchesAnyVietnameseSearch } from '../lib/vietnamTime';
 import {
   getApprovalStatusMeta,
   safeFormatTime,
-  validateReviewInput,
 } from '../components/approval-requests/shared/approvalRequestMeta';
 import { useActiveBranchStore } from '../../../stores/useActiveBranchStore';
-import { NotificationModal, TablePagination } from '../../../components/common';
+import { TablePagination } from '../../../components/common';
 import {
   ApprovalRequestsModal,
-  ReviewActionConfirmModal,
   EvidenceLightboxModal,
 } from '../components/approval-requests';
 import '../css/employee.css';
 import '../css/pages/ApprovalRequestsPage.css';
-
-export interface ApprovalNotificationState {
-  isOpen: boolean;
-  type?: 'success' | 'error' | 'warning' | 'info';
-  title: string;
-  message: string;
-}
 
 /* ============================================================================
  * ApprovalRequestsToolbar — Thanh tiêu đề và bộ lọc trang Duyệt đơn yêu cầu
@@ -53,8 +42,6 @@ interface ApprovalRequestsToolbarProps {
   isLoading: boolean;
   /** Từ khóa tìm kiếm đang nhập (mã NV, tên nhân viên, lý do) */
   searchInput: string;
-  /** Chi nhánh đang được chọn đồng bộ từ layout tổng */
-  activeBranch: ActiveBranch | null;
   /** Loại đơn đang lọc (`'ALL'` hoặc giá trị `ScheduleRequestType`) */
   selectedType: string;
   /** Trạng thái duyệt đang lọc (`'ALL'` hoặc giá trị `ScheduleApprovalStatus`) */
@@ -219,8 +206,6 @@ interface ApprovalRequestsTableProps {
   onPageSizeChange: (pageSize: number) => void;
   /** Callback khi nhấn vào một dòng để mở chi tiết phiếu */
   onRowClick: (req: ScheduleApprovalRequestDto) => void;
-  /** Callback duyệt (`true`) hoặc từ chối (`false`) (tùy chọn) */
-  onAction?: (req: ScheduleApprovalRequestDto, approve: boolean) => void;
   /** Callback mở lightbox xem ảnh minh chứng của phiếu */
   onOpenLightbox: (images: string[], index?: number) => void;
 }
@@ -447,23 +432,13 @@ export const ApprovalRequestsPage: React.FC = () => {
   const [selectedType, setSelectedType] = useState<string>('ALL');
   const [selectedStatus, setSelectedStatus] = useState<string>('ALL');
 
-  // Detail modal & Review confirm modal state
+  // Detail modal state
   const [detailRequest, setDetailRequest] = useState<ScheduleApprovalRequestDto | null>(null);
-  const [selectedRequest, setSelectedRequest] = useState<ScheduleApprovalRequestDto | null>(null);
-  const [isApproveAction, setIsApproveAction] = useState<boolean>(true);
-  const [isConfirmModalOpen, setIsConfirmModalOpen] = useState<boolean>(false);
-  const [reviewNote, setReviewNote] = useState<string>('');
-  const [approvedMinutes, setApprovedMinutes] = useState<number>(60);
-  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
-  const [reviewError, setReviewError] = useState<string | null>(null);
 
   // Lightbox state
   const [previewImages, setPreviewImages] = useState<string[]>([]);
   const [activeImageIndex, setActiveImageIndex] = useState<number>(0);
   const [isPreviewOpen, setIsPreviewOpen] = useState<boolean>(false);
-
-  // Notification state
-  const [notification, setNotification] = useState<ApprovalNotificationState | null>(null);
 
   const effectiveBranchId =
     activeBranch && activeBranch.id !== 'ALL' ? activeBranch.id : undefined;
@@ -558,82 +533,6 @@ export const ApprovalRequestsPage: React.FC = () => {
     setPage(1);
   }, []);
 
-  /** Mở sub-modal xác nhận Duyệt hoặc Từ chối kèm giá trị mặc định cho ghi chú / phút OT / loại nghỉ */
-  const handleOpenAction = useCallback((req: ScheduleApprovalRequestDto, approve: boolean) => {
-    setSelectedRequest(req);
-    setIsApproveAction(approve);
-    setReviewNote(approve ? 'Đã duyệt yêu cầu' : 'Từ chối yêu cầu do không đủ điều kiện');
-    setApprovedMinutes(req.requestedOvertimeMinutes || 60);
-    setReviewError(null);
-    setIsConfirmModalOpen(true);
-  }, []);
-
-  /**
-   * Validate dữ liệu duyệt/từ chối và gọi `POST /api/schedule-approval-requests/{id}/review`,
-   * sau đó hiển thị thông báo kết quả và tải lại danh sách đơn.
-   */
-  const handleConfirmReview = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedRequest) return;
-    setReviewError(null);
-
-    const validationErr = validateReviewInput({
-      isApprove: isApproveAction,
-      requestType: selectedRequest.requestType,
-      reviewNote,
-      approvedMinutes,
-    });
-    if (validationErr) {
-      setReviewError(validationErr.message);
-      setNotification({
-        isOpen: true,
-        type: 'error',
-        title: validationErr.title,
-        message: validationErr.message,
-      });
-      return;
-    }
-
-    try {
-      setIsSubmitting(true);
-      const payload: ReviewScheduleApprovalRequestDto = {
-        isApproved: isApproveAction,
-        reviewNote: reviewNote.trim(),
-      };
-
-      if (isApproveAction && selectedRequest.requestType === ScheduleRequestType.Overtime) {
-        payload.approvedOvertimeMinutes = approvedMinutes;
-      }
-
-      await scheduleApprovalApi.reviewRequest(selectedRequest.id, payload);
-      setIsConfirmModalOpen(false);
-      setSelectedRequest(null);
-      setReviewError(null);
-
-      setNotification({
-        isOpen: true,
-        type: 'success',
-        title: isApproveAction ? 'Duyệt yêu cầu thành công' : 'Đã từ chối yêu cầu',
-        message: `Phiếu yêu cầu của nhân viên "${selectedRequest.employeeName}" đã được cập nhật thành công.`,
-      });
-
-      fetchRequests();
-    } catch (err: unknown) {
-      const msg =
-        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
-        'Có lỗi xảy ra khi xử lý yêu cầu.';
-      setReviewError(msg);
-      setNotification({
-        isOpen: true,
-        type: 'error',
-        title: 'Thao tác thất bại',
-        message: msg,
-      });
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
   /** Mở Lightbox phóng to danh sách ảnh minh chứng tại vị trí ảnh được chọn */
   const handleOpenLightbox = useCallback((images: string[], index = 0) => {
     setPreviewImages(images);
@@ -646,7 +545,6 @@ export const ApprovalRequestsPage: React.FC = () => {
       <ApprovalRequestsToolbar
         isLoading={isLoading}
         searchInput={searchInput}
-        activeBranch={activeBranch}
         selectedType={selectedType}
         selectedStatus={selectedStatus}
         hasActiveFilters={hasActiveFilters}
@@ -681,7 +579,6 @@ export const ApprovalRequestsPage: React.FC = () => {
           setPage(1);
         }}
         onRowClick={setDetailRequest}
-        onAction={handleOpenAction}
         onOpenLightbox={handleOpenLightbox}
       />
 
@@ -693,23 +590,6 @@ export const ApprovalRequestsPage: React.FC = () => {
         onSuccess={fetchRequests}
       />
 
-      {/* Sub-modal xác nhận Duyệt / Từ chối */}
-      <ReviewActionConfirmModal
-        isOpen={isConfirmModalOpen}
-        request={selectedRequest}
-        isApproveAction={isApproveAction}
-        reviewNote={reviewNote}
-        approvedMinutes={approvedMinutes}
-        submitting={isSubmitting}
-        reviewError={reviewError}
-        showSummaryDetails
-        onChangeReviewNote={setReviewNote}
-        onChangeApprovedMinutes={setApprovedMinutes}
-        onOpenLightbox={handleOpenLightbox}
-        onClose={() => setIsConfirmModalOpen(false)}
-        onSubmit={handleConfirmReview}
-      />
-
       {/* Lightbox xem ảnh minh chứng */}
       <EvidenceLightboxModal
         isOpen={isPreviewOpen}
@@ -718,17 +598,6 @@ export const ApprovalRequestsPage: React.FC = () => {
         onSelectIndex={setActiveImageIndex}
         onClose={() => setIsPreviewOpen(false)}
       />
-
-      {/* Thông báo kết quả */}
-      {notification && (
-        <NotificationModal
-          isOpen={notification.isOpen}
-          type={notification.type}
-          title={notification.title}
-          message={notification.message}
-          onClose={() => setNotification(null)}
-        />
-      )}
     </div>
   );
 };

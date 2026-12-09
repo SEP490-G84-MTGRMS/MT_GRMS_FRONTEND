@@ -1,7 +1,7 @@
 /**
  * Trang Bảng chấm công (`AttendancePage`):
  * Đồng bộ API (ca làm việc, lịch chấm công, chính sách ngưỡng, phiếu chờ duyệt), lọc theo tuần/từ khóa,
- * hiển thị ma trận ca × 7 ngày và điều phối các modal chi tiết chấm công, duyệt yêu cầu, tạo yêu cầu và lịch sử.
+ * hiển thị ma trận ca × 7 ngày và điều phối các modal chi tiết chấm công, tạo yêu cầu và lịch sử.
  */
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -502,7 +502,7 @@ export const AttendancePage: React.FC = () => {
     };
   }, [closeContextMenu]);
 
-  /** Mở modal tạo phiếu yêu cầu (sự cố chấm công, xin nghỉ, OT, đổi ca) cho bản ghi chấm công đã chọn */
+  /** Mở modal tạo phiếu yêu cầu (sự cố chấm công, OT) cho bản ghi chấm công đã chọn */
   const handleOpenCreateRequest = useCallback(
     (att: AttendanceRecord, type: ScheduleRequestType) => {
       setRequestModalSchedule({
@@ -853,7 +853,7 @@ export const AttendancePage: React.FC = () => {
         </div>
       )}
 
-      {/* Thanh bộ lọc: ô tìm nhân viên, điều hướng tuần, đặt lại và nút Duyệt chấm công */}
+      {/* Thanh bộ lọc: ô tìm nhân viên, điều hướng tuần và đặt lại bộ lọc */}
       <div className="emp-header-bar attl-filter-bar">
         <div className="attl-filter-group">
           {!isEmployeeRole && (
@@ -1232,7 +1232,7 @@ export const AttendancePage: React.FC = () => {
         }}
       />
 
-      {/* Modal Tạo yêu cầu (Xin nghỉ, Đổi ca, Sự cố chấm công, Làm thêm giờ OT) */}
+      {/* Modal Tạo yêu cầu (Sự cố chấm công, Làm thêm giờ OT) */}
       {requestModalSchedule && (
         <CreateScheduleRequestModal
           isOpen={showCreateRequestModal}

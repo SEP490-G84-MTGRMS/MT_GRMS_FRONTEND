@@ -73,24 +73,6 @@
   justify-content: center;
 }
 
-.arl-branch-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 40px;
-  padding: 0 14px;
-  border-radius: 8px;
-  background: #F0FDFA;
-  border: 1px solid #99F6E4;
-  color: #0F766E;
-  font-size: 13px;
-  font-weight: 500;
-}
-
-.arl-branch-chip-name {
-  font-weight: 600;
-}
-
 .arl-select-type-wrap {
   min-width: 170px;
 }
@@ -179,11 +161,6 @@
 
 .emp-table th.arl-col-status {
   width: 120px;
-}
-
-.emp-table th.arl-col-actions {
-  width: 140px;
-  text-align: center;
 }
 
 .arl-state-cell {
@@ -296,62 +273,9 @@
   max-width: 200px;
 }
 
-.arl-cell-review-by {
-  color: #64748B;
-  font-size: 12px;
-  margin-top: 2px;
-}
-
 .arl-cell-dash {
   font-size: 13px;
   color: #94A3B8;
-}
-
-.arl-cell-actions {
-  text-align: center;
-}
-
-.arl-inline-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-}
-
-.arl-inline-approve-btn {
-  background: none;
-  border: none;
-  color: #0F766E;
-  font-weight: 600;
-  cursor: pointer;
-  padding: 0;
-}
-
-.arl-inline-sep {
-  color: #CBD5E1;
-}
-
-.arl-inline-reject-btn {
-  background: none;
-  border: none;
-  color: #EF4444;
-  font-weight: 500;
-  cursor: pointer;
-  padding: 0;
-}
-
-.arl-inline-view-btn {
-  background: none;
-  border: none;
-  color: #94A3B8;
-  font-size: 13px;
-  cursor: default;
-  padding: 0;
-}
-
-.arl-inline-view-btn--active {
-  color: #0F766E;
-  cursor: pointer;
 }
 
 /* ==========================================================================
@@ -421,11 +345,6 @@
     flex: 1 1 100%;
   }
 
-  .arl-branch-chip {
-    width: 100%;
-    box-sizing: border-box;
-  }
-
   .arl-select-type-wrap,
   .arl-select-status-wrap {
     width: 100%;
@@ -466,10 +385,5 @@
 
   .emp-table th.arl-col-code {
     width: 78px;
-  }
-
-  .arl-inline-actions {
-    gap: 6px;
-    font-size: 12.5px;
   }
 }

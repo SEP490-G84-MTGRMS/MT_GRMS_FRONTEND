@@ -1,6 +1,6 @@
 /**
  * Trang Quản lý Bảng tính lương & Phiếu lương (`PayslipManagementPage`):
- * Quản lý trạng thái lọc kỳ tháng / chi nhánh / trạng thái, tính lại lương, thanh toán hàng loạt
+ * Quản lý trạng thái lọc kỳ tháng / chi nhánh / trạng thái, tính lại lương
  * và điều phối các modal Khởi tạo bảng lương, Chi tiết, Thanh toán / Tạm ứng, Xác nhận và Thông báo.
  */
 import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
@@ -80,7 +80,7 @@ export interface PayslipConfirmModalState {
   isLoading?: boolean;
   onConfirm: () => Promise<void> | void;
 }
-/** Component trang Quản lý Bảng tính lương & Phiếu lương, điều phối lọc kỳ lương, tính lại, chi trả và xuất Excel. */
+/** Component trang Quản lý Bảng tính lương & Phiếu lương, điều phối lọc kỳ lương, tính lại và chi trả. */
 export const PayslipManagementPage: React.FC = () => {
   const { user } = useAuthStore();
   const location = useLocation();

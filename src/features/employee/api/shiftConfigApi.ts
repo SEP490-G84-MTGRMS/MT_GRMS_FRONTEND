@@ -86,18 +86,6 @@ export const shiftConfigApi = {
   },
 
   /**
-   * Lấy chi tiết ca theo ID
-   * GET /api/shift-configs/{id}
-   */
-  async getShiftConfigById(id: string): Promise<ShiftConfigResponse> {
-    const res = await httpClient.get<ApiResponse<ShiftConfigResponse>>(`/shift-configs/${id}`);
-    if (res.data?.success && res.data.data) {
-      return res.data.data;
-    }
-    throw new Error(res.data?.message || 'Không thể tải thông tin ca làm việc.');
-  },
-
-  /**
    * Tạo ca làm việc mới
    * POST /api/shift-configs
    */

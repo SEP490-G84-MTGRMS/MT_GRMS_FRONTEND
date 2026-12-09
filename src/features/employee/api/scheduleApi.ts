@@ -11,17 +11,10 @@ import {
   type ScheduleAssignment,
   type ScheduleResponse,
   type ScheduleQueryFilter,
-  type CreateScheduleItemRequest,
-  type CreateScheduleItemPayload,
   type UpdateScheduleRequest,
   type UpdateSchedulePayload,
-  type BatchCreateScheduleRequest,
-  type BatchCreateSchedulePayload,
   type CreateRecurringScheduleRequest,
   type CreateRecurringSchedulePayload,
-  type PublishSchedulesRequest,
-  type PublishSchedulesPayload,
-  type PublishSchedulesResponse,
   type ManualAttendanceType,
   type ManualAttendanceRequest,
   type ManualAttendancePayload,
@@ -39,17 +32,10 @@ export { MANUAL_ATTENDANCE_TYPE, ScheduleStatus };
 export type {
   ScheduleResponse,
   ScheduleQueryFilter,
-  CreateScheduleItemRequest,
-  CreateScheduleItemPayload,
   UpdateScheduleRequest,
   UpdateSchedulePayload,
-  BatchCreateScheduleRequest,
-  BatchCreateSchedulePayload,
   CreateRecurringScheduleRequest,
   CreateRecurringSchedulePayload,
-  PublishSchedulesRequest,
-  PublishSchedulesPayload,
-  PublishSchedulesResponse,
   ManualAttendanceType,
   ManualAttendanceRequest,
   ManualAttendancePayload,
@@ -238,15 +224,6 @@ export const scheduleApi = {
   },
 
   /**
-   * Tra cứu lịch làm việc cá nhân của tài khoản đang đăng nhập
-   * GET /api/schedules/my-schedule
-   */
-  async getMySchedules(fromDate?: string, toDate?: string): Promise<ScheduleAssignment[]> {
-    const raw = await scheduleApi.getRawMySchedules(fromDate, toDate);
-    return raw.map(mapScheduleResponseToAssignment);
-  },
-
-  /**
    * Tra cứu danh sách `ScheduleResponse` thô của tài khoản đang đăng nhập
    * GET /api/schedules/my-schedule
    */
@@ -261,30 +238,6 @@ export const scheduleApi = {
       return res.data.data;
     }
     return [];
-  },
-
-  /**
-   * Tạo một ca làm việc đơn lẻ
-   * POST /api/schedules
-   */
-  async createSchedule(payload: CreateScheduleItemRequest): Promise<ScheduleAssignment> {
-    const res = await httpClient.post<ApiResponse<ScheduleResponse>>('/schedules', payload);
-    if (res.data?.success && res.data.data) {
-      return mapScheduleResponseToAssignment(res.data.data);
-    }
-    throw new Error(res.data?.message || 'Tạo ca làm việc thất bại.');
-  },
-
-  /**
-   * Phân ca hàng loạt theo danh sách
-   * POST /api/schedules/batch
-   */
-  async batchCreateSchedules(payload: BatchCreateScheduleRequest): Promise<ScheduleAssignment[]> {
-    const res = await httpClient.post<ApiResponse<ScheduleResponse[]>>('/schedules/batch', payload);
-    if (res.data?.success && Array.isArray(res.data.data)) {
-      return res.data.data.map(mapScheduleResponseToAssignment);
-    }
-    throw new Error(res.data?.message || 'Phân ca hàng loạt thất bại.');
   },
 
   /**
@@ -338,21 +291,6 @@ export const scheduleApi = {
       throw new Error(res.data.message || 'Không thể xóa ca làm việc.');
     }
     return res.status === 204 || !!res.data?.success;
-  },
-
-  /**
-   * Ban hành lịch làm việc theo khoảng ngày
-   * POST /api/schedules/publish
-   */
-  async publishSchedules(payload: PublishSchedulesRequest): Promise<PublishSchedulesResponse> {
-    const res = await httpClient.post<ApiResponse<PublishSchedulesResponse>>(
-      '/schedules/publish',
-      payload
-    );
-    if (res.data?.success && res.data.data) {
-      return res.data.data;
-    }
-    throw new Error(res.data?.message || 'Ban hành ca thất bại.');
   },
 
   /**

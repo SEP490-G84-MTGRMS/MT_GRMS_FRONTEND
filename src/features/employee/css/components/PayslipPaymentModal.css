@@ -1,5 +1,5 @@
 /* ==========================================================================
-   PayslipPaymentModal — Modal thanh toán phiếu lương (lẻ/hàng loạt) & tạm ứng
+   PayslipPaymentModal — Modal thanh toán phiếu lương & tạm ứng
    ========================================================================== */
 
 /* ─── Khung modal, phần đầu & phần thân ─── */
@@ -29,10 +29,6 @@
   font-size: 13px;
   color: var(--text-muted, #4B5563);
   margin-top: 10px;
-}
-
-.ppm-highlight-strong {
-  color: var(--blue-primary, #0F766E);
 }
 
 .ppm-highlight-name {
@@ -175,12 +171,6 @@
   font-size: 13px;
 }
 
-.ppm-batch-hint {
-  font-size: 11.5px;
-  color: #64748B;
-  margin-top: 4px;
-}
-
 .ppm-account-hint {
   font-size: 12px;
   color: #64748B;
@@ -196,79 +186,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-/* ─── Bảng chi tiết phân bổ chi hàng loạt ─── */
-.ppm-batch-box {
-  margin-top: 14px;
-  border: 1px solid var(--border-subtle, #E5EDF8);
-  border-radius: 8px;
-  overflow: hidden;
-}
-
-.ppm-batch-box-header {
-  padding: 8px 12px;
-  background: #F8FAFC;
-  border-bottom: 1px solid var(--border-subtle, #E5EDF8);
-  font-size: 12.5px;
-  font-weight: 700;
-  color: #334155;
-  display: flex;
-  justify-content: space-between;
-}
-
-.ppm-batch-scroll {
-  max-height: 190px;
-  overflow-y: auto;
-}
-
-.ppm-batch-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 12.5px;
-}
-
-.ppm-batch-table thead tr {
-  background: #F8FAFC;
-  color: #64748B;
-  text-align: left;
-}
-
-.ppm-batch-table th {
-  padding: 6px 12px;
-  font-weight: 600;
-}
-
-.ppm-batch-table th.ppm-align-right {
-  text-align: right;
-}
-
-.ppm-batch-table tbody tr {
-  border-top: 1px solid var(--border-subtle, #E5EDF8);
-}
-
-.ppm-batch-cell-code {
-  padding: 7px 12px;
-  font-family: monospace;
-  color: #475569;
-}
-
-.ppm-batch-cell-name {
-  padding: 7px 12px;
-  font-weight: 600;
-  color: #0F172A;
-}
-
-.ppm-batch-cell-period {
-  padding: 7px 12px;
-  color: #475569;
-}
-
-.ppm-batch-cell-amount {
-  padding: 7px 12px;
-  text-align: right;
-  font-weight: 700;
-  color: #0F766E;
 }
 
 /* ─── Khu vực ngân hàng nhận & mã VietQR ─── */
@@ -409,11 +326,6 @@
   .ppm-form-grid {
     gap: 18px;
   }
-
-  .ppm-batch-scroll {
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-  }
 }
 
 @media (max-width: 768px) {
@@ -438,10 +350,6 @@
   .ppm-form-grid {
     grid-template-columns: 1fr;
     gap: 16px;
-  }
-
-  .ppm-batch-table {
-    min-width: 480px;
   }
 
   .emp-form-input.ppm-manual-bank-select {

@@ -174,13 +174,6 @@
   color: #0f172a;
 }
 
-.shm-readonly-icons {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: #64748b;
-}
-
 .shm-line-input {
   width: 100%;
   border: none;
@@ -436,17 +429,6 @@
 
 .shm-btn--primary:hover:not(:disabled) {
   background-color: #0d625b;
-}
-
-.shm-btn--ghost {
-  background: transparent;
-  color: #0f766e;
-  border: none;
-  padding: 0 8px;
-}
-
-.shm-btn--ghost:hover:not(:disabled) {
-  background-color: #f0fdfa;
 }
 
 .shm-allocation-grid {

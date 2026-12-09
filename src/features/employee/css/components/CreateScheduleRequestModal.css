@@ -244,48 +244,6 @@
   gap: 10px;
 }
 
-.csr-sub-label {
-  font-size: 12px;
-  font-weight: 600;
-  color: #334155;
-  display: block;
-  margin-bottom: 4px;
-}
-
-.emp-form-select.csr-panel-select {
-  width: 100%;
-  height: 38px;
-  font-size: 13px;
-  background: #FFFFFF;
-}
-
-.csr-checkbox-label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  color: #334155;
-  cursor: pointer;
-  user-select: none;
-}
-
-.csr-checkbox-input {
-  width: 16px;
-  height: 16px;
-  accent-color: #0F766E;
-  cursor: pointer;
-}
-
-.csr-swap-guide {
-  padding: 10px 12px;
-  background: #F0FDFA;
-  border-radius: 8px;
-  border: 1px solid #CCFBF1;
-  font-size: 12.5px;
-  color: #115E59;
-  line-height: 1.5;
-}
-
 .csr-panel-row-header {
   display: flex;
   align-items: center;
@@ -313,27 +271,6 @@
   height: 38px;
   font-size: 13px;
   background: #FFFFFF;
-}
-
-.csr-info-note {
-  padding: 8px 10px;
-  border-radius: 6px;
-  font-size: 12px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.csr-info-note--emerald {
-  background: #ECFDF5;
-  border: 1px solid #A7F3D0;
-  color: #065F46;
-}
-
-.csr-info-note--blue {
-  background: #EFF6FF;
-  border: 1px solid #BFDBFE;
-  color: #1E40AF;
 }
 
 /* Trường nhập số phút tăng ca (OT) */

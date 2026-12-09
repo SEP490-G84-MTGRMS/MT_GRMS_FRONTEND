@@ -77,24 +77,6 @@
   line-height: 1;
 }
 
-.wsl-branch-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 40px;
-  padding: 0 14px;
-  border-radius: 8px;
-  background: #F0FDFA;
-  border: 1px solid #99F6E4;
-  color: #0F766E;
-  font-size: 13px;
-  font-weight: 500;
-}
-
-.wsl-branch-name {
-  font-weight: 600;
-}
-
 .emp-btn.emp-btn-secondary.wsl-current-week-btn {
   height: 36px;
   padding: 0 12px;
@@ -145,74 +127,6 @@
 
 .emp-filter-select.wsl-view-mode-select {
   width: 180px;
-}
-
-/* ─── 2. Menu ngữ cảnh nổi khi click thẻ ca ─── */
-.wsl-context-menu {
-  position: fixed;
-  z-index: 9999;
-  background: #FFFFFF;
-  box-shadow:
-    0 10px 25px -5px rgba(15, 23, 42, 0.15),
-    0 8px 10px -6px rgba(15, 23, 42, 0.1);
-  border-radius: 8px;
-  border: 1px solid #E2E8F0;
-  min-width: 205px;
-  overflow: hidden;
-  text-align: left;
-}
-
-.wsl-context-menu-header {
-  padding: 8px 12px;
-  background: #F8FAFC;
-  border-bottom: 1px solid #F1F5F9;
-  font-size: 11px;
-  font-weight: 600;
-  color: #475569;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.wsl-context-menu-title {
-  max-width: 120px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.wsl-context-menu-time {
-  color: #0F766E;
-  font-weight: 700;
-}
-
-.wsl-context-menu-list {
-  padding: 4px 0;
-}
-
-.wsl-context-menu-btn {
-  width: 100%;
-  padding: 8px 12px;
-  font-size: 12.5px;
-  cursor: pointer;
-  color: #1E293B;
-  background: none;
-  border: none;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  text-align: left;
-  transition: background 0.12s ease;
-}
-
-.wsl-context-menu-btn:hover {
-  background: #F0FDFA;
-}
-
-.wsl-context-menu-divider {
-  height: 1px;
-  background: #F1F5F9;
-  margin: 4px 0;
 }
 
 /* ─── 3. Lưới bảng lịch làm việc dùng chung ─── */
@@ -512,13 +426,6 @@
     min-width: 0;
   }
 
-  .wsl-branch-badge {
-    width: 100%;
-    height: auto;
-    min-height: 36px;
-    padding: 6px 12px;
-  }
-
   .emp-table.wsl-table {
     min-width: 780px;
   }
@@ -597,11 +504,6 @@
 
   .wsl-col-day-date {
     font-size: 13px;
-  }
-
-  .wsl-context-menu {
-    max-width: calc(100vw - 24px);
-    min-width: 180px;
   }
 }
 

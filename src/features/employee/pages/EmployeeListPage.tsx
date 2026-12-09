@@ -35,7 +35,7 @@ export interface EmployeeNotificationState {
   message: string | React.ReactNode;
   itemCode?: string;
 }
-/** Component trang Danh sách nhân viên, quản lý tìm kiếm, lọc, thêm/sửa/xóa và xuất Excel. */
+/** Component trang Danh sách nhân viên, quản lý tìm kiếm, lọc và thêm/sửa/xóa nhân viên. */
 export const EmployeeListPage: React.FC = () => {
   const navigate = useNavigate();
 

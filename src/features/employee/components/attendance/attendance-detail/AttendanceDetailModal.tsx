@@ -1515,7 +1515,7 @@ const OwnerAttendanceDetailContent: React.FC<OwnerAttendanceDetailContentProps> 
           )}
         </div>
 
-        {/* Footer gồm nút Hủy chấm công + Đổi ca làm việc (trái) và Bỏ qua / Lưu (phải) */}
+        {/* Footer gồm nút Hủy chấm công (trái) và Bỏ qua / Lưu (phải) */}
         <div className="emp-modal-footer adm-footer adm-footer--owner">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <button

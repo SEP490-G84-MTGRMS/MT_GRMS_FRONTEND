@@ -58,24 +58,6 @@
   line-height: 1;
 }
 
-.psl-branch-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 36px;
-  padding: 0 14px;
-  border-radius: 8px;
-  background: #F0FDFA;
-  border: 1px solid #99F6E4;
-  color: #0F766E;
-  font-size: 13px;
-  font-weight: 500;
-}
-
-.psl-branch-name {
-  font-weight: 600;
-}
-
 .emp-date-navigator-label.psl-date-label {
   cursor: pointer;
 }
@@ -134,14 +116,7 @@
   border-color: #5EEAD4;
 }
 
-/* ─── Nút chi trả hàng loạt & dropdown thao tác mở rộng ─── */
-.emp-btn.emp-btn-primary.psl-batch-pay-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  background: #0F766E;
-}
-
+/* ─── Dropdown thao tác mở rộng ─── */
 .psl-dropdown-wrapper {
   position: relative;
 }
@@ -250,16 +225,7 @@
   min-width: 880px;
 }
 
-.psl-checkbox {
-  accent-color: #0F766E;
-}
-
 /* ─── Độ rộng & căn lề cột tiêu đề bảng ─── */
-.emp-table.psl-table th.psl-col-checkbox {
-  width: 44px;
-  text-align: center;
-}
-
 .emp-table.psl-table th.psl-col-code {
   width: 150px;
   white-space: nowrap;
@@ -346,15 +312,6 @@
 /* ─── Các dòng dữ liệu phiếu lương ─── */
 .emp-table.psl-table tbody tr.psl-row {
   cursor: pointer;
-}
-
-.emp-table.psl-table tbody tr.psl-row--selected {
-  background: #F0FDFA;
-}
-
-.emp-table.psl-table td.psl-cell-checkbox {
-  text-align: center;
-  width: 44px;
 }
 
 .emp-table.psl-table td.psl-cell-code {
@@ -501,13 +458,6 @@
     min-width: 0;
   }
 
-  .psl-branch-badge {
-    width: 100%;
-    height: auto;
-    min-height: 36px;
-    padding: 6px 12px;
-  }
-
   .psl-error-banner {
     flex-wrap: wrap;
     gap: 8px;
@@ -539,8 +489,7 @@
     align-items: stretch;
   }
 
-  .emp-btn.psl-btn-inline,
-  .emp-btn.emp-btn-primary.psl-batch-pay-btn {
+  .emp-btn.psl-btn-inline {
     width: 100%;
     min-width: 0;
     justify-content: center;

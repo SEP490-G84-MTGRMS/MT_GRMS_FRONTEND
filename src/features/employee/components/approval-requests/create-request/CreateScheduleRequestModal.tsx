@@ -74,7 +74,7 @@ function getCurrentHHmm(): string {
  * Hỗ trợ:
  * - Chọn ca làm việc (từ ca truyền sẵn hoặc tự động tải danh sách ca cá nhân trong 3 tuần gần nhất);
  * - Chọn loại phiếu yêu cầu kèm kiểm tra ma trận xung đột với trạng thái ca & đơn hiện có;
- * - Nhập thông tin đặc thù theo từng loại đơn (Nghỉ phép, Đổi ca, Check-in, Check-out, OT);
+ * - Nhập thông tin đặc thù theo từng loại đơn (Check-in, Check-out, OT);
  * - Đính kèm, xem trước và xóa tối đa 8 ảnh minh chứng;
  * - Gửi API tạo mới hoặc cập nhật phiếu và hiển thị thông báo thành công.
  */
@@ -781,7 +781,7 @@ export const CreateScheduleRequestModal: React.FC<CreateScheduleRequestModalProp
               {uploadingImage ? (
                 <div className="csr-uploading-box">
                   <Loader2 size={16} className="emp-spin-icon" />
-                  <span>Đang tải ảnh lên Cloudinary...</span>
+                  <span>Đang tải ảnh lên...</span>
                 </div>
               ) : evidenceImageUrls.length > 0 ? (
                 <div className="csr-thumb-list">

@@ -56,25 +56,7 @@
   justify-content: center;
 }
 
-/* ─── 3. Huy hiệu chi nhánh, bộ lọc trạng thái & nút đặt lại ─── */
-.elv-branch-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 40px;
-  padding: 0 14px;
-  border-radius: 8px;
-  background: #F0FDFA;
-  border: 1px solid #99F6E4;
-  color: #0F766E;
-  font-size: 13px;
-  font-weight: 500;
-}
-
-.elv-branch-name {
-  font-weight: 600;
-}
-
+/* ─── 3. Bộ lọc trạng thái & nút đặt lại ─── */
 .elv-status-filter {
   min-width: 170px;
 }
@@ -154,10 +136,6 @@
   display: flex;
   align-items: center;
   gap: 8px;
-}
-
-.elv-action-menu-item--divided {
-  border-top: 1px solid #F1F5F9;
 }
 
 /* ─── 5. Bảng danh sách nhân viên & phân bổ độ rộng cột ─── */
@@ -314,14 +292,6 @@
     min-width: 0;
   }
 
-  .elv-branch-badge {
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    flex: 1 1 auto;
-  }
-
   .elv-status-filter {
     flex: 1 1 160px;
     min-width: 0;
@@ -361,14 +331,9 @@
     align-items: stretch;
   }
 
-  .elv-branch-badge,
   .elv-status-filter,
   .elv-reset-btn {
     width: 100%;
-  }
-
-  .elv-branch-badge {
-    justify-content: flex-start;
   }
 
   .elv-reset-btn {
