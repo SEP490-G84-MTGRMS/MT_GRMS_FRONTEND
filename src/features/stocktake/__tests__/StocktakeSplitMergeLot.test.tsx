@@ -88,19 +88,21 @@ describe('StocktakeFormPage — UI labels, badges, button style & split/merge lo
     vi.spyOn(productApi, 'getProductUnits').mockResolvedValue([]);
   });
 
-  it('hiển thị trạng thái Khởi tạo, ẩn badge thừa và đổi nút Lưu nháp sang màu trung tính', async () => {
+  it('hiển thị trạng thái Khởi tạo, ẩn Chi nhánh kiểm & Lưu nháp, và đồng bộ bo góc nút modal Chọn sản phẩm', async () => {
     renderCreatePage([makeBatch({ qtyCurrent: 60 })]);
 
     await waitFor(() => {
       expect(screen.getByText('20270306')).toBeInTheDocument();
     });
 
-    // Trạng thái khởi tạo khi chưa lưu
+    // Trạng thái khởi tạo khi chưa lưu & bỏ ô Chi nhánh kiểm (lấy tự động theo Topbar)
     expect(screen.getByText('Khởi tạo')).toBeInTheDocument();
     expect(screen.queryByText('Bản nháp (Lưu tạm)')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Chi nhánh kiểm/i)).not.toBeInTheDocument();
 
-    // Không còn badge "Tự sinh khi lưu"
+    // Không còn badge "Tự sinh khi lưu" và không còn nút "Lưu nháp"
     expect(screen.queryByText('Tự sinh khi lưu')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Lưu nháp/i })).not.toBeInTheDocument();
 
     // Header bảng không còn badge "X mặt hàng" và "X lệch"
     const tableHeading = screen.getByRole('heading', {
@@ -111,28 +113,41 @@ describe('StocktakeFormPage — UI labels, badges, button style & split/merge lo
     expect(within(headingWrap).queryByText(/\d+\s+lệch/i)).not.toBeInTheDocument();
     expect(headingWrap.querySelectorAll('span')).toHaveLength(0);
 
-    // Nút Lưu nháp màu trung tính (trắng + chữ đậm, không vàng)
-    const draftBtn = screen.getByRole('button', { name: /Lưu nháp/i });
-    expect(draftBtn).toHaveStyle({
-      backgroundColor: '#ffffff',
-      color: '#0f172a',
+    // Nút Chọn sản phẩm trùng màu header (--blue-primary / #0f766e) & các nút trong modal bo góc 8px
+    const pickProductBtn = screen.getByRole('button', { name: /Chọn sản phẩm/i });
+    expect(pickProductBtn.style.backgroundColor).toBe('var(--blue-primary, #0f766e)');
+    fireEvent.click(pickProductBtn);
+
+    const addDialog = await screen.findByRole('dialog');
+    expect(within(addDialog).getByRole('button', { name: /^Hủy$/i })).toHaveStyle({
+      borderRadius: '8px',
+    });
+    expect(within(addDialog).getByRole('button', { name: /Thêm vào phiếu/i })).toHaveStyle({
+      borderRadius: '8px',
     });
   });
 
   it('cho phép tách lô sang HSD mới, cộng dồn nếu trùng HSD anh em, và gộp lô mới xóa dòng tạm', async () => {
-    renderCreatePage([makeBatch({ id: 'bs-1', qtyCurrent: 60 })]);
+    renderCreatePage([makeBatch({ id: 'bs-1', qtyCurrent: 60, costPrice: 20000 })]);
 
     await waitFor(() => {
       expect(screen.getByText('20270306')).toBeInTheDocument();
     });
 
-    // Ban đầu chỉ có 1 lô -> chưa hiện nút Gộp lô
-    expect(screen.getByText('(1 lô)')).toBeInTheDocument();
+    // Dòng nhóm sản phẩm hiển thị Giá vốn từ bảng Product thay cho "(X lô)"
+    expect(screen.getByText('(Giá vốn: 20.000 đ)')).toBeInTheDocument();
+    expect(screen.queryByText('(1 lô)')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Gộp lô/i })).not.toBeInTheDocument();
 
-    // Mở modal tách lô từ dòng 20270306
+    // Mở modal tách lô từ dòng 20270306 -> không còn header tiêu đề, các nút bo vuông 8px
     fireEvent.click(screen.getByTitle('Tách lô sang hạn sử dụng khác'));
     const dialog = screen.getByRole('dialog');
+    expect(within(dialog).queryByRole('heading', { name: /Tách lô kiểm kê/i })).not.toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: /^Hủy$/i })).toHaveStyle({ borderRadius: '8px' });
+    expect(within(dialog).getByRole('button', { name: /Xác nhận tách lô/i })).toHaveStyle({
+      borderRadius: '8px',
+    });
+
     fireEvent.change(within(dialog).getByLabelText(/Hạn sử dụng lô mới/i), {
       target: { value: '2027-06-15' },
     });
@@ -141,8 +156,8 @@ describe('StocktakeFormPage — UI labels, badges, button style & split/merge lo
     });
     fireEvent.click(within(dialog).getByRole('button', { name: /Xác nhận tách lô/i }));
 
-    // Đã tách thành 2 lô (40 và 20), lô mới có nhãn "Mới"
-    expect(screen.getByText('(2 lô)')).toBeInTheDocument();
+    // Đã tách thành 2 lô (40 và 20), lô mới có nhãn "Mới" và xuất hiện nút Gộp lô
+    expect(screen.getByRole('button', { name: /Gộp lô/i })).toBeInTheDocument();
     expect(screen.getByText('20270615')).toBeInTheDocument();
     expect(screen.getByText('Mới')).toBeInTheDocument();
 
@@ -158,16 +173,22 @@ describe('StocktakeFormPage — UI labels, badges, button style & split/merge lo
     });
     fireEvent.click(within(dialog2).getByRole('button', { name: /Tách & cộng dồn/i }));
 
-    expect(screen.getByText('(2 lô)')).toBeInTheDocument();
     const spinInputs = screen.getAllByRole('spinbutton') as HTMLInputElement[];
     expect(spinInputs.map((i) => i.value)).toEqual(['30', '30']);
 
-    // Gộp lô tạm (20270615) ngược lại vào lô gốc (20270306) -> xóa dòng tạm, tổng về 60
+    // Gộp lô tạm (20270615) ngược lại vào lô gốc (20270306) -> không còn header tiêu đề, nút bo vuông 8px
     fireEvent.click(screen.getByRole('button', { name: /Gộp lô/i }));
     const mergeDialog = screen.getByRole('dialog');
+    expect(within(mergeDialog).queryByRole('heading', { name: /Gộp lô kiểm kê/i })).not.toBeInTheDocument();
+    expect(within(mergeDialog).getByRole('button', { name: /^Hủy$/i })).toHaveStyle({
+      borderRadius: '8px',
+    });
+    expect(within(mergeDialog).getByRole('button', { name: /Xác nhận gộp lô/i })).toHaveStyle({
+      borderRadius: '8px',
+    });
     fireEvent.click(within(mergeDialog).getByRole('button', { name: /Xác nhận gộp lô/i }));
 
-    expect(screen.getByText('(1 lô)')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Gộp lô/i })).not.toBeInTheDocument();
     expect(screen.queryByText('20270615')).not.toBeInTheDocument();
     expect((screen.getByRole('spinbutton') as HTMLInputElement).value).toBe('60');
   });
@@ -191,7 +212,7 @@ describe('StocktakeFormPage — UI labels, badges, button style & split/merge lo
     ]);
 
     await waitFor(() => {
-      expect(screen.getByText('(2 lô)')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Gộp lô/i })).toBeInTheDocument();
     });
 
     fireEvent.click(screen.getByRole('button', { name: /Gộp lô/i }));
@@ -199,13 +220,50 @@ describe('StocktakeFormPage — UI labels, badges, button style & split/merge lo
     fireEvent.click(within(mergeDialog).getByRole('button', { name: /Xác nhận gộp lô/i }));
 
     // Cả 2 dòng vẫn giữ để backend cân bằng tồn kho bs-2 về 0
-    expect(screen.getByText('(2 lô)')).toBeInTheDocument();
     const spinInputs = screen.getAllByRole('spinbutton') as HTMLInputElement[];
     expect(spinInputs.map((i) => i.value)).toEqual(['60', '0']);
     expect(screen.getByDisplayValue('Đã gộp sang lô 20270306')).toBeInTheDocument();
     expect(
       screen.getByText(/1 lô kho nguồn đưa về 0 để cân bằng khi hoàn tất/i)
     ).toBeInTheDocument();
+  });
+
+  it('modal Tách lô: chặn nhập chữ & tự giới hạn số lượng tách tối đa, đồng thời mở bảng chọn ngày có select Tháng/Năm', async () => {
+    renderCreatePage([makeBatch({ id: 'bs-1', qtyCurrent: 8, unit: 'Hộp', stockUnit: 'Hộp' })]);
+
+    await waitFor(() => {
+      expect(screen.getByText('20270306')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByTitle('Tách lô sang hạn sử dụng khác'));
+    const dialog = screen.getByRole('dialog');
+
+    // 1. Ô Số lượng tách chặn chữ và tự clamp về tối đa 8
+    const qtyInput = within(dialog).getByLabelText(/Số lượng tách/i) as HTMLInputElement;
+    fireEvent.change(qtyInput, { target: { value: 'abc-eE+' } });
+    expect(qtyInput.value).toBe('');
+
+    fireEvent.change(qtyInput, { target: { value: '99' } });
+    expect(qtyInput.value).toBe('8');
+
+    fireEvent.change(qtyInput, { target: { value: 'abc12.5' } });
+    expect(qtyInput.value).toBe('8');
+
+    fireEvent.change(qtyInput, { target: { value: '3' } });
+    expect(qtyInput.value).toBe('3');
+
+    // 2. Ô Hạn sử dụng lô mới mở bảng lịch có Select Tháng & Select Năm
+    const expiryInput = within(dialog).getByLabelText(/Hạn sử dụng lô mới/i) as HTMLInputElement;
+    fireEvent.click(expiryInput);
+
+    const monthSelect = within(dialog).getByLabelText('Chọn tháng hạn sử dụng');
+    const yearSelect = within(dialog).getByLabelText('Chọn năm hạn sử dụng');
+    fireEvent.change(monthSelect, { target: { value: '7' } }); // Tháng 8 (0-indexed = 7)
+    fireEvent.change(yearSelect, { target: { value: '2028' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: '15' }));
+
+    expect(expiryInput.value).toBe('15/08/2028');
+    expect(within(dialog).getByText('Mã: 20280815')).toBeInTheDocument();
   });
 });
 
@@ -294,6 +352,9 @@ describe('InventoryListPage, StocktakeListPage & StocktakeDetailPage UI updates'
     });
 
     expect(screen.queryByRole('columnheader', { name: /Chi nhánh/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: /Loại phiếu/i })).toBeInTheDocument();
+    expect(screen.getByText('Kiểm kê & Cân bằng kho')).toBeInTheDocument();
+    expect(screen.getByLabelText('Loại phiếu kiểm kê')).toBeInTheDocument();
     expect(container.querySelector('.so-list-table-card--fit')).toBeInTheDocument();
     expect(container.querySelector('.so-list-table-card--dense')).not.toBeInTheDocument();
   });
@@ -348,6 +409,9 @@ describe('InventoryListPage, StocktakeListPage & StocktakeDetailPage UI updates'
     await waitFor(() => {
       expect(screen.getByText('KK-20261207-001')).toBeInTheDocument();
     });
+
+    expect(screen.getByText(/Loại kiểm kê:/i)).toBeInTheDocument();
+    expect(screen.getByText('Kiểm kê & Cân bằng kho')).toBeInTheDocument();
 
     // Bỏ badge trạng thái ở header, thẻ Thông tin Chi nhánh và thanh tóm tắt trên bảng
     expect(screen.queryByText('Đã cân bằng kho')).not.toBeInTheDocument();

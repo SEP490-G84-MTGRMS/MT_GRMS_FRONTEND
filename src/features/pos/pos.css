@@ -591,7 +591,8 @@
   border-radius: 6px;
   padding: 14px 12px;
   box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08);
-  font-family: var(--font-mono, 'JetBrains Mono', Consolas, 'Courier New', monospace);
+  font-family: var(--font-sans, 'Be Vietnam Pro', 'Segoe UI', Arial, sans-serif);
+  font-variant-numeric: tabular-nums;
   font-size: 11.5px;
   line-height: 1.4;
 }
@@ -746,7 +747,8 @@
    ========================================================================== */
 @media print {
   .pos-receipt-paper {
-    font-family: 'Consolas', 'Courier New', monospace !important;
+    font-family: var(--font-sans, 'Be Vietnam Pro', 'Segoe UI', Arial, sans-serif) !important;
+    font-variant-numeric: tabular-nums;
     font-size: 7.5pt !important;
     line-height: 1.28 !important;
   }
@@ -3131,7 +3133,7 @@
 
 .pos-kv-qr-box {
   display: flex;
-  align-items: center;
+  flex-direction: column;
   gap: 8px;
   padding: 10px 12px;
   border-radius: 8px;
@@ -3139,6 +3141,59 @@
   border: 1px solid #e2e8f0;
   font-size: 12.5px;
   color: #334155;
+}
+
+.pos-kv-qr-hint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pos-kv-bank-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+}
+
+.pos-kv-bank-picker--split {
+  padding: 6px 8px;
+  border-radius: 6px;
+  background-color: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.pos-kv-bank-picker-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #475569;
+}
+
+.pos-kv-bank-select {
+  width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid #cbd5e1;
+  background-color: #ffffff;
+  color: #0f172a;
+  font-size: 12.5px;
+  font-weight: 500;
+  outline: none;
+  cursor: pointer;
+}
+
+.pos-kv-bank-select:focus {
+  border-color: #0f766e;
+}
+
+.pos-kv-bank-empty {
+  font-size: 12px;
+  color: #b91c1c;
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 6px;
+  padding: 6px 8px;
 }
 
 /* Customer Debt Ledger (Flat, neutral POS accounting look) */
@@ -4884,30 +4939,6 @@
   border-color: #ef4444;
   background-color: #fef2f2;
   color: #b91c1c;
-}
-
-.pos-quick-stock-field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.pos-quick-stock-field > label {
-  font-size: 13px;
-  font-weight: 600;
-  color: #1e293b;
-}
-
-.pos-quick-stock-input {
-  width: 100%;
-  height: 36px;
-  padding: 6px 10px;
-  border: 1px solid #cbd5e1;
-  border-radius: 6px;
-  font-size: 13px;
-  color: #0f172a;
-  background-color: #ffffff;
-  box-sizing: border-box;
 }
 
 .pos-kv-expiry-icon {

@@ -52,6 +52,7 @@ export interface ShiftDetailResponse {
   branchId: string;
   branchName?: string | null;
   tillId: string;
+  tillName?: string | null;
   shiftCode: string;
   shiftName: string;
   cashierUserId: string;
@@ -68,6 +69,8 @@ export interface ShiftDetailResponse {
   totalBankRevenue: number;
   totalOrdersCount: number;
   expectedCash: number;
+  totalCashRefunds?: number;
+  returnOrdersCount?: number;
   actualCashCounted?: number | null;
   discrepancy?: number | null;
   retainedFloatAmount: number;
@@ -98,6 +101,11 @@ export interface CashMovementRequest {
 export interface ConfirmHandoverRequest {
   status: 2 | 3; // 2 = CONFIRMED, 3 = DISPUTED
   disputeReason?: string | null;
+  verifiedActualCashCounted?: number | null;
+  verifiedRetainedFloatAmount?: number | null;
+  verifiedDroppedToSafeAmount?: number | null;
+  resolutionNote?: string | null;
+  acknowledgeOpeningDiscrepancy?: boolean;
 }
 
 export interface CashMovementSettingsDto {

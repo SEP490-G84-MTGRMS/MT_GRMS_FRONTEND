@@ -188,20 +188,6 @@ export const AdminSidebar: FC<AdminSidebarProps> = ({
           <Activity size={19} />
           <span className="admin-nav-label">Nhật ký & Tác vụ</span>
         </NavLink>
-
-        {/* <div className="admin-nav-section-title" style={{ marginTop: 14 }}>
-          Cửa hàng & Tiện ích
-        </div>
-
-        <Link
-          to="/store-owner/dashboard"
-          title="Xem góc nhìn Chủ tiệm Tạp hóa"
-          className="admin-nav-item"
-          style={{ textDecoration: "none" }}
-        >
-          <ExternalLink size={18} />
-          <span className="admin-nav-label">Vào Tiệm Tạp Hóa</span>
-        </Link> */}
       </nav>
 
       {/* Footer: User Account (Interactive Clickable) & Actions */}

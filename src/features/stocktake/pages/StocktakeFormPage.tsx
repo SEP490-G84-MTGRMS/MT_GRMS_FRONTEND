@@ -1,18 +1,16 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import type { FC } from 'react';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import { ArrowLeft, ClipboardCheck, Loader2 } from 'lucide-react';
 import { useAuthStore } from '../../../stores/useAuthStore';
+import { useBranchScope } from '../../../hooks/useBranchScope';
 import { AdminToast, type ToastState } from '../../admin/components';
 import { branchApi } from '../../purchase-order/api/branchApi';
 import type { BatchItem } from '../../batch/types/batch.types';
 import { stocktakeApi } from '../api/stocktakeApi';
 import type { UpsertStocktakeLineInput } from '../types/stocktake.types';
 import { StocktakeAddProductModal } from '../components/StocktakeAddProductModal';
-import {
-  StocktakeFormHeaderCard,
-  type StocktakeBranchOption,
-} from '../components/form/StocktakeFormHeaderCard';
+import { StocktakeFormHeaderCard } from '../components/form/StocktakeFormHeaderCard';
 import {
   StocktakeProductEntryTable,
   type StocktakeCountPatch,
@@ -94,9 +92,6 @@ const mapBatchToLine = (
   };
 };
 
-const formatBranchLabel = (code?: string | null, name?: string | null) =>
-  `${code || ''} — ${name || ''}`.replace(/^ — /, '').replace(/ — $/, '').trim();
-
 const toLocalDateTimeValue = (isoOrDate?: string | Date | null): string => {
   const d = isoOrDate ? new Date(isoOrDate) : new Date();
   const safe = Number.isNaN(d.getTime()) ? new Date() : d;
@@ -116,20 +111,22 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
   const user = useAuthStore((s) => s.user);
   const userRole = user?.role;
   const userBranchId = user?.branchId || '';
+  const { scopedBranchId } = useBranchScope(defaultRole);
   const isStoreOwner =
     defaultRole === 'store_owner' ||
     userRole === 'STORE_OWNER' ||
     userRole === 'ADMIN';
-  const canPickBranch = isStoreOwner && !isEditMode;
   const basePath = defaultRole === 'employee' ? '/employee/stocktakes' : '/store-owner/stocktakes';
 
-  const [branches, setBranches] = useState<StocktakeBranchOption[]>([]);
-  const [branchId, setBranchId] = useState<string>(userBranchId || locState?.branchId || '');
+  const [branchId, setBranchId] = useState<string>(
+    scopedBranchId || userBranchId || locState?.branchId || ''
+  );
   const [stocktakeCode, setStocktakeCode] = useState<string>('');
   const [createdByName, setCreatedByName] = useState<string>(
     user?.fullName || (isStoreOwner ? 'Chủ cửa hàng' : 'Nhân viên')
   );
   const [stocktakeTime, setStocktakeTime] = useState<string>(() => toLocalDateTimeValue());
+  const [reasonType, setReasonType] = useState<string>('PERIODIC');
   const [status, setStatus] = useState<string>('DRAFT');
   const [note, setNote] = useState<string>('');
   const [lines, setLines] = useState<UpsertStocktakeLineInput[]>([]);
@@ -291,6 +288,21 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
     );
   }, []);
 
+  const prevScopedBranchRef = useRef<string>(scopedBranchId);
+  useEffect(() => {
+    if (isEditMode || !scopedBranchId) return;
+    const prev = prevScopedBranchRef.current;
+    prevScopedBranchRef.current = scopedBranchId;
+    if (scopedBranchId !== branchId) {
+      setBranchId(scopedBranchId);
+      if (prev && prev !== scopedBranchId) {
+        setLines([]);
+        setStaleStockMap({});
+        setSearchKeyword('');
+      }
+    }
+  }, [isEditMode, scopedBranchId, branchId]);
+
   useEffect(() => {
     if (isEditMode) return;
     let mounted = true;
@@ -298,15 +310,11 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
       .getBranches({ status: 'active', pageIndex: 1, pageSize: 100 })
       .then((res) => {
         if (!mounted) return;
-        const list = (res.items || []).map((b) => ({
-          id: b.id,
-          label: formatBranchLabel(b.code, b.name) || b.name,
-        }));
-        setBranches(list);
+        const list = res.items || [];
 
-        const preferred = userBranchId || locState?.branchId || '';
+        const preferred = scopedBranchId || userBranchId || locState?.branchId || '';
         const preferredOk = preferred && list.some((b) => b.id === preferred) ? preferred : '';
-        const resolved = preferredOk || (isStoreOwner ? list[0]?.id || '' : '');
+        const resolved = preferredOk || preferred || (isStoreOwner ? list[0]?.id || '' : '');
 
         if (!resolved) {
           showToast(
@@ -340,18 +348,23 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
     stocktakeApi
       .getById(id)
       .then((detail) => {
+        if (detail.reasonType === 'CUSTOMER_RETURN') {
+          navigate(`${basePath}/${detail.id}`, {
+            replace: true,
+            state: {
+              toastMessage: 'Phiếu kiểm kê hàng lỗi đổi/trả không hỗ trợ chỉnh sửa số liệu thủ công.',
+              toastType: 'warning',
+            },
+          });
+          return;
+        }
         setBranchId(detail.branchId);
-        setBranches((prev) => {
-          if (prev.some((b) => b.id === detail.branchId)) return prev;
-          const label =
-            formatBranchLabel(detail.branchCode, detail.branchName) || detail.branchName;
-          return [...prev, { id: detail.branchId, label }];
-        });
         setStocktakeCode(detail.code || '');
         setCreatedByName(
           detail.createdByName || user?.fullName || (isStoreOwner ? 'Chủ cửa hàng' : 'Nhân viên')
         );
         setStocktakeTime(toLocalDateTimeValue(detail.createdAt));
+        setReasonType((detail.reasonType || 'PERIODIC').toUpperCase());
         setStatus(detail.status);
         setNote(detail.note || '');
         setLines(
@@ -435,11 +448,11 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
       prev.map((line, i) =>
         i === idx
           ? {
-              ...line,
-              unit: unitName,
-              countUnit: unitName,
-              countToStockRate: toStockRate > 0 ? toStockRate : 1,
-            }
+            ...line,
+            unit: unitName,
+            countUnit: unitName,
+            countToStockRate: toStockRate > 0 ? toStockRate : 1,
+          }
           : line
       )
     );
@@ -568,10 +581,10 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
       prev.map((l, i) =>
         i === idx
           ? {
-              ...l,
-              expiryDate: nextDate || null,
-              batchCode: /^\d{4}-\d{2}-\d{2}$/.test(nextDate) ? nextDate.replace(/-/g, '') : null,
-            }
+            ...l,
+            expiryDate: nextDate || null,
+            batchCode: /^\d{4}-\d{2}-\d{2}$/.test(nextDate) ? nextDate.replace(/-/g, '') : null,
+          }
           : l
       )
     );
@@ -688,14 +701,6 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
     );
   };
 
-  const handleBranchChange = (nextBranchId: string) => {
-    if (nextBranchId === branchId) return;
-    setBranchId(nextBranchId);
-    setLines([]);
-    setStaleStockMap({});
-    setSearchKeyword('');
-  };
-
   const handleSave = async (completeImmediately: boolean) => {
     if (!branchId) {
       showToast(
@@ -739,7 +744,7 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
     try {
       const payload = {
         branchId,
-        reasonType: 'PERIODIC',
+        reasonType: reasonType || 'PERIODIC',
         note: note.trim() || null,
         completeImmediately,
         createdByName: createdByName || user?.fullName || null,
@@ -829,8 +834,8 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
         siblingLines={
           splitSourceIndex !== null && lines[splitSourceIndex]
             ? lines
-                .map((line, index) => ({ index, line }))
-                .filter((x) => x.line.productId === lines[splitSourceIndex].productId)
+              .map((line, index) => ({ index, line }))
+              .filter((x) => x.line.productId === lines[splitSourceIndex].productId)
             : []
         }
         onClose={() => setSplitSourceIndex(null)}
@@ -846,8 +851,8 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
         groupLines={
           mergeProductId
             ? lines
-                .map((line, index) => ({ index, line }))
-                .filter((x) => x.line.productId === mergeProductId)
+              .map((line, index) => ({ index, line }))
+              .filter((x) => x.line.productId === mergeProductId)
             : []
         }
         onClose={() => setMergeProductId(null)}
@@ -964,20 +969,19 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
         >
           <StocktakeFormHeaderCard
             stocktakeCode={stocktakeCode}
-            branchId={branchId}
-            branches={branches}
             createdBy={createdByName}
             stocktakeTime={stocktakeTime}
+            reasonType={reasonType}
             statusLabel={!isEditMode ? 'Khởi tạo' : STATUS_LABELS[status] || status}
-            canPickBranch={canPickBranch}
             disabled={isSaving}
+            reasonDisabled={isEditMode && status !== 'DRAFT'}
             totalLines={lines.length}
             discrepancyLines={discrepancyLinesCount}
             totalSystemQty={totalSystemQty}
             totalActualQty={totalActualQty}
             totalVarianceQty={totalVarianceQty}
-            onBranchChange={handleBranchChange}
             onStocktakeTimeChange={setStocktakeTime}
+            onReasonTypeChange={setReasonType}
           />
 
           <StocktakeFormFooter
@@ -988,7 +992,6 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
             totalVarianceValue={totalVarianceValue}
             onNotesChange={setNote}
             onCancel={() => navigate(basePath)}
-            onSaveDraft={() => void handleSave(false)}
             onComplete={() => void handleSave(true)}
           />
         </aside>

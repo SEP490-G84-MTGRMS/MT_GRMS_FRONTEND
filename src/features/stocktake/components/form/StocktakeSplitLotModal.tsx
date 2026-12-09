@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { FC, FormEvent } from 'react';
-import { AlertCircle, Info, Split, X } from 'lucide-react';
+import type { FC, FormEvent, KeyboardEvent } from 'react';
+import { AlertCircle, Info, Split } from 'lucide-react';
 import type { UpsertStocktakeLineInput } from '../../types/stocktake.types';
 import { formatCountQty, toBaseQty, toCountQty } from '../../utils/stocktakeCountUnit';
 import { formatStocktakeBatchCode } from '../../utils/stocktakeLotExpand';
+import { StocktakeExpiryDatePicker } from './StocktakeExpiryDatePicker';
 
 export interface SplitLotConfirmPayload {
   sourceIndex: number;
@@ -35,6 +36,50 @@ const formatDateVi = (dateKey: string): string => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return '—';
   const [y, m, d] = dateKey.split('-');
   return `${Number(d)}/${Number(m)}/${y}`;
+};
+
+const sanitizeAndClampSplitQty = (raw: string, maxCount: number): string => {
+  const normalized = raw.replace(/,/g, '.').replace(/[^0-9.]/g, '');
+  if (normalized === '') return '';
+  const parts = normalized.split('.');
+  let cleaned =
+    parts.length > 2 ? `${parts[0]}.${parts.slice(1).join('')}` : normalized;
+  if (parts.length >= 2) {
+    const [intPart, ...rest] = cleaned.split('.');
+    cleaned = `${intPart}.${rest.join('').slice(0, 3)}`;
+  }
+  cleaned = cleaned.replace(/^0+(?=\d)/, '');
+  if (cleaned === '.') return '0.';
+
+  const num = Number(cleaned);
+  if (Number.isFinite(num) && maxCount >= 0) {
+    if (num > maxCount || (num === maxCount && cleaned.endsWith('.'))) {
+      return formatCountQty(maxCount);
+    }
+  }
+  return cleaned;
+};
+
+const handleSplitQtyKeyDown = (
+  e: KeyboardEvent<HTMLInputElement>,
+  currentValue: string
+) => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const allowedKeys = [
+    'Backspace',
+    'Delete',
+    'Tab',
+    'Escape',
+    'Enter',
+    'ArrowLeft',
+    'ArrowRight',
+    'Home',
+    'End',
+  ];
+  if (allowedKeys.includes(e.key)) return;
+  if (/^[0-9]$/.test(e.key)) return;
+  if ((e.key === '.' || e.key === ',') && !currentValue.includes('.')) return;
+  e.preventDefault();
 };
 
 export const StocktakeSplitLotModal: FC<StocktakeSplitLotModalProps> = ({
@@ -122,7 +167,7 @@ export const StocktakeSplitLotModal: FC<StocktakeSplitLotModalProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      aria-labelledby="stocktake-split-lot-title"
+      aria-label="Tách lô kiểm kê"
       onClick={onClose}
       style={{
         position: 'fixed',
@@ -142,80 +187,12 @@ export const StocktakeSplitLotModal: FC<StocktakeSplitLotModalProps> = ({
           width: '100%',
           maxWidth: 460,
           backgroundColor: '#ffffff',
-          borderRadius: 24,
+          borderRadius: 12,
           border: '1px solid #e5edf8',
           boxShadow: '0 20px 50px rgba(0, 30, 90, 0.18)',
           overflow: 'hidden',
         }}
       >
-        <div
-          style={{
-            padding: '18px 22px',
-            borderBottom: '1px solid #edf2f9',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 12,
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-            <div
-              style={{
-                width: 36,
-                height: 36,
-                borderRadius: 9999,
-                backgroundColor: '#f1f5f9',
-                color: '#334155',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
-              }}
-            >
-              <Split size={18} strokeWidth={1.9} />
-            </div>
-            <div style={{ minWidth: 0 }}>
-              <h3
-                id="stocktake-split-lot-title"
-                style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0f172a' }}
-              >
-                Tách lô kiểm kê
-              </h3>
-              <div
-                style={{
-                  fontSize: 12,
-                  color: '#64748b',
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                }}
-              >
-                {sourceLine.sku} · {sourceLine.productName}
-              </div>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Đóng"
-            style={{
-              width: 32,
-              height: 32,
-              borderRadius: 9999,
-              border: '1px solid #e2e8f0',
-              backgroundColor: '#ffffff',
-              color: '#475569',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              cursor: 'pointer',
-              flexShrink: 0,
-            }}
-          >
-            <X size={16} />
-          </button>
-        </div>
-
         <div style={{ padding: '18px 22px', display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div
             style={{
@@ -272,31 +249,19 @@ export const StocktakeSplitLotModal: FC<StocktakeSplitLotModalProps> = ({
               Hạn sử dụng lô mới <span style={{ color: '#ff3b30' }}>*</span>
             </label>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <input
+              <StocktakeExpiryDatePicker
                 id="split-lot-expiry"
-                type="date"
                 value={expiryDate}
-                onChange={(e) => {
-                  setExpiryDate(e.target.value);
+                onChange={(nextIso) => {
+                  setExpiryDate(nextIso);
                   setError('');
-                }}
-                style={{
-                  flex: 1,
-                  height: 38,
-                  padding: '0 12px',
-                  borderRadius: 10,
-                  border: '1px solid #cbd5e1',
-                  fontSize: 13,
-                  color: '#0f172a',
-                  outline: 'none',
-                  boxSizing: 'border-box',
                 }}
               />
               <span
                 style={{
                   padding: '0 12px',
                   height: 38,
-                  borderRadius: 10,
+                  borderRadius: 8,
                   backgroundColor: '#f1f5f9',
                   border: '1px solid #e2e8f0',
                   display: 'inline-flex',
@@ -346,13 +311,13 @@ export const StocktakeSplitLotModal: FC<StocktakeSplitLotModalProps> = ({
             </label>
             <input
               id="split-lot-qty"
-              type="number"
-              min={0}
-              max={sourceActualCount}
-              step="any"
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
               value={splitQtyInput}
+              onKeyDown={(e) => handleSplitQtyKeyDown(e, splitQtyInput)}
               onChange={(e) => {
-                setSplitQtyInput(e.target.value);
+                setSplitQtyInput(sanitizeAndClampSplitQty(e.target.value, sourceActualCount));
                 setError('');
               }}
               placeholder={`Tối đa ${formatCountQty(sourceActualCount)} ${countUnitLabel}`}
@@ -360,7 +325,7 @@ export const StocktakeSplitLotModal: FC<StocktakeSplitLotModalProps> = ({
                 width: '100%',
                 height: 38,
                 padding: '0 12px',
-                borderRadius: 10,
+                borderRadius: 8,
                 border: '1px solid #cbd5e1',
                 fontFamily: "'JetBrains Mono', Consolas, monospace",
                 fontVariantNumeric: 'tabular-nums',
@@ -456,7 +421,7 @@ export const StocktakeSplitLotModal: FC<StocktakeSplitLotModalProps> = ({
             style={{
               height: 38,
               padding: '0 18px',
-              borderRadius: 9999,
+              borderRadius: 8,
               border: '1px solid #cbd5e1',
               backgroundColor: '#ffffff',
               color: '#334155',
@@ -472,7 +437,7 @@ export const StocktakeSplitLotModal: FC<StocktakeSplitLotModalProps> = ({
             style={{
               height: 38,
               padding: '0 20px',
-              borderRadius: 9999,
+              borderRadius: 8,
               border: 'none',
               backgroundColor: '#0066ff',
               color: '#ffffff',

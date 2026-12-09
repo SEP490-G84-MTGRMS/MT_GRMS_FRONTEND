@@ -3,12 +3,9 @@ import { useEffect, useState, type FC } from 'react';
 import {
   KeyRound,
   ShieldCheck,
-  Laptop,
-  Smartphone,
-  Trash2,
   CheckCircle2,
 } from 'lucide-react';
-import type { UserProfile, UserSessionItem } from '../storeData';
+import type { UserProfile } from '../storeData';
 import { EditProfileModal } from './EditProfileModal';
 import { ChangePasswordModal } from './ChangePasswordModal';
 import { authService } from '../../../features/auth/authService';
@@ -17,16 +14,12 @@ import { TwoFactorVerificationModal } from './TwoFactorVerificationModal';
 
 interface AccountProfileTabProps {
   userProfile: UserProfile;
-  sessions: UserSessionItem[];
   onUpdateProfile: (updated: Partial<UserProfile>) => Promise<void> | void;
-  onTerminateSession: (sessionId: string) => void;
 }
 
 export const AccountProfileTab: FC<AccountProfileTabProps> = ({
   userProfile,
-  sessions,
   onUpdateProfile,
-  onTerminateSession,
 }) => {
   const [showEditModal, setShowEditModal] = useState(false);
   const [showPasswordModal, setShowPasswordModal] = useState(false);
@@ -321,122 +314,6 @@ export const AccountProfileTab: FC<AccountProfileTabProps> = ({
               }}
             />
           </button>
-        </div>
-      </div>
-
-      {/* Card 3: Các thiết bị đã đăng nhập */}
-      <div className="profile-card">
-        <div className="profile-card-header">
-          <div className="profile-card-title">Các thiết bị đã đăng nhập</div>
-        </div>
-
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          {sessions.map((session) => (
-            <div
-              key={session.id}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                padding: '12px 16px',
-                borderRadius: 14,
-                backgroundColor: '#F8FAFC',
-                border: '1px solid #EDF2F9',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-                <div
-                  style={{
-                    width: 36,
-                    height: 36,
-                    borderRadius: 10,
-                    backgroundColor: '#FFFFFF',
-                    border: '1px solid #E2E8F0',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
-                  {session.deviceName.toLowerCase().includes('phone') ? (
-                    <Smartphone size={18} color="#475569" />
-                  ) : (
-                    <Laptop size={18} color="#475569" />
-                  )}
-                </div>
-
-                <div>
-                  <div
-                    style={{
-                      fontSize: 14,
-                      fontWeight: 700,
-                      color: '#0F172A',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 8,
-                    }}
-                  >
-                    <span>{session.deviceName}</span>
-                    <span style={{ color: '#94A3B8' }}>·</span>
-                    <span
-                      style={{
-                        fontSize: 12,
-                        color: session.status === 'unverified' ? '#DC2626' : '#64748B',
-                        fontWeight: 600,
-                      }}
-                    >
-                      {session.status === 'unverified' ? 'Chưa kiểm tra' : 'Đã xác thực'}
-                    </span>
-                  </div>
-
-                  <div
-                    style={{
-                      fontSize: 12,
-                      color: '#64748B',
-                      marginTop: 2,
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 6,
-                    }}
-                  >
-                    <span>{session.browser}</span>
-                    <span>·</span>
-                    <span>{session.lastActive}</span>
-                    <span>·</span>
-                    <span style={{ color: '#008738', fontWeight: 600 }}>
-                      {session.isCurrent ? 'Đang hoạt động (Hiện tại)' : 'Đã đăng nhập'}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                {!session.isCurrent && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onTerminateSession(session.id);
-                      showToast(`Đã đăng xuất ${session.deviceName}`);
-                    }}
-                    style={{
-                      width: 32,
-                      height: 32,
-                      borderRadius: '50%',
-                      border: '1px solid #CBD5E1',
-                      backgroundColor: '#FFFFFF',
-                      color: '#DC2626',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      cursor: 'pointer',
-                    }}
-                    title="Đăng xuất thiết bị này"
-                  >
-                    <Trash2 size={15} />
-                  </button>
-                )}
-              </div>
-            </div>
-          ))}
         </div>
       </div>
 

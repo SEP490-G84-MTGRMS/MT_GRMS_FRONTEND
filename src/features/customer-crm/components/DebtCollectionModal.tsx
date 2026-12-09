@@ -1,7 +1,6 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import type { FC, FormEvent } from 'react';
-import { HubConnectionBuilder, LogLevel, type HubConnection } from '@microsoft/signalr';
-import { X, QrCode, Banknote, AlertTriangle, ShieldCheck, Loader2 } from 'lucide-react';
+import { X, QrCode, Banknote, AlertTriangle } from 'lucide-react';
 import type { CollectDebtInput, CustomerDto } from '../types/customer.types';
 import type { CashAccount } from '../../cashbook/types/cashbook.types';
 import { VietQrDisplayCard } from './VietQrDisplayCard';
@@ -11,41 +10,19 @@ import { SelectDropdown, type SelectDropdownOption } from '../../../components/c
 import { formatMoney } from '../../../utils/formatters';
 import { buildVietQrUrl, normalizeVietQrContent, resolveBankDisplayName } from '../../../utils/vietQrHelper';
 
-/** Sự kiện SignalR khi SePay tự động gạch nợ khách hàng qua mẫu THUNO <CustomerCode>. */
-export interface DebtSepaySettledEvent {
-  customerId: string;
-  customerCode?: string;
-  customerName?: string;
-  appliedAmount: number;
-  overpaidAmount?: number;
-  remainingDebt: number;
-  referenceCode?: string;
-  entryCode?: string;
-}
-
 interface DebtCollectionModalProps {
   isOpen: boolean;
   onClose: () => void;
   customer: CustomerDto | null;
   onConfirm: (data: CollectDebtInput) => Promise<void>;
-  onSepaySettled?: (event: DebtSepaySettledEvent) => void;
   isSubmitting: boolean;
 }
-
-const resolveNotificationHubUrl = (): string => {
-  const apiBase = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim();
-  if (apiBase && /^https?:\/\//i.test(apiBase)) {
-    return `${apiBase.replace(/\/api\/?$/, '')}/hubs/notifications`;
-  }
-  return '/hubs/notifications';
-};
 
 export const DebtCollectionModal: FC<DebtCollectionModalProps> = ({
   isOpen,
   onClose,
   customer,
   onConfirm,
-  onSepaySettled,
   isSubmitting,
 }) => {
   const [amount, setAmount] = useState<number>(0);
@@ -59,9 +36,6 @@ export const DebtCollectionModal: FC<DebtCollectionModalProps> = ({
   const [bankPaymentConfirmed, setBankPaymentConfirmed] = useState(false);
   const [accountLoadFailed, setAccountLoadFailed] = useState(false);
   const [isLoadingAccounts, setIsLoadingAccounts] = useState(false);
-
-  const onSepaySettledRef = useRef(onSepaySettled);
-  onSepaySettledRef.current = onSepaySettled;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -116,9 +90,6 @@ export const DebtCollectionModal: FC<DebtCollectionModalProps> = ({
   }, [method, filteredAccounts, selectedAccountId]);
 
   const selectedAccount = filteredAccounts.find((a) => a.id === selectedAccountId);
-  const isSepayAutoBank =
-    method === 'VietQR' &&
-    String(selectedAccount?.sepayConnectionStatus || '').toUpperCase() === 'CONNECTED';
 
   const accountLabel =
     method === 'Cash' ? 'Két sắt chi nhánh nhận tiền:' : 'Tài khoản ngân hàng nhận tiền:';
@@ -140,40 +111,9 @@ export const DebtCollectionModal: FC<DebtCollectionModalProps> = ({
     }
     return filteredAccounts.map((acc) => ({
       value: acc.id,
-      label: `${acc.accountName}${acc.branchName ? ` — ${acc.branchName}` : ''}${
-        String(acc.sepayConnectionStatus || '').toUpperCase() === 'CONNECTED'
-          ? ' (SePay tự động)'
-          : ''
-      }`,
+      label: `${acc.accountName}${acc.branchName ? ` — ${acc.branchName}` : ''}`,
     }));
   }, [isLoadingAccounts, filteredAccounts, method]);
-
-  // Lắng nghe SignalR DebtPaymentReceived khi dùng tài khoản Bank đang bật SePay tự động
-  useEffect(() => {
-    if (!isOpen || !customer?.id || !isSepayAutoBank) return;
-    if (typeof window === 'undefined' || import.meta.env.MODE === 'test') return;
-
-    let disposed = false;
-    const connection: HubConnection = new HubConnectionBuilder()
-      .withUrl(resolveNotificationHubUrl(), { withCredentials: true })
-      .withAutomaticReconnect()
-      .configureLogging(LogLevel.Warning)
-      .build();
-
-    connection.on('DebtPaymentReceived', (payload: DebtSepaySettledEvent) => {
-      if (disposed || !payload || payload.customerId !== customer.id) return;
-      onSepaySettledRef.current?.(payload);
-    });
-
-    connection.start().catch(() => {
-      // Giữ QR hiển thị bình thường nếu mạng tạm gián đoạn; webhook vẫn tự động gạch nợ ở server
-    });
-
-    return () => {
-      disposed = true;
-      void connection.stop();
-    };
-  }, [isOpen, customer?.id, isSepayAutoBank]);
 
   useEffect(() => {
     if (customer) {
@@ -194,11 +134,7 @@ export const DebtCollectionModal: FC<DebtCollectionModalProps> = ({
   const currentDebt = customer.currentDebtAR || 0;
   const isOverpaying = amount > currentDebt;
 
-  // Chuẩn hóa nội dung chuyển khoản: khi bật SePay tự động dùng "{Prefix} THUNO {CustomerCode}" để webhook tự gạch nợ
-  const rawQrContent = isSepayAutoBank && customer.customerCode
-    ? [selectedAccount?.tenantPrefix, 'THUNO', customer.customerCode].filter(Boolean).join(' ')
-    : `THU NO KH ${customer.fullName}`;
-  const qrPaymentContent = normalizeVietQrContent(rawQrContent);
+  const qrPaymentContent = normalizeVietQrContent(`THU NO KH ${customer.fullName}`);
   const qrUrl = !isOverpaying ? buildVietQrUrl({
     bankCode: selectedAccount?.bankCode,
     accountNumber: selectedAccount?.accountNumber,
@@ -207,7 +143,7 @@ export const DebtCollectionModal: FC<DebtCollectionModalProps> = ({
     description: qrPaymentContent,
   }) : null;
 
-  const canSubmit = !isSubmitting && !isSepayAutoBank && amount > 0 && !isOverpaying && Boolean(selectedAccount) &&
+  const canSubmit = !isSubmitting && amount > 0 && !isOverpaying && Boolean(selectedAccount) &&
     (method === 'Cash' || (Boolean(qrUrl) && bankPaymentConfirmed));
 
   const handleCollectFullDebt = () => {
@@ -339,20 +275,18 @@ export const DebtCollectionModal: FC<DebtCollectionModalProps> = ({
               )}
 
               {/* Note */}
-              {!isSepayAutoBank && (
-                <div className="dcm-note-group">
-                  <label htmlFor="debt-collect-note" className="block text-xs font-semibold text-gray-700 mb-1">
-                    Ghi chú phiếu thu:
-                  </label>
-                  <textarea
-                    id="debt-collect-note"
-                    value={note}
-                    onChange={(e) => setNote(e.target.value)}
-                    placeholder="Ghi chú thêm..."
-                    className="dcm-note-textarea"
-                  />
-                </div>
-              )}
+              <div className="dcm-note-group">
+                <label htmlFor="debt-collect-note" className="block text-xs font-semibold text-gray-700 mb-1">
+                  Ghi chú phiếu thu:
+                </label>
+                <textarea
+                  id="debt-collect-note"
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  placeholder="Ghi chú thêm..."
+                  className="dcm-note-textarea"
+                />
+              </div>
             </div>
 
             {/* Right Column (7/12): Payment Method & VietQR Display */}
@@ -420,44 +354,25 @@ export const DebtCollectionModal: FC<DebtCollectionModalProps> = ({
                     </div>
                   )}
 
-                  {isSepayAutoBank ? (
-                    <div
-                      role="status"
-                      className="rounded-xl bg-emerald-50 border border-emerald-200 p-3.5 text-left text-xs text-emerald-900 space-y-1.5"
-                    >
-                      <div className="flex items-center gap-2 font-bold text-emerald-800">
-                        <ShieldCheck size={16} />
-                        <span>Đối soát tự động SePay đang hoạt động</span>
-                        {qrUrl && <Loader2 size={14} className="animate-spin ml-auto text-emerald-600" />}
-                      </div>
-                      <p className="m-0 leading-relaxed">
-                        Khách quét mã QR trên và giữ nguyên nội dung chuyển khoản{' '}
-                        <strong className="font-mono">{qrPaymentContent}</strong>. Hệ thống sẽ tự động gạch nợ và cập nhật Sổ quỹ ngay khi tiền vào tài khoản (không bấm ghi sổ thủ công để tránh trùng giao dịch).
-                      </p>
-                    </div>
-                  ) : (
-                    <>
-                      <label className="flex items-center gap-2 rounded-xl bg-teal-50 p-3 text-left text-sm text-teal-900">
-                        <input
-                          type="checkbox"
-                          checked={bankPaymentConfirmed}
-                          disabled={!qrUrl || isSubmitting}
-                          onChange={(event) => setBankPaymentConfirmed(event.target.checked)}
-                        />
-                        Tôi đã kiểm tra tiền vào tài khoản
-                      </label>
-                      <label className="flex w-full flex-col gap-2 text-left text-xs text-teal-900">
-                        <span className="font-semibold">Mã giao dịch ngân hàng (không bắt buộc)</span>
-                        <input
-                          type="text"
-                          maxLength={100}
-                          value={transactionRef}
-                          onChange={(event) => setTransactionRef(event.target.value)}
-                          className="dcm-text-input font-mono"
-                        />
-                      </label>
-                    </>
-                  )}
+                  <label className="flex items-center gap-2 rounded-xl bg-teal-50 p-3 text-left text-sm text-teal-900">
+                    <input
+                      type="checkbox"
+                      checked={bankPaymentConfirmed}
+                      disabled={!qrUrl || isSubmitting}
+                      onChange={(event) => setBankPaymentConfirmed(event.target.checked)}
+                    />
+                    Tôi đã kiểm tra tiền vào tài khoản
+                  </label>
+                  <label className="flex w-full flex-col gap-2 text-left text-xs text-teal-900">
+                    <span className="font-semibold">Mã giao dịch ngân hàng (không bắt buộc)</span>
+                    <input
+                      type="text"
+                      maxLength={100}
+                      value={transactionRef}
+                      onChange={(event) => setTransactionRef(event.target.value)}
+                      className="dcm-text-input font-mono"
+                    />
+                  </label>
                 </div>
               ) : (
                 /* Cash View */
@@ -488,27 +403,21 @@ export const DebtCollectionModal: FC<DebtCollectionModalProps> = ({
               disabled={isSubmitting}
               className="dcm-cancel-btn"
             >
-              {isSepayAutoBank ? 'Đóng' : 'Hủy bỏ'}
+              Hủy bỏ
             </button>
 
-            {isSepayAutoBank ? (
-              <span className="text-xs font-semibold text-emerald-700">
-                Đang chờ SePay tự động xác nhận...
-              </span>
-            ) : (
-              <button
-                type="submit"
-                disabled={!canSubmit}
-                className="btn-collect-debt text-lg min-w-[200px] shadow-lg"
-                id="btn-confirm-collect-debt"
-              >
-                {isSubmitting ? (
-                  <span>Đang xử lý...</span>
-                ) : (
-                  <span>Thu {amount > 0 ? formatMoney(amount) : ''}</span>
-                )}
-              </button>
-            )}
+            <button
+              type="submit"
+              disabled={!canSubmit}
+              className="btn-collect-debt text-lg min-w-[200px] shadow-lg"
+              id="btn-confirm-collect-debt"
+            >
+              {isSubmitting ? (
+                <span>Đang xử lý...</span>
+              ) : (
+                <span>Thu {amount > 0 ? formatMoney(amount) : ''}</span>
+              )}
+            </button>
           </div>
         </form>
       </div>

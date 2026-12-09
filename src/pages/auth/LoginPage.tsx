@@ -28,10 +28,10 @@ const isAllowedRedirectForUser = (
     return false;
   }
   const isAdminUser = Boolean(user.isAdmin || user.role === "ADMIN");
-  if (target.startsWith("/admin")) {
-    return isAdminUser;
+  if (isAdminUser) {
+    return target.startsWith("/admin");
   }
-  if (isAdminUser && (target.startsWith("/store-owner") || target.startsWith("/employee") || target.startsWith("/pos"))) {
+  if (target.startsWith("/admin")) {
     return false;
   }
   if (user.role === "STAFF" && target.startsWith("/store-owner")) {

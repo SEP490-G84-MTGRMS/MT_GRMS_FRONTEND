@@ -1,5 +1,11 @@
 export type StocktakeStatus = 'DRAFT' | 'COMPLETED';
 
+export type StocktakeReasonType =
+  | 'PERIODIC'
+  | 'INTERNAL_USE'
+  | 'OFF_POS_SALE'
+  | 'CUSTOMER_RETURN';
+
 export interface StocktakeCountUnitOption {
   name: string;
   /** 1 đơn vị này = bao nhiêu đơn vị tồn (base). */
@@ -53,6 +59,7 @@ export interface StocktakeFilterState {
   keyword: string;
   branchId: string;
   status: '' | StocktakeStatus;
+  reasonType?: '' | StocktakeReasonType;
   pageIndex: number;
   pageSize: number;
 }

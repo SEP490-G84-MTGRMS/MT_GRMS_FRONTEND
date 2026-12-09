@@ -15,6 +15,11 @@ export interface PlanFeatureConfig {
   debtZaloBook: boolean;          // Sổ nợ Zalo & Bán hàng nợ
   barcodeScanning: boolean;       // Quét mã vạch Barcode POS
   financialReporting: boolean;    // Báo cáo tài chính & Sổ quỹ chuyên sâu
+  includeStaffManagement?: boolean;      // Miễn phí quản lý nhân viên trong gói
+  allowStaffManagementAddon?: boolean;   // Cho phép mua thêm tiện ích quản lý nhân viên
+  staffAddonMonthlyPrice?: number;       // Giá mua thêm tiện ích nhân viên / tháng
+  allowBranchAddon?: boolean;            // Cho phép mua thêm chi nhánh
+  branchAddonMonthlyPrice?: number;      // Giá mua thêm chi nhánh / tháng
 }
 
 export interface PlanTenantSummary {

@@ -26,6 +26,7 @@ export const StoreWalletTopupModal: FC<StoreWalletTopupModalProps> = ({
   const [isCopiedAcc, setIsCopiedAcc] = useState<boolean>(false);
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
   const [isCompleted, setIsCompleted] = useState<boolean>(false);
+  const [completedAmount, setCompletedAmount] = useState<number>(0);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Dữ liệu đơn nạp từ API Backend SePay
@@ -128,39 +129,7 @@ export const StoreWalletTopupModal: FC<StoreWalletTopupModalProps> = ({
     };
   }, [amountToTopup, retryCount]);
 
-  // 2. Polling kiểm tra trạng thái đơn nạp mỗi 3 giây
-  const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
-
-  useEffect(() => {
-    if (!activeOrder?.orderCode || isCompleted) return;
-
-    const orderCode = activeOrder.orderCode;
-    const expectedAmount = amountToTopup;
-
-    const checkStatus = async () => {
-      try {
-        const res = await walletApi.getTopupStatus(orderCode);
-        if (res.success && res.data && res.data.status === 'COMPLETED') {
-          setIsProcessing(false);
-          setIsCompleted(true);
-          if (pollingRef.current) clearInterval(pollingRef.current);
-          setTimeout(() => {
-            onSuccess(expectedAmount, res.data.newBalance);
-          }, 1500);
-        }
-      } catch {
-        // Tiếp tục poll ở chu kỳ sau
-      }
-    };
-
-    pollingRef.current = setInterval(checkStatus, 3000);
-
-    return () => {
-      if (pollingRef.current) clearInterval(pollingRef.current);
-    };
-  }, [activeOrder?.orderCode, isCompleted, amountToTopup, onSuccess]);
-
-  // 3. Sao chép nội dung & số tài khoản
+  // 2. Sao chép nội dung & số tài khoản
   const handleCopy = (text: string, type: 'content' | 'acc') => {
     navigator.clipboard.writeText(text);
     if (type === 'content') {
@@ -188,10 +157,12 @@ export const StoreWalletTopupModal: FC<StoreWalletTopupModalProps> = ({
     try {
       const res = await walletApi.getTopupStatus(activeOrder.orderCode);
       if (res.success && res.data && res.data.status === 'COMPLETED') {
+        const actualAmount = res.data.amount > 0 ? res.data.amount : amountToTopup;
         setIsProcessing(false);
+        setCompletedAmount(actualAmount);
         setIsCompleted(true);
         setTimeout(() => {
-          onSuccess(amountToTopup, res.data.newBalance);
+          onSuccess(actualAmount, res.data.newBalance);
         }, 1200);
         return;
       }
@@ -253,7 +224,7 @@ export const StoreWalletTopupModal: FC<StoreWalletTopupModalProps> = ({
               <div style={{ fontSize: 14.5, color: '#475569', maxWidth: 420, lineHeight: 1.6 }}>
                 Số tiền{' '}
                 <strong style={{ color: '#15803D', fontSize: 16, fontFamily: 'var(--font-mono)' }}>
-                  +{new Intl.NumberFormat('vi-VN').format(amountToTopup)} đ
+                  +{new Intl.NumberFormat('vi-VN').format(completedAmount || amountToTopup)} đ
                 </strong>{' '}
                 đã được cộng trực tiếp vào ví gian hàng của bạn qua VietQR Napas247.
               </div>
@@ -602,7 +573,7 @@ export const StoreWalletTopupModal: FC<StoreWalletTopupModalProps> = ({
 
                   <div style={{ fontSize: 11, color: '#64748B', marginTop: 2, display: 'flex', alignItems: 'center', gap: 5 }}>
                     <Info size={13} strokeWidth={1.9} style={{ flexShrink: 0, color: 'var(--blue-primary)' }} />
-                    <span>Hệ thống tự động cộng tiền sau 3-5 giây khi chuyển khoản đúng nội dung.</span>
+                    <span>Sau khi chuyển khoản đúng nội dung, bấm &quot;Xác nhận đã chuyển khoản&quot; hoặc tải lại trang (F5) để cập nhật số dư ví.</span>
                   </div>
                 </div>
 

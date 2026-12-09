@@ -10,7 +10,7 @@ export const EmployeeLayout: FC = () => {
   if (!isAuthenticated || !user) {
     return <Navigate to="/auth/login" replace />;
   }
-  if (user.role === 'ADMIN') {
+  if (user.isAdmin || user.role === 'ADMIN') {
     return <Navigate to="/admin/dashboard" replace />;
   }
   if (user.role !== 'STAFF') {

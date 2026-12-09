@@ -15,7 +15,7 @@ export const StoreOwnerLayout: FC = () => {
     return <Navigate to={`/auth/login?redirect=${encodeURIComponent(currentPath)}`} replace />;
   }
 
-  if (user.role === 'ADMIN') {
+  if (user.isAdmin || user.role === 'ADMIN') {
     return <Navigate to="/admin/dashboard" replace />;
   }
 

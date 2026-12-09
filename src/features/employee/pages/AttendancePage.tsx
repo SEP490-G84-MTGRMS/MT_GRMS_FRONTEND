@@ -443,7 +443,8 @@ export const AttendancePage: React.FC = () => {
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const [searchEmployee, setSearchEmployee] = useState('');
+  const [searchInput, setSearchInput] = useState('');
+  const [appliedSearch, setAppliedSearch] = useState('');
   const [weekOffset, setWeekOffset] = useState(0);
 
   const weekData = useMemo(() => getWeekDates(weekOffset), [weekOffset]);
@@ -454,9 +455,20 @@ export const AttendancePage: React.FC = () => {
   const handleNextWeek = () => setWeekOffset((prev) => prev + 1);
   /** Đưa bảng chấm công về tuần hiện tại */
   const handleCurrentWeek = () => setWeekOffset(0);
+  /** Áp dụng từ khóa tìm kiếm khi nhấn Enter hoặc bấm Tìm kiếm */
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setAppliedSearch(searchInput.trim());
+  };
+  /** Xóa nhanh từ khóa tìm kiếm */
+  const handleClearSearch = () => {
+    setSearchInput('');
+    setAppliedSearch('');
+  };
   /** Đặt lại từ khóa tìm kiếm và tuần hiện tại về mặc định */
   const handleResetFilters = () => {
-    setSearchEmployee('');
+    setSearchInput('');
+    setAppliedSearch('');
     setWeekOffset(0);
   };
 
@@ -649,17 +661,17 @@ export const AttendancePage: React.FC = () => {
   }, [fetchPendingApprovalCount]);
 
   const filteredRecords = useMemo(() => {
-    if (!searchEmployee.trim()) return records;
+    if (!appliedSearch.trim()) return records;
     return records.filter((r) => {
       if (isEmployeeRole) {
         return matchesAnyVietnameseSearch(
           [r.shiftName, r.shiftCode, r.dateStr, r.note],
-          searchEmployee
+          appliedSearch
         );
       }
-      return matchesAnyVietnameseSearch([r.employeeName, r.employeeCode], searchEmployee);
+      return matchesAnyVietnameseSearch([r.employeeName, r.employeeCode], appliedSearch);
     });
-  }, [records, searchEmployee, isEmployeeRole]);
+  }, [records, appliedSearch, isEmployeeRole]);
 
   /** Cập nhật cục bộ trạng thái chấm công của một bản ghi sau khi chỉnh sửa trong modal chi tiết */
   const handleUpdateRecordStatus = useCallback(
@@ -755,7 +767,8 @@ export const AttendancePage: React.FC = () => {
     [closeContextMenu]
   );
 
-  const hasActiveFilters = (!isEmployeeRole && Boolean(searchEmployee.trim())) || weekOffset !== 0;
+  const hasActiveFilters =
+    (!isEmployeeRole && Boolean(searchInput.trim() || appliedSearch.trim())) || weekOffset !== 0;
   const isOwnerView = isStoreOwnerOrAdmin || !isEmployeeRole;
 
   /**
@@ -859,28 +872,34 @@ export const AttendancePage: React.FC = () => {
       <div className="emp-header-bar attl-filter-bar">
         <div className="attl-filter-group">
           {!isEmployeeRole && (
-            <div className="emp-search-box attl-search-box">
-              <span className="emp-search-icon">
-                <Search size={16} />
-              </span>
-              <input
-                type="text"
-                placeholder="Tìm theo mã, tên NV..."
-                value={searchEmployee}
-                onChange={(e) => setSearchEmployee(e.target.value)}
-                className={`attl-search-input ${searchEmployee ? 'attl-search-input--has-value' : ''}`}
-              />
-              {searchEmployee && (
-                <button
-                  type="button"
-                  onClick={() => setSearchEmployee('')}
-                  className="attl-search-clear-btn"
-                  title="Xóa tìm kiếm"
-                >
-                  ×
-                </button>
-              )}
-            </div>
+            <form onSubmit={handleSearchSubmit} className="emp-search-form">
+              <div className="emp-search-box attl-search-box">
+                <span className="emp-search-icon">
+                  <Search size={16} />
+                </span>
+                <input
+                  type="text"
+                  placeholder="Tìm theo mã, tên NV..."
+                  value={searchInput}
+                  onChange={(e) => setSearchInput(e.target.value)}
+                  className={`attl-search-input ${searchInput ? 'attl-search-input--has-value' : ''}`}
+                />
+                {searchInput && (
+                  <button
+                    type="button"
+                    onClick={handleClearSearch}
+                    className="attl-search-clear-btn"
+                    title="Xóa tìm kiếm"
+                  >
+                    ×
+                  </button>
+                )}
+              </div>
+              <button type="submit" className="emp-btn emp-btn-secondary emp-search-submit-btn">
+                <Search size={14} />
+                <span>Tìm kiếm</span>
+              </button>
+            </form>
           )}
 
           {/* Bộ điều hướng tuần (< | Tuần hiện tại | >) */}
@@ -975,25 +994,25 @@ export const AttendancePage: React.FC = () => {
             </div>
           </div>
         ) : (shifts.length === 0 && filteredRecords.length === 0) ||
-          (Boolean(searchEmployee.trim()) && filteredRecords.length === 0) ? (
+          (Boolean(appliedSearch.trim()) && filteredRecords.length === 0) ? (
           <div className="attl-state-box">
             <Clock size={36} className="attl-state-empty-icon" />
             <div className="attl-state-empty-title">
-              {searchEmployee.trim()
+              {appliedSearch.trim()
                 ? 'Không tìm thấy nhân viên phù hợp'
                 : 'Không có dữ liệu ca làm việc hoặc chấm công'}
             </div>
             <p className="attl-state-empty-desc">
-              {searchEmployee.trim()
-                ? `Không có kết quả nào khớp với "${searchEmployee.trim()}".`
+              {appliedSearch.trim()
+                ? `Không có kết quả nào khớp với "${appliedSearch.trim()}".`
                 : `Không tìm thấy ca làm việc nào trong tuần này (${weekData.label}). Hãy phân ca trước tại mục "Lịch làm việc".`}
             </p>
             <button
               type="button"
               className="emp-btn emp-btn-secondary attl-state-btn"
-              onClick={searchEmployee.trim() ? () => setSearchEmployee('') : fetchAttendanceData}
+              onClick={appliedSearch.trim() ? handleClearSearch : fetchAttendanceData}
             >
-              {searchEmployee.trim() ? 'Xóa tìm kiếm' : 'Tải lại trang'}
+              {appliedSearch.trim() ? 'Xóa tìm kiếm' : 'Tải lại trang'}
             </button>
           </div>
         ) : (

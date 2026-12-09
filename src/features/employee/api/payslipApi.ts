@@ -227,6 +227,8 @@ export function mapBackendDetailToDetailedRecord(dto: PayslipResponse): PayslipD
     paidLeaveDays: dto.paidLeaveDays ?? 0,
     unpaidLeaveDays: dto.unpaidLeaveDays ?? 0,
     otHours: dto.otHours,
+    otWeekday: dto.otWeekday ?? '150%',
+    otSunday: dto.otSunday ?? '200%',
     baseSalaryEarned: dto.baseSalaryEarned,
     overtimePay: dto.overtimePay,
     totalAllowance: dto.totalAllowance ?? 0,

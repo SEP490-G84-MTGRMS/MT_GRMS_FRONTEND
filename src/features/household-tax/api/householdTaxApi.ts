@@ -215,18 +215,6 @@ export const householdTaxApi = {
     }
   },
 
-  async exportEInvoicesExcel(req: ExportEInvoicesRequest): Promise<Blob> {
-    try {
-      const res = await financeHttpClient.post('/tax/einvoices/export-excel', req, {
-        responseType: 'blob',
-        timeout: 60000,
-      });
-      return res.data as Blob;
-    } catch (err) {
-      throw new Error(extractErrorMessage(err, 'Không thể xuất bảng kê hóa đơn điện tử Excel.'));
-    }
-  },
-
   async deleteDraftEInvoice(id: string): Promise<void> {
     try {
       await financeHttpClient.delete(`/tax/einvoices/${encodeURIComponent(id)}`);

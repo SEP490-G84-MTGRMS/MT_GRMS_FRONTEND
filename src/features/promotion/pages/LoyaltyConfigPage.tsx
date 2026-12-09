@@ -13,11 +13,12 @@ const DEFAULT_LOYALTY_CONFIG: LoyaltySystemConfig = {
   redemptionRatePoints: 1,
   redemptionRateAmount: 1000,
   minRedemptionPoints: 20,
-  pointsExpiryMonths: 12,
+  pointsExpiryMonths: 0,
   maxRedemptionPercent: 50,
-  allowPointsWithPromotions: false,
+  allowPointsWithPromotions: true,
 };
 
+/** Kiểm tra tính hợp lệ của thiết lập tích điểm & đổi thưởng trước khi gửi API. */
 function validateLoyaltyConfig(config: LoyaltySystemConfig): string[] {
   const errors: string[] = [];
   if (config.earningRateAmount <= 0) {
@@ -35,9 +36,6 @@ function validateLoyaltyConfig(config: LoyaltySystemConfig): string[] {
   if (!Number.isInteger(config.minRedemptionPoints) || config.minRedemptionPoints < 0) {
     errors.push('Điểm đổi tối thiểu phải là số nguyên không âm');
   }
-  if (!Number.isInteger(config.pointsExpiryMonths) || config.pointsExpiryMonths < 0) {
-    errors.push('Thời hạn sử dụng điểm (tháng) phải là số nguyên không âm');
-  }
   const maxPct = config.maxRedemptionPercent ?? 50;
   if (!Number.isInteger(maxPct) || maxPct < 1 || maxPct > 100) {
     errors.push('Giới hạn % hóa đơn được đổi điểm phải từ 1% đến 100%');
@@ -45,6 +43,7 @@ function validateLoyaltyConfig(config: LoyaltySystemConfig): string[] {
   return errors;
 }
 
+/** Trang thiết lập chính sách tích điểm và quy đổi điểm thành viên toàn cửa hàng. */
 export const LoyaltyConfigPage: FC = () => {
   const [config, setConfig] = useState<LoyaltySystemConfig>(DEFAULT_LOYALTY_CONFIG);
   const [isSaving, setIsSaving] = useState(false);

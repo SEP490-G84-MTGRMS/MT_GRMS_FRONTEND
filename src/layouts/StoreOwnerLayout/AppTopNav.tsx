@@ -1765,7 +1765,7 @@ export const AppTopNav: FC = () => {
                   >
                     {/* Header info tài khoản */}
                     <Link
-                      to="/store-owner/account?tab=account-profile"
+                      to="/store-owner/account"
                       onClick={() => setAccountMenuOpen(false)}
                       style={{
                         display: "flex",
@@ -1873,7 +1873,7 @@ export const AppTopNav: FC = () => {
                     {/* Ví gian hàng & Hợp đồng (chỉ dành cho Chủ gian hàng & Admin) */}
                     {!isEmployee && (
                       <Link
-                        to="/store-owner/account?tab=wallet"
+                        to="/store-owner/subscriptions?tab=wallet"
                         onClick={() => setAccountMenuOpen(false)}
                         style={{
                           display: "flex",
@@ -1907,7 +1907,7 @@ export const AppTopNav: FC = () => {
                     )}
 
                     <Link
-                      to="/store-owner/account?tab=terms"
+                      to="/store-owner/subscriptions?tab=terms"
                       onClick={() => setAccountMenuOpen(false)}
                       style={{
                         display: "flex",

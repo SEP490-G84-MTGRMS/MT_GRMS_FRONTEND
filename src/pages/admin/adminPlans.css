@@ -16,6 +16,7 @@
 .plans-toolbar-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
 .admin-plans .admin-toolbar-card { padding: 15px 18px !important; border-radius: 18px !important; box-shadow: none; }
 .admin-plans .admin-btn { min-height: 36px; border-radius: 9999px !important; box-shadow: none !important; gap: 7px; }
+.admin-plans .admin-btn.admin-btn-square { border-radius: 8px !important; }
 .admin-plans .admin-btn-primary { background: #0f766e; border-color: #0f766e; }
 .admin-plans .admin-search-input, .admin-plans .admin-filter-select { border-radius: 9999px !important; background: #fff; }
 .admin-plans input:not([type=checkbox]):not([type=radio]), .admin-plans select, .admin-plans textarea { max-width: 100%; border-color: #d3dfe7 !important; box-shadow: none !important; }

@@ -59,68 +59,74 @@ export const storeProductApi = {
 
     if (res.data?.success && res.data.data) {
       const paged = res.data.data;
-      const items: StoreProductItem[] = paged.items.map((x: any) => ({
-        id: x.id,
-        storeId: x.branchId,
-        storeCode: x.branchCode || x.storeCode || '',
-        storeName: x.branchName,
-        productId: x.productId,
-        name: x.name,
-        sku: x.sku,
-        barcode: x.barcode,
-        category: x.category || '',
-        // Đơn vị nhập: BE resolve DeliveryUoM → IsPurchaseUnit → BaseUnit (cùng logic màn NCC)
-        unit: x.unit || x.deliveryUoM || x.baseUoM || 'Cái',
-        stockUnit: x.stockUnit || x.baseUoM || x.unit || 'Cái',
-        purchaseToStockRate: Number(x.purchaseToStockRate ?? 1) || 1,
-        imageUrl: x.imageUrl || undefined,
-        retailPrice: x.retailPrice,
-        costPrice: x.costPrice,
-        averageCost:
-          x.averageCost != null && Number(x.averageCost) > 0
-            ? Number(x.averageCost)
-            : Number(x.costPrice ?? 0) || 0,
-        minOrderQuantity: x.minOrderQuantity ?? x.minimumOrderQuantity ?? 1,
-        currentStock: x.currentStock,
-        minStockLevel: x.minStockLevel,
-        supplierId: x.supplierId ? String(x.supplierId) : undefined,
-        primarySupplierCode: x.primarySupplierCode || x.supplierCode || '',
-        primarySupplierName: x.primarySupplierName || x.supplierName || '',
-        isPrimarySupplier: Boolean(x.isPrimarySupplier),
-        hasActiveSupplierSource: x.hasActiveSupplierSource !== false,
-        lostSupplierSource: Boolean(x.lostSupplierSource),
-        suppliers: Array.isArray(x.suppliers)
-          ? x.suppliers.map((s: any) => ({
-              supplierId: String(s.supplierId || ''),
-              supplierCode: s.supplierCode || '',
-              supplierName: s.supplierName || '',
-              costPrice: Number(s.costPrice ?? 0),
-              minOrderQuantity: Number(s.minOrderQuantity ?? 0),
-              isPrimarySupplier: Boolean(s.isPrimarySupplier),
-              deliveryUoM: s.deliveryUoM || undefined,
-            }))
-          : undefined,
-        supplierCount:
-          typeof x.supplierCount === 'number'
-            ? x.supplierCount
-            : Array.isArray(x.suppliers)
-              ? x.suppliers.length
-              : x.supplierId
-                ? 1
-                : 0,
-        status: x.status,
-        shelfLocation: x.shelfLocation,
-        assignedDate: x.assignedDate ? x.assignedDate.slice(0, 10) : new Date().toISOString().slice(0, 10),
-        unitPrices: Array.isArray(x.unitPrices)
-          ? x.unitPrices.map((u: any) => ({
-              unitId: u.unitId ? String(u.unitId) : undefined,
-              unitName: u.unitName || '',
-              conversionRate: Number(u.conversionRate ?? 1) || 1,
-              price: Number(u.price ?? 0),
-              isBaseUnit: Boolean(u.isBaseUnit),
-            }))
-          : undefined,
-      }));
+      const items: StoreProductItem[] = paged.items.map((x: any) => {
+        let averageCost = Number(x.costPrice ?? 0) || 0;
+        if (x.averageCost != null && Number(x.averageCost) > 0) {
+          averageCost = Number(x.averageCost);
+        }
+
+        let supplierCount = 0;
+        if (typeof x.supplierCount === 'number') {
+          supplierCount = x.supplierCount;
+        } else if (Array.isArray(x.suppliers)) {
+          supplierCount = x.suppliers.length;
+        } else if (x.supplierId) {
+          supplierCount = 1;
+        }
+
+        return {
+          id: x.id,
+          storeId: x.branchId,
+          storeCode: x.branchCode || x.storeCode || '',
+          storeName: x.branchName,
+          productId: x.productId,
+          name: x.name,
+          sku: x.sku,
+          barcode: x.barcode,
+          category: x.category || '',
+          // Đơn vị nhập: BE resolve DeliveryUoM → IsPurchaseUnit → BaseUnit (cùng logic màn NCC)
+          unit: x.unit || x.deliveryUoM || x.baseUoM || 'Cái',
+          stockUnit: x.stockUnit || x.baseUoM || x.unit || 'Cái',
+          purchaseToStockRate: Number(x.purchaseToStockRate ?? 1) || 1,
+          imageUrl: x.imageUrl || undefined,
+          retailPrice: x.retailPrice,
+          costPrice: x.costPrice,
+          averageCost,
+          minOrderQuantity: x.minOrderQuantity ?? x.minimumOrderQuantity ?? 1,
+          currentStock: x.currentStock,
+          minStockLevel: x.minStockLevel,
+          supplierId: x.supplierId ? String(x.supplierId) : undefined,
+          primarySupplierCode: x.primarySupplierCode || x.supplierCode || '',
+          primarySupplierName: x.primarySupplierName || x.supplierName || '',
+          isPrimarySupplier: Boolean(x.isPrimarySupplier),
+          hasActiveSupplierSource: x.hasActiveSupplierSource !== false,
+          lostSupplierSource: Boolean(x.lostSupplierSource),
+          suppliers: Array.isArray(x.suppliers)
+            ? x.suppliers.map((s: any) => ({
+                supplierId: String(s.supplierId || ''),
+                supplierCode: s.supplierCode || '',
+                supplierName: s.supplierName || '',
+                costPrice: Number(s.costPrice ?? 0),
+                minOrderQuantity: Number(s.minOrderQuantity ?? 0),
+                isPrimarySupplier: Boolean(s.isPrimarySupplier),
+                deliveryUoM: s.deliveryUoM || undefined,
+              }))
+            : undefined,
+          supplierCount,
+          status: x.status,
+          shelfLocation: x.shelfLocation,
+          assignedDate: x.assignedDate ? x.assignedDate.slice(0, 10) : new Date().toISOString().slice(0, 10),
+          unitPrices: Array.isArray(x.unitPrices)
+            ? x.unitPrices.map((u: any) => ({
+                unitId: u.unitId ? String(u.unitId) : undefined,
+                unitName: u.unitName || '',
+                conversionRate: Number(u.conversionRate ?? 1) || 1,
+                price: Number(u.price ?? 0),
+                isBaseUnit: Boolean(u.isBaseUnit),
+              }))
+            : undefined,
+        };
+      });
       return { items, total: paged.totalItems };
     }
 

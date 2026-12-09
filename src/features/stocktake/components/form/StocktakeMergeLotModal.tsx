@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { FC, FormEvent } from 'react';
-import { AlertCircle, Info, Merge, X } from 'lucide-react';
+import { AlertCircle, Info, Merge } from 'lucide-react';
 import type { UpsertStocktakeLineInput } from '../../types/stocktake.types';
 import { formatCountQty } from '../../utils/stocktakeCountUnit';
 import { formatStocktakeBatchCode } from '../../utils/stocktakeLotExpand';
@@ -32,7 +32,6 @@ const formatExpiry = (iso?: string | null): string => {
 
 export const StocktakeMergeLotModal: FC<StocktakeMergeLotModalProps> = ({
   isOpen,
-  productLabel,
   groupLines,
   onClose,
   onConfirm,
@@ -99,7 +98,7 @@ export const StocktakeMergeLotModal: FC<StocktakeMergeLotModalProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      aria-labelledby="stocktake-merge-lot-title"
+      aria-label="Gộp lô kiểm kê"
       onClick={onClose}
       style={{
         position: 'fixed',
@@ -119,80 +118,12 @@ export const StocktakeMergeLotModal: FC<StocktakeMergeLotModalProps> = ({
           width: '100%',
           maxWidth: 540,
           backgroundColor: '#ffffff',
-          borderRadius: 24,
+          borderRadius: 12,
           border: '1px solid #e5edf8',
           boxShadow: '0 20px 50px rgba(0, 30, 90, 0.18)',
           overflow: 'hidden',
         }}
       >
-        <div
-          style={{
-            padding: '18px 22px',
-            borderBottom: '1px solid #edf2f9',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 12,
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-            <div
-              style={{
-                width: 36,
-                height: 36,
-                borderRadius: 9999,
-                backgroundColor: '#f1f5f9',
-                color: '#334155',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
-              }}
-            >
-              <Merge size={18} strokeWidth={1.9} />
-            </div>
-            <div style={{ minWidth: 0 }}>
-              <h3
-                id="stocktake-merge-lot-title"
-                style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0f172a' }}
-              >
-                Gộp lô kiểm kê
-              </h3>
-              <div
-                style={{
-                  fontSize: 12,
-                  color: '#64748b',
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                }}
-              >
-                {productLabel}
-              </div>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Đóng"
-            style={{
-              width: 32,
-              height: 32,
-              borderRadius: 9999,
-              border: '1px solid #e2e8f0',
-              backgroundColor: '#ffffff',
-              color: '#475569',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              cursor: 'pointer',
-              flexShrink: 0,
-            }}
-          >
-            <X size={16} />
-          </button>
-        </div>
-
         <div style={{ padding: '18px 22px', display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div style={{ fontSize: 12.5, color: '#475569' }}>
             Tick chọn ít nhất <strong>2 lô</strong> cần gộp và chọn <strong>1 lô đích</strong> giữ lại hạn sử dụng.
@@ -407,7 +338,7 @@ export const StocktakeMergeLotModal: FC<StocktakeMergeLotModalProps> = ({
             style={{
               height: 38,
               padding: '0 18px',
-              borderRadius: 9999,
+              borderRadius: 8,
               border: '1px solid #cbd5e1',
               backgroundColor: '#ffffff',
               color: '#334155',
@@ -424,7 +355,7 @@ export const StocktakeMergeLotModal: FC<StocktakeMergeLotModalProps> = ({
             style={{
               height: 38,
               padding: '0 20px',
-              borderRadius: 9999,
+              borderRadius: 8,
               border: 'none',
               backgroundColor: '#0066ff',
               color: '#ffffff',

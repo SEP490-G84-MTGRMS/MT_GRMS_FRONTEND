@@ -57,7 +57,7 @@ interface Props {
   isOpen: boolean;
   shift: ShiftDetailResponse;
   onClose: () => void;
-  onMovementAdded: () => void;
+  onMovementAdded: (action?: 'created' | 'cancelled') => void;
 }
 
 export const CashMovementModal: FC<Props> = ({
@@ -73,6 +73,7 @@ export const CashMovementModal: FC<Props> = ({
   const [amount, setAmount] = useState<number>(0);
   const [reason, setReason] = useState<string>('');
   const [threshold, setThreshold] = useState<number>(200000);
+  const [shiftTotalLimit, setShiftTotalLimit] = useState<number>(0);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [movementsList, setMovementsList] = useState<ShiftCashMovementDto[]>(shift.cashMovements || []);
@@ -80,13 +81,17 @@ export const CashMovementModal: FC<Props> = ({
   useEffect(() => {
     if (!isOpen) return;
 
-    // Load cài đặt hạn mức duyệt chi
+    // Load cài đặt hạn mức duyệt chi (từng phiếu và tổng chi cả ca)
     posShiftApi.getCashMovementSettings().then((cfg) => {
       if (cfg && typeof cfg.cashOutApprovalThreshold === 'number') {
         setThreshold(cfg.cashOutApprovalThreshold);
       }
+      if (cfg && typeof cfg.cashOutShiftTotalLimit === 'number') {
+        setShiftTotalLimit(cfg.cashOutShiftTotalLimit);
+      }
     }).catch(() => {
       setThreshold(200000);
+      setShiftTotalLimit(0);
     });
 
     // Refresh danh sách phiếu
@@ -97,8 +102,18 @@ export const CashMovementModal: FC<Props> = ({
 
   if (!isOpen) return null;
 
-  const currentDrawerCash = Math.max(0, shift.expectedCash ?? (shift.openingFloat + shift.totalCashIn - shift.totalCashOut));
-  const isExceedThreshold = movementType === 'OUT' && category === MANUAL_CASH_MOVEMENT_CATEGORY.EXPENSE && amount > threshold;
+  const currentDrawerCash = Math.max(
+    0,
+    shift.expectedCash ??
+      (shift.openingFloat + (shift.totalCashSales ?? 0) + shift.totalCashIn - shift.totalCashOut - (shift.totalCashRefunds ?? 0))
+  );
+  const existingShiftExpenses = movementsList
+    .filter((m) => (m.category === 1 || m.category === 'EXPENSE') && (m.status === 1 || m.status === 'Recorded'))
+    .reduce((sum, m) => sum + (m.amount || 0), 0);
+  const isExpenseOut = movementType === 'OUT' && category === MANUAL_CASH_MOVEMENT_CATEGORY.EXPENSE;
+  const isExceedPerVoucherThreshold = isExpenseOut && amount > threshold;
+  const isExceedShiftTotalLimit = isExpenseOut && shiftTotalLimit > 0 && existingShiftExpenses + amount > shiftTotalLimit;
+  const isExceedThreshold = isExceedPerVoucherThreshold || isExceedShiftTotalLimit;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -127,7 +142,7 @@ export const CashMovementModal: FC<Props> = ({
         createdByName: user?.fullName || 'Thu ngân',
       });
 
-      onMovementAdded();
+      onMovementAdded('created');
       setAmount(0);
       setReason('');
       // Reload danh sách
@@ -145,7 +160,7 @@ export const CashMovementModal: FC<Props> = ({
     if (!window.confirm('Bạn có chắc chắn muốn hủy yêu cầu chi này?')) return;
     try {
       await posShiftApi.cancelCashMovement(movementId);
-      onMovementAdded();
+      onMovementAdded('cancelled');
       const refreshed = await posShiftApi.getShiftById(shift.id);
       if (refreshed) setMovementsList(refreshed.cashMovements || []);
     } catch (err: any) {
@@ -312,7 +327,14 @@ export const CashMovementModal: FC<Props> = ({
                 >
                   <AlertTriangle size={18} style={{ flexShrink: 0, marginTop: 2 }} />
                   <div>
-                    <div style={{ fontWeight: 700 }}>Vượt hạn mức chi tự động ({threshold.toLocaleString('vi-VN')} đ)</div>
+                    <div style={{ fontWeight: 700 }}>
+                      {isExceedPerVoucherThreshold && (
+                        <div>Vượt hạn mức chi tự động ({threshold.toLocaleString('vi-VN')} đ/phiếu)</div>
+                      )}
+                      {isExceedShiftTotalLimit && (
+                        <div>Vượt hạn mức tổng chi cả ca ({shiftTotalLimit.toLocaleString('vi-VN')} đ)</div>
+                      )}
+                    </div>
                     <div style={{ fontSize: 12 }}>
                       Phiếu chi này cần được <b>Chủ cửa hàng phê duyệt</b> trước khi lấy tiền mặt khỏi két. Tiền két chưa bị trừ cho đến khi Chủ duyệt.
                     </div>

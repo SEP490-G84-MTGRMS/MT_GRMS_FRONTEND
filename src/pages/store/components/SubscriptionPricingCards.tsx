@@ -6,6 +6,7 @@ import { storeApi, type BackendPricingPlanResponse } from "../api/storeApi";
 
 interface SubscriptionPricingCardsProps {
   onSelectPlan: (plan: SubscriptionPlanItem) => void;
+  currentPlanCode?: string;
   currentPlanName?: string;
   onBuyStaffAddon?: () => void;
   hasStaffAddon?: boolean;
@@ -91,13 +92,14 @@ export const mapBackendPlanToCardItem = (
   const isTrial = code === "TRIAL" || code.includes("TRIAL");
   const isPro = code === "PRO";
 
-  const fallbackName = isTrial
-    ? "Gói Dùng Thử (Trải Nghiệm)"
-    : isPro
-      ? "Gói Pro (Chuỗi Cửa Hàng)"
-      : code === "STANDARD"
-        ? "Gói Thường (Cửa Hàng Độc Lập)"
-        : code;
+  let fallbackName = code;
+  if (isTrial) {
+    fallbackName = "Gói Dùng Thử (Trải Nghiệm)";
+  } else if (isPro) {
+    fallbackName = "Gói Pro (Chuỗi Cửa Hàng)";
+  } else if (code === "STANDARD") {
+    fallbackName = "Gói Thường (Cửa Hàng Độc Lập)";
+  }
 
   const name = backend.name?.trim() || fallbackName;
   const monthlyPrice = isTrial
@@ -108,13 +110,15 @@ export const mapBackendPlanToCardItem = (
     : Math.max(0, Number(backend.yearlyPrice) || monthlyPrice * 12);
   const tagline = backend.description || "";
   const maxBranches = backend.quotas?.maxBranches;
-  const branchNote = isTrial
-    ? ""
-    : maxBranches === -1
-      ? "Không giới hạn chi nhánh"
-      : maxBranches && maxBranches > 1
-        ? `Mặc định sẵn ${maxBranches} chi nhánh`
-        : "1 chi nhánh kiêm kho hàng";
+
+  let branchNote = "1 chi nhánh kiêm kho hàng";
+  if (isTrial) {
+    branchNote = "";
+  } else if (maxBranches === -1) {
+    branchNote = "Không giới hạn chi nhánh";
+  } else if (maxBranches && maxBranches > 1) {
+    branchNote = `Mặc định sẵn ${maxBranches} chi nhánh`;
+  }
 
   const feats = buildDynamicPlanFeatures(backend, code);
 
@@ -155,8 +159,58 @@ export const mapBackendPlanToCardItem = (
   };
 };
 
+function findMatchedCurrentPlan(
+  plans: SubscriptionPlanItem[],
+  currentPlanCode?: string,
+  currentPlanName?: string,
+  trialState?: SubscriptionPricingCardsProps["trialState"],
+): SubscriptionPlanItem | undefined {
+  if (trialState === "ELIGIBLE") {
+    return undefined;
+  }
+
+  // 1. Ưu tiên khớp trực tiếp theo mã gói (TRIAL / STANDARD / PRO / ...)
+  const code = (currentPlanCode || "").trim().toUpperCase();
+  if (code) {
+    const byCode = plans.find((p) => p.code.toUpperCase() === code);
+    if (byCode) {
+      return byCode;
+    }
+  }
+
+  // 2. Fallback theo tên gói khi caller chỉ truyền currentPlanName
+  const name = (currentPlanName || "").trim().toLowerCase();
+  if (!name || name.includes("chưa kích hoạt") || name.includes("chưa chọn")) {
+    return undefined;
+  }
+
+  for (const plan of plans) {
+    const planCode = plan.code.toUpperCase();
+    const planName = plan.name.trim().toLowerCase();
+
+    if (planCode.toLowerCase() === name || planName === name) {
+      return plan;
+    }
+    if (planName.includes(name) || name.includes(planName)) {
+      return plan;
+    }
+    if (planCode === "PRO" && (name.includes("pro") || name.includes("chuyên nghiệp"))) {
+      return plan;
+    }
+    if (planCode === "STANDARD" && (name.includes("standard") || name.includes("thường") || name.includes("cơ bản"))) {
+      return plan;
+    }
+    if (planCode === "TRIAL" && (name.includes("trial") || name.includes("dùng thử"))) {
+      return plan;
+    }
+  }
+
+  return undefined;
+}
+
 export const SubscriptionPricingCards: FC<SubscriptionPricingCardsProps> = ({
   onSelectPlan,
+  currentPlanCode,
   currentPlanName,
   onBuyStaffAddon,
   hasStaffAddon,
@@ -357,46 +411,24 @@ export const SubscriptionPricingCards: FC<SubscriptionPricingCardsProps> = ({
     );
   }
 
-  const normalizedCurrentPlan = (currentPlanName || "").trim().toLowerCase();
-  const isUnselectedPlan =
-    trialState === "ELIGIBLE" ||
-    !normalizedCurrentPlan ||
-    normalizedCurrentPlan.includes("chưa kích hoạt") ||
-    normalizedCurrentPlan.includes("chưa chọn");
+  const matchedCurrentPlan = findMatchedCurrentPlan(
+    plans,
+    currentPlanCode,
+    currentPlanName,
+    trialState,
+  );
 
-  const exactMatchedPlan = !isUnselectedPlan
-    ? plans.find(
-        (p) =>
-          p.code.toLowerCase() === normalizedCurrentPlan ||
-          p.name.trim().toLowerCase() === normalizedCurrentPlan,
-      )
-    : undefined;
-
-  const matchedCurrentPlan = !isUnselectedPlan
-    ? (exactMatchedPlan ??
-      plans.find(
-        (p) =>
-          p.name.toLowerCase().includes(normalizedCurrentPlan) ||
-          normalizedCurrentPlan.includes(p.name.toLowerCase()) ||
-          (p.code.toUpperCase() === "PRO" &&
-            (/\bpro\b/i.test(normalizedCurrentPlan) ||
-              normalizedCurrentPlan.includes("chuyên nghiệp"))) ||
-          (p.code.toUpperCase() === "STANDARD" &&
-            (normalizedCurrentPlan.includes("standard") ||
-              normalizedCurrentPlan.includes("thường") ||
-              normalizedCurrentPlan.includes("cơ bản"))) ||
-          (p.code.toUpperCase() === "TRIAL" &&
-            (normalizedCurrentPlan.includes("trial") ||
-              normalizedCurrentPlan.includes("dùng thử"))),
-      ))
-    : undefined;
-
-  const isCurrentPro =
-    !isUnselectedPlan &&
-    (matchedCurrentPlan
-      ? matchedCurrentPlan.code.toUpperCase() === "PRO"
-      : /\bpro\b/i.test(normalizedCurrentPlan) ||
-        normalizedCurrentPlan.includes("chuyên nghiệp"));
+  let isCurrentPro = false;
+  if (trialState !== "ELIGIBLE") {
+    if (matchedCurrentPlan) {
+      isCurrentPro = matchedCurrentPlan.code.toUpperCase() === "PRO";
+    } else if ((currentPlanCode || "").toUpperCase() === "PRO") {
+      isCurrentPro = true;
+    } else {
+      const lowerName = (currentPlanName || "").toLowerCase();
+      isCurrentPro = lowerName.includes("pro") || lowerName.includes("chuyên nghiệp");
+    }
+  }
 
   return (
     <div className="pricing-cards-grid">
@@ -410,6 +442,22 @@ export const SubscriptionPricingCards: FC<SubscriptionPricingCardsProps> = ({
           isCurrentPro && plan.code.toUpperCase() === "STANDARD";
         const isTrialDisabled =
           isCurrentPro || Boolean(trialState && trialState !== "ELIGIBLE");
+
+        let trialButtonLabel = "Dùng thử miễn phí 3 ngày";
+        if (isCurrentPro) {
+          trialButtonLabel = "Không khả dụng ở Gói Pro";
+        } else if (trialState === "ACTIVE") {
+          trialButtonLabel = "Đang trong thời gian dùng thử";
+        } else if (trialState && trialState !== "ELIGIBLE") {
+          trialButtonLabel = "Đã hết lượt dùng thử";
+        }
+
+        let paidButtonLabel = "Nâng cấp ngay";
+        if (isDowngradeBlocked) {
+          paidButtonLabel = "Không hỗ trợ hạ cấp";
+        } else if (isExpiredCurrentPlan) {
+          paidButtonLabel = "Gia hạn gói ngay";
+        }
 
         return (
           <div
@@ -568,13 +616,7 @@ export const SubscriptionPricingCards: FC<SubscriptionPricingCardsProps> = ({
                   if (!isTrialDisabled) onSelectPlan(plan);
                 }}
               >
-                {isCurrentPro
-                  ? "Không khả dụng ở Gói Pro"
-                  : trialState === "ACTIVE"
-                    ? "Đang trong thời gian dùng thử"
-                    : trialState && trialState !== "ELIGIBLE"
-                      ? "Đã hết lượt dùng thử"
-                      : "Dùng thử miễn phí 3 ngày"}
+                {trialButtonLabel}
               </button>
             ) : (
               <button
@@ -601,11 +643,7 @@ export const SubscriptionPricingCards: FC<SubscriptionPricingCardsProps> = ({
                   if (!isDowngradeBlocked) onSelectPlan(plan);
                 }}
               >
-                {isDowngradeBlocked
-                  ? "Không hỗ trợ hạ cấp"
-                  : isExpiredCurrentPlan
-                    ? "Gia hạn gói ngay"
-                    : "Nâng cấp ngay"}
+                {paidButtonLabel}
               </button>
             )}
             {isActiveCurrentPlan &&

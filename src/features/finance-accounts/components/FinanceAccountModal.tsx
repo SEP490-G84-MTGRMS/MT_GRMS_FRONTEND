@@ -7,7 +7,6 @@ import type {
 } from '../api/financeAccountsApi';
 import type { BranchItemResponse } from '../../../pages/store/api/branchManagementApi';
 import {
-  SEPAY_SUPPORTED_BANKS,
   VIETQR_BANKS,
   buildVietQrPreviewUrl,
   isValidBankAccountNumber,
@@ -18,39 +17,35 @@ import {
 import { createInitialAccountForm } from '../utils/financeAccountHelpers';
 import { AccountModalShell } from './AccountModalShell';
 
-export type BankSetupMode = 'manual' | 'sepay';
-
 interface FinanceAccountModalProps {
   isOpen: boolean;
   editingItem: FinanceAccountItem | null;
   form: SaveFinanceAccountPayload;
-  bankSetupMode: BankSetupMode;
   manualAccountVerified: boolean;
   banks: FinanceAccountItem[];
+  drawers?: FinanceAccountItem[];
   branches: BranchItemResponse[];
   saving: boolean;
   onChangeForm: (next: SaveFinanceAccountPayload) => void;
-  onSelectBankSetupMode: (mode: BankSetupMode) => void;
   onChangeManualVerified: (verified: boolean) => void;
   onSubmit: (event: FormEvent) => void;
   onClose: () => void;
 }
 
 /**
- * Hộp thoại Thêm mới / Sửa Tài khoản ngân hàng, Két sắt hoặc Két quầy.
- * Hỗ trợ xem trước mã VietQR khi cấu hình tài khoản ngân hàng thủ công.
+ * Hộp thoại Thêm mới / Sửa Tài khoản ngân hàng (VietQR động), Két sắt hoặc Két quầy.
+ * Hỗ trợ xem trước mã VietQR khi thêm mới và tự khóa trường định danh (chỉ cho đổi tên) khi đã phát sinh giao dịch.
  */
 export const FinanceAccountModal: FC<FinanceAccountModalProps> = ({
   isOpen,
   editingItem,
   form,
-  bankSetupMode,
   manualAccountVerified,
   banks,
+  drawers = [],
   branches,
   saving,
   onChangeForm,
-  onSelectBankSetupMode,
   onChangeManualVerified,
   onSubmit,
   onClose,
@@ -62,31 +57,41 @@ export const FinanceAccountModal: FC<FinanceAccountModalProps> = ({
   } | null>(null);
 
   const isBankForm = form.accountType === 'Bank';
-  const availableFormBanks = bankSetupMode === 'sepay' ? SEPAY_SUPPORTED_BANKS : VIETQR_BANKS;
+  const isIdentityLocked = Boolean(editingItem && editingItem.canEditIdentity === false);
   const cleanedAccountNumber = sanitizeBankAccountNumber(form.accountNumber ?? '');
   const cleanedHolderName = (form.accountHolderName ?? '').trim();
 
-  // Kiểm tra định dạng STK, tên chủ tài khoản và phát hiện chi nhánh đã có tài khoản ngân hàng khác đang bật
   const accountNumberError =
     isBankForm &&
+    !isIdentityLocked &&
     cleanedAccountNumber.length > 0 &&
     !isValidBankAccountNumber(cleanedAccountNumber)
       ? 'Số tài khoản chỉ gồm 6–19 chữ số (không nhập chữ cái, khoảng trắng hoặc ký tự đặc biệt).'
       : '';
 
   const holderNameError =
-    isBankForm && cleanedHolderName.length > 0 && cleanedHolderName.length < 2
+    isBankForm && !isIdentityLocked && cleanedHolderName.length > 0 && cleanedHolderName.length < 2
       ? 'Tên chủ tài khoản tối thiểu 2 ký tự.'
       : '';
 
-  const existingActiveBankForBranch =
+  const existingDefaultBankForBranch =
     isBankForm && form.branchId
-      ? banks.find((b) => b.branchId === form.branchId && b.isActive && b.id !== editingItem?.id)
+      ? banks.find(
+          (b) => b.branchId === form.branchId && b.isActive && b.isDefaultForVietQr && b.id !== editingItem?.id
+        ) ?? banks.find((b) => b.branchId === form.branchId && b.isActive && b.id !== editingItem?.id)
       : undefined;
 
-  // Debounce 400ms để sinh URL ảnh VietQR xem trước khi cấu hình tài khoản ngân hàng chế độ thủ công
+  const branchTills =
+    form.accountType === 'Till' && form.branchId
+      ? drawers.filter((d) => d.accountType === 'Till' && d.branchId === form.branchId)
+      : [];
+
+  const existingActiveSafeForBranch =
+    !editingItem && form.accountType === 'Safe' && form.branchId
+      ? drawers.find((d) => d.accountType === 'Safe' && d.branchId === form.branchId && d.isActive)
+      : undefined;
   useEffect(() => {
-    if (!isOpen || !isBankForm || bankSetupMode !== 'manual') {
+    if (!isOpen || !isBankForm || Boolean(editingItem)) {
       setDebouncedPreviewInput(null);
       return;
     }
@@ -103,43 +108,58 @@ export const FinanceAccountModal: FC<FinanceAccountModalProps> = ({
       });
     }, 400);
     return () => window.clearTimeout(timer);
-  }, [isOpen, isBankForm, form.bankCode, bankSetupMode, cleanedAccountNumber, cleanedHolderName]);
+  }, [isOpen, isBankForm, editingItem, form.bankCode, cleanedAccountNumber, cleanedHolderName]);
 
   if (!isOpen) return null;
 
   const previewQrUrl = debouncedPreviewInput ? buildVietQrPreviewUrl(debouncedPreviewInput) : null;
 
-  // Khóa nút lưu khi nhập tài khoản ngân hàng chưa hợp lệ hoặc chưa tick xác nhận mã VietQR thủ công
-  const isBankSubmitDisabled =
-    isBankForm &&
-    (!isValidBankAccountNumber(cleanedAccountNumber) ||
-      cleanedHolderName.length < 2 ||
-      (!editingItem && bankSetupMode === 'manual' && !manualAccountVerified));
+  const isSubmitDisabled = isIdentityLocked
+    ? form.accountName.trim().length === 0
+    : isBankForm &&
+      (!isValidBankAccountNumber(cleanedAccountNumber) ||
+        cleanedHolderName.length < 2 ||
+        (!editingItem && !manualAccountVerified));
+  const isSafeDuplicateDisabled = Boolean(existingActiveSafeForBranch);
 
   const title = editingItem
-    ? isBankForm
+    ? isIdentityLocked
+      ? 'Đổi tên nhận diện'
+      : isBankForm
       ? 'Sửa tài khoản ngân hàng'
       : 'Sửa két quỹ'
     : isBankForm
     ? 'Thêm tài khoản ngân hàng'
     : 'Thêm két quỹ';
 
-  let submitLabel = 'Lưu két quỹ';
-  if (editingItem) {
-    submitLabel = 'Lưu thay đổi';
-  } else if (isBankForm) {
-    submitLabel = bankSetupMode === 'manual' ? 'Lưu tài khoản' : 'Lưu & kết nối SePay';
-  }
+  const submitLabel = editingItem
+    ? 'Lưu thay đổi'
+    : isBankForm
+    ? 'Lưu tài khoản'
+    : 'Lưu két quỹ';
 
   return (
     <AccountModalShell title={title} onClose={onClose}>
       <form onSubmit={onSubmit} className="fa-form-shell">
         <div className="fa-form">
+          {isIdentityLocked && (
+            <div className="fa-form-note wide">
+              Tài khoản/két đã phát sinh giao dịch nên hệ thống khóa thông tin định danh và chỉ cho
+              phép đổi <b>Tên nhận diện</b>.
+            </div>
+          )}
+
           <label>
             Tên nhận diện
             <input
               required
-              placeholder={isBankForm ? 'VD: Vietcombank chi nhánh chính' : 'VD: Két quầy 1'}
+              placeholder={
+                isBankForm
+                  ? 'VD: Vietcombank chi nhánh chính'
+                  : form.accountType === 'Safe'
+                  ? 'VD: Két sắt chi nhánh'
+                  : `VD: Két quầy ${branchTills.length + 1}`
+              }
               value={form.accountName}
               onChange={(e) => onChangeForm({ ...form, accountName: e.target.value })}
             />
@@ -164,48 +184,18 @@ export const FinanceAccountModal: FC<FinanceAccountModalProps> = ({
 
           {isBankForm ? (
             <>
-              {!editingItem && (
-                <div className="fa-radio-field wide">
-                  <span className="fa-field-label">Hình thức xác nhận</span>
-                  <div className="fa-radio-row" role="radiogroup" aria-label="Hình thức xác nhận">
-                    <label className="fa-radio-item">
-                      <input
-                        type="radio"
-                        name="bankSetupMode"
-                        checked={bankSetupMode === 'manual'}
-                        onChange={() => onSelectBankSetupMode('manual')}
-                      />
-                      <span>VietQR thủ công</span>
-                    </label>
-                    <label className="fa-radio-item">
-                      <input
-                        type="radio"
-                        name="bankSetupMode"
-                        checked={bankSetupMode === 'sepay'}
-                        onChange={() => onSelectBankSetupMode('sepay')}
-                      />
-                      <span>SePay tự động</span>
-                    </label>
-                  </div>
-                  <span className="fa-field-hint">
-                    {bankSetupMode === 'manual'
-                      ? 'Thu ngân tự kiểm tra tiền về và bấm xác nhận trên POS.'
-                      : `Tự động gạch nợ khi có chuyển khoản qua SePay (hỗ trợ ${SEPAY_SUPPORTED_BANKS.length} ngân hàng).`}
-                  </span>
-                </div>
-              )}
-
               <label>
                 Ngân hàng
                 <select
+                  disabled={isIdentityLocked}
                   value={form.bankCode ?? 'VCB'}
                   onChange={(e) => {
-                    const bank = availableFormBanks.find((x) => x.code === e.target.value);
+                    const bank = VIETQR_BANKS.find((x) => x.code === e.target.value);
                     onChangeManualVerified(false);
                     onChangeForm({ ...form, bankCode: bank?.code, bankName: bank?.shortName });
                   }}
                 >
-                  {availableFormBanks.map((b) => (
+                  {VIETQR_BANKS.map((b) => (
                     <option key={b.code} value={b.code}>
                       {b.shortName.toUpperCase() === b.code.toUpperCase()
                         ? b.shortName
@@ -218,7 +208,8 @@ export const FinanceAccountModal: FC<FinanceAccountModalProps> = ({
               <label>
                 Số tài khoản
                 <input
-                  required
+                  required={!isIdentityLocked}
+                  disabled={isIdentityLocked}
                   inputMode="numeric"
                   maxLength={19}
                   placeholder="6–19 chữ số"
@@ -234,7 +225,8 @@ export const FinanceAccountModal: FC<FinanceAccountModalProps> = ({
               <label>
                 Chủ tài khoản
                 <input
-                  required
+                  required={!isIdentityLocked}
+                  disabled={isIdentityLocked}
                   maxLength={100}
                   placeholder="NGUYEN VAN A"
                   value={form.accountHolderName ?? ''}
@@ -252,10 +244,11 @@ export const FinanceAccountModal: FC<FinanceAccountModalProps> = ({
               <label>
                 Chi nhánh
                 <select
-                  required
+                  disabled={isIdentityLocked}
                   value={form.branchId ?? ''}
                   onChange={(e) => onChangeForm({ ...form, branchId: e.target.value || null })}
                 >
+                  <option value="">Toàn cửa hàng (dùng chung mọi chi nhánh)</option>
                   {branches.map((b) => (
                     <option key={b.id} value={b.id}>
                       {b.name}
@@ -264,19 +257,27 @@ export const FinanceAccountModal: FC<FinanceAccountModalProps> = ({
                 </select>
               </label>
 
-              {!editingItem && existingActiveBankForBranch && (
-                <div className="fa-branch-replace-note wide">
-                  Chi nhánh này đang dùng <b>{existingActiveBankForBranch.accountName}</b> (
-                  {resolveBankDisplayName(
-                    existingActiveBankForBranch.bankCode,
-                    existingActiveBankForBranch.bankName
-                  )}{' '}
-                  · {existingActiveBankForBranch.maskedAccountNumber}). Kích hoạt tài khoản mới sẽ
-                  tự tạm ngưng tài khoản cũ.
+              {!form.branchId && (
+                <div className="fa-form-note wide">
+                  <b>Tài khoản toàn cửa hàng:</b> Dùng chung cho Sổ quỹ, Chuyển quỹ nội bộ và có thể
+                  chọn nhận chuyển khoản VietQR tại quầy POS của mọi chi nhánh.
                 </div>
               )}
 
-              {!editingItem && bankSetupMode === 'manual' && previewQrUrl && (
+              {!editingItem && existingDefaultBankForBranch && (
+                <div className="fa-branch-replace-note wide">
+                  Chi nhánh này đang ưu tiên nhận VietQR qua <b>{existingDefaultBankForBranch.accountName}</b> (
+                  {resolveBankDisplayName(
+                    existingDefaultBankForBranch.bankCode,
+                    existingDefaultBankForBranch.bankName
+                  )}{' '}
+                  · {existingDefaultBankForBranch.accountNumber || existingDefaultBankForBranch.maskedAccountNumber}). Lưu tài khoản mới sẽ chuyển mặc
+                  định nhận VietQR sang tài khoản mới; tài khoản cũ vẫn giữ trạng thái Đang hoạt động trên
+                  POS và Sổ quỹ.
+                </div>
+              )}
+
+              {!editingItem && previewQrUrl && (
                 <div className="fa-qr-preview-box wide">
                   <img src={previewQrUrl} alt="VietQR xem trước" className="fa-qr-preview-img" />
                   <div className="fa-qr-preview-info">
@@ -301,7 +302,8 @@ export const FinanceAccountModal: FC<FinanceAccountModalProps> = ({
             <label className="wide">
               Chi nhánh
               <select
-                required
+                required={!isIdentityLocked}
+                disabled={isIdentityLocked}
                 value={form.branchId ?? ''}
                 onChange={(e) => onChangeForm({ ...form, branchId: e.target.value })}
               >
@@ -314,15 +316,23 @@ export const FinanceAccountModal: FC<FinanceAccountModalProps> = ({
             </label>
           )}
 
-          {form.accountType === 'Safe' && (
+          {form.accountType === 'Safe' && existingActiveSafeForBranch && (
+            <div className="fa-branch-replace-note wide">
+              Chi nhánh này đã có két sắt đang hoạt động (<b>{existingActiveSafeForBranch.accountName}</b>).
+              Mỗi chi nhánh chỉ duy trì đúng 01 Két sắt; nếu cần thêm quầy bán hàng, hãy chọn loại <b>Két quầy</b>.
+            </div>
+          )}
+
+          {form.accountType === 'Safe' && !existingActiveSafeForBranch && (
             <div className="fa-form-note wide">
-              <b>Két sắt:</b> Dùng để cất giữ tiền nộp ca, chốt doanh thu và chi đổi trả/nhập hàng.
+              <b>Két sắt:</b> Dùng để cất giữ tiền nộp ca, chốt doanh thu và chi đổi trả/nhập hàng (mỗi chi nhánh 01 két sắt).
             </div>
           )}
 
           {form.accountType === 'Till' && (
             <div className="fa-form-note wide">
-              <b>Két quầy:</b> Dùng cho thu ngân mở ca và thu chi tiền mặt trực tiếp tại quầy POS.
+              <b>Két quầy:</b> Dùng cho thu ngân mở ca và thu chi tiền mặt tại quầy POS. Chi nhánh hiện có{' '}
+              <b>{branchTills.length}</b> két quầy — có thể tạo thêm nhiều két quầy để nhiều nhân viên mở ca song song.
             </div>
           )}
         </div>
@@ -331,7 +341,11 @@ export const FinanceAccountModal: FC<FinanceAccountModalProps> = ({
           <button type="button" className="fa-btn-cancel" onClick={onClose}>
             Hủy
           </button>
-          <button type="submit" className="fa-primary" disabled={saving || isBankSubmitDisabled}>
+          <button
+            type="submit"
+            className="fa-primary"
+            disabled={saving || isSubmitDisabled || isSafeDuplicateDisabled}
+          >
             {saving && <Loader2 className="fa-spin" size={15} />}
             <span>{submitLabel}</span>
           </button>

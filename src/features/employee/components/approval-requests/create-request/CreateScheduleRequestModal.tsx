@@ -1,6 +1,6 @@
 /**
  * Modal tạo mới hoặc chỉnh sửa phiếu yêu cầu ca làm việc
- * (Nghỉ phép, Đổi ca, Sự cố Check-in/Check-out, Làm thêm OT).
+ * (Sự cố Check-in/Check-out, Làm thêm OT).
  * Quản lý trực tiếp toàn bộ state form, tải danh sách ca cá nhân / đơn hiện có của ca,
  * kiểm tra tương thích & validate, đọc ảnh minh chứng, render trường đặc thù theo loại phiếu
  * và gọi API tạo mới / cập nhật đơn.
@@ -9,8 +9,6 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { X, Loader2, Calendar, AlertTriangle, Paperclip, Plus } from 'lucide-react';
 import {
   ScheduleRequestType,
-  LeaveType,
-  LeaveTypeLabels,
   ScheduleRequestTypeLabels,
   type ScheduleApprovalRequestDto,
 } from '../../../types/scheduleApprovalTypes';
@@ -60,8 +58,6 @@ export interface CreateScheduleRequestModalProps {
 const ALL_REQUEST_TYPES: ScheduleRequestType[] = [
   ScheduleRequestType.CheckInIncident,
   ScheduleRequestType.CheckOutIncident,
-  ScheduleRequestType.LeaveRequest,
-  ScheduleRequestType.ShiftSwap,
   ScheduleRequestType.Overtime,
 ];
 
@@ -86,7 +82,7 @@ export const CreateScheduleRequestModal: React.FC<CreateScheduleRequestModalProp
   isOpen,
   onClose,
   schedule = null,
-  initialType = ScheduleRequestType.LeaveRequest,
+  initialType = ScheduleRequestType.CheckInIncident,
   editRequest = null,
   onSuccess,
 }) => {
@@ -99,10 +95,6 @@ export const CreateScheduleRequestModal: React.FC<CreateScheduleRequestModalProp
 
   /** Loại phiếu yêu cầu đang chọn */
   const [requestType, setRequestType] = useState<ScheduleRequestType>(initialType);
-  /** Hình thức nghỉ phép áp dụng cho loại đơn `LeaveRequest` */
-  const [leaveType, setLeaveType] = useState<LeaveType>(LeaveType.SickLeave);
-  /** Cờ đề xuất nghỉ hưởng lương (nếu còn phép năm) cho loại đơn `LeaveRequest` */
-  const [isPaidLeaveRequested, setIsPaidLeaveRequested] = useState<boolean>(false);
   /** Giờ vào ca thực tế đề xuất (HH:mm) cho loại đơn `CheckInIncident` */
   const [checkInTime, setCheckInTime] = useState<string>(() => getCurrentHHmm());
   /** Giờ ra ca thực tế đề xuất (HH:mm) cho loại đơn `CheckOutIncident` */
@@ -156,8 +148,6 @@ export const CreateScheduleRequestModal: React.FC<CreateScheduleRequestModalProp
     if (!isOpen) return;
 
     setRequestType(initialType);
-    setLeaveType(LeaveType.SickLeave);
-    setIsPaidLeaveRequested(false);
     setOvertimeMinutes(60);
     setReason('');
     setReasonTouched(false);
@@ -169,8 +159,6 @@ export const CreateScheduleRequestModal: React.FC<CreateScheduleRequestModalProp
 
     if (editRequest) {
       setRequestType(editRequest.requestType);
-      setLeaveType(editRequest.leaveType || LeaveType.SickLeave);
-      setIsPaidLeaveRequested(Boolean(editRequest.isPaidLeave));
       setOvertimeMinutes(editRequest.requestedOvertimeMinutes ?? 60);
       setReason(editRequest.reason || '');
       setEvidenceImageUrls(
@@ -409,8 +397,6 @@ export const CreateScheduleRequestModal: React.FC<CreateScheduleRequestModalProp
         requestType,
         reason,
         evidenceImageUrls,
-        leaveType,
-        isPaidLeaveRequested,
         selectedSchedule,
         checkInTime,
         checkOutTime,
@@ -609,45 +595,6 @@ export const CreateScheduleRequestModal: React.FC<CreateScheduleRequestModalProp
                 })}
               </div>
             </div>
-
-            {/* Khu vực các trường nhập đặc thù theo từng loại phiếu: Nghỉ phép */}
-            {requestType === ScheduleRequestType.LeaveRequest && (
-              <div className="csr-detail-panel">
-                <div>
-                  <label className="csr-sub-label">Hình thức nghỉ</label>
-                  <select
-                    className="emp-form-select csr-panel-select"
-                    value={leaveType}
-                    onChange={(e) => setLeaveType(e.target.value as LeaveType)}
-                  >
-                    {Object.entries(LeaveTypeLabels).map(([key, label]) => (
-                      <option key={key} value={key}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <label className="csr-checkbox-label">
-                  <input
-                    type="checkbox"
-                    checked={isPaidLeaveRequested}
-                    onChange={(e) => setIsPaidLeaveRequested(e.target.checked)}
-                    className="csr-checkbox-input"
-                  />
-                  <span>Đề xuất tính hưởng lương</span>
-                </label>
-              </div>
-            )}
-
-            {/* Khu vực hướng dẫn nhập đặc thù theo từng loại phiếu: Đổi ca */}
-            {requestType === ScheduleRequestType.ShiftSwap && (
-              <div className="csr-swap-guide">
-                Vui lòng ghi rõ <b>thông tin ca muốn đổi</b> (ngày/ca mong muốn hoặc người đổi cùng
-                nếu có) và <b>lý do</b> ở ô bên dưới để Chủ cửa hàng xem xét phê duyệt và sắp xếp
-                lại lịch làm việc.
-              </div>
-            )}
 
             {/* Khu vực các trường nhập đặc thù theo từng loại phiếu: Sự cố Check-in */}
             {requestType === ScheduleRequestType.CheckInIncident && (

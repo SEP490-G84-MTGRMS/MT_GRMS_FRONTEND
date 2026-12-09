@@ -9,7 +9,7 @@ export const PosLayout: FC = () => {
       style={{ backgroundColor: '#F7FAFF', color: '#111827' }}
     >
       <main className="pos-layout-main flex-1 min-h-0 overflow-hidden flex flex-col">
-        <ProtectedRoute>
+        <ProtectedRoute allowedRoles={['STORE_OWNER', 'STAFF']}>
           <Outlet />
         </ProtectedRoute>
       </main>

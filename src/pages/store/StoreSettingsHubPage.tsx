@@ -28,10 +28,12 @@ import { BranchAddonModal } from "./components/BranchAddonModal";
 import { StaffAddonModal } from "./components/StaffAddonModal";
 import { TrialStatusBanner } from "./components/TrialStatusBanner";
 import { FinanceAccountsSettingsPage } from "../../features/finance-accounts/pages/FinanceAccountsSettingsPage";
+import { StoreActivityLogPage } from "../../features/activity-logs/pages/StoreActivityLogPage";
 
 const VALID_TABS: StoreHubTabKey[] = [
   "store-info",
   "branches",
+  "activity-logs",
   "subscriptions",
   "order-history",
   "terms",
@@ -39,7 +41,7 @@ const VALID_TABS: StoreHubTabKey[] = [
   "finance-accounts",
 ];
 
-/** Trung tâm Cài đặt cửa hàng: quản lý thông tin cửa hàng, chi nhánh, gói dịch vụ, ví và tài khoản ngân hàng/SePay. */
+/** Trung tâm Cài đặt cửa hàng: quản lý thông tin cửa hàng, chi nhánh, gói dịch vụ, ví và tài khoản ngân hàng VietQR. */
 export const StoreSettingsHubPage: FC = () => {
   const navigate = useNavigate();
   const queryClient = useContext(QueryClientContext);
@@ -71,19 +73,28 @@ export const StoreSettingsHubPage: FC = () => {
   const [showBranchAddonModal, setShowBranchAddonModal] = useState<boolean>(false);
   const [showStaffAddonModal, setShowStaffAddonModal] = useState(false);
   const isEligibleNoPlan = trialStatus?.state === "ELIGIBLE";
-  const effectiveStoreInfo: StoreInfo = isEligibleNoPlan
-    ? {
-        ...storeInfo,
-        currentPlan: "Chưa kích hoạt",
-        subscriptionExpiresAt: "Chưa kích hoạt",
-        daysRemaining: 0,
-      }
-    : storeInfo;
-  const currentPlanCode = effectiveStoreInfo.currentPlan.toUpperCase();
-  const isStandardPlan =
-    !isEligibleNoPlan &&
-    (currentPlanCode.includes("STANDARD") || currentPlanCode.includes("THƯỜNG"));
-  const isProPlan = !isEligibleNoPlan && currentPlanCode.includes("PRO");
+  let effectiveStoreInfo: StoreInfo = storeInfo;
+  if (isEligibleNoPlan) {
+    effectiveStoreInfo = {
+      ...storeInfo,
+      currentPlan: "Chưa kích hoạt",
+      currentPlanCode: undefined,
+      subscriptionExpiresAt: "Chưa kích hoạt",
+      daysRemaining: 0,
+    };
+  }
+
+  const planCode = (effectiveStoreInfo.currentPlanCode || "").toUpperCase();
+  const planDisplay = effectiveStoreInfo.currentPlan.toUpperCase();
+  let isStandardPlan = false;
+  let isProPlan = false;
+  if (!isEligibleNoPlan) {
+    if (planCode === "STANDARD" || (!planCode && (planDisplay.includes("STANDARD") || planDisplay.includes("THƯỜNG")))) {
+      isStandardPlan = true;
+    } else if (planCode === "PRO" || (!planCode && planDisplay.includes("PRO"))) {
+      isProPlan = true;
+    }
+  }
 
   /** Tải lại thông tin cửa hàng và trạng thái gói dùng thử từ Backend. */
   const refreshStoreAndTrialStatus = async (isCancelled?: () => boolean) => {
@@ -121,7 +132,7 @@ export const StoreSettingsHubPage: FC = () => {
   }, [tabParam, activeTab]);
 
   if (isAccountProfileRedirect) {
-    return <Navigate to="/store-owner/account?tab=account-profile" replace />;
+    return <Navigate to="/store-owner/account" replace />;
   }
 
   // Điều hướng chuyển tab khi click sidebar
@@ -220,8 +231,8 @@ export const StoreSettingsHubPage: FC = () => {
 
       {/* 2. Không gian làm việc chính bên phải */}
       <div className="store-hub-main">
-        {/* Top Status Bar — ẩn trên tab Tài khoản & Két quỹ để giao diện thoáng, tập trung */}
-        {activeTab !== "finance-accounts" && (
+        {/* Top Status Bar — ẩn trên tab Tài khoản & Két quỹ và Nhật ký để giao diện thoáng, tập trung */}
+        {activeTab !== "finance-accounts" && activeTab !== "activity-logs" && (
           <StoreTopStatusBar
             storeInfo={effectiveStoreInfo}
             onNavigateBranches={() => handleSelectTab("branches")}
@@ -250,6 +261,7 @@ export const StoreSettingsHubPage: FC = () => {
             </section>}
             <SubscriptionPricingCards
               onSelectPlan={(plan) => setSelectedPlanForCheckout(plan)}
+              currentPlanCode={effectiveStoreInfo.currentPlanCode}
               currentPlanName={effectiveStoreInfo.currentPlan}
               trialState={trialStatus?.state ?? null}
               onBuyStaffAddon={effectiveStoreInfo.canPurchaseStaffManagementAddon ? () => setShowStaffAddonModal(true) : undefined}
@@ -307,6 +319,9 @@ export const StoreSettingsHubPage: FC = () => {
 
         {/* Tab: Tài khoản ngân hàng & Két quỹ */}
         {activeTab === "finance-accounts" && <FinanceAccountsSettingsPage />}
+
+        {/* Tab: Nhật ký hoạt động cửa hàng */}
+        {activeTab === "activity-logs" && <StoreActivityLogPage />}
       </div>
 
       {/* Modal Checkout */}

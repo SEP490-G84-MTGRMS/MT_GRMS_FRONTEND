@@ -25,7 +25,7 @@ export interface ActivityLogItem {
 
 export interface ActivityLogFilterOptions {
   branches: Array<{ id: string; name: string }>;
-  actors: Array<{ id: string; name: string; roleLabel: string }>;
+  actors: Array<{ id: string; name: string; roleLabel: string; isCurrentUser?: boolean }>;
   modules: Array<{ value: string; label: string }>;
 }
 
@@ -38,10 +38,7 @@ export interface ActivityLogPageData {
 }
 
 export interface ActivityLogFilterState {
-  keyword: string;
-  branchId: string;
   actorId: string;
-  module: string;
   dateRange: ActivityDateRange;
   page: number;
   pageSize: number;

@@ -123,7 +123,7 @@ export const router = createBrowserRouter([
         path: 'tenants/:id',
         element: <TenantDetailPage />,
       },
-      // ─── Chuyển hướng các nghiệp vụ bán lẻ cửa hàng sang /store-owner ───
+      // ─── Các đường dẫn nghiệp vụ cửa hàng không thuộc Admin -> giữ lại tại Admin Dashboard ───
       {
         path: 'transfers',
         element: <Navigate to="/admin/dashboard" replace />,
@@ -134,19 +134,19 @@ export const router = createBrowserRouter([
       },
       {
         path: 'suppliers',
-        element: <Navigate to="/store-owner/suppliers" replace />,
+        element: <Navigate to="/admin/dashboard" replace />,
       },
       {
         path: 'suppliers/*',
-        element: <Navigate to="/store-owner/suppliers" replace />,
+        element: <Navigate to="/admin/dashboard" replace />,
       },
       {
         path: 'products',
-        element: <Navigate to="/store-owner/products" replace />,
+        element: <Navigate to="/admin/dashboard" replace />,
       },
       {
         path: 'products/*',
-        element: <Navigate to="/store-owner/products" replace />,
+        element: <Navigate to="/admin/dashboard" replace />,
       },
       {
         path: 'subscriptions',
@@ -218,27 +218,27 @@ export const router = createBrowserRouter([
       },
       {
         path: 'batches/*',
-        element: <Navigate to="/store-owner/inventory" replace />,
+        element: <Navigate to="/admin/dashboard" replace />,
       },
       {
         path: 'expiry/*',
-        element: <Navigate to="/store-owner/inventory" replace />,
+        element: <Navigate to="/admin/dashboard" replace />,
       },
       {
         path: 'expenses/*',
-        element: <Navigate to="/store-owner/cashbook" replace />,
+        element: <Navigate to="/admin/dashboard" replace />,
       },
       {
         path: 'customers/*',
-        element: <Navigate to="/store-owner/customers" replace />,
+        element: <Navigate to="/admin/dashboard" replace />,
       },
       {
         path: 'promotions/*',
-        element: <Navigate to="/store-owner/promotions" replace />,
+        element: <Navigate to="/admin/dashboard" replace />,
       },
       {
         path: 'vouchers/*',
-        element: <Navigate to="/store-owner/vouchers" replace />,
+        element: <Navigate to="/admin/dashboard" replace />,
       },
       {
         path: 'reports/pnl',
@@ -266,15 +266,15 @@ export const router = createBrowserRouter([
       },
       {
         path: 'loyalty-config',
-        element: <Navigate to="/store-owner/loyalty-config" replace />,
+        element: <Navigate to="/admin/dashboard" replace />,
       },
       {
         path: 'orders',
-        element: <Navigate to="/store-owner/invoices" replace />,
+        element: <Navigate to="/admin/dashboard" replace />,
       },
       {
         path: 'invoices',
-        element: <Navigate to="/store-owner/invoices" replace />,
+        element: <Navigate to="/admin/dashboard" replace />,
       },
     ],
   },
@@ -370,7 +370,7 @@ export const router = createBrowserRouter([
       },
       {
         path: 'profile',
-        element: <Navigate to="/store-owner/account?tab=account-profile" replace />,
+        element: <Navigate to="/store-owner/account" replace />,
       },
       {
         path: 'suppliers',
@@ -1053,11 +1053,11 @@ export const router = createBrowserRouter([
       },
       {
         path: 'orders',
-        element: <ProtectedRoute><InvoiceManagementPage /></ProtectedRoute>,
+        element: <ProtectedRoute allowedRoles={['STORE_OWNER', 'STAFF']}><InvoiceManagementPage /></ProtectedRoute>,
       },
       {
         path: 'invoices',
-        element: <ProtectedRoute><InvoiceManagementPage /></ProtectedRoute>,
+        element: <ProtectedRoute allowedRoles={['STORE_OWNER', 'STAFF']}><InvoiceManagementPage /></ProtectedRoute>,
       },
     ],
   },
@@ -1090,11 +1090,11 @@ export const router = createBrowserRouter([
       },
       {
         path: 'orders',
-        element: <ProtectedRoute><InvoiceManagementPage /></ProtectedRoute>,
+        element: <ProtectedRoute allowedRoles={['STORE_OWNER', 'STAFF']}><InvoiceManagementPage /></ProtectedRoute>,
       },
       {
         path: 'invoices',
-        element: <ProtectedRoute><InvoiceManagementPage /></ProtectedRoute>,
+        element: <ProtectedRoute allowedRoles={['STORE_OWNER', 'STAFF']}><InvoiceManagementPage /></ProtectedRoute>,
       },
       // Matrix đặt hàng employee đã gắn dưới EmployeeLayout (/employee/... ở block trên)
     ],

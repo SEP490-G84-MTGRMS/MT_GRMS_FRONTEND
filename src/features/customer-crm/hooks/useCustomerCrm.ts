@@ -98,22 +98,6 @@ export function useCustomerCrm(defaultPageSize = 15) {
     },
   });
 
-  /** Đồng bộ cache ngay khi SePay tự động gạch nợ qua SignalR (không gọi lại API thu nợ). */
-  const syncDebtFromRealtime = useCallback(
-    (customerId: string, remainingDebt: number) => {
-      resetKey();
-      queryClient.invalidateQueries({ queryKey: CUSTOMERS_QUERY_KEY });
-      setSelectedCustomer((current) =>
-        current?.id === customerId
-          ? { ...current, currentDebtAR: remainingDebt, invoices: undefined, payments: undefined }
-          : current
-      );
-      setCollectingCustomer(null);
-      window.dispatchEvent(new Event('mtgrms:customer-debt-changed'));
-    },
-    [queryClient, resetKey]
-  );
-
   // Handlers
   const handleOpenCreateModal = useCallback(() => {
     setEditingCustomer(null);
@@ -175,6 +159,5 @@ export function useCustomerCrm(defaultPageSize = 15) {
     createMutation,
     updateMutation,
     collectDebtMutation,
-    syncDebtFromRealtime,
   };
 }

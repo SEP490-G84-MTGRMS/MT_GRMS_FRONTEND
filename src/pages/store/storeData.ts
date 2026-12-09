@@ -51,7 +51,7 @@ export interface UserSessionItem {
 export interface WalletTransaction {
   id: string;
   transactionCode: string;
-  type: "TOPUP" | "PURCHASE_PLAN" | "PURCHASE_ADDON" | "REFUND";
+  type: "TOPUP" | "PURCHASE_PLAN" | "UPGRADE_PLAN" | "PURCHASE_ADDON" | "REFUND";
   amount: number;
   balanceBefore: number;
   balanceAfter: number;

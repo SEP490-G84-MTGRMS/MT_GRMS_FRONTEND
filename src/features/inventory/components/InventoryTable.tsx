@@ -42,6 +42,16 @@ const statusBadge = (status: InventoryItem['status']) => {
   return { label: 'Đủ hàng', bg: '#f0fdf4', color: '#15803d', border: '#bbf7d0' };
 };
 
+const getSortValue = (item: InventoryItem, field: SortField): string | number => {
+  if (field === 'sku') return item.sku.toLowerCase();
+  if (field === 'productName') return item.productName.toLowerCase();
+  if (field === 'onHand') return item.onHand;
+  if (field === 'available') return item.available;
+  if (field === 'expiredQty') return item.expiredQty ?? 0;
+  if (field === 'totalValue') return item.totalValue;
+  return item.status;
+};
+
 const COL_WIDTHS: CSSProperties[] = [
   { width: '3.5%' },
   { width: '12.5%' },
@@ -120,38 +130,8 @@ export const InventoryTable: FC<Props> = ({
   const sortedItems = useMemo(() => {
     if (!sortField) return items;
     return [...items].sort((a, b) => {
-      let valA: string | number = '';
-      let valB: string | number = '';
-      switch (sortField) {
-        case 'sku':
-          valA = a.sku.toLowerCase();
-          valB = b.sku.toLowerCase();
-          break;
-        case 'productName':
-          valA = a.productName.toLowerCase();
-          valB = b.productName.toLowerCase();
-          break;
-        case 'onHand':
-          valA = a.onHand;
-          valB = b.onHand;
-          break;
-        case 'available':
-          valA = a.available;
-          valB = b.available;
-          break;
-        case 'expiredQty':
-          valA = a.expiredQty ?? 0;
-          valB = b.expiredQty ?? 0;
-          break;
-        case 'totalValue':
-          valA = a.totalValue;
-          valB = b.totalValue;
-          break;
-        case 'status':
-          valA = a.status;
-          valB = b.status;
-          break;
-      }
+      const valA = getSortValue(a, sortField);
+      const valB = getSortValue(b, sortField);
       if (valA < valB) return sortDir === 'asc' ? -1 : 1;
       if (valA > valB) return sortDir === 'asc' ? 1 : -1;
       return 0;

@@ -1,27 +1,27 @@
 import type { CSSProperties, FC, ReactNode } from 'react';
 import { GrnDateTimePicker } from '../../../goods-receipt/components/form/GrnDateTimePicker';
-
-export interface StocktakeBranchOption {
-  id: string;
-  label: string;
-}
+import { SelectDropdown } from '../../../../components/common';
+import {
+  STOCKTAKE_MANUAL_REASON_OPTIONS,
+  getStocktakeReasonMeta,
+  normalizeStocktakeReasonType,
+} from '../../utils/stocktakeReasonTypes';
 
 interface StocktakeFormHeaderCardProps {
   stocktakeCode: string;
-  branchId: string;
-  branches: StocktakeBranchOption[];
   createdBy: string;
   stocktakeTime: string;
+  reasonType?: string;
   statusLabel: string;
-  canPickBranch: boolean;
   disabled?: boolean;
+  reasonDisabled?: boolean;
   totalLines?: number;
   discrepancyLines?: number;
   totalSystemQty?: number;
   totalActualQty?: number;
   totalVarianceQty?: number;
-  onBranchChange: (branchId: string) => void;
   onStocktakeTimeChange: (next: string) => void;
+  onReasonTypeChange?: (next: string) => void;
 }
 
 const controlBase: CSSProperties = {
@@ -67,34 +67,24 @@ const fmtNum = (val: number): string =>
 
 export const StocktakeFormHeaderCard: FC<StocktakeFormHeaderCardProps> = ({
   stocktakeCode,
-  branchId,
-  branches,
   createdBy,
   stocktakeTime,
+  reasonType = 'PERIODIC',
   statusLabel,
-  canPickBranch,
   disabled = false,
+  reasonDisabled = false,
   totalLines = 0,
   totalSystemQty = 0,
   totalActualQty = 0,
   totalVarianceQty = 0,
-  onBranchChange,
   onStocktakeTimeChange,
+  onReasonTypeChange,
 }) => {
-  const resolveBranchLabel = (id: string) =>
-    branches.find((b) => b.id === id)?.label || id || '—';
-
-  const readOnlyBox: CSSProperties = {
-    ...controlBase,
-    backgroundColor: '#f8fafc',
-    borderColor: '#e2e8f0',
-    color: '#0f172a',
-    fontWeight: 600,
-    display: 'flex',
-    alignItems: 'center',
-    overflow: 'hidden',
-  };
-
+  const normalizedReasonType = normalizeStocktakeReasonType(reasonType);
+  const isCustomerReturnReason = normalizedReasonType === 'CUSTOMER_RETURN';
+  const reasonOptions = isCustomerReturnReason
+    ? [{ value: 'CUSTOMER_RETURN', label: getStocktakeReasonMeta('CUSTOMER_RETURN').label }]
+    : STOCKTAKE_MANUAL_REASON_OPTIONS;
   const statTileStyle: CSSProperties = {
     padding: '8px 10px',
     borderRadius: 8,
@@ -156,35 +146,6 @@ export const StocktakeFormHeaderCard: FC<StocktakeFormHeaderCardProps> = ({
       </div>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
-        <InlineFieldRow label="Chi nhánh kiểm">
-          {canPickBranch && !disabled ? (
-            <select
-              value={branchId}
-              onChange={(e) => onBranchChange(e.target.value)}
-              style={{
-                ...controlBase,
-                fontWeight: 600,
-                color: '#0f172a',
-                backgroundColor: '#ffffff',
-                cursor: 'pointer',
-              }}
-            >
-              <option value="">-- Chọn chi nhánh --</option>
-              {branches.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.label}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <div style={readOnlyBox}>
-              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {resolveBranchLabel(branchId)}
-              </span>
-            </div>
-          )}
-        </InlineFieldRow>
-
         <InlineFieldRow label="Người lập phiếu">
           <input
             type="text"
@@ -204,6 +165,20 @@ export const StocktakeFormHeaderCard: FC<StocktakeFormHeaderCardProps> = ({
             value={stocktakeTime}
             disabled={disabled}
             onChange={onStocktakeTimeChange}
+          />
+        </InlineFieldRow>
+
+        <InlineFieldRow label="Loại kiểm kê">
+          <SelectDropdown
+            id="stocktake-reason-type"
+            ariaLabel="Loại phiếu kiểm kê"
+            value={normalizedReasonType}
+            options={reasonOptions}
+            fullWidth
+            portal
+            disabled={disabled || reasonDisabled || isCustomerReturnReason}
+            triggerStyle={{ height: 34, borderRadius: 8, fontSize: 12.5 }}
+            onChange={(value) => onReasonTypeChange?.(value)}
           />
         </InlineFieldRow>
 

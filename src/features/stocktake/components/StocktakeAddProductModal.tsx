@@ -163,7 +163,13 @@ export const StocktakeAddProductModal: FC<StocktakeAddProductModalProps> = ({
               Chọn sản phẩm — hệ thống tự thêm toàn bộ lô đang có tồn tại chi nhánh
             </div>
           </div>
-          <button type="button" className="so-list-action-btn" onClick={onClose} title="Đóng">
+          <button
+            type="button"
+            className="so-list-action-btn"
+            onClick={onClose}
+            title="Đóng"
+            style={{ borderRadius: 8 }}
+          >
             <X size={16} />
           </button>
         </div>
@@ -201,7 +207,7 @@ export const StocktakeAddProductModal: FC<StocktakeAddProductModalProps> = ({
               className="po-btn po-btn-secondary"
               onClick={() => setAppliedKeyword(keyword.trim())}
               disabled={loading}
-              style={{ height: 36, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+              style={{ height: 36, borderRadius: 8, display: 'inline-flex', alignItems: 'center', gap: 6 }}
             >
               {loading ? <Loader2 size={14} className="animate-spin" /> : <Search size={14} />}
               Tìm
@@ -329,7 +335,12 @@ export const StocktakeAddProductModal: FC<StocktakeAddProductModalProps> = ({
             Đã chọn <b style={{ color: '#0f172a' }}>{selected.size}</b> sản phẩm
           </div>
           <div style={{ display: 'flex', gap: 8 }}>
-            <button type="button" className="po-btn po-btn-secondary" onClick={onClose}>
+            <button
+              type="button"
+              className="po-btn po-btn-secondary"
+              onClick={onClose}
+              style={{ borderRadius: 8 }}
+            >
               Hủy
             </button>
             <button
@@ -338,7 +349,8 @@ export const StocktakeAddProductModal: FC<StocktakeAddProductModalProps> = ({
               disabled={selected.size === 0 || adding}
               onClick={() => void handleAdd()}
               style={{
-                background: '#0f766e',
+                background: 'var(--blue-primary, #0f766e)',
+                borderRadius: 8,
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: 6,

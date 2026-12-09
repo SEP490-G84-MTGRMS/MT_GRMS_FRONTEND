@@ -401,6 +401,17 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   const costPrice = baseRow?.costPrice ?? 0;
   const baseUnit = baseRow?.unitName ?? "";
 
+  const parsedInitialStockQty =
+    initialStock.trim() === "" ? 0 : Number(initialStock);
+  const hasInitialStock =
+    !isEditing &&
+    (!hasBatches
+      ? Number.isFinite(parsedInitialStockQty) && parsedInitialStockQty > 0
+      : initialLots.some((lot) => {
+          const qty = lot.quantity.trim() === "" ? 0 : Number(lot.quantity);
+          return Number.isFinite(qty) && qty > 0;
+        }));
+
   const patchUnitRow = (id: string, patch: Partial<FormUnitRow>) => {
     setUnitRows((prev) =>
       prev.map((r) => (r.id === id ? { ...r, ...patch } : r)),
@@ -468,12 +479,16 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   const costPriceError =
     costPrice < 0 || costPrice > 1_000_000_000
       ? "Giá vốn không được nhỏ hơn 0 hoặc vượt quá 1.000.000.000 đ."
-      : "";
+      : hasInitialStock && costPrice <= 0
+        ? "Giá vốn phải lớn hơn 0 khi có tồn kho ban đầu."
+        : "";
 
   const sellingPriceError =
     sellingPrice < 0 || sellingPrice > 1_000_000_000
       ? "Giá bán phải từ 0 đến 1.000.000.000 đ."
-      : "";
+      : hasInitialStock && sellingPrice <= 0
+        ? "Giá bán phải lớn hơn 0 khi có tồn kho ban đầu."
+        : "";
 
   const trimmedBaseUnit = baseUnit.trim();
   const baseUnitError =
@@ -521,12 +536,16 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
     const priceError =
       row.sellingPrice < 0 || row.sellingPrice > 1_000_000_000
         ? "Giá bán phải từ 0 đến 1.000.000.000 đ."
-        : "";
+        : hasInitialStock && row.sellingPrice <= 0
+          ? "Giá bán phải lớn hơn 0 khi có tồn kho ban đầu."
+          : "";
 
     const rowCostError =
       row.costPrice < 0 || row.costPrice > 1_000_000_000
         ? "Giá vốn tối đa 1.000.000.000 đ."
-        : "";
+        : row.isBaseUnit && hasInitialStock && row.costPrice <= 0
+          ? "Giá vốn phải lớn hơn 0 khi có tồn kho ban đầu."
+          : "";
 
     const uBarcode = (row.barcode || "").trim();
     const lowerBarcode = uBarcode.toLowerCase();
@@ -831,6 +850,27 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       return;
     }
 
+    if (hasInitialStock) {
+      if (costPrice <= 0 && sellingPrice <= 0) {
+        triggerValidationError(
+          "Khi nhập số lượng tồn kho ban đầu, giá vốn và giá bán phải lớn hơn 0.",
+        );
+        return;
+      }
+      if (costPrice <= 0) {
+        triggerValidationError(
+          "Khi nhập số lượng tồn kho ban đầu, giá vốn phải lớn hơn 0.",
+        );
+        return;
+      }
+      if (sellingPrice <= 0) {
+        triggerValidationError(
+          "Khi nhập số lượng tồn kho ban đầu, giá bán phải lớn hơn 0.",
+        );
+        return;
+      }
+    }
+
     if (description.trim().length > 1000) {
       triggerValidationError("Mô tả / ghi chú không được vượt quá 1000 ký tự.");
       return;
@@ -907,6 +947,12 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
         if (row.sellingPrice < 0 || row.sellingPrice > 1_000_000_000) {
           triggerValidationError(
             `Giá bán của đơn vị "${uName}" phải từ 0 đến 1.000.000.000 đ.`,
+          );
+          return;
+        }
+        if (!row.isBaseUnit && hasInitialStock && row.sellingPrice <= 0) {
+          triggerValidationError(
+            `Khi nhập số lượng tồn kho ban đầu, giá bán của đơn vị "${uName}" phải lớn hơn 0.`,
           );
           return;
         }
@@ -2264,6 +2310,9 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                           }}
                         >
                           Giá vốn
+                          {hasInitialStock && (
+                            <span style={{ color: "#EF4444" }}> *</span>
+                          )}
                         </th>
                       )}
                       <th
@@ -2296,15 +2345,20 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                       );
                       const showCostErr = Boolean(
                         row.isBaseUnit &&
-                        (hasSubmitted || touched.costPrice) &&
+                        (hasSubmitted || touched.costPrice || hasInitialStock) &&
                         (rowErr.rowCostError || costPriceError),
                       );
                       const showPriceErr = row.isBaseUnit
                         ? Boolean(
-                            (hasSubmitted || touched.sellingPrice) &&
+                            (hasSubmitted ||
+                              touched.sellingPrice ||
+                              hasInitialStock) &&
                             (rowErr.priceError || sellingPriceError),
                           )
-                        : Boolean(hasSubmitted && rowErr.priceError);
+                        : Boolean(
+                            (hasSubmitted || hasInitialStock) &&
+                            rowErr.priceError,
+                          );
                       const rateToBase = row.isBaseUnit
                         ? 1
                         : Number.isFinite(rowErr.rateToBase) &&

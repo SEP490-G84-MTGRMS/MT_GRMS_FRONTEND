@@ -200,8 +200,6 @@ export const BranchDetailModal: FC<BranchDetailModalProps> = ({
     }
   };
 
-  const isActive = (detail?.status || branch.status).toLowerCase() === "active";
-
   return (
     <div
       className="store-modal-backdrop"
@@ -223,7 +221,6 @@ export const BranchDetailModal: FC<BranchDetailModalProps> = ({
             <div className="branch-detail-badges">
               <span>{detail?.code ?? branch.code}</span>
               {isHeadquarter && <span>Trụ sở chính</span>}
-              <span>{isActive ? "Đang hoạt động" : "Tạm ngưng"}</span>
             </div>
           </div>
           <button

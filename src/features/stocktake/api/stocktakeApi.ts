@@ -83,6 +83,7 @@ export const stocktakeApi = {
     if (filters.keyword) params.append('keyword', filters.keyword);
     if (filters.branchId && filters.branchId !== 'ALL') params.append('branchId', filters.branchId);
     if (filters.status) params.append('status', filters.status);
+    if (filters.reasonType) params.append('reasonType', filters.reasonType);
     params.append('pageIndex', String(filters.pageIndex));
     params.append('pageSize', String(filters.pageSize));
 

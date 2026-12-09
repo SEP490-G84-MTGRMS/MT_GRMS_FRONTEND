@@ -242,13 +242,6 @@
   line-height: 1.4;
 }
 
-.fa-cell-error {
-  font-size: 11.5px;
-  font-weight: 500;
-  color: #dc2626;
-  margin-top: 2px;
-}
-
 .fa-branch-text {
   font-size: 12.5px;
   color: #334155;
@@ -282,40 +275,6 @@
   background: #f0fdfa;
   color: #0f766e;
   border: 1px solid #99f6e4;
-}
-
-.fa-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 8px;
-  border-radius: 4px;
-  font-size: 11.5px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.fa-badge--ok {
-  background: #ecfdf5;
-  color: #047857;
-  border: 1px solid #a7f3d0;
-}
-
-.fa-badge--manual {
-  background: #eff6ff;
-  color: #1d4ed8;
-  border: 1px solid #bfdbfe;
-}
-
-.fa-badge--err {
-  background: #fef2f2;
-  color: #b91c1c;
-  border: 1px solid #fecaca;
-}
-
-.fa-badge--off {
-  background: #f1f5f9;
-  color: #64748b;
-  border: 1px solid #e2e8f0;
 }
 
 /* ── Row Actions ── */
@@ -366,18 +325,6 @@
   background: #115e59;
   border-color: #115e59;
   color: #ffffff;
-}
-
-.fa-act-btn--activate {
-  border-color: #99f6e4;
-  background: #f0fdfa;
-  color: #0f766e;
-}
-
-.fa-act-btn--activate:hover:not(:disabled) {
-  background: #ccfbf1;
-  border-color: #0f766e;
-  color: #115e59;
 }
 
 .fa-icon-btn {
@@ -435,6 +382,13 @@
   color: #0f172a;
 }
 
+.fa-branch-head-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
 .fa-branch-head span {
   font-size: 12px;
   color: #64748b;
@@ -447,136 +401,6 @@
   border-bottom: 1px solid #fde68a;
   font-size: 12px;
   color: #92400e;
-}
-
-/* ── Lịch sử chuyển khoản ── */
-.fa-history-filter {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  padding: 12px 18px;
-  border-bottom: 1px solid #e2e8f0;
-  background: #fafbfc;
-}
-
-.fa-search-wrap {
-  position: relative;
-  flex: 1 1 240px;
-  min-width: 200px;
-}
-
-.fa-search-icon {
-  position: absolute;
-  left: 10px;
-  top: 50%;
-  transform: translateY(-50%);
-  color: #94a3b8;
-  pointer-events: none;
-}
-
-.fa-filter-input {
-  width: 100%;
-  height: 32px;
-  padding: 0 28px 0 30px;
-  border: 1px solid #cbd5e1;
-  border-radius: 6px;
-  font-size: 12.5px;
-  color: #0f172a;
-  background: #ffffff;
-  outline: none;
-  box-sizing: border-box;
-  font-family: inherit;
-}
-
-.fa-filter-input:focus {
-  border-color: #0f766e;
-}
-
-.fa-search-clear {
-  position: absolute;
-  right: 6px;
-  top: 50%;
-  transform: translateY(-50%);
-  border: none;
-  background: transparent;
-  color: #94a3b8;
-  cursor: pointer;
-  display: inline-flex;
-  padding: 2px;
-}
-
-.fa-filter-select {
-  flex: 0 1 250px;
-  min-width: 180px;
-  max-width: 100%;
-  height: 32px;
-  padding: 0 10px;
-  border: 1px solid #cbd5e1;
-  border-radius: 6px;
-  font-size: 12.5px;
-  font-weight: 500;
-  color: #334155;
-  background: #ffffff;
-  outline: none;
-  box-sizing: border-box;
-  font-family: inherit;
-}
-
-.fa-filter-select.is-active {
-  border-color: #0f766e;
-  color: #0f766e;
-  background: #f0fdfa;
-}
-
-.fa-filter-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin-left: auto;
-}
-
-.fa-tx-date {
-  font-size: 13px;
-  font-weight: 600;
-  color: #0f172a;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.fa-order-code {
-  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
-  font-size: 12.5px;
-  font-weight: 700;
-  color: #0f766e;
-  white-space: nowrap;
-}
-
-.fa-mono {
-  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
-  font-size: 11.5px;
-}
-
-.fa-acc-tail {
-  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
-  font-size: 12px;
-  font-weight: 500;
-  color: #64748b;
-}
-
-.fa-tx-content {
-  font-size: 12.5px;
-  color: #1e293b;
-  line-height: 1.4;
-  word-break: break-word;
-}
-
-.fa-amount-in {
-  font-size: 13.5px;
-  font-weight: 700;
-  color: #047857;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 
 /* ── States ── */
@@ -611,17 +435,6 @@
   text-decoration: underline;
 }
 
-.fa-table-state {
-  text-align: center;
-  padding: 36px 16px !important;
-  color: #64748b;
-  font-size: 13px;
-}
-
-.fa-table-state.error {
-  color: #dc2626;
-}
-
 .fa-spin {
   animation: fa-spin 1s linear infinite;
 }
@@ -632,7 +445,7 @@
   }
 }
 
-/* ── Modals (FinanceAccountModal, SepayConnectModal, DeleteAccountConfirmModal, AccountModalShell) ── */
+/* ── Modals (FinanceAccountModal, DeleteAccountConfirmModal, AccountModalShell) ── */
 .fa-overlay {
   position: fixed;
   inset: 0;
@@ -709,8 +522,7 @@
   overflow-y: auto;
 }
 
-.fa-form > label,
-.fa-connect label {
+.fa-form > label {
   display: grid;
   gap: 5px;
   min-width: 0;
@@ -720,8 +532,7 @@
 }
 
 .fa-form input:not([type='radio']):not([type='checkbox']),
-.fa-form select,
-.fa-connect input {
+.fa-form select {
   width: 100%;
   max-width: 100%;
   min-width: 0;
@@ -740,8 +551,7 @@
 }
 
 .fa-form input:not([type='radio']):not([type='checkbox']):focus,
-.fa-form select:focus,
-.fa-connect input:focus {
+.fa-form select:focus {
   border-color: #0f766e;
   box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.12);
 }
@@ -784,117 +594,6 @@
   padding: 0 16px;
   border-radius: 6px;
   font-size: 13px;
-}
-
-.fa-connect footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  padding-top: 6px;
-}
-
-.fa-connect {
-  display: grid;
-  gap: 14px;
-  padding: 20px;
-}
-
-.fa-connect p {
-  font-size: 13px;
-  color: #475569;
-  margin: 0;
-}
-
-.fa-success {
-  text-align: center;
-  padding: 24px 20px;
-}
-
-.fa-success > svg {
-  color: #059669;
-  width: 44px;
-  height: 44px;
-  margin: 0 auto;
-}
-
-.fa-success h3 {
-  margin: 10px 0 4px;
-  font-size: 16px;
-  font-weight: 800;
-  color: #065f46;
-}
-
-.fa-success p {
-  font-size: 12.5px;
-  color: #475569;
-  line-height: 1.5;
-}
-
-.fa-success small {
-  display: block;
-  font-size: 12px;
-  font-weight: 700;
-  color: #334155;
-  margin-top: 10px;
-  text-align: left;
-}
-
-.fa-success code {
-  display: block;
-  overflow-wrap: anywhere;
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  padding: 10px 12px;
-  margin: 4px 0 10px;
-  font-size: 12px;
-  font-family: monospace;
-  color: #0f172a;
-  text-align: left;
-}
-
-.fa-radio-field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.fa-field-label {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: #334155;
-}
-
-.fa-radio-row {
-  display: flex;
-  align-items: center;
-  gap: 20px;
-  flex-wrap: wrap;
-}
-
-.fa-radio-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 13px;
-  font-weight: 500;
-  color: #0f172a;
-  cursor: pointer;
-  user-select: none;
-}
-
-.fa-radio-item input[type='radio'] {
-  width: 15px;
-  height: 15px;
-  margin: 0;
-  accent-color: #0f766e;
-  cursor: pointer;
-}
-
-.fa-field-hint {
-  font-size: 12px;
-  color: #64748b;
-  line-height: 1.4;
 }
 
 .fa-field-error {
@@ -1049,9 +748,5 @@
 
   .fa-qr-confirm-check {
     text-align: left;
-  }
-
-  .fa-filter-actions {
-    margin-left: 0;
   }
 }

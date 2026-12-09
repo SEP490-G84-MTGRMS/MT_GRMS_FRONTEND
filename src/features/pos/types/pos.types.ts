@@ -114,6 +114,18 @@ export interface PaymentSplitItem {
   amount: number;
 }
 
+/** Tùy chọn tài khoản ngân hàng đang hoạt động (chi nhánh hoặc toàn cửa hàng) cho dropdown nhận chuyển khoản POS. */
+export interface PosBankAccountOption {
+  id: string;
+  accountName: string;
+  bankCode: string;
+  bankName: string;
+  accountNumber: string;
+  accountHolderName: string;
+  scope: 'Branch' | 'Shared' | string;
+  isDefaultForVietQr: boolean;
+}
+
 /**
  * Multi-Order Working Tab DTO
  * C# Equivalent: PosOrderTabDto / WorkingOrderDto
@@ -132,6 +144,7 @@ export class OrderTabDTO {
   paymentMethod: 'cash' | 'vietqr' | 'debt' | 'mixed' = 'cash';
   cashTendered: number = 0;
   splitPayment?: SplitPaymentState;
+  selectedBankAccountId?: string;
   createdAt: string = '';
 
   constructor(init?: Partial<OrderTabDTO>) {
@@ -145,6 +158,7 @@ export class OrderTabDTO {
  */
 export class ReceiptItemDTO {
   name: string = '';
+  unitName?: string;
   unitPrice: number = 0;
   quantity: number = 1;
   totalAmount: number = 0;
@@ -193,6 +207,7 @@ export class ReceiptDataDTO {
   appliedPromotionSummary?: string;
   pointsDiscountAmount: number = 0;
   pointsRedeemed?: number;
+  pointsAdjustmentLabel?: string;
   finalAmount: number = 0;
   paymentMethodText: string = 'Tiền mặt';
   paymentSplits?: PaymentSplitItem[];
