@@ -47,6 +47,7 @@ export interface WorkShiftTillOptionDto {
   suggestedOpeningFloat?: number | null;
   systemDrawerBalance?: number;
   expectedOpeningFloat?: number;
+  hasPendingHandover?: boolean;
 }
 
 export interface OpenEmployeeWorkShiftRequest {

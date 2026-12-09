@@ -127,7 +127,6 @@ export const EmployeeOpenWorkShiftModal: FC<EmployeeOpenWorkShiftModalProps> = (
   const cashierDisplayName = user?.fullName || user?.email || 'Nhân viên';
   const openingFloat = parseMoneyInput(openingFloatInput);
   const selectedTill = tills.find((t) => t.tillId === selectedTillId) || null;
-  const systemDrawerBalance = Math.max(0, Math.round(Number(selectedTill?.systemDrawerBalance ?? 0)));
   const effectiveSuggestedFloat =
     selectedTill?.expectedOpeningFloat !== undefined && selectedTill?.expectedOpeningFloat !== null
       ? Math.round(Number(selectedTill.expectedOpeningFloat))
@@ -136,6 +135,13 @@ export const EmployeeOpenWorkShiftModal: FC<EmployeeOpenWorkShiftModalProps> = (
       : suggestedOpeningFloat != null
       ? Math.round(Number(suggestedOpeningFloat))
       : null;
+  // Khi ca trước chưa được Chủ duyệt bàn giao (chưa hạch toán sổ quỹ),
+  // tiền thực tế đang nằm trong két là expectedOpeningFloat (RetainedFloatAmount ca trước), không phải số dư sổ quỹ cũ.
+  const displayDrawerBalance = Math.max(
+    0,
+    effectiveSuggestedFloat ?? Math.round(Number(selectedTill?.systemDrawerBalance ?? 0))
+  );
+  const hasPendingHandover = Boolean(selectedTill?.hasPendingHandover);
   const hasExpectedBalance =
     effectiveSuggestedFloat !== null &&
     (effectiveSuggestedFloat > 0 || selectedTill?.suggestedOpeningFloat != null);
@@ -342,8 +348,13 @@ export const EmployeeOpenWorkShiftModal: FC<EmployeeOpenWorkShiftModalProps> = (
               <div className="shm-form-row">
                 <span className="shm-label">Số dư két hiện tại</span>
                 <div className="shm-readonly-box">
-                  <span>{systemDrawerBalance.toLocaleString('vi-VN')} đ</span>
+                  <span>{displayDrawerBalance.toLocaleString('vi-VN')} đ</span>
                 </div>
+                {hasPendingHandover && (
+                  <span className="shm-hint" style={{ color: '#b45309' }}>
+                    Theo tiền để lại ca trước (đang chờ Chủ duyệt bàn giao vào sổ quỹ).
+                  </span>
+                )}
               </div>
             )}
 
