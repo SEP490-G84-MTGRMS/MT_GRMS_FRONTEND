@@ -101,19 +101,14 @@ describe('SubscriptionPlanDetailPage', () => {
       expect(screen.getByRole('heading', { name: 'Gói Cơ Bản' })).toBeInTheDocument();
     });
 
-    expect(screen.getByText('Siêu Thị Hòa Lạc')).toBeInTheDocument();
-    expect(screen.queryByLabelText(/Dung lượng lưu trữ/i)).not.toBeInTheDocument();
-    expect(screen.queryByLabelText(/Chu kỳ sao lưu/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Tính năng của gói/i)).not.toBeInTheDocument();
-    expect(screen.getByText('Đã khóa')).toBeInTheDocument();
-    expect(screen.getByText('Tạp Hóa Mới Đăng Ký')).toBeInTheDocument();
-    expect(screen.getByText('Chờ kích hoạt')).toBeInTheDocument();
-    const viewLinks = screen.getAllByRole('link', { name: 'Xem' });
-    expect(viewLinks[0]).toHaveAttribute('href', '/admin/tenants/tenant_99');
-    expect(viewLinks[1]).toHaveAttribute('href', '/admin/tenants/tenant_100');
+    expect(screen.queryByText('Siêu Thị Hòa Lạc')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Danh sách Khách hàng đang sử dụng Gói này/i)).not.toBeInTheDocument();
+    expect(screen.getByText('Miễn phí chức năng Quản lý nhân viên')).toBeInTheDocument();
+    expect(screen.getByText('Cho phép mua thêm tiện ích Quản lý nhân viên')).toBeInTheDocument();
+    expect(screen.getByText('Cho phép mua thêm chi nhánh')).toBeInTheDocument();
 
-    const statusSelect = screen.getByLabelText('Trạng thái mở bán');
-    fireEvent.change(statusSelect, { target: { value: 'Inactive' } });
+    fireEvent.click(screen.getByRole('combobox', { name: 'Trạng thái mở bán' }));
+    fireEvent.click(screen.getByRole('option', { name: 'Tạm ngừng bán' }));
 
     const saveButtons = screen.getAllByRole('button', { name: /Lưu thay đổi/i });
     fireEvent.click(saveButtons[0]);
@@ -124,6 +119,5 @@ describe('SubscriptionPlanDetailPage', () => {
     });
 
     expect(screen.getAllByText('Tạm ngừng bán').length).toBeGreaterThanOrEqual(1);
-    expect(statusSelect).toHaveValue('Inactive');
   });
 });

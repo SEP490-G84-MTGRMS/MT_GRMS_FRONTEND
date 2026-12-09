@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { FC } from 'react';
-import { Download, History, Loader2, RefreshCw } from 'lucide-react';
-import { useActiveBranchStore } from '../../../stores/useActiveBranchStore';
+import { History, Loader2, RefreshCw } from 'lucide-react';
 import { activityLogApi } from '../api/activityLogApi';
 import type {
   ActivityLogFilterState,
@@ -27,39 +26,21 @@ const EMPTY_DATA: ActivityLogPageData = {
   },
 };
 
-export const StoreActivityLogPage: FC = () => {
-  const activeBranchId = useActiveBranchStore((s) => s.activeBranch?.id ?? null);
-  const initialBranch = activeBranchId && activeBranchId !== 'ALL' ? activeBranchId : 'ALL';
+const DEFAULT_FILTER: ActivityLogFilterState = {
+  actorId: 'ALL',
+  dateRange: 'all',
+  page: 1,
+  pageSize: 20,
+};
 
-  const [draft, setDraft] = useState<ActivityLogFilterState>({
-    keyword: '',
-    branchId: initialBranch,
-    actorId: 'ALL',
-    module: 'ALL',
-    dateRange: 'all',
-    page: 1,
-    pageSize: 20,
-  });
-  const [applied, setApplied] = useState<ActivityLogFilterState>({
-    keyword: '',
-    branchId: initialBranch,
-    actorId: 'ALL',
-    module: 'ALL',
-    dateRange: 'all',
-    page: 1,
-    pageSize: 20,
-  });
+export const StoreActivityLogPage: FC = () => {
+  const [draft, setDraft] = useState<ActivityLogFilterState>(DEFAULT_FILTER);
+  const [applied, setApplied] = useState<ActivityLogFilterState>(DEFAULT_FILTER);
   const [data, setData] = useState<ActivityLogPageData>(EMPTY_DATA);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
   const [refreshTick, setRefreshTick] = useState(0);
   const [selectedLog, setSelectedLog] = useState<ActivityLogItem | null>(null);
-
-  useEffect(() => {
-    const nextBranch = activeBranchId && activeBranchId !== 'ALL' ? activeBranchId : 'ALL';
-    setDraft((prev) => (prev.branchId === nextBranch ? prev : { ...prev, branchId: nextBranch, page: 1 }));
-    setApplied((prev) => (prev.branchId === nextBranch ? prev : { ...prev, branchId: nextBranch, page: 1 }));
-  }, [activeBranchId]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -88,10 +69,7 @@ export const StoreActivityLogPage: FC = () => {
 
   const handleReset = useCallback(() => {
     const reset: ActivityLogFilterState = {
-      keyword: '',
-      branchId: 'ALL',
       actorId: 'ALL',
-      module: 'ALL',
       dateRange: 'all',
       page: 1,
       pageSize: applied.pageSize,
@@ -99,34 +77,6 @@ export const StoreActivityLogPage: FC = () => {
     setDraft(reset);
     setApplied(reset);
   }, [applied.pageSize]);
-
-  const handleExportCsv = () => {
-    const cell = (value: string) => {
-      const safe = /^[=+@\-\t\r\n]/.test(value) ? "'" + value : value;
-      return '"' + safe.replace(/"/g, '""') + '"';
-    };
-    const rows = data.items.map((item) => [
-      new Date(item.timestamp).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }),
-      item.actorName,
-      item.actorRoleLabel,
-      item.moduleLabel,
-      item.actionTitle,
-      item.description,
-      item.branchName,
-    ]);
-    const csv = [
-      ['Thời gian', 'Nhân viên', 'Vai trò', 'Chức năng', 'Thao tác', 'Nội dung', 'Chi nhánh'],
-      ...rows,
-    ]
-      .map((r) => r.map(cell).join(','))
-      .join('\r\n');
-    const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8;' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'THViet_Lich_Su_Thao_Tac.csv';
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  };
 
   return (
     <div
@@ -167,16 +117,6 @@ export const StoreActivityLogPage: FC = () => {
           >
             <RefreshCw size={14} />
             <span>Làm mới</span>
-          </button>
-          <button
-            type="button"
-            className="po-btn po-btn-primary"
-            style={{ borderRadius: 8 }}
-            disabled={isLoading || !data.items.length}
-            onClick={handleExportCsv}
-          >
-            <Download size={14} />
-            <span>Xuất CSV</span>
           </button>
         </div>
       </div>

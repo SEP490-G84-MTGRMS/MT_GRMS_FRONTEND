@@ -88,7 +88,8 @@ describe('TenantManagementPage', () => {
       expect(screen.getByText('Tạp Hóa Một')).toBeInTheDocument();
     });
 
-    expect(screen.queryByText('Quản lý khách hàng thuê')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Quản lý khách hàng thuê' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Làm mới/i })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Xuất Excel/i })).not.toBeInTheDocument();
     expect(screen.queryByText('Quy mô')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Tạo cửa hàng mới/i })).toBeInTheDocument();

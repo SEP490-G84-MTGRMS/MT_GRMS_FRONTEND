@@ -12,10 +12,9 @@ export const activityLogApi = {
       page: params.page,
       pageSize: params.pageSize,
     };
-    if (params.keyword.trim()) query.keyword = params.keyword.trim();
-    if (params.branchId && params.branchId !== 'ALL') query.branchId = params.branchId;
-    if (params.actorId && params.actorId !== 'ALL') query.actorId = params.actorId;
-    if (params.module && params.module !== 'ALL') query.module = params.module;
+    if (params.actorId && params.actorId !== 'ALL') {
+      query.actorId = params.actorId;
+    }
 
     const response = await httpClient.get<ApiResponse<ActivityLogPageData>>(
       '/store-owner/activity-logs',

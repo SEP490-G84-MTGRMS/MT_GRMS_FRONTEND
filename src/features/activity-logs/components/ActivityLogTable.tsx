@@ -49,13 +49,12 @@ const tableStyle: CSSProperties = {
 
 const colGroup = (
   <colgroup>
-    <col style={{ width: '13.5%' }} />
     <col style={{ width: '15%' }} />
-    <col style={{ width: '13.5%' }} />
-    <col style={{ width: '14%' }} />
-    <col style={{ width: '27%' }} />
-    <col style={{ width: '11.5%' }} />
-    <col style={{ width: '5.5%' }} />
+    <col style={{ width: '17%' }} />
+    <col style={{ width: '15%' }} />
+    <col style={{ width: '16%' }} />
+    <col style={{ width: '31%' }} />
+    <col style={{ width: '6%' }} />
   </colgroup>
 );
 
@@ -110,11 +109,10 @@ export const ActivityLogTable: FC<ActivityLogTableProps> = ({
           <thead>
             <tr>
               <th style={thStyle}>Thời gian</th>
-              <th style={thStyle}>Nhân viên</th>
+              <th style={thStyle}>Người dùng</th>
               <th style={thStyle}>Chức năng</th>
               <th style={thStyle}>Thao tác</th>
               <th style={thStyle}>Nội dung</th>
-              <th style={thStyle}>Chi nhánh</th>
               <th style={{ ...thStyle, textAlign: 'center' }}>Xem</th>
             </tr>
           </thead>
@@ -222,18 +220,6 @@ export const ActivityLogTable: FC<ActivityLogTableProps> = ({
                     title={item.description}
                   >
                     {item.description}
-                  </td>
-                  <td
-                    style={{
-                      ...tdStyle,
-                      color: '#475569',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      whiteSpace: 'nowrap',
-                    }}
-                    title={item.branchName}
-                  >
-                    {item.branchName}
                   </td>
                   <td style={{ ...tdStyle, textAlign: 'center', overflow: 'visible' }}>
                     <div className="so-list-actions" style={{ justifyContent: 'center' }}>
