@@ -37,6 +37,16 @@ export interface WorkShiftEligibilityDto {
   approvedOvertimeMinutes?: number;
 }
 
+export interface WorkShiftTillOptionDto {
+  tillId: string;
+  tillName: string;
+  accountCode?: string | null;
+  isOccupied: boolean;
+  occupiedByShiftCode?: string | null;
+  occupiedByCashierName?: string | null;
+  suggestedOpeningFloat?: number | null;
+}
+
 export interface OpenEmployeeWorkShiftRequest {
   branchId: string;
   openingFloat: number;
@@ -59,6 +69,7 @@ export interface WorkShiftHandoverSummaryDto {
   branchId: string;
   branchName?: string | null;
   tillId: string;
+  tillName?: string | null;
   cashierUserId: string;
   openedScheduleId?: string | null;
   closedScheduleId?: string | null;

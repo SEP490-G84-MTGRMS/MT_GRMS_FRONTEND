@@ -1,7 +1,11 @@
 import { useEffect, useState, type FC, type FormEvent } from 'react';
 import { AlertCircle, Loader2, X } from 'lucide-react';
 import { employeeWorkShiftApi } from '../../api/employeeWorkShiftApi';
-import type { WorkShiftHandoverSummaryDto, WorkShiftScheduleInfo } from '../../types/workShiftTypes';
+import type {
+  WorkShiftHandoverSummaryDto,
+  WorkShiftScheduleInfo,
+  WorkShiftTillOptionDto,
+} from '../../types/workShiftTypes';
 import { useAuthStore } from '../../../../stores/useAuthStore';
 import '../../css/components/WorkShiftModals.css';
 
@@ -48,6 +52,9 @@ export const EmployeeOpenWorkShiftModal: FC<EmployeeOpenWorkShiftModalProps> = (
   canCancel = true,
 }) => {
   const { user } = useAuthStore();
+  const [tills, setTills] = useState<WorkShiftTillOptionDto[]>([]);
+  const [selectedTillId, setSelectedTillId] = useState<string>('');
+  const [isLoadingTills, setIsLoadingTills] = useState<boolean>(false);
   const [openingFloatInput, setOpeningFloatInput] = useState<string>('');
   const [shiftName, setShiftName] = useState<string>('');
   const [startedAtLabel, setStartedAtLabel] = useState<string>('');
@@ -72,12 +79,66 @@ export const EmployeeOpenWorkShiftModal: FC<EmployeeOpenWorkShiftModalProps> = (
     setOpeningFloatInput(
       suggestedOpeningFloat != null && suggestedOpeningFloat > 0 ? formatMoneyInput(suggestedOpeningFloat) : ''
     );
-  }, [isOpen, branchId, activeSchedule?.shiftName, suggestedOpeningFloat]);
+
+    if (!branchId.trim()) {
+      setTills([]);
+      setSelectedTillId('');
+      return;
+    }
+
+    let cancelled = false;
+    setIsLoadingTills(true);
+    employeeWorkShiftApi
+      .getBranchTills(branchId)
+      .then((list) => {
+        if (cancelled) return;
+        setTills(list);
+        const preferred =
+          (tillId && list.find((t) => t.tillId === tillId && !t.isOccupied)) ||
+          list.find((t) => !t.isOccupied) ||
+          null;
+        setSelectedTillId(preferred?.tillId || '');
+        if (preferred?.suggestedOpeningFloat != null && preferred.suggestedOpeningFloat > 0) {
+          setOpeningFloatInput(formatMoneyInput(preferred.suggestedOpeningFloat));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setTills([]);
+          setSelectedTillId(tillId || '');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingTills(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, branchId, tillId, activeSchedule?.shiftName, suggestedOpeningFloat]);
 
   if (!isOpen) return null;
 
   const cashierDisplayName = user?.fullName || user?.email || 'Nhân viên';
   const openingFloat = parseMoneyInput(openingFloatInput);
+  const selectedTill = tills.find((t) => t.tillId === selectedTillId) || null;
+  const effectiveSuggestedFloat =
+    selectedTill?.suggestedOpeningFloat !== undefined && selectedTill?.suggestedOpeningFloat !== null
+      ? selectedTill.suggestedOpeningFloat
+      : suggestedOpeningFloat;
+  const allTillsOccupied = !isLoadingTills && tills.length > 0 && tills.every((t) => t.isOccupied);
+
+  /** Cập nhật két quầy được chọn và đồng bộ lại gợi ý tiền mặt đầu ca từ ca trước trên két đó. */
+  const handleTillChange = (nextTillId: string) => {
+    setSelectedTillId(nextTillId);
+    setErrorMsg(null);
+    const nextTill = tills.find((t) => t.tillId === nextTillId);
+    if (nextTill?.suggestedOpeningFloat != null && nextTill.suggestedOpeningFloat > 0) {
+      setOpeningFloatInput(formatMoneyInput(nextTill.suggestedOpeningFloat));
+    } else if (nextTill) {
+      setOpeningFloatInput('');
+    }
+  };
 
   /** Xử lý nhập tiền mặt đầu ca chỉ cho phép chữ số nguyên. */
   const handleOpeningFloatChange = (raw: string) => {
@@ -101,6 +162,14 @@ export const EmployeeOpenWorkShiftModal: FC<EmployeeOpenWorkShiftModalProps> = (
       setErrorMsg('Chưa xác định được chi nhánh làm việc.');
       return;
     }
+    if (allTillsOccupied) {
+      setErrorMsg('Tất cả két quầy của chi nhánh đang có nhân viên sử dụng.');
+      return;
+    }
+    if (tills.length > 0 && !selectedTillId) {
+      setErrorMsg('Vui lòng chọn két quầy để mở ca bán hàng.');
+      return;
+    }
     if (!Number.isSafeInteger(openingFloat) || openingFloat < 0 || openingFloat > MAX_CASH_AMOUNT) {
       setErrorMsg('Tiền mặt đầu ca phải là số nguyên từ 0 đến 999.999.999.999đ.');
       return;
@@ -115,7 +184,7 @@ export const EmployeeOpenWorkShiftModal: FC<EmployeeOpenWorkShiftModalProps> = (
       const openedSummary = await employeeWorkShiftApi.openWorkShift({
         branchId,
         openingFloat,
-        tillId: tillId || undefined,
+        tillId: selectedTillId || tillId || undefined,
         shiftName: shiftName.trim() || 'Ca bán hàng',
         notes: notes.trim() || undefined,
       });
@@ -190,6 +259,47 @@ export const EmployeeOpenWorkShiftModal: FC<EmployeeOpenWorkShiftModalProps> = (
             </div>
 
             <div className="shm-form-row">
+              <label htmlFor="emp-shm-till-select" className="shm-label">
+                Két quầy <span style={{ color: '#dc2626' }}>*</span>
+              </label>
+              {isLoadingTills ? (
+                <div className="shm-static-value" style={{ color: '#64748b', fontSize: 13 }}>
+                  <Loader2 size={14} className="animate-spin" />
+                  <span>Đang tải danh sách két quầy...</span>
+                </div>
+              ) : (
+                <select
+                  id="emp-shm-till-select"
+                  className="shm-line-input"
+                  value={selectedTillId}
+                  onChange={(e) => handleTillChange(e.target.value)}
+                  disabled={isLoading || tills.length === 0 || allTillsOccupied}
+                  required={tills.length > 0}
+                >
+                  {tills.length === 0 ? (
+                    <option value="">Két quầy mặc định</option>
+                  ) : (
+                    <>
+                      {!selectedTillId && <option value="">-- Chọn két quầy --</option>}
+                      {tills.map((t) => (
+                        <option key={t.tillId} value={t.tillId} disabled={t.isOccupied}>
+                          {t.isOccupied
+                            ? `${t.tillName} (Đang dùng — ${t.occupiedByCashierName || 'Thu ngân'}${t.occupiedByShiftCode ? ` · ${t.occupiedByShiftCode}` : ''})`
+                            : t.tillName}
+                        </option>
+                      ))}
+                    </>
+                  )}
+                </select>
+              )}
+              {allTillsOccupied && (
+                <span className="shm-hint" style={{ color: '#b91c1c' }}>
+                  Tất cả két quầy của chi nhánh đang có nhân viên sử dụng.
+                </span>
+              )}
+            </div>
+
+            <div className="shm-form-row">
               <span className="shm-label">Giờ bắt đầu</span>
               <div className="shm-readonly-box">
                 <span>{startedAtLabel}</span>
@@ -208,11 +318,11 @@ export const EmployeeOpenWorkShiftModal: FC<EmployeeOpenWorkShiftModalProps> = (
                 value={openingFloatInput}
                 onChange={(e) => handleOpeningFloatChange(e.target.value)}
                 placeholder="0"
-                disabled={isLoading}
+                disabled={isLoading || allTillsOccupied}
               />
-              {suggestedOpeningFloat !== null && (
+              {effectiveSuggestedFloat !== null && effectiveSuggestedFloat !== undefined && (
                 <span className="shm-hint">
-                  Bàn giao từ ca trước: {suggestedOpeningFloat.toLocaleString('vi-VN')} đ
+                  Bàn giao từ ca trước{selectedTill ? ` trên ${selectedTill.tillName}` : ''}: {effectiveSuggestedFloat.toLocaleString('vi-VN')} đ
                 </span>
               )}
             </div>
@@ -249,7 +359,7 @@ export const EmployeeOpenWorkShiftModal: FC<EmployeeOpenWorkShiftModalProps> = (
               <button
                 type="submit"
                 className="shm-btn shm-btn--primary"
-                disabled={isLoading}
+                disabled={isLoading || isLoadingTills || allTillsOccupied}
               >
                 {isLoading && <Loader2 size={15} className="animate-spin" />}
                 <span>{isLoading ? 'Đang mở ca...' : 'Mở ca'}</span>

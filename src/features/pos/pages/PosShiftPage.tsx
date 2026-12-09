@@ -332,7 +332,10 @@ export const PosShiftPage: FC = () => {
 
                 return (
                   <tr key={s.id}>
-                    <td><button type="button" className="shift-code-btn" onClick={() => setDetailShift(s)} title={s.shiftCode}>{s.shiftCode}</button></td>
+                    <td>
+                      <button type="button" className="shift-code-btn" onClick={() => setDetailShift(s)} title={s.shiftCode}>{s.shiftCode}</button>
+                      {s.tillName && <span className="shift-sub">{s.tillName}</span>}
+                    </td>
                     <td>{formatShiftDate(s.openedAtUtc)}</td>
                     <td>
                       {s.closedAtUtc ? formatShiftDate(s.closedAtUtc) : <span className="shift-primary">Đang mở</span>}

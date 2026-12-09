@@ -81,14 +81,19 @@ export const AccountRow: FC<AccountRowProps> = ({
 
   const { tone: statusTone, label: statusLabel } = resolveAccountStatus(item);
 
-  // Nhãn & chú thích cho nút bật/tắt trạng thái theo đúng loại (ngân hàng vs két quỹ)
+  // Nhãn & chú thích cho nút bật/tắt trạng thái theo đúng loại (ngân hàng, két sắt 1:1 vs két quầy 1..N)
   let toggleLabel = 'Tạm ngưng';
   let toggleTitle = isBank ? 'Tạm ngưng tài khoản ngân hàng này' : 'Tạm ngưng két này';
   if (!item.isActive) {
-    toggleLabel = isBank ? 'Kích hoạt' : 'Đổi sang két này';
-    toggleTitle = isBank
-      ? 'Kích hoạt làm tài khoản nhận VietQR chính của chi nhánh'
-      : 'Đổi sang két này (két cùng loại đang hoạt động sẽ tự tắt)';
+    if (isSafe) {
+      toggleLabel = 'Đổi sang két này';
+      toggleTitle = 'Đổi sang két sắt này (két sắt đang hoạt động sẽ tự tắt)';
+    } else {
+      toggleLabel = 'Kích hoạt';
+      toggleTitle = isBank
+        ? 'Kích hoạt làm tài khoản nhận VietQR chính của chi nhánh'
+        : 'Kích hoạt lại két quầy này để mở ca bán hàng';
+    }
   }
 
   return (

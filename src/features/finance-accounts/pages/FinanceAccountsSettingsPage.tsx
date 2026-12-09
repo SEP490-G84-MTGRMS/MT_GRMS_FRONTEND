@@ -166,11 +166,21 @@ export function FinanceAccountsSettingsPage() {
   );
 
   /** Mở modal thêm mới tài khoản ngân hàng hoặc két quỹ với giá trị mặc định. */
-  const openCreate = (type: FinanceAccountType) => {
+  const openCreate = (type: FinanceAccountType, branchId?: string) => {
+    const resolvedBranchId = branchId || activeBranchId || branches[0]?.id || null;
+    const initialForm = createInitialAccountForm(type, resolvedBranchId);
+
+    if (type === 'Till' && resolvedBranchId) {
+      const existingTillCount = drawers.filter(
+        (d) => d.accountType === 'Till' && d.branchId === resolvedBranchId
+      ).length;
+      initialForm.accountName = `Két quầy ${existingTillCount + 1}`;
+    }
+
     setEditingItem(null);
     setBankSetupMode('manual');
     setManualAccountVerified(false);
-    setForm(createInitialAccountForm(type, branches[0]?.id ?? null));
+    setForm(initialForm);
     setFormOpen(true);
   };
 
@@ -273,8 +283,13 @@ export function FinanceAccountsSettingsPage() {
       setFormOpen(false);
       await load();
 
-      if (created.accountType !== 'Bank') {
-        notify(`Đã thêm két "${created.accountName}". Két cũ cùng loại của chi nhánh đã tự động tắt.`);
+      if (created.accountType === 'Till') {
+        notify(`Đã thêm két quầy "${created.accountName}" cho chi nhánh.`);
+        return;
+      }
+
+      if (created.accountType === 'Safe') {
+        notify(`Đã thêm két sắt "${created.accountName}".`);
         return;
       }
 
@@ -394,8 +409,13 @@ export function FinanceAccountsSettingsPage() {
         return;
       }
 
-      if (item.accountType !== 'Bank') {
-        notify(`Đã đổi sang két "${item.accountName}". Két cũ cùng loại của chi nhánh đã tự động tắt.`);
+      if (item.accountType === 'Safe') {
+        notify(`Đã đổi sang két sắt "${item.accountName}". Két sắt cũ của chi nhánh đã tự động tắt.`);
+        return;
+      }
+
+      if (item.accountType === 'Till') {
+        notify(`Đã kích hoạt lại két quầy "${item.accountName}".`);
         return;
       }
 
@@ -482,9 +502,9 @@ export function FinanceAccountsSettingsPage() {
           <button
             type="button"
             className="fa-primary"
-            onClick={() => openCreate(tab === 'drawers' ? 'Till' : 'Bank')}
+            onClick={() => openCreate(tab === 'drawers' ? 'Till' : 'Bank', activeBranchId || undefined)}
           >
-            <Plus size={15} /> {tab === 'drawers' ? 'Thêm két quỹ' : 'Thêm tài khoản'}
+            <Plus size={15} /> {tab === 'drawers' ? 'Thêm két quầy' : 'Thêm tài khoản'}
           </button>
         </div>
       </div>
@@ -511,6 +531,7 @@ export function FinanceAccountsSettingsPage() {
         bankSetupMode={bankSetupMode}
         manualAccountVerified={manualAccountVerified}
         banks={banks}
+        drawers={drawers}
         branches={branches}
         saving={saving}
         onChangeForm={setForm}

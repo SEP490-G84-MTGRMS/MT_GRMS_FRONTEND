@@ -599,7 +599,11 @@ export const PosCheckoutPage: FC = () => {
         console.warn('Lỗi kiểm tra lịch trực thu ngân:', e);
       }
 
-      const shift = await posShiftApi.getCurrentShift(activeBranch.id);
+      const rawShift = await posShiftApi.getCurrentShift(activeBranch.id);
+      const shift =
+        rawShift && (!user?.id || !rawShift.cashierUserId || rawShift.cashierUserId === user.id)
+          ? rawShift
+          : null;
       setCurrentShift(shift);
 
       if (!shift) {
@@ -613,7 +617,7 @@ export const PosCheckoutPage: FC = () => {
     } catch {
       // fallback
     }
-  }, [activeBranch?.id, isStoreOwner]);
+  }, [activeBranch?.id, isStoreOwner, user?.id]);
 
   useEffect(() => {
     checkShiftStatus();

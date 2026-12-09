@@ -52,6 +52,7 @@ export interface ShiftDetailResponse {
   branchId: string;
   branchName?: string | null;
   tillId: string;
+  tillName?: string | null;
   shiftCode: string;
   shiftName: string;
   cashierUserId: string;

@@ -27,6 +27,7 @@ interface FinanceAccountModalProps {
   bankSetupMode: BankSetupMode;
   manualAccountVerified: boolean;
   banks: FinanceAccountItem[];
+  drawers?: FinanceAccountItem[];
   branches: BranchItemResponse[];
   saving: boolean;
   onChangeForm: (next: SaveFinanceAccountPayload) => void;
@@ -47,6 +48,7 @@ export const FinanceAccountModal: FC<FinanceAccountModalProps> = ({
   bankSetupMode,
   manualAccountVerified,
   banks,
+  drawers = [],
   branches,
   saving,
   onChangeForm,
@@ -84,6 +86,16 @@ export const FinanceAccountModal: FC<FinanceAccountModalProps> = ({
       ? banks.find((b) => b.branchId === form.branchId && b.isActive && b.id !== editingItem?.id)
       : undefined;
 
+  const branchTills =
+    form.accountType === 'Till' && form.branchId
+      ? drawers.filter((d) => d.accountType === 'Till' && d.branchId === form.branchId)
+      : [];
+
+  const existingActiveSafeForBranch =
+    !editingItem && form.accountType === 'Safe' && form.branchId
+      ? drawers.find((d) => d.accountType === 'Safe' && d.branchId === form.branchId && d.isActive)
+      : undefined;
+
   // Debounce 400ms để sinh URL ảnh VietQR xem trước khi cấu hình tài khoản ngân hàng chế độ thủ công
   useEffect(() => {
     if (!isOpen || !isBankForm || bankSetupMode !== 'manual') {
@@ -109,12 +121,13 @@ export const FinanceAccountModal: FC<FinanceAccountModalProps> = ({
 
   const previewQrUrl = debouncedPreviewInput ? buildVietQrPreviewUrl(debouncedPreviewInput) : null;
 
-  // Khóa nút lưu khi nhập tài khoản ngân hàng chưa hợp lệ hoặc chưa tick xác nhận mã VietQR thủ công
+  // Khóa nút lưu khi nhập tài khoản ngân hàng chưa hợp lệ, chưa xác nhận VietQR hoặc chi nhánh đã có Két sắt
   const isBankSubmitDisabled =
     isBankForm &&
     (!isValidBankAccountNumber(cleanedAccountNumber) ||
       cleanedHolderName.length < 2 ||
       (!editingItem && bankSetupMode === 'manual' && !manualAccountVerified));
+  const isSafeDuplicateDisabled = Boolean(existingActiveSafeForBranch);
 
   const title = editingItem
     ? isBankForm
@@ -139,7 +152,13 @@ export const FinanceAccountModal: FC<FinanceAccountModalProps> = ({
             Tên nhận diện
             <input
               required
-              placeholder={isBankForm ? 'VD: Vietcombank chi nhánh chính' : 'VD: Két quầy 1'}
+              placeholder={
+                isBankForm
+                  ? 'VD: Vietcombank chi nhánh chính'
+                  : form.accountType === 'Safe'
+                  ? 'VD: Két sắt chi nhánh'
+                  : `VD: Két quầy ${branchTills.length + 1}`
+              }
               value={form.accountName}
               onChange={(e) => onChangeForm({ ...form, accountName: e.target.value })}
             />
@@ -314,15 +333,23 @@ export const FinanceAccountModal: FC<FinanceAccountModalProps> = ({
             </label>
           )}
 
-          {form.accountType === 'Safe' && (
+          {form.accountType === 'Safe' && existingActiveSafeForBranch && (
+            <div className="fa-branch-replace-note wide">
+              Chi nhánh này đã có két sắt đang hoạt động (<b>{existingActiveSafeForBranch.accountName}</b>).
+              Mỗi chi nhánh chỉ duy trì đúng 01 Két sắt; nếu cần thêm quầy bán hàng, hãy chọn loại <b>Két quầy</b>.
+            </div>
+          )}
+
+          {form.accountType === 'Safe' && !existingActiveSafeForBranch && (
             <div className="fa-form-note wide">
-              <b>Két sắt:</b> Dùng để cất giữ tiền nộp ca, chốt doanh thu và chi đổi trả/nhập hàng.
+              <b>Két sắt:</b> Dùng để cất giữ tiền nộp ca, chốt doanh thu và chi đổi trả/nhập hàng (mỗi chi nhánh 01 két sắt).
             </div>
           )}
 
           {form.accountType === 'Till' && (
             <div className="fa-form-note wide">
-              <b>Két quầy:</b> Dùng cho thu ngân mở ca và thu chi tiền mặt trực tiếp tại quầy POS.
+              <b>Két quầy:</b> Dùng cho thu ngân mở ca và thu chi tiền mặt tại quầy POS. Chi nhánh hiện có{' '}
+              <b>{branchTills.length}</b> két quầy — có thể tạo thêm nhiều két quầy để nhiều nhân viên mở ca song song.
             </div>
           )}
         </div>
@@ -331,7 +358,11 @@ export const FinanceAccountModal: FC<FinanceAccountModalProps> = ({
           <button type="button" className="fa-btn-cancel" onClick={onClose}>
             Hủy
           </button>
-          <button type="submit" className="fa-primary" disabled={saving || isBankSubmitDisabled}>
+          <button
+            type="submit"
+            className="fa-primary"
+            disabled={saving || isBankSubmitDisabled || isSafeDuplicateDisabled}
+          >
             {saving && <Loader2 className="fa-spin" size={15} />}
             <span>{submitLabel}</span>
           </button>
