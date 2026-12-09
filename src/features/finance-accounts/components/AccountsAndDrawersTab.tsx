@@ -252,7 +252,7 @@ export const AccountsAndDrawersTab: FC<AccountsAndDrawersTabProps> = ({
         currentPage={safePage}
         pageSize={pageSize}
         totalItems={totalItems}
-        pageSizeOptions={[10, 20, 30]}
+        pageSizeOptions={[10, 20, 30, 50]}
         itemLabel={isAccountsMode ? 'tài khoản' : 'nhóm két'}
         onPageChange={setPage}
         onPageSizeChange={(size) => {

@@ -24,6 +24,7 @@ import { VoucherPrintModal } from './VoucherPrintModal';
 interface VoucherBatchTableProps {
   batches: VoucherBatchItem[];
   isLoading?: boolean;
+  branchMap?: Map<string, string>;
   codesRefreshSignal?: { batchId: string; version: number } | null;
   onOpenGenerateCodes: (batch: VoucherBatchItem) => void;
   onToggleBatchStatus: (batchId: string) => void;
@@ -65,6 +66,7 @@ function formatUsedAtLocal(raw?: string): string | undefined {
 export const VoucherBatchTable: FC<VoucherBatchTableProps> = ({
   batches,
   isLoading = false,
+  branchMap,
   codesRefreshSignal,
   onOpenGenerateCodes,
   onToggleBatchStatus,
@@ -74,7 +76,7 @@ export const VoucherBatchTable: FC<VoucherBatchTableProps> = ({
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(15);
+  const [pageSize, setPageSize] = useState(10);
   const [batchCodesMap, setBatchCodesMap] = useState<Record<string, VoucherCodeItem[]>>({});
   const [loadingCodesMap, setLoadingCodesMap] = useState<Record<string, boolean>>({});
   const [codesErrorMap, setCodesErrorMap] = useState<Record<string, string | null>>({});
@@ -260,6 +262,11 @@ export const VoucherBatchTable: FC<VoucherBatchTableProps> = ({
                 const isLoadingCodes = isExpanded ? (loadingCodesMap[batch.id] ?? false) : false;
                 const codesError = isExpanded ? (codesErrorMap[batch.id] ?? null) : null;
                 const combineLabel = batch.allowWithPromotions !== false ? 'Gộp KM' : 'Độc lập';
+                const branchLabel =
+                  !batch.branches || batch.branches.length === 0 || batch.branches.includes('ALL')
+                    ? 'Toàn hệ thống'
+                    : batch.branches.map((b) => branchMap?.get(b) || b).join(', ');
+                const metaLine = `${branchLabel} · ${combineLabel}`;
 
                 return (
                   <Fragment key={batch.id}>
@@ -286,8 +293,8 @@ export const VoucherBatchTable: FC<VoucherBatchTableProps> = ({
                         <div className="promo-cell-primary" title={batch.name}>
                           {batch.name}
                         </div>
-                        <div className="promo-cell-sub" title={cleanDescription || combineLabel}>
-                          {combineLabel}
+                        <div className="promo-cell-sub" title={cleanDescription ? `${metaLine} — ${cleanDescription}` : metaLine}>
+                          {metaLine}
                           {cleanDescription ? ` · ${cleanDescription}` : ''}
                         </div>
                       </td>
@@ -557,7 +564,7 @@ export const VoucherBatchTable: FC<VoucherBatchTableProps> = ({
         currentPage={safeCurrentPage}
         pageSize={pageSize}
         totalItems={batches.length}
-        pageSizeOptions={[15, 24, 36, 48]}
+        pageSizeOptions={[10, 20, 30, 50]}
         itemLabel="đợt voucher"
         onPageChange={setCurrentPage}
         onPageSizeChange={(newSize) => {

@@ -481,9 +481,8 @@ export const StorePosCashControlPage: FC = () => {
                         </td>
                         <td className="pcc-col-right">
                           <span
-                            className={`pcc-amount ${
-                              isExpense ? 'pcc-amount--expense' : 'pcc-amount--drop'
-                            }`}
+                            className={`pcc-amount ${isExpense ? 'pcc-amount--expense' : 'pcc-amount--drop'
+                              }`}
                           >
                             {isExpense ? '-' : '+'}
                             {movement.amount.toLocaleString('vi-VN')} đ
@@ -537,7 +536,7 @@ export const StorePosCashControlPage: FC = () => {
             currentPage={safePage}
             pageSize={pageSize}
             totalItems={filteredItems.length}
-            pageSizeOptions={[10, 20, 30]}
+            pageSizeOptions={[10, 20, 30, 50]}
             itemLabel="phiếu"
             isLoading={isLoading}
             onPageChange={setPage}

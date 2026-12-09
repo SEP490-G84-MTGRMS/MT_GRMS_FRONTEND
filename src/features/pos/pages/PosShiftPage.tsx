@@ -70,7 +70,7 @@ export const PosShiftPage: FC = () => {
   const [tillFilter, setTillFilter] = useState('ALL');
   const [onlyDiscrepancy, setOnlyDiscrepancy] = useState(false);
   const [pageIndex, setPageIndex] = useState(1);
-  const [pageSize, setPageSize] = useState(15);
+  const [pageSize, setPageSize] = useState(10);
 
   const [shifts, setShifts] = useState<ShiftDetailResponse[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -322,17 +322,17 @@ export const PosShiftPage: FC = () => {
               <option value="CONFIRMED">Đã xác nhận</option>
             </select>
           </div>
-          <div className="so-list-filter-field" style={{ justifyContent: 'flex-end' }}>
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 500, color: onlyDiscrepancy ? '#b91c1c' : '#334155', cursor: 'pointer', userSelect: 'none', whiteSpace: 'nowrap' }}>
-              <input
-                type="checkbox"
-                checked={onlyDiscrepancy}
-                onChange={(e) => { setOnlyDiscrepancy(e.target.checked); setPageIndex(1); }}
-                style={{ accentColor: '#dc2626', width: 14, height: 14 }}
-              />
-              <span>Chỉ ca có chênh lệch</span>
-            </label>
-          </div>
+        </div>
+
+        <div className="so-list-filter-row so-list-filter-row--footer">
+          <label className={`shift-filter-check ${onlyDiscrepancy ? 'shift-filter-check--active' : ''}`}>
+            <input
+              type="checkbox"
+              checked={onlyDiscrepancy}
+              onChange={(e) => { setOnlyDiscrepancy(e.target.checked); setPageIndex(1); }}
+            />
+            <span>Chỉ ca có chênh lệch</span>
+          </label>
           <div className="so-list-filter-actions">
             <button type="submit" className="so-list-filter-search"><Search size={13} /><span>Tìm kiếm</span></button>
             <button type="button" className="so-list-filter-reset" disabled={!isDirty} onClick={handleReset}><RotateCcw size={13} /><span>Đặt lại</span></button>
@@ -438,7 +438,7 @@ export const PosShiftPage: FC = () => {
             pageSize={pageSize}
             totalItems={filteredShifts.length}
             itemLabel="ca làm việc"
-            pageSizeOptions={[15, 24, 36, 48]}
+            pageSizeOptions={[10, 20, 30, 50]}
             onPageChange={setPageIndex}
             onPageSizeChange={(size) => { setPageSize(size); setPageIndex(1); }}
             isLoading={isLoading}

@@ -47,6 +47,7 @@ import { storeProductApi } from '../../product/api/storeProductApi';
 import { promotionApi, type LoyaltyConfigDto, type CartGiftItemDto } from '../../promotion/api/promotionApi';
 import { employeeApi } from '../../employee/api/employeeApi';
 import { useAuthStore } from '../../../stores/useAuthStore';
+import { readSessionActiveBranch } from '../../../stores/useActiveBranchStore';
 import '../pos.css';
 
 /** Tạo key lưu trữ localStorage tách biệt theo tenant và người dùng. */
@@ -108,6 +109,28 @@ const getInitialActiveTabId = (tenantId: string, userId: string, initialTabs: Or
 /** Kiểm tra chuỗi có đúng định dạng GUID không. */
 const isValidGuid = (value?: string | null): boolean =>
   Boolean(value && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value));
+
+/** Key lưu chi nhánh POS đang chọn tách theo tenant và người dùng. */
+const getPosBranchStorageKey = (tenantId: string, userId: string): string =>
+  `mtgrms_pos_branch_${getPosStorageScope(tenantId, userId)}`;
+
+/** Khôi phục chi nhánh bán hàng của Chủ cửa hàng khi tải/reload POS (ưu tiên ?branchId → localStorage POS → chi nhánh phiên làm việc). */
+const getInitialOwnerBranchId = (tenantId: string, userId: string): string | null => {
+  try {
+    const urlBranchId = new URLSearchParams(window.location.search).get('branchId');
+    if (isValidGuid(urlBranchId)) return urlBranchId!;
+  } catch {
+    // ignore
+  }
+  try {
+    const saved = localStorage.getItem(getPosBranchStorageKey(tenantId, userId));
+    if (isValidGuid(saved)) return saved!;
+  } catch {
+    // ignore
+  }
+  const sessionBranch = readSessionActiveBranch();
+  return sessionBranch && isValidGuid(sessionBranch.id) ? sessionBranch.id : null;
+};
 
 const PAYMENT_METHOD_TO_BE: Record<PaymentMethod, string> = {
   cash: 'CASH',
@@ -385,13 +408,29 @@ export const PosCheckoutPage: FC = () => {
   const [dbBranches, setDbBranches] = useState<Array<{ id: string; name: string; address?: string; phone?: string }>>([]);
   const availableBranches = dbBranches;
 
-  // Khởi tạo chi nhánh: ưu tiên branchId user; không dùng GUID mock cứng (gây 404).
+  // Khởi tạo chi nhánh: Nhân viên khóa theo user.branchId; Chủ cửa hàng giữ nguyên chi nhánh đang bán qua reload/F5.
   const [activeBranch, setActiveBranch] = useState<{ id: string; name: string; address?: string; phone?: string }>(() => {
+    if (isStoreOwner) {
+      const preferredId = getInitialOwnerBranchId(currentTenantId, currentUserId);
+      if (preferredId) {
+        return { id: preferredId, name: 'Đang tải chi nhánh...' };
+      }
+    }
     if (user?.branchId && isValidGuid(user.branchId)) {
       return { id: user.branchId, name: 'Chi nhánh hiện tại' };
     }
     return { id: '', name: 'Đang tải chi nhánh...' };
   });
+
+  // Lưu chi nhánh POS của Chủ cửa hàng để reload/F5 không làm mất giỏ hàng & đơn chờ VietQR.
+  useEffect(() => {
+    if (!isStoreOwner || !branchesReady || !isValidGuid(activeBranch.id)) return;
+    try {
+      localStorage.setItem(getPosBranchStorageKey(currentTenantId, currentUserId), activeBranch.id);
+    } catch {
+      // ignore storage errors
+    }
+  }, [isStoreOwner, branchesReady, activeBranch.id, currentTenantId, currentUserId]);
 
   // ── 2. Effects tải dữ liệu & đồng bộ ────────────────────────────────────────
   // Nạp danh sách chi nhánh & khách hàng thực tế từ Backend (không ghi đè khi người dùng đổi chi nhánh)
@@ -1617,7 +1656,8 @@ export const PosCheckoutPage: FC = () => {
         currentTab.couponCode.trim(),
         totalItemAmount,
         currentTab.customer?.id,
-        orderDiscountAmount > 0 || effectiveGiftItems.length > 0
+        orderDiscountAmount > 0 || effectiveGiftItems.length > 0,
+        activeBranch.id !== 'ALL' ? activeBranch.id : undefined
       );
       if (res?.isValid) {
         setVoucherDiscount(res.discountAmount);

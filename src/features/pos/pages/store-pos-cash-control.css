@@ -36,8 +36,9 @@
   min-height: 0;
   display: grid;
   grid-template-columns: 340px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   gap: 14px;
-  align-items: start;
+  align-items: stretch;
 }
 
 /* ── Card chung ── */
@@ -49,9 +50,16 @@
   min-width: 0;
 }
 
+form.pcc-card {
+  align-self: start;
+  max-height: 100%;
+  overflow-y: auto;
+}
+
 .pcc-queue-card {
   display: flex;
   flex-direction: column;
+  height: 100%;
   max-height: 100%;
   min-height: 0;
 }
@@ -598,10 +606,22 @@
 
   .pcc-main-grid {
     grid-template-columns: 1fr;
+    grid-template-rows: auto;
   }
 
+  form.pcc-card,
   .pcc-queue-card {
+    height: auto;
     max-height: none;
+    overflow: visible;
+  }
+
+  .pcc-table-wrap {
+    max-height: 62vh;
+  }
+
+  .pcc-queue-card .table-pagination-container {
+    position: static;
   }
 
   .pcc-search-box {
