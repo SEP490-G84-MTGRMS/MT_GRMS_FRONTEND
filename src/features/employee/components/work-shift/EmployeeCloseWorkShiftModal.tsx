@@ -307,6 +307,14 @@ export const EmployeeCloseWorkShiftModal: FC<EmployeeCloseWorkShiftModalProps> =
               <span>
                 Chi nhánh: <strong>{branchLabel}</strong>
               </span>
+              {summaryData?.tillName && (
+                <>
+                  <span className="shm-meta-dot">•</span>
+                  <span>
+                    Két quầy: <strong>{summaryData.tillName}</strong>
+                  </span>
+                </>
+              )}
             </div>
           </div>
 

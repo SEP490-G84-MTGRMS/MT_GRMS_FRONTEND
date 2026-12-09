@@ -46,25 +46,31 @@ export const AccountRow: FC<AccountRowProps> = ({
 
   const bankMetaText = isBank
     ? [
-        displayBankName && !item.accountName.toLowerCase().includes(displayBankName.toLowerCase())
-          ? displayBankName
-          : null,
-        item.maskedAccountNumber ?? 'Chưa có STK',
-        item.accountHolderName || null,
-      ]
-        .filter(Boolean)
-        .join(' · ')
+      displayBankName && !item.accountName.toLowerCase().includes(displayBankName.toLowerCase())
+        ? displayBankName
+        : null,
+      item.maskedAccountNumber ?? 'Chưa có STK',
+      item.accountHolderName || null,
+    ]
+      .filter(Boolean)
+      .join(' · ')
     : '';
 
   const { tone: statusTone, label: statusLabel } = resolveAccountStatus(item);
 
+  // Nhãn & chú thích cho nút bật/tắt trạng thái theo đúng loại (ngân hàng, két sắt 1:1 vs két quầy 1..N)
   let toggleLabel = 'Tạm ngưng';
   let toggleTitle = isBank ? 'Tạm ngưng tài khoản ngân hàng này' : 'Tạm ngưng két này';
   if (!item.isActive) {
-    toggleLabel = isBank ? 'Kích hoạt' : 'Đổi sang két này';
-    toggleTitle = isBank
-      ? 'Kích hoạt lại tài khoản ngân hàng này'
-      : 'Đổi sang két này (két cùng loại đang hoạt động sẽ tự tắt)';
+    if (isSafe) {
+      toggleLabel = 'Đổi sang két này';
+      toggleTitle = 'Đổi sang két sắt này (két sắt đang hoạt động sẽ tự tắt)';
+    } else {
+      toggleLabel = 'Kích hoạt';
+      toggleTitle = isBank
+        ? 'Kích hoạt lại tài khoản ngân hàng này'
+        : 'Kích hoạt lại két quầy này để mở ca bán hàng';
+    }
   }
 
   const canPickAsDefaultQr =

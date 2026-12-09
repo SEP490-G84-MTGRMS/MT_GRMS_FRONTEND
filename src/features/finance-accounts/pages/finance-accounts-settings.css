@@ -435,6 +435,13 @@
   color: #0f172a;
 }
 
+.fa-branch-head-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
 .fa-branch-head span {
   font-size: 12px;
   color: #64748b;

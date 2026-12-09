@@ -22,7 +22,7 @@ interface AccountsAndDrawersTabProps {
   displayBanks: FinanceAccountItem[];
   groupedDrawers: DrawerGroupByBranch[];
   onChangeOnlyActive: (checked: boolean) => void;
-  onOpenCreate: (type: FinanceAccountType) => void;
+  onOpenCreate: (type: FinanceAccountType, branchId?: string) => void;
   onOpenEdit: (item: FinanceAccountItem) => void;
   onRequestDelete: (item: FinanceAccountItem) => void;
   onToggleStatus: (item: FinanceAccountItem) => void;
@@ -76,7 +76,7 @@ export const AccountsAndDrawersTab: FC<AccountsAndDrawersTabProps> = ({
           <p>
             {isAccountsMode
               ? 'Mỗi chi nhánh chọn 1 tài khoản đang hoạt động làm mặc định nhận VietQR tại POS; tài khoản toàn cửa hàng dùng cho Sổ quỹ và Chuyển quỹ.'
-              : 'Mỗi chi nhánh duy trì 1 két sắt và 1 két quầy đang hoạt động.'}
+              : 'Mỗi chi nhánh duy trì 1 két sắt và tối thiểu 1 két quầy đang hoạt động (có thể tạo nhiều két quầy để nhiều nhân viên mở ca song song).'}
           </p>
         </div>
 
@@ -147,19 +147,30 @@ export const AccountsAndDrawersTab: FC<AccountsAndDrawersTabProps> = ({
             return (
               <div className="fa-branch-block" key={branch.id}>
                 <div className="fa-branch-head">
-                  <strong>{branch.name}</strong>
-                  <span>
-                    {isSharedGroup
-                      ? `${orderedDrawers.length} quỹ dùng chung`
-                      : `${activeSafes.length > 0 ? '1 két sắt' : 'Chưa có két sắt'} · ${
-                          activeTills.length > 0 ? '1 két quầy' : 'Chưa có két quầy'
-                        }`}
-                  </span>
+                  <div className="fa-branch-head-meta">
+                    <strong>{branch.name}</strong>
+                    <span>
+                      {isSharedGroup
+                        ? `${orderedDrawers.length} quỹ dùng chung`
+                        : `${activeSafes.length > 0 ? '1 két sắt' : 'Chưa có két sắt'} · ${
+                            activeTills.length > 0 ? `${activeTills.length} két quầy` : 'Chưa có két quầy'
+                          }`}
+                    </span>
+                  </div>
+                  {!isSharedGroup && (
+                    <button
+                      type="button"
+                      className="fa-act-btn fa-act-btn--teal"
+                      onClick={() => onOpenCreate('Till', branch.id)}
+                    >
+                      + Thêm két quầy
+                    </button>
+                  )}
                 </div>
 
-                {!isSharedGroup && (activeSafes.length > 1 || activeTills.length > 1) && (
+                {!isSharedGroup && activeSafes.length > 1 && (
                   <div className="fa-branch-warning">
-                    Chi nhánh đang có nhiều hơn 1 két cùng loại hoạt động. Bấm &quot;Đổi sang két
+                    Chi nhánh đang có nhiều hơn 1 két sắt hoạt động. Bấm &quot;Đổi sang két
                     này&quot; để hệ thống tự tắt két còn lại.
                   </div>
                 )}

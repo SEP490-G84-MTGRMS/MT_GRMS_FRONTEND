@@ -17,13 +17,11 @@ export interface ReviewActionConfirmModalProps {
   isApproveAction: boolean;
   reviewNote: string;
   approvedMinutes: number;
-  isPaidLeave: boolean;
   submitting: boolean;
   reviewError?: string | null;
   showSummaryDetails?: boolean;
   onChangeReviewNote: (value: string) => void;
   onChangeApprovedMinutes: (value: number) => void;
-  onChangeIsPaidLeave: (value: boolean) => void;
   onOpenLightbox?: (images: string[], index: number) => void;
   onClose: () => void;
   onSubmit: (e: React.FormEvent) => void;
@@ -39,13 +37,11 @@ export const ReviewActionConfirmModal: React.FC<ReviewActionConfirmModalProps> =
   isApproveAction,
   reviewNote,
   approvedMinutes,
-  isPaidLeave,
   submitting,
   reviewError,
   showSummaryDetails = false,
   onChangeReviewNote,
   onChangeApprovedMinutes,
-  onChangeIsPaidLeave,
   onOpenLightbox,
   onClose,
   onSubmit,
@@ -158,25 +154,6 @@ export const ReviewActionConfirmModal: React.FC<ReviewActionConfirmModalProps> =
                   </span>
                 )}
               </div>
-            )}
-
-            {/* Tùy chọn nghỉ có hưởng lương */}
-            {isApproveAction && request.requestType === ScheduleRequestType.LeaveRequest && (
-              <label className="racm-checkbox-label">
-                <input
-                  type="checkbox"
-                  checked={isPaidLeave}
-                  onChange={(e) => onChangeIsPaidLeave(e.target.checked)}
-                  className="racm-checkbox-input"
-                />
-                <span
-                  className={`racm-checkbox-text${
-                    showSummaryDetails ? ' racm-checkbox-text--bold' : ''
-                  }`}
-                >
-                  Tính là ngày nghỉ có hưởng lương
-                </span>
-              </label>
             )}
 
             {/* Ghi chú / Lý do phản hồi */}
