@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { AdminToast, type ToastState } from '../../admin/components';
 import { stocktakeApi } from '../api/stocktakeApi';
+import { getStocktakeReasonMeta } from '../utils/stocktakeReasonTypes';
 import type { StocktakeDetail } from '../types/stocktake.types';
 import { formatStocktakeBatchCode } from '../utils/stocktakeLotExpand';
 import '../../purchase-order/purchase-order.css';
@@ -50,9 +51,9 @@ export const StocktakeDetailPage: FC<{ defaultRole?: 'store_owner' | 'employee' 
   );
 
   useEffect(() => {
-    const state = location.state as { toastMessage?: string } | null;
+    const state = location.state as { toastMessage?: string; toastType?: ToastState['type'] } | null;
     if (state?.toastMessage) {
-      showToast(state.toastMessage, 'success');
+      showToast(state.toastMessage, state.toastType ?? 'success');
     }
   }, [location.state, showToast]);
 
@@ -83,7 +84,12 @@ export const StocktakeDetailPage: FC<{ defaultRole?: 'store_owner' | 'employee' 
     try {
       const updated = await stocktakeApi.complete(detail.id);
       setDetail(updated);
-      showToast('Đã hoàn thành phiếu kiểm kê và cân bằng tồn kho thành công!', 'success');
+      showToast(
+        detail.reasonType === 'CUSTOMER_RETURN'
+          ? 'Đã xác nhận phiếu kiểm kê hàng lỗi đổi/trả!'
+          : 'Đã hoàn thành phiếu kiểm kê và cân bằng tồn kho thành công!',
+        'success'
+      );
     } catch (err: unknown) {
       const e = err as { response?: { data?: { message?: string } }; message?: string };
       showToast(
@@ -120,10 +126,17 @@ export const StocktakeDetailPage: FC<{ defaultRole?: 'store_owner' | 'employee' 
   }
 
   const isDraft = detail.status === 'DRAFT';
+  const reasonMeta = getStocktakeReasonMeta(detail.reasonType);
+  const isCustomerReturn = detail.reasonType === 'CUSTOMER_RETURN';
+  const isOwnerView = defaultRole === 'store_owner';
+  const canComplete = isDraft && (!isCustomerReturn || isOwnerView);
 
   const steps = [
-    { key: 'DRAFT', label: '1. Lập phiếu & Đếm thực tế' },
-    { key: 'COMPLETED', label: '2. Hoàn thành' },
+    {
+      key: 'DRAFT',
+      label: isCustomerReturn ? '1. Ghi nhận hàng lỗi (Chờ chủ xác nhận)' : '1. Lập phiếu & Đếm thực tế',
+    },
+    { key: 'COMPLETED', label: isCustomerReturn ? '2. Chủ đã xác nhận' : '2. Hoàn thành' },
   ];
   const currentStepIdx = detail.status === 'COMPLETED' ? 1 : 0;
 
@@ -198,25 +211,51 @@ export const StocktakeDetailPage: FC<{ defaultRole?: 'store_owner' | 'employee' 
 
           {isDraft && (
             <>
-              <button
-                type="button"
-                className="po-btn po-btn-secondary"
-                style={{ borderRadius: 8, height: 34 }}
-                onClick={() => navigate(`${basePath}/${detail.id}/edit`)}
-              >
-                <Edit3 size={14} />
-                <span>Chỉnh sửa số liệu</span>
-              </button>
-              <button
-                type="button"
-                className="po-btn po-btn-primary"
-                style={{ backgroundColor: 'var(--blue-primary, #0f766e)', borderRadius: 8, height: 34 }}
-                disabled={isCompleting}
-                onClick={() => void handleCompleteStocktake()}
-              >
-                <CheckCircle2 size={14} />
-                <span>{isCompleting ? 'Đang cân bằng kho...' : 'Hoàn thành & Cân bằng kho'}</span>
-              </button>
+              {!isCustomerReturn && (
+                <button
+                  type="button"
+                  className="po-btn po-btn-secondary"
+                  style={{ borderRadius: 8, height: 34 }}
+                  onClick={() => navigate(`${basePath}/${detail.id}/edit`)}
+                >
+                  <Edit3 size={14} />
+                  <span>Chỉnh sửa số liệu</span>
+                </button>
+              )}
+              {canComplete ? (
+                <button
+                  type="button"
+                  className="po-btn po-btn-primary"
+                  style={{ backgroundColor: 'var(--blue-primary, #0f766e)', borderRadius: 8, height: 34 }}
+                  disabled={isCompleting}
+                  onClick={() => void handleCompleteStocktake()}
+                >
+                  <CheckCircle2 size={14} />
+                  <span>
+                    {isCompleting
+                      ? isCustomerReturn
+                        ? 'Đang xác nhận...'
+                        : 'Đang cân bằng kho...'
+                      : isCustomerReturn
+                        ? 'Xác nhận hàng lỗi'
+                        : 'Hoàn thành & Cân bằng kho'}
+                  </span>
+                </button>
+              ) : (
+                <span
+                  style={{
+                    fontSize: 12.5,
+                    fontWeight: 600,
+                    color: '#92400e',
+                    backgroundColor: '#fef3c7',
+                    border: '1px solid #fde68a',
+                    borderRadius: 8,
+                    padding: '6px 10px',
+                  }}
+                >
+                  Chờ Chủ cửa hàng xác nhận
+                </span>
+              )}
             </>
           )}
         </div>
@@ -333,7 +372,24 @@ export const StocktakeDetailPage: FC<{ defaultRole?: 'store_owner' | 'employee' 
             <UserCheck size={14} />
             <span>Người lập &amp; Thời gian</span>
           </div>
-          <div style={{ marginTop: 8, fontSize: 12.5, color: '#334155' }}>
+          <div style={{ marginTop: 8, fontSize: 12.5, color: '#334155', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            <span>Loại kiểm kê:</span>
+            <span
+              style={{
+                display: 'inline-block',
+                padding: '2px 8px',
+                borderRadius: 9999,
+                fontSize: 11.5,
+                fontWeight: 600,
+                backgroundColor: reasonMeta.bg,
+                color: reasonMeta.color,
+                border: `1px solid ${reasonMeta.border}`,
+              }}
+            >
+              {reasonMeta.label}
+            </span>
+          </div>
+          <div style={{ marginTop: 4, fontSize: 12.5, color: '#334155' }}>
             Người kiểm kê: <b>{detail.createdByName || 'Nhân viên'}</b>
           </div>
           <div style={{ fontSize: 12, color: '#475569', marginTop: 4 }}>

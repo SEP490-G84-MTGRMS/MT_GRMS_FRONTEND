@@ -177,7 +177,7 @@ export const ProductImportModal: FC<ProductImportModalProps> = ({
             checked={!options.replaceDuplicateName}
             onChange={() => setOptions((prev) => ({ ...prev, replaceDuplicateName: false }))}
           />
-          <span>Báo lỗi và dừng import</span>
+          <span>Báo lỗi dòng trùng và bỏ qua khi nhập</span>
         </label>
         <label className="pim-radio-label">
           <input
@@ -206,7 +206,7 @@ export const ProductImportModal: FC<ProductImportModalProps> = ({
             checked={!options.replaceDuplicateBarcode}
             onChange={() => setOptions((prev) => ({ ...prev, replaceDuplicateBarcode: false }))}
           />
-          <span>Báo lỗi và dừng import</span>
+          <span>Báo lỗi dòng trùng và bỏ qua khi nhập</span>
         </label>
         <label className="pim-radio-label">
           <input
@@ -254,6 +254,12 @@ export const ProductImportModal: FC<ProductImportModalProps> = ({
         <span className="pim-stat-create">Tạo mới: {result.createCount}</span>
         <span className="pim-stat-update">Ghi đè: {result.updateCount}</span>
         <span className="pim-stat-error">Lỗi: {result.errorCount}</span>
+        {result.totalInitialStockQty > 0 && (
+          <span className="pim-stat-total">
+            Tổng tồn đầu: {result.totalInitialStockQty.toLocaleString('vi-VN')} · Giá trị:{' '}
+            {Math.round(result.totalInitialStockValue).toLocaleString('vi-VN')}đ
+          </span>
+        )}
       </div>
 
       {!result.isPreview && (
@@ -366,7 +372,7 @@ export const ProductImportModal: FC<ProductImportModalProps> = ({
             onClick={handleConfirmImport}
           >
             {isBusy ? <Loader2 size={15} className="animate-spin" /> : <CheckCircle2 size={15} />}
-            <span>Xác nhận nhập ({importResult.applicableCount} SP)</span>
+            <span>Xác nhận nhập ({importResult.applicableCount} dòng)</span>
           </button>
         </>
       );

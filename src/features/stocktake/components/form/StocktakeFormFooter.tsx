@@ -1,5 +1,5 @@
 import type { FC } from 'react';
-import { ArrowLeft, CheckCircle2, Save } from 'lucide-react';
+import { ArrowLeft, CheckCircle2 } from 'lucide-react';
 
 interface StocktakeFormFooterProps {
   notes: string;
@@ -9,7 +9,6 @@ interface StocktakeFormFooterProps {
   totalVarianceValue?: number;
   onNotesChange: (val: string) => void;
   onCancel: () => void;
-  onSaveDraft: () => void;
   onComplete: () => void;
 }
 
@@ -24,7 +23,6 @@ export const StocktakeFormFooter: FC<StocktakeFormFooterProps> = ({
   totalVarianceValue = 0,
   onNotesChange,
   onCancel,
-  onSaveDraft,
   onComplete,
 }) => {
   return (
@@ -168,61 +166,29 @@ export const StocktakeFormFooter: FC<StocktakeFormFooterProps> = ({
             <span>HOÀN TẤT KIỂM KÊ</span>
           </button>
 
-          <div
+          <button
+            type="button"
+            onClick={onCancel}
             style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-              gap: 8,
+              width: '100%',
+              height: 36,
+              padding: '0 12px',
+              borderRadius: 8,
+              border: '1px solid #cbd5e1',
+              backgroundColor: '#ffffff',
+              color: '#475569',
+              fontSize: 12.5,
+              fontWeight: 600,
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 6,
             }}
           >
-            <button
-              type="button"
-              disabled={isSaving || disabled}
-              onClick={onSaveDraft}
-              style={{
-                height: 36,
-                padding: '0 12px',
-                borderRadius: 8,
-                border: '1px solid #cbd5e1',
-                backgroundColor: '#ffffff',
-                color: '#0f172a',
-                fontSize: 12.5,
-                fontWeight: 600,
-                cursor: isSaving || disabled ? 'not-allowed' : 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 6,
-              }}
-              title="Lưu nháp phiếu kiểm kê để tiếp tục đếm sau"
-            >
-              <Save size={14} />
-              <span>Lưu nháp</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onCancel}
-              style={{
-                height: 36,
-                padding: '0 12px',
-                borderRadius: 8,
-                border: '1px solid #cbd5e1',
-                backgroundColor: '#ffffff',
-                color: '#475569',
-                fontSize: 12.5,
-                fontWeight: 600,
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 6,
-              }}
-            >
-              <ArrowLeft size={14} />
-              <span>Hủy bỏ</span>
-            </button>
-          </div>
+            <ArrowLeft size={14} />
+            <span>Hủy bỏ</span>
+          </button>
         </div>
       </div>
     </div>

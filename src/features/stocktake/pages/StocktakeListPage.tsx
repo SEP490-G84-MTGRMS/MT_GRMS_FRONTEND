@@ -17,9 +17,14 @@ import { useBranchScope } from '../../../hooks/useBranchScope';
 import { AdminToast, type ToastState } from '../../admin/components';
 import { SelectDropdown, TablePagination } from '../../../components/common';
 import { stocktakeApi } from '../api/stocktakeApi';
+import {
+  STOCKTAKE_REASON_FILTER_OPTIONS,
+  getStocktakeReasonMeta,
+} from '../utils/stocktakeReasonTypes';
 import type {
   StocktakeListItem,
   StocktakeFilterState,
+  StocktakeReasonType,
   StocktakeStatus,
 } from '../types/stocktake.types';
 import '../../purchase-order/purchase-order.css';
@@ -62,6 +67,7 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
     keyword: '',
     branchId: scopedBranchId,
     status: '',
+    reasonType: '',
     pageIndex: 1,
     pageSize: 20,
   }));
@@ -69,6 +75,7 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
     keyword: '',
     branchId: scopedBranchId,
     status: '',
+    reasonType: '',
     pageIndex: 1,
     pageSize: 20,
   }));
@@ -230,6 +237,7 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
       keyword: '',
       branchId: scopedBranchId,
       status: '',
+      reasonType: '',
       pageIndex: 1,
       pageSize: applied.pageSize,
     };
@@ -240,15 +248,16 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
   const tableColGroup = (
     <colgroup>
       <col style={{ width: '3.5%' }} />
-      <col style={{ width: '13.5%' }} />
-      <col style={{ width: '13.5%' }} />
-      <col style={{ width: '13%' }} />
-      <col style={{ width: '8%' }} />
+      <col style={{ width: '12%' }} />
+      <col style={{ width: '14%' }} />
+      <col style={{ width: '12%' }} />
+      <col style={{ width: '11.5%' }} />
+      <col style={{ width: '6.5%' }} />
+      <col style={{ width: '7.5%' }} />
       <col style={{ width: '8.5%' }} />
-      <col style={{ width: '9.5%' }} />
-      <col style={{ width: '11%' }} />
-      <col style={{ width: '12.5%' }} />
-      <col style={{ width: '7%' }} />
+      <col style={{ width: '10%' }} />
+      <col style={{ width: '8.5%' }} />
+      <col style={{ width: '6%' }} />
     </colgroup>
   );
 
@@ -364,7 +373,7 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'minmax(260px, 1.5fr) minmax(200px, 1fr) auto',
+              gridTemplateColumns: 'minmax(220px, 1.4fr) minmax(180px, 1fr) minmax(170px, 0.9fr) auto',
               gap: '10px 14px',
               alignItems: 'center',
               minWidth: 0,
@@ -422,6 +431,33 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
                     <X size={13} />
                   </button>
                 )}
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+              <label
+                htmlFor="stocktake-reason-filter"
+                style={{
+                  fontSize: 12,
+                  fontWeight: 700,
+                  color: '#475569',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                Loại phiếu:
+              </label>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <SelectDropdown
+                  id="stocktake-reason-filter"
+                  ariaLabel="Loại phiếu kiểm kê"
+                  value={draft.reasonType || ''}
+                  options={STOCKTAKE_REASON_FILTER_OPTIONS}
+                  fullWidth
+                  onChange={(value) => {
+                    const nextReason = value as '' | StocktakeReasonType;
+                    setDraft((prev) => ({ ...prev, reasonType: nextReason, pageIndex: 1 }));
+                  }}
+                />
               </div>
             </div>
 
@@ -533,6 +569,7 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
                     {sortIcon('createdAt')}
                   </div>
                 </th>
+                <th style={thStyle}>Loại phiếu</th>
                 <th style={thStyle}>Người lập</th>
                 <th
                   style={{ ...thStyle, textAlign: 'center', cursor: 'pointer' }}
@@ -629,7 +666,8 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
               <tbody>
                 {sortedItems.map((item, idx) => {
                   const st = stocktakeStatusBadge(item.status);
-                  const canEdit = item.status === 'DRAFT';
+                  const reasonMeta = getStocktakeReasonMeta(item.reasonType);
+                  const canEdit = item.status === 'DRAFT' && item.reasonType !== 'CUSTOMER_RETURN';
                   const isHighlighted = highlightId === item.id;
                   const defaultRowBg = isHighlighted ? '#f0fdfa' : '#ffffff';
 
@@ -686,6 +724,27 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
                         title={new Date(item.createdAt).toLocaleString('vi-VN')}
                       >
                         {new Date(item.createdAt).toLocaleString('vi-VN')}
+                      </td>
+                      <td style={tdStyle} title={reasonMeta.label}>
+                        <span
+                          style={{
+                            display: 'inline-block',
+                            padding: '2px 8px',
+                            borderRadius: 9999,
+                            fontSize: 11.5,
+                            fontWeight: 600,
+                            backgroundColor: reasonMeta.bg,
+                            color: reasonMeta.color,
+                            border: `1px solid ${reasonMeta.border}`,
+                            maxWidth: '100%',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                            verticalAlign: 'middle',
+                          }}
+                        >
+                          {reasonMeta.label}
+                        </span>
                       </td>
                       <td style={tdStyle} title={item.createdByName || 'Nhân viên'}>
                         <span

@@ -75,7 +75,7 @@ describe('Product unit select, price=0, and initial lot expiry validation', () =
     expect(onChangeStatus).toHaveBeenCalledWith(singleUnitProduct, 'Discontinued');
   });
 
-  it('ProductFormModal mở date picker khi click, chặn HSD < hiện tại, chặn trùng HSD và cho phép giá bán = 0', async () => {
+  it('ProductFormModal cho phép giá vốn = 0, giá bán = 0 khi tồn kho ban đầu = 0; nhưng bắt buộc giá vốn > 0 và giá bán > 0 khi nhập số lượng ban đầu', async () => {
     const onSave = vi.fn().mockResolvedValue(undefined);
     const { container } = render(
       <ProductFormModal
@@ -88,7 +88,66 @@ describe('Product unit select, price=0, and initial lot expiry validation', () =
       />
     );
 
-    // Điền tên sản phẩm, đơn vị cơ bản (nhóm hàng đầu tiên tự chọn; giá bán giữ nguyên = 0)
+    fireEvent.change(screen.getByPlaceholderText('Nhập tên sản phẩm (Bắt buộc)'), {
+      target: { value: 'Sữa không tồn đầu' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('Hộp, Lốc, Thùng...'), {
+      target: { value: 'Hộp' },
+    });
+
+    // Tồn kho ban đầu = 0 -> cho phép lưu với giá vốn = 0, giá bán = 0
+    const initialStockInput = container.querySelector('input[type="number"]') as HTMLInputElement;
+    expect(initialStockInput.value).toBe('0');
+
+    // Nhập số lượng ban đầu = 10 khi giá vốn = 0, giá bán = 0 -> báo lỗi ngay và chặn Lưu
+    fireEvent.change(initialStockInput, { target: { value: '10' } });
+    expect(screen.getByText('Giá vốn phải lớn hơn 0 khi có tồn kho ban đầu.')).toBeInTheDocument();
+    expect(screen.getByText('Giá bán phải lớn hơn 0 khi có tồn kho ban đầu.')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /^Lưu$/i }));
+    expect(onSave).not.toHaveBeenCalled();
+    expect(
+      screen.getByText('Khi nhập số lượng tồn kho ban đầu, giá vốn và giá bán phải lớn hơn 0.')
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Đã hiểu'));
+
+    // Nhập giá vốn > 0 nhưng giá bán vẫn = 0 -> vẫn chặn Lưu
+    const moneyInputs = screen.getAllByPlaceholderText('0') as HTMLInputElement[];
+    fireEvent.change(moneyInputs[0], { target: { value: '15000' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Lưu$/i }));
+    expect(onSave).not.toHaveBeenCalled();
+    expect(
+      screen.getByText('Khi nhập số lượng tồn kho ban đầu, giá bán phải lớn hơn 0.')
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Đã hiểu'));
+
+    // Nhập thêm giá bán > 0 -> Lưu thành công
+    fireEvent.change(moneyInputs[1], { target: { value: '20000' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Lưu$/i }));
+    await waitFor(() => {
+      expect(onSave).toHaveBeenCalledTimes(1);
+    });
+    expect(onSave.mock.calls[0][0]).toMatchObject({
+      productName: 'Sữa không tồn đầu',
+      costPrice: 15000,
+      sellingPrice: 20000,
+      initialStock: 10,
+    });
+  });
+
+  it('ProductFormModal mở date picker khi click, chặn HSD < hiện tại, chặn trùng HSD và bắt buộc giá vốn, giá bán > 0 khi có lô tồn đầu', async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    const { container } = render(
+      <ProductFormModal
+        isOpen={true}
+        onClose={vi.fn()}
+        onSave={onSave}
+        onOpenCreateCategoryModal={vi.fn()}
+        categories={[{ id: 'cat-1', name: 'Sữa', code: 'SUA' } as never]}
+        userRole="StoreOwner"
+      />
+    );
+
     fireEvent.change(screen.getByPlaceholderText('Nhập tên sản phẩm (Bắt buộc)'), {
       target: { value: 'Sữa kiểm thử' },
     });
@@ -131,9 +190,21 @@ describe('Product unit select, price=0, and initial lot expiry validation', () =
       screen.getByText(/không được chọn trùng hạn sử dụng đã tạo ở trên/i)
     ).toBeInTheDocument();
 
-    // Sửa Lô 2 sang HSD khác hợp lệ & lưu với giá bán = 0
+    // Sửa Lô 2 sang HSD khác hợp lệ, nhưng giá vốn & giá bán đang = 0 -> chặn Lưu
     fireEvent.change(dateInputs()[1], { target: { value: '2099-12-12' } });
     fireEvent.change(qtyInputs()[1], { target: { value: '5' } });
+
+    fireEvent.click(screen.getByRole('button', { name: /^Lưu$/i }));
+    expect(onSave).not.toHaveBeenCalled();
+    expect(
+      screen.getByText('Khi nhập số lượng tồn kho ban đầu, giá vốn và giá bán phải lớn hơn 0.')
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Đã hiểu'));
+
+    // Nhập giá vốn > 0 và giá bán > 0 -> Lưu thành công
+    const moneyInputs = screen.getAllByPlaceholderText('0') as HTMLInputElement[];
+    fireEvent.change(moneyInputs[0], { target: { value: '20000' } });
+    fireEvent.change(moneyInputs[1], { target: { value: '30000' } });
 
     fireEvent.click(screen.getByRole('button', { name: /^Lưu$/i }));
     await waitFor(() => {
@@ -141,7 +212,8 @@ describe('Product unit select, price=0, and initial lot expiry validation', () =
     });
     expect(onSave.mock.calls[0][0]).toMatchObject({
       productName: 'Sữa kiểm thử',
-      sellingPrice: 0,
+      costPrice: 20000,
+      sellingPrice: 30000,
       initialLots: [
         { expiryDate: '2099-11-11', quantity: 10 },
         { expiryDate: '2099-12-12', quantity: 5 },

@@ -2,7 +2,7 @@ import { httpClient } from '../../../api/httpClient';
 import { queryClient } from '../../../api/queryClient';
 import { mapProblemDetailsToVietnamese } from '../../../api/problemDetailsMapper';
 import { generateUuidV7 } from '../../../utils/uuid';
-import type { Product, Customer } from '../types/pos.types';
+import type { Product, Customer, PosBankAccountOption } from '../types/pos.types';
 import type { InvoiceDTO, InvoiceItemDTO } from '../types/inventory.types';
 
 /**
@@ -340,6 +340,7 @@ export interface OrderCreateRequest {
   voucherDiscountAmount?: number | null;
   pointsDiscountAmount?: number | null;
   isPendingPayment?: boolean;
+  financeAccountId?: string | null;
 }
 
 export interface CancelOrderRequest {
@@ -372,6 +373,7 @@ export interface ReturnExchangeRequest {
   reason?: string;
   note?: string;
   cashFundSource?: 'SHIFT' | 'SAFE';
+  financeAccountId?: string | null;
 }
 
 export interface OrderListQueryParams {
@@ -651,11 +653,25 @@ export const posOrderApi = {
     tenantId?: string;
     branchId: string;
     orderCode?: string;
+    financeAccountId?: string;
   }): Promise<PublicQrConfigDto> => {
     const res = await httpClient.get<{ data?: PublicQrConfigDto } & PublicQrConfigDto>('/v1/pos/payments/qr-config', {
       params,
     });
     return (res.data?.data ?? res.data) as PublicQrConfigDto;
+  },
+
+  /** Lấy danh sách tài khoản ngân hàng đang hoạt động (chi nhánh hiện tại + toàn cửa hàng) cho dropdown nhận chuyển khoản POS. */
+  getPosBankAccounts: async (
+    branchId: string,
+    signal?: AbortSignal
+  ): Promise<PosBankAccountOption[]> => {
+    const res = await httpClient.get<{ data?: PosBankAccountOption[] } | PosBankAccountOption[]>(
+      '/finance-accounts/vietqr-options',
+      { params: { branchId }, signal }
+    );
+    const payload = Array.isArray(res.data) ? res.data : res.data?.data;
+    return Array.isArray(payload) ? payload : [];
   },
 
   /** Kiểm tra trạng thái thanh toán VietQR của một mã đơn hàng qua API v1. */

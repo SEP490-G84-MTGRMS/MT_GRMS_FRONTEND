@@ -170,12 +170,21 @@ export function FinanceAccountsSettingsPage() {
   }, [branches, drawers, activeBranchId, onlyActiveFilter]);
 
   /** Mở modal thêm mới tài khoản ngân hàng hoặc két quỹ với chi nhánh đang xem làm mặc định. */
-  const openCreate = (type: FinanceAccountType) => {
+  const openCreate = (type: FinanceAccountType, branchId?: string) => {
     const defaultBranchId =
-      activeBranchId && activeBranchId !== 'ALL' ? activeBranchId : (branches[0]?.id ?? null);
+      branchId || (activeBranchId && activeBranchId !== 'ALL' ? activeBranchId : (branches[0]?.id ?? null));
+    const initialForm = createInitialAccountForm(type, defaultBranchId);
+
+    if (type === 'Till' && defaultBranchId) {
+      const existingTillCount = drawers.filter(
+        (d) => d.accountType === 'Till' && d.branchId === defaultBranchId
+      ).length;
+      initialForm.accountName = `Két quầy ${existingTillCount + 1}`;
+    }
+
     setEditingItem(null);
     setManualAccountVerified(false);
-    setForm(createInitialAccountForm(type, defaultBranchId));
+    setForm(initialForm);
     setFormOpen(true);
   };
 
@@ -272,8 +281,13 @@ export function FinanceAccountsSettingsPage() {
       setFormOpen(false);
       await load();
 
-      if (created.accountType !== 'Bank') {
-        notify(`Đã thêm két "${created.accountName}" cho chi nhánh.`);
+      if (created.accountType === 'Till') {
+        notify(`Đã thêm két quầy "${created.accountName}" cho chi nhánh.`);
+        return;
+      }
+
+      if (created.accountType === 'Safe') {
+        notify(`Đã thêm két sắt "${created.accountName}".`);
         return;
       }
 
@@ -318,25 +332,19 @@ export function FinanceAccountsSettingsPage() {
         return;
       }
 
-      if (item.accountType !== 'Bank') {
-        notify(`Đã đổi sang két "${item.accountName}". Két cũ cùng loại của chi nhánh đã tự động tắt.`);
+      if (item.accountType === 'Safe') {
+        notify(`Đã đổi sang két sắt "${item.accountName}". Két sắt cũ của chi nhánh đã tự động tắt.`);
+        return;
+      }
+
+      if (item.accountType === 'Till') {
+        notify(`Đã kích hoạt lại két quầy "${item.accountName}".`);
         return;
       }
 
       notify(`Đã kích hoạt lại tài khoản "${item.accountName}".`);
     } catch (caught) {
       notify(extractApiErrorMessage(caught, 'Không thể đổi trạng thái.'), 'error');
-    }
-  };
-
-  /** Đổi tài khoản ngân hàng mặc định nhận VietQR tại POS của chi nhánh mà không tạm ngưng tài khoản cũ. */
-  const handleSetDefaultQr = async (item: FinanceAccountItem) => {
-    try {
-      await financeAccountsApi.setDefaultVietQr(item.id);
-      await load();
-      notify(`Đã chuyển mặc định nhận VietQR của chi nhánh sang "${item.accountName}".`);
-    } catch (caught) {
-      notify(extractApiErrorMessage(caught, 'Không thể đổi tài khoản nhận VietQR.'), 'error');
     }
   };
 
@@ -372,7 +380,6 @@ export function FinanceAccountsSettingsPage() {
         onOpenEdit={openEdit}
         onRequestDelete={setDeletingItem}
         onToggleStatus={(item) => void handleToggleStatus(item)}
-        onSetDefaultQr={(item) => void handleSetDefaultQr(item)}
         onNavigateCashbook={() => navigate('/cashbook')}
       />
     );
@@ -386,9 +393,9 @@ export function FinanceAccountsSettingsPage() {
           <button
             type="button"
             className="fa-primary"
-            onClick={() => openCreate(tab === 'drawers' ? 'Till' : 'Bank')}
+            onClick={() => openCreate(tab === 'drawers' ? 'Till' : 'Bank', activeBranchId || undefined)}
           >
-            <Plus size={15} /> {tab === 'drawers' ? 'Thêm két quỹ' : 'Thêm tài khoản'}
+            <Plus size={15} /> {tab === 'drawers' ? 'Thêm két quầy' : 'Thêm tài khoản'}
           </button>
         </div>
       </div>
@@ -414,6 +421,7 @@ export function FinanceAccountsSettingsPage() {
         form={form}
         manualAccountVerified={manualAccountVerified}
         banks={banks}
+        drawers={drawers}
         branches={branches}
         saving={saving}
         onChangeForm={setForm}

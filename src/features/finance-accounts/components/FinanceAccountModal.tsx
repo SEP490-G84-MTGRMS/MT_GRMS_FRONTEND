@@ -23,6 +23,7 @@ interface FinanceAccountModalProps {
   form: SaveFinanceAccountPayload;
   manualAccountVerified: boolean;
   banks: FinanceAccountItem[];
+  drawers?: FinanceAccountItem[];
   branches: BranchItemResponse[];
   saving: boolean;
   onChangeForm: (next: SaveFinanceAccountPayload) => void;
@@ -41,6 +42,7 @@ export const FinanceAccountModal: FC<FinanceAccountModalProps> = ({
   form,
   manualAccountVerified,
   banks,
+  drawers = [],
   branches,
   saving,
   onChangeForm,
@@ -79,6 +81,15 @@ export const FinanceAccountModal: FC<FinanceAccountModalProps> = ({
         ) ?? banks.find((b) => b.branchId === form.branchId && b.isActive && b.id !== editingItem?.id)
       : undefined;
 
+  const branchTills =
+    form.accountType === 'Till' && form.branchId
+      ? drawers.filter((d) => d.accountType === 'Till' && d.branchId === form.branchId)
+      : [];
+
+  const existingActiveSafeForBranch =
+    !editingItem && form.accountType === 'Safe' && form.branchId
+      ? drawers.find((d) => d.accountType === 'Safe' && d.branchId === form.branchId && d.isActive)
+      : undefined;
   useEffect(() => {
     if (!isOpen || !isBankForm || Boolean(editingItem)) {
       setDebouncedPreviewInput(null);
@@ -109,6 +120,7 @@ export const FinanceAccountModal: FC<FinanceAccountModalProps> = ({
       (!isValidBankAccountNumber(cleanedAccountNumber) ||
         cleanedHolderName.length < 2 ||
         (!editingItem && !manualAccountVerified));
+  const isSafeDuplicateDisabled = Boolean(existingActiveSafeForBranch);
 
   const title = editingItem
     ? isIdentityLocked
@@ -141,7 +153,13 @@ export const FinanceAccountModal: FC<FinanceAccountModalProps> = ({
             Tên nhận diện
             <input
               required
-              placeholder={isBankForm ? 'VD: Vietcombank chi nhánh chính' : 'VD: Két quầy 1'}
+              placeholder={
+                isBankForm
+                  ? 'VD: Vietcombank chi nhánh chính'
+                  : form.accountType === 'Safe'
+                  ? 'VD: Két sắt chi nhánh'
+                  : `VD: Két quầy ${branchTills.length + 1}`
+              }
               value={form.accountName}
               onChange={(e) => onChangeForm({ ...form, accountName: e.target.value })}
             />
@@ -230,7 +248,7 @@ export const FinanceAccountModal: FC<FinanceAccountModalProps> = ({
                   value={form.branchId ?? ''}
                   onChange={(e) => onChangeForm({ ...form, branchId: e.target.value || null })}
                 >
-                  <option value="">Toàn cửa hàng (Chỉ Sổ quỹ / Chuyển quỹ — không QR POS)</option>
+                  <option value="">Toàn cửa hàng (dùng chung mọi chi nhánh)</option>
                   {branches.map((b) => (
                     <option key={b.id} value={b.id}>
                       {b.name}
@@ -241,21 +259,21 @@ export const FinanceAccountModal: FC<FinanceAccountModalProps> = ({
 
               {!form.branchId && (
                 <div className="fa-form-note wide">
-                  <b>Tài khoản toàn cửa hàng:</b> Chỉ dùng cho Sổ quỹ, Chuyển quỹ nội bộ, trả lương
-                  và nhà cung cấp — không dùng để hiện mã VietQR bán hàng tại quầy POS.
+                  <b>Tài khoản toàn cửa hàng:</b> Dùng chung cho Sổ quỹ, Chuyển quỹ nội bộ và có thể
+                  chọn nhận chuyển khoản VietQR tại quầy POS của mọi chi nhánh.
                 </div>
               )}
 
               {!editingItem && existingDefaultBankForBranch && (
                 <div className="fa-branch-replace-note wide">
-                  Chi nhánh này đang nhận VietQR qua <b>{existingDefaultBankForBranch.accountName}</b> (
+                  Chi nhánh này đang ưu tiên nhận VietQR qua <b>{existingDefaultBankForBranch.accountName}</b> (
                   {resolveBankDisplayName(
                     existingDefaultBankForBranch.bankCode,
                     existingDefaultBankForBranch.bankName
                   )}{' '}
-                  · {existingDefaultBankForBranch.maskedAccountNumber}). Lưu tài khoản mới sẽ chuyển mặc
+                  · {existingDefaultBankForBranch.accountNumber || existingDefaultBankForBranch.maskedAccountNumber}). Lưu tài khoản mới sẽ chuyển mặc
                   định nhận VietQR sang tài khoản mới; tài khoản cũ vẫn giữ trạng thái Đang hoạt động trên
-                  Sổ quỹ.
+                  POS và Sổ quỹ.
                 </div>
               )}
 
@@ -298,15 +316,23 @@ export const FinanceAccountModal: FC<FinanceAccountModalProps> = ({
             </label>
           )}
 
-          {form.accountType === 'Safe' && (
+          {form.accountType === 'Safe' && existingActiveSafeForBranch && (
+            <div className="fa-branch-replace-note wide">
+              Chi nhánh này đã có két sắt đang hoạt động (<b>{existingActiveSafeForBranch.accountName}</b>).
+              Mỗi chi nhánh chỉ duy trì đúng 01 Két sắt; nếu cần thêm quầy bán hàng, hãy chọn loại <b>Két quầy</b>.
+            </div>
+          )}
+
+          {form.accountType === 'Safe' && !existingActiveSafeForBranch && (
             <div className="fa-form-note wide">
-              <b>Két sắt:</b> Dùng để cất giữ tiền nộp ca, chốt doanh thu và chi đổi trả/nhập hàng.
+              <b>Két sắt:</b> Dùng để cất giữ tiền nộp ca, chốt doanh thu và chi đổi trả/nhập hàng (mỗi chi nhánh 01 két sắt).
             </div>
           )}
 
           {form.accountType === 'Till' && (
             <div className="fa-form-note wide">
-              <b>Két quầy:</b> Dùng cho thu ngân mở ca và thu chi tiền mặt trực tiếp tại quầy POS.
+              <b>Két quầy:</b> Dùng cho thu ngân mở ca và thu chi tiền mặt tại quầy POS. Chi nhánh hiện có{' '}
+              <b>{branchTills.length}</b> két quầy — có thể tạo thêm nhiều két quầy để nhiều nhân viên mở ca song song.
             </div>
           )}
         </div>
@@ -315,7 +341,11 @@ export const FinanceAccountModal: FC<FinanceAccountModalProps> = ({
           <button type="button" className="fa-btn-cancel" onClick={onClose}>
             Hủy
           </button>
-          <button type="submit" className="fa-primary" disabled={saving || isSubmitDisabled}>
+          <button
+            type="submit"
+            className="fa-primary"
+            disabled={saving || isSubmitDisabled || isSafeDuplicateDisabled}
+          >
             {saving && <Loader2 className="fa-spin" size={15} />}
             <span>{submitLabel}</span>
           </button>

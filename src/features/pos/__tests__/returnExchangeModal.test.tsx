@@ -1,7 +1,8 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ReturnExchangeModal } from '../components/modals/ReturnExchangeModal';
-import { posOrderApi } from '../api/posOrderApi';
+import { InvoiceListTab } from '../components/orders/InvoiceListTab';
+import { posOrderApi, type ReturnRecord } from '../api/posOrderApi';
 import { InvoiceDTO } from '../types/inventory.types';
 import type { Product } from '../types/pos.types';
 
@@ -410,5 +411,174 @@ describe('ReturnExchangeModal new item barcode scan & search', () => {
 
     expect(screen.getByText('Pepsi Lon 330ml')).toBeTruthy();
     expect(screen.queryByText(/Thùng \(x10/)).toBeNull();
+  });
+
+  it('loads bank accounts, renders VietQR preview, and submits chosen financeAccountId on extra transfer', async () => {
+    vi.spyOn(posOrderApi, 'getPosBankAccounts').mockResolvedValue([
+      {
+        id: 'bank-branch-1',
+        accountName: 'TK Ba Đình',
+        bankCode: 'MB',
+        bankName: 'MBBank',
+        accountNumber: '0123456789',
+        accountHolderName: 'NGUYEN VAN A',
+        scope: 'Branch',
+        isDefaultForVietQr: true,
+      },
+      {
+        id: 'bank-shared-2',
+        accountName: 'TK Dùng Chung',
+        bankCode: 'VCB',
+        bankName: 'Vietcombank',
+        accountNumber: '0987654321',
+        accountHolderName: 'CONG TY AN NHIEN',
+        scope: 'Shared',
+        isDefaultForVietQr: false,
+      },
+    ]);
+    const apiSpy = vi
+      .spyOn(posOrderApi, 'returnExchangeOrder')
+      .mockResolvedValue({ orderCode: 'DT2612090001' });
+
+    const branchInvoice = new InvoiceDTO({ ...invoice, branchId: 'BR-01' });
+    render(
+      <ReturnExchangeModal
+        isOpen
+        invoice={branchInvoice}
+        availableProducts={availableProducts}
+        currentDrawerCash={500000}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+      />
+    );
+
+    const searchInput = screen.getByLabelText('Quét Barcode hoặc tìm sản phẩm đổi mới');
+    fireEvent.change(searchInput, { target: { value: '8934563138165' } });
+    fireEvent.keyDown(searchInput, { key: 'Enter' });
+
+    fireEvent.click(screen.getByLabelText('Chuyển khoản / VietQR'));
+
+    const bankSelect = (await screen.findByLabelText('Tài khoản nhận chuyển khoản đổi trả')) as HTMLSelectElement;
+    expect(bankSelect.value).toBe('bank-branch-1');
+    fireEvent.change(bankSelect, { target: { value: 'bank-shared-2' } });
+
+    const qrImg = screen.getByAltText('Mã VietQR thu thêm 10.000 đ') as HTMLImageElement;
+    expect(qrImg.src).toContain('VCB-0987654321');
+    expect(qrImg.src).toContain('amount=10000');
+
+    fireEvent.click(screen.getByRole('button', { name: /Xác Nhận Đổi \/ Trả Hàng/ }));
+    await waitFor(() =>
+      expect(apiSpy).toHaveBeenCalledWith(
+        'order-1',
+        expect.objectContaining({
+          settlementMethod: 'VIETQR',
+          financeAccountId: 'bank-shared-2',
+        }),
+        expect.any(String)
+      )
+    );
+  });
+
+  it('displays branch safe balance for Store Owner and blocks refund when safe cash is insufficient', () => {
+    render(
+      <ReturnExchangeModal
+        isOpen
+        invoice={invoice}
+        availableProducts={availableProducts}
+        isStoreOwner
+        cashFundSource="SAFE"
+        currentDrawerCash={2000}
+        refundSourceLabel="Két sắt của chi nhánh hóa đơn"
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+      />
+    );
+
+    fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '1' } });
+    expect(screen.getAllByText(/Số dư két sắt:/).length).toBeGreaterThanOrEqual(2);
+    expect(screen.queryByText(/Tiền mặt két ca:/)).toBeNull();
+    expect(screen.getByText(/Két sắt chi nhánh hiện có/)).toBeTruthy();
+    const confirmBtn = screen.getByRole('button', { name: /Xác Nhận Đổi \/ Trả Hàng/ }) as HTMLButtonElement;
+    expect(confirmBtn.disabled).toBe(true);
+  });
+
+  it('InvoiceListTab net revenue KPI includes new exchange goods from chained DT02 -> DT03 records', () => {
+    const inv1 = new InvoiceDTO({
+      orderUuid: 'ord-1',
+      invoiceId: 'HD261209141840709',
+      status: 'COMPLETED',
+      finalPaidAmount: 20000,
+      debtAmount: 0,
+      items: [],
+    });
+    const inv2 = new InvoiceDTO({
+      orderUuid: 'ord-2',
+      invoiceId: 'HD261209142820330',
+      status: 'COMPLETED',
+      finalPaidAmount: 39000,
+      debtAmount: 0,
+      items: [],
+    });
+    const returnRecordsByOrder: Record<string, ReturnRecord[]> = {
+      HD261209142820330: [
+        {
+          code: 'DT261209143014315',
+          orderId: 'dt-2',
+          sourceOrderCode: 'HD261209142820330',
+          rootOrderCode: 'HD261209142820330',
+          createdAt: '09/12 14:30',
+          createdAtMs: 1,
+          cashierName: 'Chủ cửa hàng',
+          paymentMethod: 'VIETQR',
+          paymentMethodLabel: 'Chuyển khoản',
+          returnedAmount: 9750,
+          newGoodsAmount: 20000,
+          netAmount: 10250,
+          returnedItems: [],
+          reasonLabel: 'Lỗi',
+          extraNote: '',
+          newItems: [],
+          canExchangeAgain: true,
+          rawOrder: { id: 'dt-2', orderCode: 'DT261209143014315' },
+        },
+        {
+          code: 'DT261209144017306',
+          orderId: 'dt-3',
+          sourceOrderCode: 'DT261209143014315',
+          rootOrderCode: 'HD261209142820330',
+          createdAt: '09/12 14:40',
+          createdAtMs: 2,
+          cashierName: 'Chủ cửa hàng',
+          paymentMethod: 'CASH',
+          paymentMethodLabel: 'Tiền mặt',
+          returnedAmount: 10000,
+          newGoodsAmount: 0,
+          netAmount: -10000,
+          returnedItems: [],
+          reasonLabel: 'Đổi ý',
+          extraNote: '',
+          newItems: [],
+          canExchangeAgain: false,
+          rawOrder: { id: 'dt-3', orderCode: 'DT261209144017306' },
+        },
+      ],
+    };
+
+    render(
+      <InvoiceListTab
+        invoices={[inv1, inv2]}
+        returnRecordsByOrder={returnRecordsByOrder}
+        isLoading={false}
+        loadError={null}
+        isStoreOwner
+        filterKey="test"
+        onPrintInvoice={vi.fn()}
+        onOpenReturnExchange={vi.fn()}
+        onOpenCancelInvoice={vi.fn()}
+        onOpenReturnDetail={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText('59.250 đ')).toBeTruthy();
   });
 });

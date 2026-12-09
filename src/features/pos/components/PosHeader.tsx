@@ -521,7 +521,10 @@ export const PosHeader: FC<Props> = ({
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             {currentShift ? (
               <>
-                <span className="pos-kv-shift-pill" title={`Ca đang mở: ${currentShift.shiftName}`}>
+                <span
+                  className="pos-kv-shift-pill"
+                  title={`Ca đang mở: ${currentShift.shiftName}${currentShift.tillName ? ` · ${currentShift.tillName}` : ''}`}
+                >
                   <span
                     style={{
                       width: 7,
@@ -531,7 +534,10 @@ export const PosHeader: FC<Props> = ({
                         currentShift.status === 'Closing' || currentShift.status === 3 ? '#fca5a5' : '#6ee7b7',
                     }}
                   />
-                  <b>{currentShift.shiftCode}</b>
+                  <b>
+                    {currentShift.shiftCode}
+                    {currentShift.tillName ? ` · ${currentShift.tillName}` : ''}
+                  </b>
                 </span>
                 {onOpenCloseShift && (
                   <button

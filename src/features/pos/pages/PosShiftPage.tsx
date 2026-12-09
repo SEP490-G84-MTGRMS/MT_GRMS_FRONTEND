@@ -67,6 +67,8 @@ export const PosShiftPage: FC = () => {
   const [cashierQuery, setCashierQuery] = useState('');
   const [timePreset, setTimePreset] = useState<TimePreset>('7days');
   const [statusFilter, setStatusFilter] = useState('ALL');
+  const [tillFilter, setTillFilter] = useState('ALL');
+  const [onlyDiscrepancy, setOnlyDiscrepancy] = useState(false);
   const [pageIndex, setPageIndex] = useState(1);
   const [pageSize, setPageSize] = useState(15);
 
@@ -175,18 +177,35 @@ export const PosShiftPage: FC = () => {
 
   useEffect(() => { void fetchShifts(); }, [fetchShifts]);
 
+  const tillOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const s of shifts) {
+      if (s.tillId) {
+        map.set(s.tillId, s.tillName || 'Két quầy');
+      }
+    }
+    return Array.from(map.entries()).map(([id, name]) => ({ id, name }));
+  }, [shifts]);
+
   const filteredShifts = useMemo(() => {
     const cq = codeQuery.trim().toLowerCase();
     const nq = cashierQuery.trim().toLowerCase();
     return shifts.filter((s) => {
       if (cq && !(s.shiftCode || '').toLowerCase().includes(cq) && !(s.notes || '').toLowerCase().includes(cq)) return false;
       if (nq && !s.participants?.some((p) => (p.fullName || p.userName || '').toLowerCase().includes(nq))) return false;
+      if (tillFilter !== 'ALL' && s.tillId !== tillFilter) return false;
+      if (onlyDiscrepancy) {
+        const hasClosingDiff = Math.abs(s.discrepancy ?? 0) >= 1000;
+        const hasOpeningDiff = Math.abs(s.openingDiscrepancy ?? 0) >= 1000;
+        if (!hasClosingDiff && !hasOpeningDiff) return false;
+      }
       if (statusFilter === 'OPEN') return s.status === 1 || String(s.status).toUpperCase() === 'OPEN';
       if (statusFilter === 'CLOSED') return s.status === 2 || String(s.status).toUpperCase() === 'CLOSED';
+      if (statusFilter === 'DISPUTED') return s.handoverStatus === 3 || String(s.handoverStatus).toUpperCase() === 'DISPUTED';
       if (statusFilter === 'CONFIRMED') return s.handoverStatus === 2 || String(s.handoverStatus).toUpperCase() === 'CONFIRMED';
       return true;
     });
-  }, [shifts, codeQuery, cashierQuery, statusFilter]);
+  }, [shifts, codeQuery, cashierQuery, tillFilter, onlyDiscrepancy, statusFilter]);
 
   const { sort, handleSort, sortedItems } = useTableSort(filteredShifts, {
     shiftCode: (s) => s.shiftCode || '',
@@ -211,14 +230,19 @@ export const PosShiftPage: FC = () => {
 
   const handleReset = () => {
     setDraftCode(''); setDraftCashier(''); setCodeQuery(''); setCashierQuery('');
-    setTimePreset('7days'); setStatusFilter('ALL'); setPageIndex(1);
+    setTimePreset('7days'); setStatusFilter('ALL'); setTillFilter('ALL'); setOnlyDiscrepancy(false); setPageIndex(1);
   };
 
   const handleHandover = async (id: string, req: ConfirmHandoverRequest) => {
     setBusy(true);
     try {
       await posShiftApi.confirmHandover(id, req);
-      showToast('Đã xác nhận bàn giao và chuyển sang sổ quỹ!', 'success');
+      showToast(
+        req.status === 3
+          ? 'Đã đánh dấu ca cần đối soát (chưa hạch toán Sổ quỹ).'
+          : 'Đã xác nhận bàn giao và chuyển sang sổ quỹ!',
+        'success'
+      );
       setHandoverShift(null);
       await fetchShifts();
     } catch (err: any) {
@@ -238,7 +262,9 @@ export const PosShiftPage: FC = () => {
     } finally { setBusy(false); }
   };
 
-  const isDirty = Boolean(draftCode || draftCashier || codeQuery || cashierQuery || timePreset !== '7days' || statusFilter !== 'ALL');
+  const isDirty = Boolean(
+    draftCode || draftCashier || codeQuery || cashierQuery || timePreset !== '7days' || statusFilter !== 'ALL' || tillFilter !== 'ALL' || onlyDiscrepancy
+  );
 
   return (
     <div className="po-matrix-container shift-page">
@@ -278,13 +304,34 @@ export const PosShiftPage: FC = () => {
             </select>
           </div>
           <div className="so-list-filter-field">
+            <label className="so-list-filter-label">Két quầy:</label>
+            <select className={`so-list-filter-select ${tillFilter !== 'ALL' ? 'so-list-filter-select--active' : ''}`} value={tillFilter} onChange={(e) => { setTillFilter(e.target.value); setPageIndex(1); }}>
+              <option value="ALL">Tất cả két quầy</option>
+              {tillOptions.map((t) => (
+                <option key={t.id} value={t.id}>{t.name}</option>
+              ))}
+            </select>
+          </div>
+          <div className="so-list-filter-field">
             <label className="so-list-filter-label">Trạng thái:</label>
             <select className={`so-list-filter-select ${statusFilter !== 'ALL' ? 'so-list-filter-select--active' : ''}`} value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPageIndex(1); }}>
               <option value="ALL">Tất cả trạng thái</option>
               <option value="OPEN">Đang mở</option>
               <option value="CLOSED">Đã chốt ca</option>
+              <option value="DISPUTED">Cần đối soát</option>
               <option value="CONFIRMED">Đã xác nhận</option>
             </select>
+          </div>
+          <div className="so-list-filter-field" style={{ justifyContent: 'flex-end' }}>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 500, color: onlyDiscrepancy ? '#b91c1c' : '#334155', cursor: 'pointer', userSelect: 'none', whiteSpace: 'nowrap' }}>
+              <input
+                type="checkbox"
+                checked={onlyDiscrepancy}
+                onChange={(e) => { setOnlyDiscrepancy(e.target.checked); setPageIndex(1); }}
+                style={{ accentColor: '#dc2626', width: 14, height: 14 }}
+              />
+              <span>Chỉ ca có chênh lệch</span>
+            </label>
           </div>
           <div className="so-list-filter-actions">
             <button type="submit" className="so-list-filter-search"><Search size={13} /><span>Tìm kiếm</span></button>
@@ -330,7 +377,10 @@ export const PosShiftPage: FC = () => {
 
                 return (
                   <tr key={s.id}>
-                    <td><button type="button" className="shift-code-btn" onClick={() => setDetailShift(s)} title={s.shiftCode}>{s.shiftCode}</button></td>
+                    <td>
+                      <button type="button" className="shift-code-btn" onClick={() => setDetailShift(s)} title={s.shiftCode}>{s.shiftCode}</button>
+                      {s.tillName && <span className="shift-sub">{s.tillName}</span>}
+                    </td>
                     <td>{formatShiftDate(s.openedAtUtc)}</td>
                     <td>
                       {s.closedAtUtc ? formatShiftDate(s.closedAtUtc) : <span className="shift-primary">Đang mở</span>}
@@ -344,7 +394,17 @@ export const PosShiftPage: FC = () => {
                       <span style={{ fontWeight: 600 }}>{mainCashier}</span>
                       {participants.length > 1 && <span className="shift-sub">+{participants.length - 1} nhân viên khác</span>}
                     </td>
-                    <td className="shift-num">{formatVnd(s.openingFloat)}</td>
+                    <td className="shift-num">
+                      {formatVnd(s.openingFloat)}
+                      {Math.abs(s.openingDiscrepancy ?? 0) >= 1000 && (
+                        <span
+                          className="shift-sub shift-sub--danger"
+                          title={`Kỳ vọng đầu ca: ${formatVnd(s.openingFloatExpected ?? 0)}`}
+                        >
+                          Lệch {(s.openingDiscrepancy ?? 0) > 0 ? `+${formatVnd(s.openingDiscrepancy ?? 0)}` : formatVnd(s.openingDiscrepancy ?? 0)}
+                        </span>
+                      )}
+                    </td>
                     <td className="shift-num">{formatVnd(s.expectedCash)}</td>
                     <td className="shift-num" style={{ fontWeight: 700 }}>{s.actualCashCounted != null ? formatVnd(s.actualCashCounted) : '—'}</td>
                     <td className="shift-num">

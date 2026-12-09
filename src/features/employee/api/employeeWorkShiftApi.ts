@@ -5,6 +5,7 @@ import type {
   OpenEmployeeWorkShiftRequest,
   WorkShiftEligibilityDto,
   WorkShiftHandoverSummaryDto,
+  WorkShiftTillOptionDto,
 } from '../types/workShiftTypes';
 
 export const employeeWorkShiftApi = {
@@ -16,7 +17,16 @@ export const employeeWorkShiftApi = {
     return res.data?.data ?? res.data;
   },
 
-  /** Lấy phiếu tổng hợp của ca làm việc đang mở tại chi nhánh (null nếu chưa có ca mở). */
+  /** Lấy danh sách két quầy (Till) của chi nhánh kèm trạng thái đang trống/đang sử dụng để chọn khi mở ca. */
+  async getBranchTills(branchId: string): Promise<WorkShiftTillOptionDto[]> {
+    const res = await httpClient.get('/hr/work-shifts/tills', {
+      params: { branchId },
+    });
+    const payload = res.data?.data ?? res.data;
+    return Array.isArray(payload) ? payload : [];
+  },
+
+  /** Lấy phiếu tổng hợp của ca làm việc đang mở của tài khoản hiện tại tại chi nhánh (null nếu chưa mở ca). */
   async getActiveWorkShift(branchId: string): Promise<WorkShiftHandoverSummaryDto | null> {
     const res = await httpClient.get('/hr/work-shifts/active', {
       params: { branchId },

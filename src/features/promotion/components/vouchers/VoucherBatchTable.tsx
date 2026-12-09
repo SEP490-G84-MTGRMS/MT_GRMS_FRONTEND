@@ -407,7 +407,7 @@ export const VoucherBatchTable: FC<VoucherBatchTableProps> = ({
                                 </button>
                               </div>
 
-                              {expandedCodes.length > 0 && (
+                              {expandedCodes.some((c) => c.status === 'UNUSED') && (
                                 <button
                                   type="button"
                                   onClick={() =>
@@ -418,7 +418,7 @@ export const VoucherBatchTable: FC<VoucherBatchTableProps> = ({
                                     })
                                   }
                                   className="so-list-action-btn so-list-action-btn--success"
-                                  title="Xem trước và in phiếu voucher khổ 58mm"
+                                  title="Xem trước và in phiếu voucher chưa dùng khổ 58mm"
                                 >
                                   <Printer size={13} />
                                   <span>In phiếu voucher</span>
@@ -497,21 +497,23 @@ export const VoucherBatchTable: FC<VoucherBatchTableProps> = ({
                                           </td>
                                           <td className="promo-td-right">
                                             <div className="promo-row-actions">
-                                              <button
-                                                type="button"
-                                                onClick={() =>
-                                                  setPrintModalState({
-                                                    isOpen: true,
-                                                    batch,
-                                                    selectedCode: c,
-                                                  })
-                                                }
-                                                className="btn-copy-mini"
-                                                title="In phiếu voucher này"
-                                              >
-                                                <Printer size={12} />
-                                                <span>In</span>
-                                              </button>
+                                              {c.status === 'UNUSED' && (
+                                                <button
+                                                  type="button"
+                                                  onClick={() =>
+                                                    setPrintModalState({
+                                                      isOpen: true,
+                                                      batch,
+                                                      selectedCode: c,
+                                                    })
+                                                  }
+                                                  className="btn-copy-mini"
+                                                  title="In phiếu voucher này"
+                                                >
+                                                  <Printer size={12} />
+                                                  <span>In</span>
+                                                </button>
+                                              )}
                                               <button
                                                 type="button"
                                                 onClick={() => handleCopy(c.code)}

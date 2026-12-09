@@ -22,11 +22,10 @@ interface AccountsAndDrawersTabProps {
   displayBanks: FinanceAccountItem[];
   groupedDrawers: DrawerGroupByBranch[];
   onChangeOnlyActive: (checked: boolean) => void;
-  onOpenCreate: (type: FinanceAccountType) => void;
+  onOpenCreate: (type: FinanceAccountType, branchId?: string) => void;
   onOpenEdit: (item: FinanceAccountItem) => void;
   onRequestDelete: (item: FinanceAccountItem) => void;
   onToggleStatus: (item: FinanceAccountItem) => void;
-  onSetDefaultQr: (item: FinanceAccountItem) => void;
   onNavigateCashbook: () => void;
 }
 
@@ -48,7 +47,6 @@ export const AccountsAndDrawersTab: FC<AccountsAndDrawersTabProps> = ({
   onOpenEdit,
   onRequestDelete,
   onToggleStatus,
-  onSetDefaultQr,
   onNavigateCashbook,
 }) => {
   const [page, setPage] = useState(1);
@@ -75,8 +73,8 @@ export const AccountsAndDrawersTab: FC<AccountsAndDrawersTabProps> = ({
           </h2>
           <p>
             {isAccountsMode
-              ? 'Mỗi chi nhánh chọn 1 tài khoản đang hoạt động làm mặc định nhận VietQR tại POS; tài khoản toàn cửa hàng dùng cho Sổ quỹ và Chuyển quỹ.'
-              : 'Mỗi chi nhánh duy trì 1 két sắt và 1 két quầy đang hoạt động.'}
+              ? 'Mọi tài khoản chi nhánh và tài khoản toàn cửa hàng đang hoạt động đều dùng được khi chọn chuyển khoản hoặc thanh toán kết hợp tại POS.'
+              : 'Mỗi chi nhánh duy trì 1 két sắt và tối thiểu 1 két quầy đang hoạt động (có thể tạo nhiều két quầy để nhiều nhân viên mở ca song song).'}
           </p>
         </div>
 
@@ -116,12 +114,12 @@ export const AccountsAndDrawersTab: FC<AccountsAndDrawersTabProps> = ({
             <thead>
               <tr>
                 <th>Tài khoản</th>
-                <th style={{ width: '21%' }}>Chi nhánh</th>
-                <th style={{ width: 124 }}>Trạng thái</th>
-                <th style={{ width: 120 }} className="fa-th-right">
+                <th style={{ width: '24%' }}>Chi nhánh</th>
+                <th style={{ width: 152 }}>Trạng thái</th>
+                <th style={{ width: 135 }} className="fa-th-right">
                   Số dư
                 </th>
-                <th style={{ width: 260 }} className="fa-th-right">
+                <th style={{ width: 96 }} className="fa-th-right">
                   Thao tác
                 </th>
               </tr>
@@ -134,7 +132,6 @@ export const AccountsAndDrawersTab: FC<AccountsAndDrawersTabProps> = ({
                   onEdit={canOpenEditModal(item) ? () => onOpenEdit(item) : undefined}
                   onDelete={item.canDelete ? () => onRequestDelete(item) : undefined}
                   onToggle={() => onToggleStatus(item)}
-                  onSetDefaultQr={() => onSetDefaultQr(item)}
                 />
               ))}
             </tbody>
@@ -147,20 +144,31 @@ export const AccountsAndDrawersTab: FC<AccountsAndDrawersTabProps> = ({
             return (
               <div className="fa-branch-block" key={branch.id}>
                 <div className="fa-branch-head">
-                  <strong>{branch.name}</strong>
-                  <span>
-                    {isSharedGroup
-                      ? `${orderedDrawers.length} quỹ dùng chung`
-                      : `${activeSafes.length > 0 ? '1 két sắt' : 'Chưa có két sắt'} · ${
-                          activeTills.length > 0 ? '1 két quầy' : 'Chưa có két quầy'
-                        }`}
-                  </span>
+                  <div className="fa-branch-head-meta">
+                    <strong>{branch.name}</strong>
+                    <span>
+                      {isSharedGroup
+                        ? `${orderedDrawers.length} quỹ dùng chung`
+                        : `${activeSafes.length > 0 ? '1 két sắt' : 'Chưa có két sắt'} · ${
+                            activeTills.length > 0 ? `${activeTills.length} két quầy` : 'Chưa có két quầy'
+                          }`}
+                    </span>
+                  </div>
+                  {!isSharedGroup && (
+                    <button
+                      type="button"
+                      className="fa-act-btn fa-act-btn--teal"
+                      onClick={() => onOpenCreate('Till', branch.id)}
+                    >
+                      + Thêm két quầy
+                    </button>
+                  )}
                 </div>
 
-                {!isSharedGroup && (activeSafes.length > 1 || activeTills.length > 1) && (
+                {!isSharedGroup && activeSafes.length > 1 && (
                   <div className="fa-branch-warning">
-                    Chi nhánh đang có nhiều hơn 1 két cùng loại hoạt động. Bấm &quot;Đổi sang két
-                    này&quot; để hệ thống tự tắt két còn lại.
+                    Chi nhánh đang có nhiều hơn 1 két sắt hoạt động. Chuyển trạng thái két cần dùng
+                    sang &quot;Đang hoạt động&quot; để hệ thống tự tắt két còn lại.
                   </div>
                 )}
 
@@ -169,11 +177,11 @@ export const AccountsAndDrawersTab: FC<AccountsAndDrawersTabProps> = ({
                     <thead>
                       <tr>
                         <th>Két quỹ</th>
-                        <th style={{ width: 135 }}>Trạng thái</th>
+                        <th style={{ width: 152 }}>Trạng thái</th>
                         <th style={{ width: 135 }} className="fa-th-right">
                           Số dư
                         </th>
-                        <th style={{ width: 240 }} className="fa-th-right">
+                        <th style={{ width: 185 }} className="fa-th-right">
                           Thao tác
                         </th>
                       </tr>
@@ -206,7 +214,7 @@ export const AccountsAndDrawersTab: FC<AccountsAndDrawersTabProps> = ({
           </span>
         ) : (
           <span>
-            Mỗi chi nhánh có cố định 01 Két quầy và 01 Két sắt đang hoạt động; két đã phát sinh
+            Mỗi chi nhánh duy trì 01 Két sắt và tối thiểu 01 Két quầy đang hoạt động; két đã phát sinh
             giao dịch chỉ được đổi tên hiển thị.
           </span>
         )}
