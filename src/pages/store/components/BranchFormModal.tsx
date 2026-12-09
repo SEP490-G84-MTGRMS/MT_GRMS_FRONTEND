@@ -121,39 +121,39 @@ export const BranchFormModal: FC<BranchFormModalProps> = ({
       return;
     }
 
+    const trimmedCode = branchCode.trim().toUpperCase();
+    const trimmedName = name.trim();
+    const trimmedAddress = address.trim();
     const hotline = phone.trim();
     const contactEmail = email.trim();
+    const trimmedManager = managerName.trim();
     const emailPattern =
       /^[A-Za-z0-9!#$%&'*+\/=?^_\x60{|}~-]+(?:\.[A-Za-z0-9!#$%&'*+\/=?^_\x60{|}~-]+)*@(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$/;
-    const error = [
-      [
-        !isEdit && branchCode.trim().toUpperCase().length > 30,
-        "Mã chi nhánh không được vượt quá 30 ký tự.",
-      ],
-      [
-        name.trim().length > 150,
-        "Tên chi nhánh không được vượt quá 150 ký tự.",
-      ],
-      [
-        address.trim().length > 255,
-        "Địa chỉ chi nhánh không được vượt quá 255 ký tự.",
-      ],
-      [
-        !!hotline && !/^(03|05|07|08|09)[0-9]{8}$/.test(hotline),
+
+    if (!isEdit && trimmedCode.length > 30) {
+      setErrorMessage("Mã chi nhánh không được vượt quá 30 ký tự.");
+      return;
+    }
+    if (trimmedName.length > 150) {
+      setErrorMessage("Tên chi nhánh không được vượt quá 150 ký tự.");
+      return;
+    }
+    if (trimmedAddress.length > 255) {
+      setErrorMessage("Địa chỉ chi nhánh không được vượt quá 255 ký tự.");
+      return;
+    }
+    if (hotline && !/^(03|05|07|08|09)[0-9]{8}$/.test(hotline)) {
+      setErrorMessage(
         "Số điện thoại phải gồm đúng 10 chữ số hợp lệ tại Việt Nam (bắt đầu bằng 03, 05, 07, 08 hoặc 09).",
-      ],
-      [
-        !!contactEmail &&
-          (contactEmail.length > 150 || !emailPattern.test(contactEmail)),
-        "Email phải đúng định dạng và không vượt quá 150 ký tự.",
-      ],
-      [
-        managerName.trim().length > 150,
-        "Tên quản lý không được vượt quá 150 ký tự.",
-      ],
-    ].find(([invalid]) => invalid)?.[1];
-    if (typeof error === "string") {
-      setErrorMessage(error);
+      );
+      return;
+    }
+    if (contactEmail && (contactEmail.length > 150 || !emailPattern.test(contactEmail))) {
+      setErrorMessage("Email phải đúng định dạng và không vượt quá 150 ký tự.");
+      return;
+    }
+    if (trimmedManager.length > 150) {
+      setErrorMessage("Tên quản lý không được vượt quá 150 ký tự.");
       return;
     }
 

@@ -39,9 +39,13 @@ export const BranchQuotaBar: FC<BranchQuotaBarProps> = ({
   }
 
   const { usedBranches, maxBranches, canAddMore, currentPlanCode, currentPlanName } = quota;
-  const isProPlan =
-    (currentPlanCode || '').toUpperCase() === 'PRO' ||
-    /\bpro\b/i.test(currentPlanName || '');
+  const normalizedCode = (currentPlanCode || '').trim().toUpperCase();
+  let isProPlan = false;
+  if (normalizedCode === 'PRO') {
+    isProPlan = true;
+  } else if (!normalizedCode && (currentPlanName || '').toLowerCase().includes('pro')) {
+    isProPlan = true;
+  }
   const percentage = maxBranches > 0 ? Math.min(100, Math.round((usedBranches / maxBranches) * 100)) : 0;
   const isNearLimit = percentage >= 80;
   const quotaAccent = canAddMore ? '#0F766E' : '#B45309';

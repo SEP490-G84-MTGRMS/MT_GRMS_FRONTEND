@@ -26,6 +26,7 @@ export const StoreWalletTopupModal: FC<StoreWalletTopupModalProps> = ({
   const [isCopiedAcc, setIsCopiedAcc] = useState<boolean>(false);
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
   const [isCompleted, setIsCompleted] = useState<boolean>(false);
+  const [completedAmount, setCompletedAmount] = useState<number>(0);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Dữ liệu đơn nạp từ API Backend SePay
@@ -141,11 +142,13 @@ export const StoreWalletTopupModal: FC<StoreWalletTopupModalProps> = ({
       try {
         const res = await walletApi.getTopupStatus(orderCode);
         if (res.success && res.data && res.data.status === 'COMPLETED') {
+          const actualAmount = res.data.amount > 0 ? res.data.amount : expectedAmount;
           setIsProcessing(false);
+          setCompletedAmount(actualAmount);
           setIsCompleted(true);
           if (pollingRef.current) clearInterval(pollingRef.current);
           setTimeout(() => {
-            onSuccess(expectedAmount, res.data.newBalance);
+            onSuccess(actualAmount, res.data.newBalance);
           }, 1500);
         }
       } catch {
@@ -188,10 +191,12 @@ export const StoreWalletTopupModal: FC<StoreWalletTopupModalProps> = ({
     try {
       const res = await walletApi.getTopupStatus(activeOrder.orderCode);
       if (res.success && res.data && res.data.status === 'COMPLETED') {
+        const actualAmount = res.data.amount > 0 ? res.data.amount : amountToTopup;
         setIsProcessing(false);
+        setCompletedAmount(actualAmount);
         setIsCompleted(true);
         setTimeout(() => {
-          onSuccess(amountToTopup, res.data.newBalance);
+          onSuccess(actualAmount, res.data.newBalance);
         }, 1200);
         return;
       }
@@ -253,7 +258,7 @@ export const StoreWalletTopupModal: FC<StoreWalletTopupModalProps> = ({
               <div style={{ fontSize: 14.5, color: '#475569', maxWidth: 420, lineHeight: 1.6 }}>
                 Số tiền{' '}
                 <strong style={{ color: '#15803D', fontSize: 16, fontFamily: 'var(--font-mono)' }}>
-                  +{new Intl.NumberFormat('vi-VN').format(amountToTopup)} đ
+                  +{new Intl.NumberFormat('vi-VN').format(completedAmount || amountToTopup)} đ
                 </strong>{' '}
                 đã được cộng trực tiếp vào ví gian hàng của bạn qua VietQR Napas247.
               </div>

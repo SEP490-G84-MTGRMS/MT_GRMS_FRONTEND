@@ -112,19 +112,24 @@ export const SubscriptionCheckoutModal: FC<SubscriptionCheckoutModalProps> = ({
     };
   }, [isProcessing, onClose]);
 
-  const months =
-    isTrialPlan || cycle === "keep"
-      ? 0
-      : cycle === "3m"
-        ? 3
-        : cycle === "6m"
-          ? 6
-          : 12;
-  const bonusMonths = !isTrialPlan && cycle === "12m" ? 1 : 0;
-  const currentQuote =
-    isUpgrade && quote?.months === months && quote.branches === extraBranches
-      ? quote.data
-      : null;
+  let months = 12;
+  if (isTrialPlan || cycle === "keep") {
+    months = 0;
+  } else if (cycle === "3m") {
+    months = 3;
+  } else if (cycle === "6m") {
+    months = 6;
+  }
+
+  let bonusMonths = 0;
+  if (!isTrialPlan && cycle === "12m") {
+    bonusMonths = 1;
+  }
+
+  let currentQuote: ProUpgradeQuote | null = null;
+  if (isUpgrade && quote && quote.months === months && quote.branches === extraBranches) {
+    currentQuote = quote.data;
+  }
 
   useEffect(() => {
     idempotencyKeyRef.current = crypto.randomUUID();
@@ -152,57 +157,72 @@ export const SubscriptionCheckoutModal: FC<SubscriptionCheckoutModalProps> = ({
     };
   }, [isUpgrade, months, extraBranches, quoteRefresh]);
 
-  // Tính toán chi phí
-  const basePrice = isTrialPlan ? 0 : plan.monthlyPrice * months;
-  const branchAddonPrice =
-    isPro && !isTrialPlan ? extraBranches * 80000 * months : 0;
-  const staffAddonPrice =
-    !isPro && !isTrialPlan && hasStaffAddon ? 30000 * months : 0;
+  // Tính toán chi phí bằng if / else rõ ràng
+  let basePrice = 0;
+  let branchAddonPrice = 0;
+  let staffAddonPrice = 0;
+  if (!isTrialPlan) {
+    basePrice = plan.monthlyPrice * months;
+    if (isPro) {
+      branchAddonPrice = extraBranches * 80000 * months;
+    } else if (hasStaffAddon) {
+      staffAddonPrice = 30000 * months;
+    }
+  }
+
   const subTotal = basePrice + branchAddonPrice + staffAddonPrice;
   const vatAmount = Math.round(subTotal * 0.1); // VAT 10%
-  const grandTotal = isUpgrade
-    ? (currentQuote?.total ?? 0)
-    : subTotal + vatAmount;
+  let grandTotal = subTotal + vatAmount;
+  if (isUpgrade) {
+    grandTotal = currentQuote ? currentQuote.total : 0;
+  }
 
-  const hasEnoughWalletBalance = isTrialPlan
-    ? true
-    : (!isUpgrade || !!currentQuote) && storeInfo.walletBalance >= grandTotal;
+  let hasEnoughWalletBalance = true;
+  if (!isTrialPlan) {
+    if (isUpgrade && !currentQuote) {
+      hasEnoughWalletBalance = false;
+    } else {
+      hasEnoughWalletBalance = storeInfo.walletBalance >= grandTotal;
+    }
+  }
   const missingAmount = Math.max(0, grandTotal - storeInfo.walletBalance);
 
   // Chuẩn hóa danh sách tính năng bên cột trái
-  const planFeatures =
-    plan.features && plan.features.length > 0
-      ? plan.features
-      : isTrialPlan
-        ? [
-            "Thời hạn sử dụng: 3 ngày miễn phí",
-            "1 tài khoản chủ cửa hàng quản trị",
-            "Mở khóa sẵn Quản lý nhân viên",
-            "Quản lý tồn kho theo Lô & Hạn",
-            "Quy đổi Thùng sang Lon 1 chạm",
-            "Quét mã vạch bán hàng & kiểm kho",
-            "Giải pháp thanh toán Napas VietQR tự động",
-            "Không tự động gia hạn sau khi hết hạn",
-          ]
-        : isPro
-          ? [
-              "Mặc định sẵn 2 chi nhánh kiêm kho hàng",
-              "Đã bao gồm sẵn Quản lý nhân viên",
-              "Quản lý tồn kho theo Lô & Hạn ",
-              "Điều chuyển hàng hóa giữa các chi nhánh chuỗi",
-              "Báo cáo doanh thu & P&L đa chi nhánh",
-              "Giải pháp thanh toán Napas VietQR tự động",
-              "Hỗ trợ ưu tiên qua hotline kỹ thuật 24/7",
-            ]
-          : [
-              "1 tài khoản chủ cửa hàng quản trị",
-              "Quản lý tồn kho theo Lô & Hạn ",
-              "Quy đổi Thùng sang Lon 1 chạm",
-              "Quét mã vạch bán hàng & kiểm kho",
-              "Giải pháp thanh toán Napas VietQR tự động",
-              "Tùy chọn mua thêm: Quản lý & Phân quyền nhân viên",
-              "Không hỗ trợ quản lý chuỗi đa chi nhánh",
-            ];
+  let planFeatures: string[];
+  if (plan.features && plan.features.length > 0) {
+    planFeatures = plan.features;
+  } else if (isTrialPlan) {
+    planFeatures = [
+      "Thời hạn sử dụng: 3 ngày miễn phí",
+      "1 tài khoản chủ cửa hàng quản trị",
+      "Mở khóa sẵn Quản lý nhân viên",
+      "Quản lý tồn kho theo Lô & Hạn",
+      "Quy đổi Thùng sang Lon 1 chạm",
+      "Quét mã vạch bán hàng & kiểm kho",
+      "Giải pháp thanh toán Napas VietQR tự động",
+      "Không tự động gia hạn sau khi hết hạn",
+    ];
+  } else if (isPro) {
+    planFeatures = [
+      "Mặc định sẵn 2 chi nhánh kiêm kho hàng",
+      "Đã bao gồm sẵn Quản lý nhân viên",
+      "Quản lý tồn kho theo Lô & Hạn ",
+      "Điều chuyển hàng hóa giữa các chi nhánh chuỗi",
+      "Báo cáo doanh thu & P&L đa chi nhánh",
+      "Giải pháp thanh toán Napas VietQR tự động",
+      "Hỗ trợ ưu tiên qua hotline kỹ thuật 24/7",
+    ];
+  } else {
+    planFeatures = [
+      "1 tài khoản chủ cửa hàng quản trị",
+      "Quản lý tồn kho theo Lô & Hạn ",
+      "Quy đổi Thùng sang Lon 1 chạm",
+      "Quét mã vạch bán hàng & kiểm kho",
+      "Giải pháp thanh toán Napas VietQR tự động",
+      "Tùy chọn mua thêm: Quản lý & Phân quyền nhân viên",
+      "Không hỗ trợ quản lý chuỗi đa chi nhánh",
+    ];
+  }
 
   const planDisplayName = plan.name.startsWith("Gói")
     ? plan.name

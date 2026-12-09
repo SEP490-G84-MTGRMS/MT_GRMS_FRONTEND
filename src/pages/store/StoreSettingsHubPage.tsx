@@ -71,19 +71,28 @@ export const StoreSettingsHubPage: FC = () => {
   const [showBranchAddonModal, setShowBranchAddonModal] = useState<boolean>(false);
   const [showStaffAddonModal, setShowStaffAddonModal] = useState(false);
   const isEligibleNoPlan = trialStatus?.state === "ELIGIBLE";
-  const effectiveStoreInfo: StoreInfo = isEligibleNoPlan
-    ? {
-        ...storeInfo,
-        currentPlan: "Chưa kích hoạt",
-        subscriptionExpiresAt: "Chưa kích hoạt",
-        daysRemaining: 0,
-      }
-    : storeInfo;
-  const currentPlanCode = effectiveStoreInfo.currentPlan.toUpperCase();
-  const isStandardPlan =
-    !isEligibleNoPlan &&
-    (currentPlanCode.includes("STANDARD") || currentPlanCode.includes("THƯỜNG"));
-  const isProPlan = !isEligibleNoPlan && currentPlanCode.includes("PRO");
+  let effectiveStoreInfo: StoreInfo = storeInfo;
+  if (isEligibleNoPlan) {
+    effectiveStoreInfo = {
+      ...storeInfo,
+      currentPlan: "Chưa kích hoạt",
+      currentPlanCode: undefined,
+      subscriptionExpiresAt: "Chưa kích hoạt",
+      daysRemaining: 0,
+    };
+  }
+
+  const planCode = (effectiveStoreInfo.currentPlanCode || "").toUpperCase();
+  const planDisplay = effectiveStoreInfo.currentPlan.toUpperCase();
+  let isStandardPlan = false;
+  let isProPlan = false;
+  if (!isEligibleNoPlan) {
+    if (planCode === "STANDARD" || (!planCode && (planDisplay.includes("STANDARD") || planDisplay.includes("THƯỜNG")))) {
+      isStandardPlan = true;
+    } else if (planCode === "PRO" || (!planCode && planDisplay.includes("PRO"))) {
+      isProPlan = true;
+    }
+  }
 
   /** Tải lại thông tin cửa hàng và trạng thái gói dùng thử từ Backend. */
   const refreshStoreAndTrialStatus = async (isCancelled?: () => boolean) => {
@@ -250,6 +259,7 @@ export const StoreSettingsHubPage: FC = () => {
             </section>}
             <SubscriptionPricingCards
               onSelectPlan={(plan) => setSelectedPlanForCheckout(plan)}
+              currentPlanCode={effectiveStoreInfo.currentPlanCode}
               currentPlanName={effectiveStoreInfo.currentPlan}
               trialState={trialStatus?.state ?? null}
               onBuyStaffAddon={effectiveStoreInfo.canPurchaseStaffManagementAddon ? () => setShowStaffAddonModal(true) : undefined}
