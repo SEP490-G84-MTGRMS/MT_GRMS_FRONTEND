@@ -169,6 +169,7 @@ const ApprovalRequestsToolbar: React.FC<ApprovalRequestsToolbarProps> = ({
               <option value={ScheduleApprovalStatus.Pending}>Chờ duyệt</option>
               <option value={ScheduleApprovalStatus.Approved}>Đã duyệt</option>
               <option value={ScheduleApprovalStatus.Rejected}>Đã từ chối</option>
+              <option value={ScheduleApprovalStatus.Cancelled}>Đã hủy</option>
             </select>
           </div>
 

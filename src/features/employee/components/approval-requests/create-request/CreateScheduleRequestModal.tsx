@@ -221,6 +221,7 @@ export const CreateScheduleRequestModal: React.FC<CreateScheduleRequestModalProp
             checkOutTime: s.checkOutTime,
             checkInMethod: s.checkInMethod,
             checkOutMethod: s.checkOutMethod,
+            approvalType: s.approvalType,
           }));
           setMySchedules(list);
           if (list.length > 0) {
@@ -695,6 +696,9 @@ export const CreateScheduleRequestModal: React.FC<CreateScheduleRequestModalProp
                   </div>
                 </div>
                 {overtimeError && <div className="csr-field-error">• {overtimeError}</div>}
+                <div className="csr-panel-hint" style={{ marginTop: 6, fontSize: 12, color: '#64748b' }}>
+                  Đơn OT chỉ dùng cho tăng ca kéo dài sau ca đang trực. Trường hợp tăng ca trước ca hoặc nguyên buổi, vui lòng báo Chủ cửa hàng phân ca OT riêng.
+                </div>
               </div>
             )}
 

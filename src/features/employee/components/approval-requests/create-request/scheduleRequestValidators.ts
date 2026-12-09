@@ -42,6 +42,8 @@ export interface ScheduleSelectionItem {
   checkInMethod?: string | null;
   /** Phương thức check-out (ví dụ: MANUAL, INCIDENT_PENDING, INCIDENT_EXPLAINED) */
   checkOutMethod?: string | null;
+  /** Loại phê duyệt/phân loại ca (ví dụ: OVERTIME_SHIFT, OVERTIME, INCIDENT_RESOLVED) */
+  approvalType?: string | null;
 }
 
 /** Số lượng ảnh minh chứng tối đa được phép đính kèm trong một phiếu yêu cầu */
@@ -205,6 +207,15 @@ export function getOptionDisabledReason(params: {
     }
     if (rejectedRequests.some((r) => r.requestType === ScheduleRequestType.CheckOutIncident)) {
       return 'Yêu cầu Ra ca đã bị từ chối — liên hệ Chủ cửa hàng nếu cần điều chỉnh';
+    }
+  }
+
+  if (optType === ScheduleRequestType.Overtime) {
+    if (selectedSchedule.approvalType?.toUpperCase() === 'OVERTIME_SHIFT') {
+      return 'Ca này là ca tăng ca (OVERTIME_SHIFT), không thể gửi thêm đơn OT';
+    }
+    if (!selectedSchedule.checkInTime) {
+      return 'Chỉ gửi đơn OT kéo dài sau khi đã Check-in vào ca (OT trước ca / nguyên buổi do Chủ tạo ca OT)';
     }
   }
 
