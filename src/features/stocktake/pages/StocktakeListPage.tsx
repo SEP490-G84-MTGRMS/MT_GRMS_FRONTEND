@@ -35,14 +35,21 @@ const fmt = (n: number) => new Intl.NumberFormat('vi-VN').format(n);
 const fmtMoney = (n: number) => new Intl.NumberFormat('vi-VN').format(Math.round(n));
 
 export const stocktakeStatusBadge = (status: StocktakeStatus | string) => {
-  switch (status) {
-    case 'DRAFT':
-      return { label: 'Bản nháp', bg: '#f1f5f9', color: '#475569', border: '#cbd5e1' };
-    case 'COMPLETED':
-      return { label: 'Đã cân bằng kho', bg: '#e8f9ee', color: '#008a38', border: '#bbf7d0' };
-    default:
-      return { label: status, bg: '#f1f5f9', color: '#475569', border: '#cbd5e1' };
+  if (status === 'DRAFT') {
+    return { label: 'Bản nháp', bg: '#f1f5f9', color: '#475569', border: '#cbd5e1' };
   }
+  if (status === 'COMPLETED') {
+    return { label: 'Đã cân bằng kho', bg: '#e8f9ee', color: '#008a38', border: '#bbf7d0' };
+  }
+  return { label: status, bg: '#f1f5f9', color: '#475569', border: '#cbd5e1' };
+};
+
+const getStocktakeSortValue = (item: StocktakeListItem, field: SortField): string | number => {
+  if (field === 'code') return item.code.toLowerCase();
+  if (field === 'createdAt') return new Date(item.createdAt).getTime();
+  if (field === 'lineCount') return item.lineCount;
+  if (field === 'discrepancyLines') return item.discrepancyLines;
+  return item.status;
 };
 
 const STATUS_OPTIONS: { value: '' | StocktakeStatus; label: string }[] = [
@@ -166,30 +173,8 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
   const sortedItems = useMemo(() => {
     if (!sortField) return items;
     return [...items].sort((a, b) => {
-      let valA: string | number = '';
-      let valB: string | number = '';
-      switch (sortField) {
-        case 'code':
-          valA = a.code.toLowerCase();
-          valB = b.code.toLowerCase();
-          break;
-        case 'createdAt':
-          valA = new Date(a.createdAt).getTime();
-          valB = new Date(b.createdAt).getTime();
-          break;
-        case 'lineCount':
-          valA = a.lineCount;
-          valB = b.lineCount;
-          break;
-        case 'discrepancyLines':
-          valA = a.discrepancyLines;
-          valB = b.discrepancyLines;
-          break;
-        case 'status':
-          valA = a.status;
-          valB = b.status;
-          break;
-      }
+      const valA = getStocktakeSortValue(a, sortField);
+      const valB = getStocktakeSortValue(b, sortField);
       if (valA < valB) return sortDir === 'asc' ? -1 : 1;
       if (valA > valB) return sortDir === 'asc' ? 1 : -1;
       return 0;

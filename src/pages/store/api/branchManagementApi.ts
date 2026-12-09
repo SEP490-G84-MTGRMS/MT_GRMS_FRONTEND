@@ -73,6 +73,7 @@ export interface UpdateBranchPayload {
 export interface BranchQueryParams {
   keyword?: string;
   branchCode?: string;
+  status?: string;
   pageIndex?: number;
   pageSize?: number;
 }

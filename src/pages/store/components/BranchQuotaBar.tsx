@@ -47,8 +47,7 @@ export const BranchQuotaBar: FC<BranchQuotaBarProps> = ({
     isProPlan = true;
   }
   const percentage = maxBranches > 0 ? Math.min(100, Math.round((usedBranches / maxBranches) * 100)) : 0;
-  const isNearLimit = percentage >= 80;
-  const quotaAccent = canAddMore ? '#0F766E' : '#B45309';
+  const quotaAccent = 'var(--blue-primary, #0F766E)';
 
   const handleAddClick = () => {
     if (canAddMore) {
@@ -187,7 +186,7 @@ export const BranchQuotaBar: FC<BranchQuotaBarProps> = ({
             width: `${percentage}%`,
             height: '100%',
             borderRadius: 4,
-            background: isNearLimit ? '#D97706' : '#0F766E',
+            background: 'var(--blue-primary, #0F766E)',
           }}
         />
       </div>
