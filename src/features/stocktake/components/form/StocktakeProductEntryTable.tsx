@@ -7,6 +7,7 @@ import {
   formatStocktakeBatchCode,
   type StocktakeCatalogProduct,
 } from '../../utils/stocktakeLotExpand';
+import { StocktakeExpiryDatePicker } from './StocktakeExpiryDatePicker';
 
 export interface StocktakeCountPatch {
   actualQty?: number;
@@ -774,22 +775,13 @@ export const StocktakeProductEntryTable: FC<StocktakeProductEntryTableProps> = (
                         </td>
                         <td style={{ padding: '8px 6px', textAlign: 'center', color: '#475569' }}>
                           {!line.branchStockId && onExpiryChange ? (
-                            <input
-                              type="date"
+                            <StocktakeExpiryDatePicker
                               value={toDateInputValue(line.expiryDate)}
-                              onChange={(e) => onExpiryChange(idx, e.target.value)}
-                              aria-label={`Hạn sử dụng lô mới dòng ${idx + 1}`}
-                              style={{
-                                height: 30,
-                                padding: '0 6px',
-                                borderRadius: 8,
-                                border: '1px solid #cbd5e1',
-                                backgroundColor: '#ffffff',
-                                fontSize: 11.5,
-                                color: '#0f172a',
-                                outline: 'none',
-                                boxSizing: 'border-box',
-                              }}
+                              height={30}
+                              fontSize={11.5}
+                              placeholder="Chọn HSD"
+                              ariaLabel={`Hạn sử dụng lô mới dòng ${idx + 1}`}
+                              onChange={(val) => onExpiryChange(idx, val)}
                             />
                           ) : (
                             formatExpiry(line.expiryDate)

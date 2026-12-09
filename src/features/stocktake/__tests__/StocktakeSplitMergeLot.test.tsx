@@ -227,6 +227,44 @@ describe('StocktakeFormPage — UI labels, badges, button style & split/merge lo
       screen.getByText(/1 lô kho nguồn đưa về 0 để cân bằng khi hoàn tất/i)
     ).toBeInTheDocument();
   });
+
+  it('modal Tách lô: chặn nhập chữ & tự giới hạn số lượng tách tối đa, đồng thời mở bảng chọn ngày có select Tháng/Năm', async () => {
+    renderCreatePage([makeBatch({ id: 'bs-1', qtyCurrent: 8, unit: 'Hộp', stockUnit: 'Hộp' })]);
+
+    await waitFor(() => {
+      expect(screen.getByText('20270306')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByTitle('Tách lô sang hạn sử dụng khác'));
+    const dialog = screen.getByRole('dialog');
+
+    // 1. Ô Số lượng tách chặn chữ và tự clamp về tối đa 8
+    const qtyInput = within(dialog).getByLabelText(/Số lượng tách/i) as HTMLInputElement;
+    fireEvent.change(qtyInput, { target: { value: 'abc-eE+' } });
+    expect(qtyInput.value).toBe('');
+
+    fireEvent.change(qtyInput, { target: { value: '99' } });
+    expect(qtyInput.value).toBe('8');
+
+    fireEvent.change(qtyInput, { target: { value: 'abc12.5' } });
+    expect(qtyInput.value).toBe('8');
+
+    fireEvent.change(qtyInput, { target: { value: '3' } });
+    expect(qtyInput.value).toBe('3');
+
+    // 2. Ô Hạn sử dụng lô mới mở bảng lịch có Select Tháng & Select Năm
+    const expiryInput = within(dialog).getByLabelText(/Hạn sử dụng lô mới/i) as HTMLInputElement;
+    fireEvent.click(expiryInput);
+
+    const monthSelect = within(dialog).getByLabelText('Chọn tháng hạn sử dụng');
+    const yearSelect = within(dialog).getByLabelText('Chọn năm hạn sử dụng');
+    fireEvent.change(monthSelect, { target: { value: '7' } }); // Tháng 8 (0-indexed = 7)
+    fireEvent.change(yearSelect, { target: { value: '2028' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: '15' }));
+
+    expect(expiryInput.value).toBe('15/08/2028');
+    expect(within(dialog).getByText('Mã: 20280815')).toBeInTheDocument();
+  });
 });
 
 describe('InventoryListPage, StocktakeListPage & StocktakeDetailPage UI updates', () => {

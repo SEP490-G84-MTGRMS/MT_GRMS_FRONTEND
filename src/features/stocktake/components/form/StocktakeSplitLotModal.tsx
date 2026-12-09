@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { FC, FormEvent } from 'react';
+import type { FC, FormEvent, KeyboardEvent } from 'react';
 import { AlertCircle, Info, Split } from 'lucide-react';
 import type { UpsertStocktakeLineInput } from '../../types/stocktake.types';
 import { formatCountQty, toBaseQty, toCountQty } from '../../utils/stocktakeCountUnit';
 import { formatStocktakeBatchCode } from '../../utils/stocktakeLotExpand';
+import { StocktakeExpiryDatePicker } from './StocktakeExpiryDatePicker';
 
 export interface SplitLotConfirmPayload {
   sourceIndex: number;
@@ -35,6 +36,50 @@ const formatDateVi = (dateKey: string): string => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return '—';
   const [y, m, d] = dateKey.split('-');
   return `${Number(d)}/${Number(m)}/${y}`;
+};
+
+const sanitizeAndClampSplitQty = (raw: string, maxCount: number): string => {
+  const normalized = raw.replace(/,/g, '.').replace(/[^0-9.]/g, '');
+  if (normalized === '') return '';
+  const parts = normalized.split('.');
+  let cleaned =
+    parts.length > 2 ? `${parts[0]}.${parts.slice(1).join('')}` : normalized;
+  if (parts.length >= 2) {
+    const [intPart, ...rest] = cleaned.split('.');
+    cleaned = `${intPart}.${rest.join('').slice(0, 3)}`;
+  }
+  cleaned = cleaned.replace(/^0+(?=\d)/, '');
+  if (cleaned === '.') return '0.';
+
+  const num = Number(cleaned);
+  if (Number.isFinite(num) && maxCount >= 0) {
+    if (num > maxCount || (num === maxCount && cleaned.endsWith('.'))) {
+      return formatCountQty(maxCount);
+    }
+  }
+  return cleaned;
+};
+
+const handleSplitQtyKeyDown = (
+  e: KeyboardEvent<HTMLInputElement>,
+  currentValue: string
+) => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const allowedKeys = [
+    'Backspace',
+    'Delete',
+    'Tab',
+    'Escape',
+    'Enter',
+    'ArrowLeft',
+    'ArrowRight',
+    'Home',
+    'End',
+  ];
+  if (allowedKeys.includes(e.key)) return;
+  if (/^[0-9]$/.test(e.key)) return;
+  if ((e.key === '.' || e.key === ',') && !currentValue.includes('.')) return;
+  e.preventDefault();
 };
 
 export const StocktakeSplitLotModal: FC<StocktakeSplitLotModalProps> = ({
@@ -204,31 +249,19 @@ export const StocktakeSplitLotModal: FC<StocktakeSplitLotModalProps> = ({
               Hạn sử dụng lô mới <span style={{ color: '#ff3b30' }}>*</span>
             </label>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <input
+              <StocktakeExpiryDatePicker
                 id="split-lot-expiry"
-                type="date"
                 value={expiryDate}
-                onChange={(e) => {
-                  setExpiryDate(e.target.value);
+                onChange={(nextIso) => {
+                  setExpiryDate(nextIso);
                   setError('');
-                }}
-                style={{
-                  flex: 1,
-                  height: 38,
-                  padding: '0 12px',
-                  borderRadius: 10,
-                  border: '1px solid #cbd5e1',
-                  fontSize: 13,
-                  color: '#0f172a',
-                  outline: 'none',
-                  boxSizing: 'border-box',
                 }}
               />
               <span
                 style={{
                   padding: '0 12px',
                   height: 38,
-                  borderRadius: 10,
+                  borderRadius: 8,
                   backgroundColor: '#f1f5f9',
                   border: '1px solid #e2e8f0',
                   display: 'inline-flex',
@@ -278,13 +311,13 @@ export const StocktakeSplitLotModal: FC<StocktakeSplitLotModalProps> = ({
             </label>
             <input
               id="split-lot-qty"
-              type="number"
-              min={0}
-              max={sourceActualCount}
-              step="any"
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
               value={splitQtyInput}
+              onKeyDown={(e) => handleSplitQtyKeyDown(e, splitQtyInput)}
               onChange={(e) => {
-                setSplitQtyInput(e.target.value);
+                setSplitQtyInput(sanitizeAndClampSplitQty(e.target.value, sourceActualCount));
                 setError('');
               }}
               placeholder={`Tối đa ${formatCountQty(sourceActualCount)} ${countUnitLabel}`}
@@ -292,7 +325,7 @@ export const StocktakeSplitLotModal: FC<StocktakeSplitLotModalProps> = ({
                 width: '100%',
                 height: 38,
                 padding: '0 12px',
-                borderRadius: 10,
+                borderRadius: 8,
                 border: '1px solid #cbd5e1',
                 fontFamily: "'JetBrains Mono', Consolas, monospace",
                 fontVariantNumeric: 'tabular-nums',
