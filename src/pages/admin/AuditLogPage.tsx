@@ -1,68 +1,122 @@
-import { useEffect, useState } from 'react';
-import { Download, RefreshCw, Search } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { RefreshCw, Search } from 'lucide-react';
 import { AuditLogTable, AuditLogDetailModal } from '../../features/admin/components';
 import { auditApi, type AuditLogPageData } from '../../features/admin/api/auditApi';
 import type { AuditLogItem, AuditFilterParams } from '../../features/admin/types/audit.types';
 import { TablePagination } from '../../components/common';
+import { SelectDropdown, type SelectDropdownOption } from '../../components/common/SelectDropdown';
 import './adminPlans.css';
 import './auditLog.css';
 
 const emptyPage: AuditLogPageData = { items: [], total: 0, page: 1, pageSize: 20, actionTypes: [] };
 
+const SCOPE_OPTIONS: SelectDropdownOption[] = [
+  { value: 'ALL', label: 'Tất cả phạm vi' },
+  { value: 'PLATFORM', label: 'Nền tảng (Admin & SaaS)' },
+  { value: 'TENANT', label: 'Hoạt động cửa hàng' },
+];
+
+const DATE_RANGE_OPTIONS: SelectDropdownOption[] = [
+  { value: 'all', label: 'Toàn bộ thời gian' },
+  { value: 'today', label: 'Hôm nay' },
+  { value: '7d', label: '7 ngày gần nhất' },
+  { value: '30d', label: '30 ngày gần nhất' },
+];
+
+interface AppliedAuditFilter {
+  keyword: string;
+  actionType: string;
+  scope: 'ALL' | 'PLATFORM' | 'TENANT';
+  dateRange: AuditFilterParams['dateRange'];
+  page: number;
+  pageSize: number;
+}
+
 export const AuditLogPage = () => {
-  const [keyword, setKeyword] = useState('');
-  const [search, setSearch] = useState('');
-  const [actionType, setActionType] = useState('ALL');
-  const [scope, setScope] = useState<'ALL' | 'PLATFORM' | 'TENANT'>('ALL');
-  const [dateRange, setDateRange] = useState<AuditFilterParams['dateRange']>('all');
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
-  const [data, setData] = useState(emptyPage);
+  // Giá trị trên thanh lọc (chỉ gọi API khi bấm Tìm kiếm)
+  const [keywordInput, setKeywordInput] = useState('');
+  const [scopeInput, setScopeInput] = useState<'ALL' | 'PLATFORM' | 'TENANT'>('ALL');
+  const [actionTypeInput, setActionTypeInput] = useState('ALL');
+  const [dateRangeInput, setDateRangeInput] = useState<AuditFilterParams['dateRange']>('all');
+
+  // Bộ lọc đang áp dụng để gọi API
+  const [appliedFilter, setAppliedFilter] = useState<AppliedAuditFilter>({
+    keyword: '',
+    actionType: 'ALL',
+    scope: 'ALL',
+    dateRange: 'all',
+    page: 1,
+    pageSize: 20,
+  });
+
+  const [data, setData] = useState<AuditLogPageData>(emptyPage);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
-  const [refresh, setRefresh] = useState(0);
+  const [refreshTick, setRefreshTick] = useState(0);
   const [selectedLog, setSelectedLog] = useState<AuditLogItem | null>(null);
-
-  useEffect(() => {
-    const timer = setTimeout(() => { setSearch(keyword.trim()); setPage(1); }, 350);
-    return () => clearTimeout(timer);
-  }, [keyword]);
 
   useEffect(() => {
     const controller = new AbortController();
     setIsLoading(true);
     setError('');
-    auditApi.getAuditLogs({ keyword: search, actionType, scope, dateRange, page, pageSize }, controller.signal)
-      .then(result => { if (!controller.signal.aborted) setData(result); })
+
+    auditApi
+      .getAuditLogs(
+        {
+          keyword: appliedFilter.keyword,
+          actionType: appliedFilter.actionType,
+          scope: appliedFilter.scope,
+          dateRange: appliedFilter.dateRange,
+          page: appliedFilter.page,
+          pageSize: appliedFilter.pageSize,
+        },
+        controller.signal,
+      )
+      .then((result) => {
+        if (!controller.signal.aborted) {
+          setData(result);
+        }
+      })
       .catch(() => {
         if (!controller.signal.aborted) {
           setData(emptyPage);
           setError('Không tải được nhật ký kiểm toán. Vui lòng thử lại.');
         }
       })
-      .finally(() => { if (!controller.signal.aborted) setIsLoading(false); });
-    return () => controller.abort();
-  }, [search, actionType, scope, dateRange, page, pageSize, refresh]);
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setIsLoading(false);
+        }
+      });
 
-  const exportPage = () => {
-    // Quote all values and prevent user-controlled values from becoming spreadsheet formulas.
-    const cell = (value: string) => {
-      const safe = /^[=+@\-\t\r\n]/.test(value) ? "'" + value : value;
-      return '"' + safe.replace(/"/g, '""') + '"';
-    };
-    const rows = data.items.map(log => [
-      log.id, new Date(log.timestamp).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }),
-      log.actorName, log.actorRole, log.actionType, log.targetType, log.targetId, log.tenantId || '', log.ipAddress,
-    ]);
-    const content = [['Mã nhật ký', 'Thời gian Việt Nam', 'Người thực hiện', 'Vai trò', 'Hành động',
-      'Đối tượng', 'Mã đối tượng', 'Mã cửa hàng', 'IP'], ...rows].map(row => row.map(cell).join(',')).join('\r\n');
-    const url = URL.createObjectURL(new Blob(['\uFEFF', content], { type: 'text/csv;charset=utf-8;' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'THViet_Audit_Logs.csv';
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return () => controller.abort();
+  }, [appliedFilter, refreshTick]);
+
+  const handleSearchSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    setAppliedFilter((prev) => ({
+      ...prev,
+      keyword: keywordInput.trim(),
+      scope: scopeInput,
+      actionType: actionTypeInput,
+      dateRange: dateRangeInput,
+      page: 1,
+    }));
   };
+
+  const actionOptions: SelectDropdownOption[] = [
+    { value: 'ALL', label: 'Tất cả hành động' },
+  ];
+  const seenActions = new Set<string>(['ALL']);
+  for (const action of data.actionTypes) {
+    if (!seenActions.has(action)) {
+      seenActions.add(action);
+      actionOptions.push({ value: action, label: action });
+    }
+  }
+  if (actionTypeInput !== 'ALL' && !seenActions.has(actionTypeInput)) {
+    actionOptions.push({ value: actionTypeInput, label: actionTypeInput });
+  }
 
   return (
     <div className="admin-plans admin-audit-logs">
@@ -73,62 +127,121 @@ export const AuditLogPage = () => {
           <p>Tra cứu lịch sử thao tác, người thực hiện và dữ liệu thay đổi trên hệ thống.</p>
         </div>
         <div className="plans-toolbar-actions">
-          <button className="admin-btn admin-btn-secondary" onClick={() => setRefresh(value => value + 1)} disabled={isLoading}>
+          <button
+            type="button"
+            className="admin-btn admin-btn-secondary admin-btn-square"
+            onClick={() => setRefreshTick((value) => value + 1)}
+            disabled={isLoading}
+          >
             <RefreshCw size={16} /> Làm mới
-          </button>
-          <button className="admin-btn admin-btn-primary" onClick={exportPage} disabled={isLoading || !!error || !data.items.length}>
-            <Download size={16} /> Xuất CSV trang này
           </button>
         </div>
       </header>
-      <div className="plans-toolbar audit-toolbar">
-        <label className="plans-search">
+
+      <form className="plans-toolbar audit-toolbar" onSubmit={handleSearchSubmit}>
+        <label className="plans-search" style={{ borderRadius: 8 }}>
           <Search size={17} />
-          <input aria-label="Tìm nhật ký" value={keyword} maxLength={200}
-            onChange={event => setKeyword(event.target.value)}
-            placeholder="Tìm người thực hiện, hành động, mã đối tượng, IP..." />
+          <input
+            aria-label="Tìm nhật ký"
+            value={keywordInput}
+            maxLength={200}
+            onChange={(event) => setKeywordInput(event.target.value)}
+            placeholder="Tìm người thực hiện, hành động, mã đối tượng, IP..."
+          />
         </label>
-        <select aria-label="Phạm vi" value={scope}
-          onChange={event => { setScope(event.target.value as 'ALL' | 'PLATFORM' | 'TENANT'); setPage(1); }}>
-          <option value="ALL">Tất cả phạm vi</option>
-          <option value="PLATFORM">Nền tảng (Admin &amp; SaaS)</option>
-          <option value="TENANT">Hoạt động cửa hàng</option>
-        </select>
-        <select aria-label="Loại hành động" value={actionType}
-          onChange={event => { setActionType(event.target.value); setPage(1); }}>
-          <option value="ALL">Tất cả hành động</option>
-          {Array.from(new Set([...data.actionTypes, ...(actionType === 'ALL' ? [] : [actionType])])).map(action => (
-            <option key={action} value={action}>{action}</option>
-          ))}
-        </select>
-        <select aria-label="Thời gian" value={dateRange}
-          onChange={event => { setDateRange(event.target.value as AuditFilterParams['dateRange']); setPage(1); }}>
-          <option value="all">Toàn bộ thời gian</option>
-          <option value="today">Hôm nay</option>
-          <option value="7d">7 ngày gần nhất</option>
-          <option value="30d">30 ngày gần nhất</option>
-        </select>
+
+        <SelectDropdown
+          ariaLabel="Phạm vi"
+          value={scopeInput}
+          options={SCOPE_OPTIONS}
+          onChange={(value) => setScopeInput(value as 'ALL' | 'PLATFORM' | 'TENANT')}
+          minWidth={175}
+          triggerStyle={{ height: 38, borderRadius: 8 }}
+        />
+
+        <SelectDropdown
+          ariaLabel="Loại hành động"
+          value={actionTypeInput}
+          options={actionOptions}
+          onChange={setActionTypeInput}
+          minWidth={175}
+          triggerStyle={{ height: 38, borderRadius: 8 }}
+        />
+
+        <SelectDropdown
+          ariaLabel="Thời gian"
+          value={dateRangeInput || 'all'}
+          options={DATE_RANGE_OPTIONS}
+          onChange={(value) => setDateRangeInput(value as AuditFilterParams['dateRange'])}
+          minWidth={165}
+          triggerStyle={{ height: 38, borderRadius: 8 }}
+        />
+
+        <button
+          type="submit"
+          className="admin-btn admin-btn-primary admin-btn-square"
+          disabled={isLoading}
+          style={{ height: 38, padding: '0 16px' }}
+        >
+          <Search size={14} />
+          <span>Tìm kiếm</span>
+        </button>
+      </form>
+
+      <div className="audit-meta">
+        <span>Thời gian hiển thị theo Việt Nam (UTC+7)</span>
+        <span>Nhật ký chỉ đọc</span>
       </div>
-      <div className="audit-meta"><span>Thời gian hiển thị theo Việt Nam (UTC+7)</span><span>Nhật ký chỉ đọc</span></div>
+
       {error ? (
         <div className="audit-state" role="alert">
           <p>{error}</p>
-          <button className="admin-btn admin-btn-secondary" onClick={() => setRefresh(value => value + 1)}>Thử lại</button>
+          <button
+            type="button"
+            className="admin-btn admin-btn-secondary admin-btn-square"
+            onClick={() => setRefreshTick((value) => value + 1)}
+          >
+            Thử lại
+          </button>
         </div>
       ) : (
         <section className="plans-table-card" aria-busy={isLoading}>
           <div className="plans-table-summary">
-            {isLoading ? 'Đang tải nhật ký...' : <><strong>{data.total.toLocaleString('vi-VN')}</strong> bản ghi phù hợp</>}
+            {isLoading ? (
+              'Đang tải nhật ký...'
+            ) : (
+              <>
+                <strong>{data.total.toLocaleString('vi-VN')}</strong> bản ghi phù hợp
+              </>
+            )}
           </div>
-          {isLoading ? <div className="audit-state" role="status">Đang tải nhật ký kiểm toán...</div> : (
+          {isLoading ? (
+            <div className="audit-state" role="status">
+              Đang tải nhật ký kiểm toán...
+            </div>
+          ) : (
             <AuditLogTable logs={data.items} onSelectLog={setSelectedLog} />
           )}
-          {!isLoading && <TablePagination currentPage={data.page} pageSize={pageSize} totalItems={data.total}
-            itemLabel="bản ghi" onPageChange={setPage}
-            onPageSizeChange={size => { setPageSize(size); setPage(1); }} />}
+          {!isLoading && (
+            <TablePagination
+              currentPage={data.page}
+              pageSize={appliedFilter.pageSize}
+              totalItems={data.total}
+              itemLabel="bản ghi"
+              onPageChange={(nextPage) => setAppliedFilter((prev) => ({ ...prev, page: nextPage }))}
+              onPageSizeChange={(nextSize) =>
+                setAppliedFilter((prev) => ({ ...prev, page: 1, pageSize: nextSize }))
+              }
+            />
+          )}
         </section>
       )}
-      <AuditLogDetailModal log={selectedLog} isOpen={!!selectedLog} onClose={() => setSelectedLog(null)} />
+
+      <AuditLogDetailModal
+        log={selectedLog}
+        isOpen={!!selectedLog}
+        onClose={() => setSelectedLog(null)}
+      />
     </div>
   );
 };

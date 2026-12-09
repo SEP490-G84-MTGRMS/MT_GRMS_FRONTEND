@@ -28,10 +28,12 @@ import { BranchAddonModal } from "./components/BranchAddonModal";
 import { StaffAddonModal } from "./components/StaffAddonModal";
 import { TrialStatusBanner } from "./components/TrialStatusBanner";
 import { FinanceAccountsSettingsPage } from "../../features/finance-accounts/pages/FinanceAccountsSettingsPage";
+import { StoreActivityLogPage } from "../../features/activity-logs/pages/StoreActivityLogPage";
 
 const VALID_TABS: StoreHubTabKey[] = [
   "store-info",
   "branches",
+  "activity-logs",
   "subscriptions",
   "order-history",
   "terms",
@@ -130,7 +132,7 @@ export const StoreSettingsHubPage: FC = () => {
   }, [tabParam, activeTab]);
 
   if (isAccountProfileRedirect) {
-    return <Navigate to="/store-owner/account?tab=account-profile" replace />;
+    return <Navigate to="/store-owner/account" replace />;
   }
 
   // Điều hướng chuyển tab khi click sidebar
@@ -229,8 +231,8 @@ export const StoreSettingsHubPage: FC = () => {
 
       {/* 2. Không gian làm việc chính bên phải */}
       <div className="store-hub-main">
-        {/* Top Status Bar — ẩn trên tab Tài khoản & Két quỹ để giao diện thoáng, tập trung */}
-        {activeTab !== "finance-accounts" && (
+        {/* Top Status Bar — ẩn trên tab Tài khoản & Két quỹ và Nhật ký để giao diện thoáng, tập trung */}
+        {activeTab !== "finance-accounts" && activeTab !== "activity-logs" && (
           <StoreTopStatusBar
             storeInfo={effectiveStoreInfo}
             onNavigateBranches={() => handleSelectTab("branches")}
@@ -317,6 +319,9 @@ export const StoreSettingsHubPage: FC = () => {
 
         {/* Tab: Tài khoản ngân hàng & Két quỹ */}
         {activeTab === "finance-accounts" && <FinanceAccountsSettingsPage />}
+
+        {/* Tab: Nhật ký hoạt động cửa hàng */}
+        {activeTab === "activity-logs" && <StoreActivityLogPage />}
       </div>
 
       {/* Modal Checkout */}

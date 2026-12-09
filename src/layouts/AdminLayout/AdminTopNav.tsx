@@ -7,7 +7,7 @@ import {
   BellIcon,
   SubscriptionPlanIcon,
 } from "../../features/admin/components";
-import { LogOut, ExternalLink } from "lucide-react";
+import { LogOut } from "lucide-react";
 import { useAuthStore } from "../../stores/useAuthStore";
 
 interface NavSubItem {
@@ -442,42 +442,6 @@ export const AdminTopNav: FC = () => {
             );
           })}
 
-          {/* Nút chuyển đổi nhanh: Vào Store Owner (Tiệm Tạp Hóa) */}
-          <Link
-            to="/store-owner/dashboard"
-            title="Chuyển sang Quầy Tiệm Tạp Hóa (Store Owner)"
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 7,
-              height: 32,
-              alignSelf: "center",
-              padding: "0 13px",
-              borderRadius: "var(--radius-pill, 9999px)",
-              backgroundColor: "rgba(255, 255, 255, 0.15)",
-              border: "1px solid rgba(255, 255, 255, 0.28)",
-              color: "#ffffff",
-              fontSize: "12px",
-              fontWeight: 700,
-              textDecoration: "none",
-              whiteSpace: "nowrap",
-              marginLeft: 8,
-              transition: "all 0.15s ease",
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.backgroundColor = "#ffffff";
-              e.currentTarget.style.color = "#0048BA";
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.backgroundColor =
-                "rgba(255, 255, 255, 0.15)";
-              e.currentTarget.style.color = "#ffffff";
-            }}
-          >
-            <StoreIcon size={13} color="currentColor" />
-            <span>Vào Tiệm Tạp Hóa</span>
-            <ExternalLink size={11} color="currentColor" />
-          </Link>
         </div>
 
         {/* Right Section: System Status + Notifications + Profile */}

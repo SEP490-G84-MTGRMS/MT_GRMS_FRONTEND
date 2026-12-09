@@ -1,123 +1,60 @@
-import { useState, useMemo, useRef, useEffect, useCallback } from 'react';
+import { useState, useRef, useEffect, useCallback } from 'react';
 import type { FC } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  type FilterTabType,
   TenantSearchToolbar,
   TenantDataTable,
   ExtendGraceModal,
   ApplyLockModal,
   AdminToast,
   type ToastState,
-  ExportIcon,
-  PlusIcon,
 } from '../../features/admin/components';
-import type { Tenant, PlanType, LockType } from '../../features/admin/types/admin.types';
+import type { FilterStatusType } from '../../features/admin/components/tenants/TenantSearchToolbar';
+import type { Tenant, LockType } from '../../features/admin/types/admin.types';
 import {
   tenantApi,
+  planApi,
   mapBackendTenantToFrontend,
 } from '../../features/admin/api';
-import { Loader2 } from 'lucide-react';
+import type { SelectDropdownOption } from '../../components/common/SelectDropdown';
+import { Loader2, Plus, RefreshCw } from 'lucide-react';
 import { CreateTenantModal } from '../../features/admin/components/tenants/CreateTenantModal';
 import './adminPlans.css';
 
-function escapeCsvCell(value: string | number | undefined | null): string {
-  const str = String(value ?? '');
-  if (str.includes(',') || str.includes('"') || str.includes('\n')) {
-    return `"${str.replace(/"/g, '""')}"`;
-  }
-  return str;
-}
-
-async function fetchAllTenantPages(params: { keyword?: string; status?: string }) {
-  const pageSize = 100;
-  const firstRes = await tenantApi.getTenants({
-    ...params,
-    page: 1,
-    pageSize,
-  });
-
-  if (!firstRes.success || !firstRes.data) {
-    return firstRes;
-  }
-
-  const firstItems = firstRes.data.items ?? [];
-  if (firstItems.length === 0) {
-    return firstRes;
-  }
-
-  const effectivePageSize = firstRes.data.pageSize || pageSize;
-  const totalItems = Math.max(firstRes.data.totalItems ?? firstItems.length, firstItems.length);
-  const totalPages = Math.ceil(totalItems / effectivePageSize);
-
-  if (totalPages <= 1) {
-    return {
-      ...firstRes,
-      data: {
-        ...firstRes.data,
-        items: firstItems,
-        totalItems,
-      },
-    };
-  }
-
-  const seenIds = new Set<string>(firstItems.map((item) => item.id));
-  const mergedItems = [...firstItems];
-  const batchSize = 20;
-
-  for (let startPage = 2; startPage <= totalPages; startPage += batchSize) {
-    const endPage = Math.min(startPage + batchSize - 1, totalPages);
-    const pageRequests = [];
-    for (let page = startPage; page <= endPage; page += 1) {
-      pageRequests.push(
-        tenantApi.getTenants({
-          ...params,
-          page,
-          pageSize: effectivePageSize,
-        }),
-      );
-    }
-
-    const batchResponses = await Promise.all(pageRequests);
-    let addedInBatch = 0;
-    for (const pageRes of batchResponses) {
-      if (pageRes.success && pageRes.data?.items) {
-        for (const item of pageRes.data.items) {
-          if (!seenIds.has(item.id)) {
-            seenIds.add(item.id);
-            mergedItems.push(item);
-            addedInBatch += 1;
-          }
-        }
-      }
-    }
-
-    if (addedInBatch === 0) {
-      break;
-    }
-  }
-
-  return {
-    ...firstRes,
-    data: {
-      ...firstRes.data,
-      items: mergedItems,
-      totalItems: Math.max(totalItems, mergedItems.length),
-    },
-  };
+interface AppliedFilter {
+  keyword: string;
+  status: FilterStatusType;
+  planCode: string;
+  page: number;
+  pageSize: number;
 }
 
 export const TenantManagementPage: FC = () => {
   const navigate = useNavigate();
-  const [tenants, setTenants] = useState<Tenant[]>([]);
-  const [allMatchedTenants, setAllMatchedTenants] = useState<Tenant[]>([]);
-  const [totalMatchedCount, setTotalMatchedCount] = useState<number>(0);
-  const [isLoading, setIsLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<FilterTabType>('all');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [debouncedQuery, setDebouncedQuery] = useState('');
-  const [selectedPlan, setSelectedPlan] = useState<'all' | PlanType>('all');
 
+  // Danh sách khách hàng phân trang từ API
+  const [tenants, setTenants] = useState<Tenant[]>([]);
+  const [totalItems, setTotalItems] = useState<number>(0);
+  const [isLoading, setIsLoading] = useState(true);
+
+  // Danh sách gói dịch vụ thật từ Backend (dùng cho dropdown lọc & modal cấp gói)
+  const [planOptions, setPlanOptions] = useState<SelectDropdownOption[]>([]);
+
+  // Giá trị đang nhập trên thanh bộ lọc (chỉ gọi API khi bấm "Tìm kiếm")
+  const [keywordInput, setKeywordInput] = useState('');
+  const [statusInput, setStatusInput] = useState<FilterStatusType>('all');
+  const [planInput, setPlanInput] = useState<string>('all');
+
+  // Bộ lọc đang áp dụng để gọi API
+  const [appliedFilter, setAppliedFilter] = useState<AppliedFilter>({
+    keyword: '',
+    status: 'all',
+    planCode: 'all',
+    page: 1,
+    pageSize: 10,
+  });
+
+  // Modals
   const [selectedTenant, setSelectedTenant] = useState<Tenant | null>(null);
   const [isGraceOpen, setIsGraceOpen] = useState(false);
   const [isLockOpen, setIsLockOpen] = useState(false);
@@ -137,45 +74,66 @@ export const TenantManagementPage: FC = () => {
     }, 2800);
   };
 
+  // Tải danh sách gói dịch vụ 1 lần để nạp vào dropdown lọc và modal cấp gói
   useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedQuery(searchQuery.trim());
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [searchQuery]);
+    let active = true;
+    const loadPlans = async () => {
+      try {
+        const res = await planApi.getPlans();
+        if (!active) return;
+        if (res.success && res.data) {
+          const opts: SelectDropdownOption[] = res.data.map((p) => ({
+            value: p.code,
+            label: p.name,
+          }));
+          setPlanOptions(opts);
+        }
+      } catch {
+        // Giữ rỗng nếu chưa tải được
+      }
+    };
+    void loadPlans();
+    return () => {
+      active = false;
+    };
+  }, []);
 
-  const fetchTenants = useCallback(async () => {
+  const fetchTenants = useCallback(async (filter: AppliedFilter) => {
     const reqId = ++requestIdRef.current;
     try {
       setIsLoading(true);
-      const keywordParam = debouncedQuery || undefined;
-      const [listRes, summaryRes] = await Promise.all([
-        fetchAllTenantPages({
-          keyword: keywordParam,
-          status: activeTab !== 'all' ? activeTab.toUpperCase() : undefined,
-        }),
-        activeTab === 'all'
-          ? Promise.resolve(null)
-          : fetchAllTenantPages({
-              keyword: keywordParam,
-            }),
-      ]);
+
+      let keywordParam: string | undefined = undefined;
+      if (filter.keyword.trim() !== '') {
+        keywordParam = filter.keyword.trim();
+      }
+
+      let statusParam: string | undefined = undefined;
+      if (filter.status !== 'all') {
+        statusParam = filter.status.toUpperCase();
+      }
+
+      let planCodeParam: string | undefined = undefined;
+      if (filter.planCode !== 'all') {
+        planCodeParam = filter.planCode;
+      }
+
+      const res = await tenantApi.getTenants({
+        keyword: keywordParam,
+        status: statusParam,
+        planCode: planCodeParam,
+        page: filter.page,
+        pageSize: filter.pageSize,
+      });
 
       if (reqId !== requestIdRef.current) return;
 
-      if (listRes.success && listRes.data) {
-        const mappedList = listRes.data.items.map(mapBackendTenantToFrontend);
-        setTenants(mappedList);
-        if (activeTab === 'all') {
-          setAllMatchedTenants(mappedList);
-          setTotalMatchedCount(Math.max(listRes.data.totalItems ?? mappedList.length, mappedList.length));
-        } else if (summaryRes?.success && summaryRes.data) {
-          const mappedSummary = summaryRes.data.items.map(mapBackendTenantToFrontend);
-          setAllMatchedTenants(mappedSummary);
-          setTotalMatchedCount(Math.max(summaryRes.data.totalItems ?? mappedSummary.length, mappedSummary.length));
-        }
+      if (res.success && res.data) {
+        const mapped = (res.data.items ?? []).map(mapBackendTenantToFrontend);
+        setTenants(mapped);
+        setTotalItems(res.data.totalItems ?? mapped.length);
       } else {
-        showToast(listRes.message || 'Không thể tải danh sách khách thuê', 'warning');
+        showToast(res.message || 'Không thể tải danh sách khách thuê', 'warning');
       }
     } catch (err: unknown) {
       if (reqId !== requestIdRef.current) return;
@@ -186,90 +144,28 @@ export const TenantManagementPage: FC = () => {
         setIsLoading(false);
       }
     }
-  }, [debouncedQuery, activeTab]);
+  }, []);
 
   useEffect(() => {
-    void fetchTenants();
-  }, [fetchTenants]);
+    void fetchTenants(appliedFilter);
+  }, [appliedFilter, fetchTenants]);
 
-  const filteredTenants = useMemo(() => {
-    const q = searchQuery.toLowerCase().trim();
-    return tenants.filter((t) => {
-      const matchTab = activeTab === 'all' || t.status === activeTab;
-      const matchPlan = selectedPlan === 'all' || t.plan === selectedPlan;
-      const matchQuery =
-        !q ||
-        t.name.toLowerCase().includes(q) ||
-        t.subdomain.toLowerCase().includes(q) ||
-        t.taxCode.toLowerCase().includes(q) ||
-        t.ownerEmail.toLowerCase().includes(q) ||
-        t.ownerName.toLowerCase().includes(q) ||
-        t.ownerPhone.toLowerCase().includes(q);
-
-      return matchTab && matchPlan && matchQuery;
+  const handleSubmitSearch = () => {
+    setAppliedFilter({
+      keyword: keywordInput.trim(),
+      status: statusInput,
+      planCode: planInput,
+      page: 1,
+      pageSize: appliedFilter.pageSize,
     });
-  }, [tenants, activeTab, selectedPlan, searchQuery]);
+  };
 
-  const tabCounts = useMemo(() => {
-    const source = allMatchedTenants.length > 0 || activeTab === 'all' ? allMatchedTenants : tenants;
-    return {
-      all: Math.max(source.length, totalMatchedCount),
-      active: source.filter((t) => t.status === 'active').length,
-      expiring: source.filter((t) => t.status === 'expiring').length,
-      grace: source.filter((t) => t.status === 'grace').length,
-      pending: source.filter((t) => t.status === 'pending').length,
-      locked: source.filter((t) => t.status === 'locked').length,
-    };
-  }, [allMatchedTenants, tenants, activeTab, totalMatchedCount]);
+  const handlePageChange = (nextPage: number) => {
+    setAppliedFilter((prev) => ({ ...prev, page: nextPage }));
+  };
 
-  const handleExportExcel = () => {
-    const headers = [
-      'Mã Subdomain',
-      'Tên Cửa Hàng',
-      'Mã Số Thuế',
-      'Tỉnh/Thành Phố',
-      'Chủ Cửa Hàng',
-      'Email Chủ Cửa Hàng',
-      'Số Điện Thoại',
-      'Gói Dịch Vụ',
-      'Số Chi Nhánh',
-      'Số Nhân Sự',
-      'Hạn Hợp Đồng',
-      'Trạng Thái',
-    ];
-    const rows = filteredTenants.map((t) => [
-      escapeCsvCell(t.subdomain),
-      escapeCsvCell(t.name),
-      escapeCsvCell(t.taxCode),
-      escapeCsvCell(t.city),
-      escapeCsvCell(t.ownerName),
-      escapeCsvCell(t.ownerEmail),
-      escapeCsvCell(t.ownerPhone),
-      escapeCsvCell(t.planName || t.plan),
-      escapeCsvCell(`${t.branchCount}/${t.maxBranches === 'unlimited' ? 'Unlimited' : t.maxBranches}`),
-      escapeCsvCell(`${t.staffCount}/${t.maxStaff === 'unlimited' ? 'Unlimited' : t.maxStaff}`),
-      escapeCsvCell(t.expiryDate || 'Chưa kích hoạt'),
-      escapeCsvCell(t.status.toUpperCase()),
-    ]);
-
-    const csvContent = '\uFEFF' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\r\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.setAttribute('href', url);
-    link.setAttribute(
-      'download',
-      `MT_GRMS_Tenants_${new Date().toISOString().split('T')[0]}.csv`,
-    );
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-
-    showToast(
-      `Đã xuất danh sách ${filteredTenants.length} khách hàng ra tệp CSV/Excel thành công!`,
-      'success',
-    );
+  const handlePageSizeChange = (nextSize: number) => {
+    setAppliedFilter((prev) => ({ ...prev, page: 1, pageSize: nextSize }));
   };
 
   const handleDetail = (tenant: Tenant) => {
@@ -285,13 +181,8 @@ export const TenantManagementPage: FC = () => {
     try {
       const res = await tenantApi.unlock(tenant.id);
       if (res.success) {
-        setTenants((prev) =>
-          prev.map((t) => (t.id === tenant.id ? { ...t, status: 'active', lockType: undefined } : t)),
-        );
-        setAllMatchedTenants((prev) =>
-          prev.map((t) => (t.id === tenant.id ? { ...t, status: 'active', lockType: undefined } : t)),
-        );
-        showToast(`Đã dỡ bỏ lệnh khóa và phục hồi dịch vụ cho chuỗi ${tenant.name}.`, 'success');
+        showToast(`Đã mở khóa cho cửa hàng ${tenant.name}.`, 'success');
+        void fetchTenants(appliedFilter);
       } else {
         showToast(res.message || 'Không thể mở khóa gian hàng', 'warning');
       }
@@ -306,22 +197,32 @@ export const TenantManagementPage: FC = () => {
     setIsGraceOpen(true);
   };
 
-  const handleExtendGraceSubmit = async (tenant: Tenant, days: number, reason: string) => {
+  const handleExtendGraceSubmit = async (
+    tenant: Tenant,
+    days: number,
+    reason: string,
+    planCode?: string,
+  ) => {
     try {
       const res = await tenantApi.extendGrace(tenant.id, {
         additionalDays: days,
         reason: reason.trim() || 'Gia hạn từ Admin Portal',
+        planCode,
       });
 
       if (res.success) {
-        showToast(`Đã gia hạn thành công ${days} ngày cho chuỗi ${tenant.name}.`, 'success');
-        void fetchTenants();
+        if (planCode) {
+          showToast(`Đã cấp gói ${planCode} (${days} ngày) cho ${tenant.name}.`, 'success');
+        } else {
+          showToast(`Đã gia hạn thêm ${days} ngày cho ${tenant.name}.`, 'success');
+        }
+        void fetchTenants(appliedFilter);
       } else {
-        showToast(res.message || 'Không thể gia hạn ân hạn', 'warning');
+        showToast(res.message || 'Không thể gia hạn', 'warning');
       }
     } catch (err: unknown) {
       const errorMsg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
-      showToast(errorMsg || 'Lỗi khi gia hạn thời gian ân hạn', 'warning');
+      showToast(errorMsg || 'Lỗi khi cấp gói / gia hạn', 'warning');
     }
   };
 
@@ -333,11 +234,9 @@ export const TenantManagementPage: FC = () => {
       });
 
       if (res.success) {
-        showToast(
-          `Đã áp dụng lệnh khóa (${lockType === 'hard' ? 'Hard-Lock' : 'Soft-Lock'}) cho ${tenant.name}.`,
-          'warning',
-        );
-        void fetchTenants();
+        const lockLabel = lockType === 'hard' ? 'Khóa cứng' : 'Khóa mềm';
+        showToast(`Đã áp dụng ${lockLabel} cho ${tenant.name}.`, 'warning');
+        void fetchTenants(appliedFilter);
       } else {
         showToast(res.message || 'Không thể áp dụng khóa gian hàng', 'warning');
       }
@@ -348,48 +247,50 @@ export const TenantManagementPage: FC = () => {
   };
 
   return (
-    <div className="admin-plans admin-tenant-list" style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, height: '100%' }}>
+    <div
+      className="admin-plans admin-tenant-list"
+      style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, height: '100%' }}
+    >
       <AdminToast toast={toast} onClose={() => setToast(null)} />
 
-      <div className="plans-hero">
+      <header className="plans-hero">
         <div>
           <p className="plans-eyebrow">KHÁCH HÀNG THUÊ</p>
           <h1>Quản lý khách hàng thuê</h1>
-          <p>
-            Cửa hàng, gói dịch vụ và thời hạn hợp đồng
-          </p>
+          <p>Cửa hàng, gói dịch vụ và thời hạn hợp đồng</p>
         </div>
         <div className="plans-toolbar-actions">
           <button
             type="button"
-            className="admin-btn admin-btn-secondary"
-            onClick={handleExportExcel}
+            className="admin-btn admin-btn-secondary admin-btn-square"
+            onClick={() => void fetchTenants(appliedFilter)}
+            disabled={isLoading}
           >
-            <ExportIcon size={14} />
-            <span>Xuất Excel</span>
+            <RefreshCw size={15} />
+            <span>Làm mới</span>
           </button>
           <button
             type="button"
-            className="admin-btn admin-btn-primary"
+            className="admin-btn admin-btn-primary admin-btn-square"
             onClick={() => setIsCreateOpen(true)}
           >
-            <PlusIcon size={14} />
+            <Plus size={15} />
             <span>Tạo cửa hàng mới</span>
           </button>
         </div>
-      </div>
+      </header>
 
       <div style={{ flexShrink: 0 }}>
         <TenantSearchToolbar
-          searchQuery={searchQuery}
-          onSearchChange={setSearchQuery}
-          selectedStatus={activeTab}
-          onStatusChange={setActiveTab}
-          statusCounts={tabCounts}
-          selectedPlan={selectedPlan}
-          onPlanChange={setSelectedPlan}
-          visibleCount={filteredTenants.length}
-          totalCount={tabCounts.all}
+          searchQuery={keywordInput}
+          onSearchChange={setKeywordInput}
+          selectedStatus={statusInput}
+          onStatusChange={setStatusInput}
+          selectedPlan={planInput}
+          onPlanChange={setPlanInput}
+          planOptions={planOptions}
+          onSubmitSearch={handleSubmitSearch}
+          isLoading={isLoading}
         />
       </div>
 
@@ -397,24 +298,28 @@ export const TenantManagementPage: FC = () => {
         <div
           style={{
             background: '#ffffff',
-            padding: '48px',
-            borderRadius: '12px',
+            padding: 48,
+            borderRadius: 12,
             textAlign: 'center',
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
-            gap: '12px',
+            gap: 12,
             color: 'var(--text-muted)',
-            border: '1px solid var(--border-color, #e2e8f0)',
-            marginTop: '16px',
+            border: '1px solid #e2e8f0',
           }}
         >
-          <Loader2 className="animate-spin" size={32} color="var(--blue-primary, #0066ff)" />
-          <span style={{ fontSize: '14px', fontWeight: 500 }}>Đang nạp danh sách khách hàng từ máy chủ...</span>
+          <Loader2 className="animate-spin" size={32} color="#0f766e" />
+          <span style={{ fontSize: 14, fontWeight: 500 }}>Đang tải danh sách khách hàng...</span>
         </div>
       ) : (
         <TenantDataTable
-          tenants={filteredTenants}
+          tenants={tenants}
+          currentPage={appliedFilter.page}
+          pageSize={appliedFilter.pageSize}
+          totalItems={totalItems}
+          onPageChange={handlePageChange}
+          onPageSizeChange={handlePageSizeChange}
           onDetail={handleDetail}
           onLock={handleLock}
           onUnlock={handleUnlock}
@@ -425,6 +330,7 @@ export const TenantManagementPage: FC = () => {
       <ExtendGraceModal
         tenant={selectedTenant}
         isOpen={isGraceOpen}
+        planOptions={planOptions}
         onClose={() => setIsGraceOpen(false)}
         onSubmit={handleExtendGraceSubmit}
       />

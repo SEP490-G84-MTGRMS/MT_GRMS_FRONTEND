@@ -88,8 +88,114 @@ function getStoreProductUnits(item: StoreProductItem): ProductUnitRowOption[] {
   return list;
 }
 
+function isSameUnit(
+  unit: { unitId?: string; unitName: string },
+  targetUnitId: string | undefined,
+  targetUnitName: string
+): boolean {
+  if (targetUnitId && unit.unitId === targetUnitId) {
+    return true;
+  }
+  return (
+    cleanUnitDisplayName(unit.unitName).toLowerCase() ===
+    cleanUnitDisplayName(targetUnitName).toLowerCase()
+  );
+}
+
+function buildUpdatedUnitPrices(
+  item: StoreProductItem,
+  target: SellingPriceEditTarget,
+  nextPrice: number,
+  applyToAllUnits: boolean,
+  formula: PriceFormulaSpec
+): {
+  retailPrice: number;
+  unitPrices: NonNullable<StoreProductItem['unitPrices']>;
+} {
+  const existingUnits = item.unitPrices ?? [];
+
+  // Trường hợp 1: Áp dụng công thức cho TẤT CẢ đơn vị của sản phẩm
+  if (applyToAllUnits) {
+    const allRows = getStoreProductUnits(item);
+    let nextRetailPrice = item.retailPrice;
+    const nextUnitPrices: NonNullable<StoreProductItem['unitPrices']> = [];
+
+    for (const row of allRows) {
+      const computed = computeFormulaPrice(
+        {
+          costPrice: row.costPrice,
+          lastImportPrice: row.lastImportPrice,
+          currentSellingPrice: row.sellingPrice,
+        },
+        formula
+      );
+
+      if (row.isBaseUnit) {
+        nextRetailPrice = computed;
+      }
+
+      const existing = existingUnits.find((u) =>
+        isSameUnit(u, row.unitId, row.displayUnitName)
+      );
+      if (existing) {
+        nextUnitPrices.push({ ...existing, price: computed });
+      } else {
+        nextUnitPrices.push({
+          unitId: row.unitId,
+          unitName: row.rawUnitName,
+          conversionRate: row.conversionRate,
+          price: computed,
+          isBaseUnit: row.isBaseUnit,
+        });
+      }
+    }
+
+    return { retailPrice: nextRetailPrice, unitPrices: nextUnitPrices };
+  }
+
+  // Trường hợp 2: Chỉ cập nhật đúng 1 đơn vị đang chọn
+  let found = false;
+  const nextUnitPrices = existingUnits.map((u) => {
+    if (isSameUnit(u, target.unitId, target.unitName)) {
+      found = true;
+      return { ...u, price: nextPrice };
+    }
+    return u;
+  });
+
+  if (!found) {
+    nextUnitPrices.push({
+      unitId: target.unitId,
+      unitName: target.unitName,
+      conversionRate: target.conversionRate,
+      price: nextPrice,
+      isBaseUnit: target.isBaseUnit,
+    });
+  }
+
+  const nextRetailPrice = target.isBaseUnit ? nextPrice : item.retailPrice;
+  return { retailPrice: nextRetailPrice, unitPrices: nextUnitPrices };
+}
+
 export function ProductSellingPricePage() {
   const { scopedBranchId, topbarBranch, isBranchReady } = useBranchScope();
+
+  let content;
+  if (!isBranchReady) {
+    content = (
+      <div className="so-list-table-card psp-state-card" role="status">
+        Đang tải thông tin chi nhánh…
+      </div>
+    );
+  } else if (!scopedBranchId) {
+    content = (
+      <div className="so-list-table-card psp-state-card" role="status">
+        Chưa có chi nhánh nào để cấu hình giá bán.
+      </div>
+    );
+  } else {
+    content = <SellingPriceList key={scopedBranchId} storeId={scopedBranchId} />;
+  }
 
   return (
     <section className="flex min-h-0 flex-1 flex-col gap-3">
@@ -102,17 +208,7 @@ export function ProductSellingPricePage() {
           {scopedBranchId ? topbarBranch.name : 'Đang tải chi nhánh…'}
         </span>
       </header>
-      {!isBranchReady ? (
-        <div className="so-list-table-card psp-state-card" role="status">
-          Đang tải thông tin chi nhánh…
-        </div>
-      ) : !scopedBranchId ? (
-        <div className="so-list-table-card psp-state-card" role="status">
-          Chưa có chi nhánh nào để cấu hình giá bán.
-        </div>
-      ) : (
-        <SellingPriceList key={scopedBranchId} storeId={scopedBranchId} />
-      )}
+      {content}
     </section>
   );
 }
@@ -164,91 +260,34 @@ function SellingPriceList({ storeId }: { storeId: string }) {
         throw new Error('Không tìm thấy sản phẩm để cập nhật giá bán.');
       }
 
-      const existingUnits = item.unitPrices ?? [];
-
-      if (applyToAllUnits) {
-        const allRows = getStoreProductUnits(item);
-        const computedByUnit = allRows.map((row) => ({
-          row,
-          price: computeFormulaPrice(
-            {
-              costPrice: row.costPrice,
-              lastImportPrice: row.lastImportPrice,
-              currentSellingPrice: row.sellingPrice,
-            },
-            formula
-          ),
-        }));
-
-        const baseComputed = computedByUnit.find((entry) => entry.row.isBaseUnit);
-        const nextUnitPrices = computedByUnit.map(({ row, price }) => {
-          const existing = existingUnits.find(
-            (u) =>
-              (row.unitId && u.unitId === row.unitId) ||
-              cleanUnitDisplayName(u.unitName).toLowerCase() === row.displayUnitName.toLowerCase()
-          );
-          if (existing) {
-            return { ...existing, price };
-          }
-          return {
-            unitId: row.unitId,
-            unitName: row.rawUnitName,
-            conversionRate: row.conversionRate,
-            price,
-            isBaseUnit: row.isBaseUnit,
-          };
-        });
-
-        await storeProductApi.updateProduct(item.storeId, item.productId, {
-          retailPrice: baseComputed ? baseComputed.price : item.retailPrice,
-          unitPrices: nextUnitPrices,
-          status: item.status,
-          shelfLocation: item.shelfLocation,
-        });
-        return;
-      }
-
-      const hasMatchingUnit = existingUnits.some(
-        (u) =>
-          (target.unitId && u.unitId === target.unitId) ||
-          cleanUnitDisplayName(u.unitName).toLowerCase() ===
-            cleanUnitDisplayName(target.unitName).toLowerCase()
+      const { retailPrice, unitPrices } = buildUpdatedUnitPrices(
+        item,
+        target,
+        nextPrice,
+        applyToAllUnits,
+        formula
       );
 
-      const nextUnitPrices = hasMatchingUnit
-        ? existingUnits.map((u) => {
-            const matched =
-              (target.unitId && u.unitId === target.unitId) ||
-              cleanUnitDisplayName(u.unitName).toLowerCase() ===
-                cleanUnitDisplayName(target.unitName).toLowerCase();
-            return matched ? { ...u, price: nextPrice } : u;
-          })
-        : [
-            ...existingUnits,
-            {
-              unitId: target.unitId,
-              unitName: target.unitName,
-              conversionRate: target.conversionRate,
-              price: nextPrice,
-              isBaseUnit: target.isBaseUnit,
-            },
-          ];
-
       await storeProductApi.updateProduct(item.storeId, item.productId, {
-        retailPrice: target.isBaseUnit ? nextPrice : item.retailPrice,
-        unitPrices: nextUnitPrices,
+        retailPrice,
+        unitPrices,
         status: item.status,
         shelfLocation: item.shelfLocation,
       });
     },
     onSuccess: (_data, variables) => {
       void queryClient.invalidateQueries({ queryKey: ['product-selling-prices'] });
-      showToast(
-        variables.applyToAllUnits
-          ? `Đã cập nhật giá bán cho tất cả đơn vị của "${variables.target.productName}".`
-          : `Đã cập nhật giá bán "${variables.target.productName} (${variables.target.unitName})" thành ${formatVND(variables.nextPrice)}.`,
-        'success'
-      );
+      if (variables.applyToAllUnits) {
+        showToast(
+          `Đã cập nhật giá bán cho tất cả đơn vị của "${variables.target.productName}".`,
+          'success'
+        );
+      } else {
+        showToast(
+          `Đã cập nhật giá bán "${variables.target.productName} (${variables.target.unitName})" thành ${formatVND(variables.nextPrice)}.`,
+          'success'
+        );
+      }
       setEditTarget(null);
       setEditAnchorRect(null);
     },
@@ -265,6 +304,42 @@ function SellingPriceList({ storeId }: { storeId: string }) {
   };
 
   const colCount = 7;
+
+  let tableStateRow = null;
+  if (products.isPending) {
+    tableStateRow = (
+      <tr>
+        <td colSpan={colCount} className="text-center">
+          <span role="status">Đang tải giá bán…</span>
+        </td>
+      </tr>
+    );
+  } else if (products.isError) {
+    tableStateRow = (
+      <tr>
+        <td colSpan={colCount} className="text-center">
+          <div role="alert" className="flex flex-wrap items-center justify-center gap-2">
+            Không thể tải giá bán.
+            <button
+              type="button"
+              className="po-btn po-btn-secondary"
+              onClick={() => void products.refetch()}
+            >
+              Thử lại
+            </button>
+          </div>
+        </td>
+      </tr>
+    );
+  } else if (products.data?.total === 0) {
+    tableStateRow = (
+      <tr>
+        <td colSpan={colCount} className="text-center">
+          <span>Không tìm thấy sản phẩm.</span>
+        </td>
+      </tr>
+    );
+  }
 
   return (
     <>
@@ -423,28 +498,7 @@ function SellingPriceList({ storeId }: { storeId: string }) {
                   </Fragment>
                 );
               })}
-              {(products.isPending || products.isError || products.data?.total === 0) && (
-                <tr>
-                  <td colSpan={colCount} className="text-center">
-                    {products.isPending ? (
-                      <span role="status">Đang tải giá bán…</span>
-                    ) : products.isError ? (
-                      <div role="alert" className="flex flex-wrap items-center justify-center gap-2">
-                        Không thể tải giá bán.
-                        <button
-                          type="button"
-                          className="po-btn po-btn-secondary"
-                          onClick={() => void products.refetch()}
-                        >
-                          Thử lại
-                        </button>
-                      </div>
-                    ) : (
-                      <span>Không tìm thấy sản phẩm.</span>
-                    )}
-                  </td>
-                </tr>
-              )}
+              {tableStateRow}
             </tbody>
           </table>
         </div>

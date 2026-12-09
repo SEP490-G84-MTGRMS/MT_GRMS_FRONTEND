@@ -18,10 +18,6 @@ vi.mock('../api/storeApi', async (importOriginal) => {
   };
 });
 
-vi.mock('../components/WalletLedgerTab', () => ({
-  WalletLedgerTab: () => <div>Bảng sổ cái ví tiền</div>,
-}));
-
 describe('AccountManagementPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -57,7 +53,7 @@ describe('AccountManagementPage', () => {
     });
   });
 
-  it('renders AccountSidebarNav on ?tab=wallet, avoids sample profile data, and persists profile via updateProfile API', async () => {
+  it('renders only account profile without sidebar or logged-in devices, avoids sample data, and persists profile via updateProfile API', async () => {
     const updateSpy = vi.spyOn(authService, 'updateProfile').mockResolvedValue({
       id: 'usr_01',
       email: 'binhan@mtgrms.vn',
@@ -69,18 +65,15 @@ describe('AccountManagementPage', () => {
     });
 
     render(
-      <MemoryRouter initialEntries={['/store-owner/account?tab=wallet']}>
+      <MemoryRouter initialEntries={['/store-owner/account']}>
         <Routes>
           <Route path="/store-owner/account" element={<AccountManagementPage />} />
         </Routes>
       </MemoryRouter>,
     );
 
-    const nav = screen.getByRole('complementary', { name: 'Thanh điều hướng tài khoản' });
-    expect(nav).toBeInTheDocument();
-    expect(screen.getByText('Bảng sổ cái ví tiền')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: /Tài khoản người dùng/i }));
+    expect(screen.queryByRole('complementary', { name: 'Thanh điều hướng tài khoản' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Các thiết bị đã đăng nhập')).not.toBeInTheDocument();
 
     await waitFor(() => {
       expect(screen.getByText('Trần Bình An')).toBeInTheDocument();
@@ -106,5 +99,18 @@ describe('AccountManagementPage', () => {
       });
       expect(screen.getByText('Trần Bình An Mới')).toBeInTheDocument();
     });
+  });
+
+  it('redirects legacy ?tab=wallet links to /store-owner/subscriptions?tab=wallet', async () => {
+    render(
+      <MemoryRouter initialEntries={['/store-owner/account?tab=wallet']}>
+        <Routes>
+          <Route path="/store-owner/account" element={<AccountManagementPage />} />
+          <Route path="/store-owner/subscriptions" element={<div>Trang Cửa hàng & Ví</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Trang Cửa hàng & Ví')).toBeInTheDocument();
   });
 });

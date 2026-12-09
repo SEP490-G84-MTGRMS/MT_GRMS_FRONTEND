@@ -37,6 +37,7 @@ export const ProtectedRoute: FC<ProtectedRouteProps> = ({ children, allowedRoles
   const [runtimeLock, setRuntimeLock] = useState<{ path: string; message?: string | null } | null>(null);
 
   const rawRole = user?.role || '';
+  const isAdminUser = Boolean(user?.isAdmin || rawRole === 'ADMIN');
   const hasRoleAccess =
     !allowedRoles ||
     allowedRoles.length === 0 ||
@@ -126,11 +127,15 @@ export const ProtectedRoute: FC<ProtectedRouteProps> = ({ children, allowedRoles
     return <Navigate to={`/auth/login?redirect=${encodeURIComponent(currentPath)}`} state={{ from: location }} replace />;
   }
 
+  if (isAdminUser && !location.pathname.startsWith('/admin')) {
+    return <Navigate to="/admin/dashboard" replace />;
+  }
+
   if (!hasRoleAccess) {
     if (rawRole === 'STAFF') {
       return <Navigate to="/employee/pos" replace />;
     }
-    if (rawRole === 'ADMIN') {
+    if (isAdminUser) {
       return <Navigate to="/admin/dashboard" replace />;
     }
     return <Navigate to="/store-owner/dashboard" replace />;

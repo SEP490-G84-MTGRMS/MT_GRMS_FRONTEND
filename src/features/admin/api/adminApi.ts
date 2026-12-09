@@ -148,6 +148,7 @@ export interface LockTenantPayload {
 export interface ExtendGracePayload {
   additionalDays: number;
   reason: string;
+  planCode?: string;
 }
 
 // ======================== APIs ========================

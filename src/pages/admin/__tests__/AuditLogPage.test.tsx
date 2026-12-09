@@ -24,30 +24,39 @@ describe('AuditLogPage', () => {
   beforeEach(() => { vi.mocked(auditApi.getAuditLogs).mockReset().mockResolvedValue(result); });
   afterEach(cleanup);
 
-  it('renders records and total returned by the API', async () => {
+  it('renders records without CSV export button', async () => {
     render(<AuditLogPage />);
     expect(screen.getByRole('heading', { name: 'Nhật ký kiểm toán' })).toBeInTheDocument();
     expect(await screen.findByText('Quản trị viên')).toBeInTheDocument();
     expect(screen.getAllByText('21')).toHaveLength(2);
-    expect(screen.getByRole('button', { name: 'Xuất CSV trang này' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: /Xuất CSV/i })).not.toBeInTheDocument();
   });
 
-  it('passes the selected action and date filters to the API', async () => {
+  it('passes selected filters to the API only when clicking Tìm kiếm', async () => {
     render(<AuditLogPage />);
     await screen.findByText('Quản trị viên');
-    fireEvent.change(screen.getByRole('combobox', { name: 'Loại hành động' }), { target: { value: 'TENANT_CREATED' } });
-    fireEvent.change(screen.getByRole('combobox', { name: 'Thời gian' }), { target: { value: 'today' } });
+    expect(auditApi.getAuditLogs).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('combobox', { name: 'Loại hành động' }));
+    fireEvent.click(screen.getByRole('option', { name: 'TENANT_CREATED' }));
+
+    fireEvent.click(screen.getByRole('combobox', { name: 'Thời gian' }));
+    fireEvent.click(screen.getByRole('option', { name: 'Hôm nay' }));
+
+    expect(auditApi.getAuditLogs).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: /Tìm kiếm/i }));
+
     await waitFor(() => expect(auditApi.getAuditLogs).toHaveBeenLastCalledWith(
       expect.objectContaining({ actionType: 'TENANT_CREATED', dateRange: 'today', page: 1 }),
       expect.any(AbortSignal),
     ));
   });
 
-  it('shows a retry action and disables export when the API fails', async () => {
+  it('shows a retry action when the API fails', async () => {
     vi.mocked(auditApi.getAuditLogs).mockRejectedValue(new Error('Unavailable'));
     render(<AuditLogPage />);
     expect(await screen.findByRole('alert')).toHaveTextContent('Không tải được nhật ký');
-    expect(screen.getByRole('button', { name: 'Xuất CSV trang này' })).toBeDisabled();
     vi.mocked(auditApi.getAuditLogs).mockResolvedValue(result);
     fireEvent.click(screen.getByRole('button', { name: 'Thử lại' }));
     expect(await screen.findByText('Quản trị viên')).toBeInTheDocument();

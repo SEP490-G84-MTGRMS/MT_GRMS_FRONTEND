@@ -8,11 +8,13 @@ import {
   FileText,
   Wallet,
   CreditCard,
+  Activity,
 } from 'lucide-react';
 
 export type StoreHubTabKey =
   | 'store-info'
   | 'branches'
+  | 'activity-logs'
   | 'subscriptions'
   | 'order-history'
   | 'terms'
@@ -53,6 +55,17 @@ export const StoreSidebarNav: FC<StoreSidebarNavProps> = ({
             <Building2 size={18} strokeWidth={1.8} />
           </span>
           <span>Chi nhánh & Kho hàng</span>
+        </button>
+
+        <button
+          type="button"
+          className={`store-sidebar-item ${activeTab === 'activity-logs' ? 'active' : ''}`}
+          onClick={() => onSelectTab('activity-logs')}
+        >
+          <span className="store-sidebar-icon">
+            <Activity size={18} strokeWidth={1.8} />
+          </span>
+          <span>Nhật ký hoạt động</span>
         </button>
       </div>
 

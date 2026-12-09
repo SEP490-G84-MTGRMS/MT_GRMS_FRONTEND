@@ -55,23 +55,30 @@ export const computeFormulaPrice = (
   prices: { costPrice: number; lastImportPrice: number; currentSellingPrice: number },
   formula: PriceFormulaSpec
 ): number => {
-  const baseAmt =
-    formula.base === 'cost'
-      ? prices.costPrice
-      : formula.base === 'lastImport'
-        ? prices.lastImportPrice
-        : prices.currentSellingPrice;
+  let baseAmt = prices.currentSellingPrice;
+  if (formula.base === 'cost') {
+    baseAmt = prices.costPrice;
+  } else if (formula.base === 'lastImport') {
+    baseAmt = prices.lastImportPrice;
+  }
 
   if (!formula.hasDelta) {
     return Math.max(0, Math.round(baseAmt));
   }
 
-  const deltaAmt =
-    formula.deltaUnit === 'percent' ? (baseAmt * formula.deltaNum) / 100 : formula.deltaNum;
-  return Math.max(
-    0,
-    Math.round(formula.operator === 'add' ? baseAmt + deltaAmt : baseAmt - deltaAmt)
-  );
+  let deltaAmt = formula.deltaNum;
+  if (formula.deltaUnit === 'percent') {
+    deltaAmt = (baseAmt * formula.deltaNum) / 100;
+  }
+
+  let finalAmt: number;
+  if (formula.operator === 'add') {
+    finalAmt = baseAmt + deltaAmt;
+  } else {
+    finalAmt = baseAmt - deltaAmt;
+  }
+
+  return Math.max(0, Math.round(finalAmt));
 };
 
 export const SellingPriceFormulaModal: FC<SellingPriceFormulaModalProps> = ({
@@ -124,10 +131,11 @@ export const SellingPriceFormulaModal: FC<SellingPriceFormulaModalProps> = ({
     let top = anchorRect.bottom + 6;
     if (top + popoverHeight > vh - VIEWPORT_PADDING) {
       const aboveTop = anchorRect.top - popoverHeight - 6;
-      top =
-        aboveTop >= VIEWPORT_PADDING
-          ? aboveTop
-          : Math.max(VIEWPORT_PADDING, vh - popoverHeight - VIEWPORT_PADDING);
+      if (aboveTop >= VIEWPORT_PADDING) {
+        top = aboveTop;
+      } else {
+        top = Math.max(VIEWPORT_PADDING, vh - popoverHeight - VIEWPORT_PADDING);
+      }
     }
 
     setPosition({ top, left });
@@ -177,22 +185,25 @@ export const SellingPriceFormulaModal: FC<SellingPriceFormulaModalProps> = ({
     onSave(target, computedPrice, { applyToAllUnits, formula });
   };
 
-  const popoverStyle: React.CSSProperties = position
-    ? {
-        position: 'fixed',
-        top: position.top,
-        left: position.left,
-        width: POPOVER_WIDTH,
-        zIndex: 1150,
-      }
-    : {
-        position: 'fixed',
-        top: '50%',
-        left: '50%',
-        transform: 'translate(-50%, -50%)',
-        width: POPOVER_WIDTH,
-        zIndex: 1150,
-      };
+  let popoverStyle: React.CSSProperties;
+  if (position) {
+    popoverStyle = {
+      position: 'fixed',
+      top: position.top,
+      left: position.left,
+      width: POPOVER_WIDTH,
+      zIndex: 1150,
+    };
+  } else {
+    popoverStyle = {
+      position: 'fixed',
+      top: '50%',
+      left: '50%',
+      transform: 'translate(-50%, -50%)',
+      width: POPOVER_WIDTH,
+      zIndex: 1150,
+    };
+  }
 
   const otherUnitsCount = target.otherUnitsCount ?? 0;
 

@@ -3,21 +3,6 @@ import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdminDashboardPage } from '../AdminDashboardPage';
 import { httpClient } from '../../../api/httpClient';
-import { dashboardApi } from '../../../features/admin/api';
-
-vi.mock('../../../features/admin/api', () => ({
-  dashboardApi: {
-    getKpis: vi.fn(),
-    getPlanDistribution: vi.fn(),
-    getMonthlyAnalytics: vi.fn(),
-  },
-  tenantApi: {
-    getById: vi.fn(),
-    extendGrace: vi.fn(),
-    lock: vi.fn(),
-  },
-  mapBackendTenantDetailToFrontend: vi.fn(),
-}));
 
 vi.mock('../../../features/admin/components', () => ({
   KpiCard: ({ metric }: { metric: { id: string; title: string; value: string } }) => (
@@ -26,18 +11,15 @@ vi.mock('../../../features/admin/components', () => ({
       <strong>{metric.value}</strong>
     </article>
   ),
-  UrgentAlertTable: () => <div>Urgent alerts</div>,
-  DashboardAnalyticsChart: () => <div>Analytics chart</div>,
-  TenantDetailModal: () => null,
-  ExtendGraceModal: () => null,
-  ApplyLockModal: () => null,
-  AdminToast: () => null,
-  RefreshIcon: () => <span aria-hidden="true">refresh</span>,
 }));
 
-vi.mock('../../../api/httpClient', () => ({ httpClient: { get: vi.fn().mockResolvedValue({ data: { success: true, data: { purchaseAmount: 0, purchaseCount: 0, points: [] } } }) } }));
+vi.mock('../../../api/httpClient', () => ({
+  httpClient: {
+    get: vi.fn(),
+  },
+}));
 
-const mockedDashboardApi = vi.mocked(dashboardApi);
+const mockedHttpClient = vi.mocked(httpClient);
 
 const renderPage = () => render(
   <MemoryRouter>
@@ -48,65 +30,81 @@ const renderPage = () => render(
 describe('AdminDashboardPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockedDashboardApi.getPlanDistribution.mockResolvedValue({ success: true, data: [] });
-    mockedDashboardApi.getMonthlyAnalytics.mockResolvedValue({ success: true, data: [] });
+    mockedHttpClient.get.mockResolvedValue({
+      data: {
+        success: true,
+        data: {
+          totalTenants: 9,
+          purchaseAmount: 4235000,
+          purchaseCount: 3,
+          points: [{ date: '2026-12-06', amount: 4235000 }],
+          plans: [
+            { id: 'PRO', planName: 'Gói Pro', subtitle: 'Tối đa 2 CN, 100 NV', tenantCount: 3, percentage: 37.5 },
+          ],
+        },
+      },
+    });
   });
 
-  it('renders the three real SaaS KPI values including zero', async () => {
-    mockedDashboardApi.getKpis.mockResolvedValue({
-      success: true,
-      data: [
-        { id: 'mrr', title: 'Doanh thu tháng (MRR)', value: '348.000', subText: '', icon: '', iconBg: '', iconColor: '' },
-        { id: 'total_tenants', title: 'Tổng số tenant', value: '4', subText: '', icon: '', iconBg: '', iconColor: '' },
-        { id: 'successful_upgrades', title: 'Nâng cấp gói thành công', value: '0', subText: '', icon: '', iconBg: '', iconColor: '' },
-      ],
-    });
-
+  it('loads all dashboard data from a single overview API call without MRR', async () => {
     renderPage();
 
-    expect((await screen.findByTestId('kpi-mrr')).textContent).toContain('348.000');
-    expect(screen.getByTestId('kpi-total_tenants').textContent).toContain('4');
-    expect(screen.getByTestId('kpi-successful_upgrades').textContent).toContain('0');
-    expect(screen.queryByText('Khách hàng cần chú ý')).toBeNull();
-    expect(screen.queryByText('Sự việc cần can thiệp')).toBeNull();
-    expect(screen.queryByText('Mạng lưới điểm bán')).toBeNull();
-    expect(screen.queryByText('Giám sát hệ thống')).toBeNull();
+    expect((await screen.findByTestId('kpi-monthly_revenue')).textContent).toContain('4.235.000');
+    expect(screen.getByTestId('kpi-total_tenants').textContent).toContain('9');
+    expect(screen.getByTestId('kpi-monthly_transactions').textContent).toContain('3');
+    expect(screen.getByText('Gói Pro')).toBeDefined();
+    expect(screen.queryByTestId('kpi-mrr')).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Quản lý cửa hàng' })).toBeNull();
+    expect(mockedHttpClient.get).toHaveBeenCalledTimes(1);
+    expect(mockedHttpClient.get).toHaveBeenCalledWith('/admin/dashboard/overview', {
+      params: { period: 'thisMonth' },
+    });
   });
 
   it('shows an error without mock fallback and retries successfully', async () => {
-    mockedDashboardApi.getKpis
+    mockedHttpClient.get
       .mockRejectedValueOnce(new Error('network'))
       .mockResolvedValueOnce({
-        success: true,
-        data: [
-          { id: 'mrr', title: 'MRR', value: '0', subText: '', icon: '', iconBg: '', iconColor: '' },
-        ],
+        data: {
+          success: true,
+          data: {
+            totalTenants: 5,
+            purchaseAmount: 0,
+            purchaseCount: 0,
+            points: [],
+            plans: [],
+          },
+        },
       });
 
     renderPage();
 
-    expect((await screen.findByRole('alert')).textContent).toContain('Không tải được KPI');
-    expect(screen.queryByTestId('kpi-mrr')).toBeNull();
+    expect((await screen.findByRole('alert')).textContent).toContain('Không tải được dữ liệu tổng quan');
+    expect(screen.queryByTestId('kpi-total_tenants')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Làm mới dữ liệu' }));
 
-    await waitFor(() => expect(screen.getByTestId('kpi-mrr').textContent).toContain('0'));
-    expect(mockedDashboardApi.getKpis).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(screen.getByTestId('kpi-total_tenants').textContent).toContain('5'));
+    expect(mockedHttpClient.get).toHaveBeenCalledTimes(2);
   });
 
-  it('shows the empty state when the API returns no KPI rows', async () => {
-    mockedDashboardApi.getKpis.mockResolvedValue({ success: true, data: [] });
-
+  it('switches between the 3 periods (today, thisMonth, thisYear)', async () => {
     renderPage();
 
-    expect(await screen.findByText('Chưa có dữ liệu thống kê.')).toBeDefined();
-  });
-  it('sends the selected period to the backend', async () => {
-    mockedDashboardApi.getKpis.mockResolvedValue({ success: true, data: [] });
-    renderPage();
-    await screen.findByText('Chưa có dữ liệu thống kê.');
-    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'lastMonth' } });
-    await waitFor(() => expect(httpClient.get).toHaveBeenLastCalledWith('/admin/dashboard/overview', { params: { period: 'lastMonth' } }));
-  });
+    await waitFor(() => expect(mockedHttpClient.get).toHaveBeenCalledTimes(1));
 
+    const trigger = screen.getByRole('combobox', { name: 'Chọn khoảng thời gian thống kê' });
+    fireEvent.click(trigger);
+
+    const options = screen.getAllByRole('option');
+    expect(options.map((o) => o.textContent)).toEqual(['Hôm nay', 'Tháng này', 'Năm nay']);
+
+    fireEvent.click(screen.getByRole('option', { name: 'Năm nay' }));
+
+    await waitFor(() =>
+      expect(mockedHttpClient.get).toHaveBeenLastCalledWith('/admin/dashboard/overview', {
+        params: { period: 'thisYear' },
+      }),
+    );
+  });
 });
