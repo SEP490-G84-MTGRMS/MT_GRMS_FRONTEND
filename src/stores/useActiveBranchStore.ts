@@ -234,19 +234,6 @@ export const useActiveBranchStore = create<ActiveBranchState>((set, get) => ({
         };
         get().selectBranch(next);
       }
-    } else if (detail.action === 'delete' && detail.branchId) {
-      const deletedId = detail.branchId;
-      const remaining = get().branches.filter((b) => b.id !== deletedId);
-      const current = get().activeBranch;
-      set({ branches: remaining });
-      if (current && current.id === deletedId) {
-        const fallback = remaining[0] ?? null;
-        persistBranchToSession(fallback);
-        set({ activeBranch: fallback });
-        if (fallback) {
-          dispatchBranchChanged(fallback);
-        }
-      }
     }
 
     const targetId =

@@ -70,14 +70,9 @@ export interface UpdateBranchPayload {
   isHeadquarter?: boolean;
 }
 
-export interface UpdateBranchStatusPayload {
-  isActive: boolean;
-}
-
 export interface BranchQueryParams {
   keyword?: string;
   branchCode?: string;
-  status?: string;
   pageIndex?: number;
   pageSize?: number;
 }
@@ -85,7 +80,7 @@ export interface BranchQueryParams {
 export const BRANCHES_UPDATED_EVENT = 'mtgrms:branches-updated';
 
 export interface BranchesUpdatedEventDetail {
-  action: 'create' | 'update' | 'status' | 'delete';
+  action: 'create' | 'update';
   branch?: BranchItemResponse;
   branchId?: string;
   selectCreated?: boolean;
@@ -136,29 +131,6 @@ export const branchManagementApi = {
       emitBranchesUpdated({
         action: 'update',
         branch: res.data.data,
-        branchId: id,
-      });
-    }
-    return res.data;
-  },
-
-  async toggleStatus(id: string, isActive: boolean): Promise<ApiResponse<BranchItemResponse>> {
-    const res = await httpClient.patch<ApiResponse<BranchItemResponse>>(`/branches/${id}/status`, { isActive });
-    if (res.data?.success) {
-      emitBranchesUpdated({
-        action: 'status',
-        branch: res.data.data,
-        branchId: id,
-      });
-    }
-    return res.data;
-  },
-
-  async deleteBranch(id: string): Promise<ApiResponse<boolean>> {
-    const res = await httpClient.delete<ApiResponse<boolean>>(`/branches/${id}`);
-    if (res.data?.success) {
-      emitBranchesUpdated({
-        action: 'delete',
         branchId: id,
       });
     }

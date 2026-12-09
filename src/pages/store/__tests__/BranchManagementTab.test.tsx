@@ -34,23 +34,18 @@ describe('BranchManagementTab', () => {
         ...branch,
       },
     });
-    const toggleStatus = vi.spyOn(branchManagementApi, 'toggleStatus');
     const updateBranch = vi.spyOn(branchManagementApi, 'updateBranch').mockResolvedValue({
       success: true,
       data: branch,
     });
 
     render(<BranchManagementTab onGoToSubscriptions={vi.fn()} />);
-    if (usedBranches === 1) {
-      const button = await screen.findByTitle('Không thể ngừng hoạt động chi nhánh duy nhất');
-      expect(button).toBeDisabled();
-      fireEvent.click(button);
-      expect(toggleStatus).not.toHaveBeenCalled();
-    } else {
-      expect(await screen.findByTitle('Tạm ngưng hoạt động')).toBeEnabled();
-    }
 
-    fireEvent.click(screen.getByTitle('Xem chi tiết các thông số chi nhánh'));
+    const detailBtn = await screen.findByTitle('Xem chi tiết các thông số chi nhánh');
+    expect(screen.queryByTitle('Tạm ngưng hoạt động')).not.toBeInTheDocument();
+    expect(screen.queryByTitle('Xóa chi nhánh')).not.toBeInTheDocument();
+
+    fireEvent.click(detailBtn);
     const headquarterCheckbox = await screen.findByRole('checkbox', { name: /trụ sở chính/i });
     if (usedBranches === 1) {
       expect(headquarterCheckbox).toBeChecked();
@@ -93,9 +88,9 @@ describe('BranchManagementTab', () => {
     });
 
     render(<BranchManagementTab onGoToSubscriptions={vi.fn()} />);
-    await screen.findByTitle('Tạm ngưng hoạt động');
+    const detailBtn = await screen.findByTitle('Xem chi tiết các thông số chi nhánh');
 
-    fireEvent.click(screen.getByTitle('Xem chi tiết các thông số chi nhánh'));
+    fireEvent.click(detailBtn);
     const dialog = await screen.findByRole('dialog', { name: branch.name });
     await within(dialog).findByRole('textbox', { name: /tên chi nhánh/i });
 
