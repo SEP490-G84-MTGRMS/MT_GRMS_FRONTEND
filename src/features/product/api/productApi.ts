@@ -305,6 +305,9 @@ export const productApi = {
    */
   async exportProductsExcel(filter: ProductQueryFilter = {}): Promise<string> {
     const params: Record<string, any> = {};
+    if (filter.branchId && filter.branchId.trim() !== '' && filter.branchId !== 'ALL') {
+      params.BranchId = filter.branchId.trim();
+    }
     if (filter.searchTerm?.trim()) params.SearchTerm = filter.searchTerm.trim();
     const skus = filter.skus?.map((s) => s.trim()).filter(Boolean);
     if (skus && skus.length > 0) params.Skus = skus;
@@ -331,7 +334,7 @@ export const productApi = {
     return fileName;
   },
 
-  /** Tải file mẫu Excel 10 cột nhập danh mục & tồn kho ban đầu */
+  /** Tải file mẫu Excel 14 cột nhập danh mục & tồn kho ban đầu */
   async downloadInitialImportTemplate(): Promise<string> {
     const res = await httpClient.get('/products/initial-import-template', { responseType: 'blob' });
     const fallbackName = `Mau_NhapTonKhoBanDau_${new Date().toISOString().slice(0, 10)}.xlsx`;

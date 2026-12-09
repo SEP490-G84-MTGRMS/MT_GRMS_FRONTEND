@@ -656,6 +656,7 @@ export const ProductListPage: React.FC = () => {
 
   const buildExcelApiFilter = () => {
     return {
+      branchId: scopedBranchId || undefined,
       searchTerm: appliedFilters.searchTerm.trim() || undefined,
       categoryId: appliedFilters.categoryId !== 'ALL' ? appliedFilters.categoryId : undefined,
       categoryIds: appliedFilters.categoryId !== 'ALL' ? [appliedFilters.categoryId] : undefined,
