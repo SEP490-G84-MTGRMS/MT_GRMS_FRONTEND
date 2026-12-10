@@ -157,7 +157,7 @@ const renderCostAndProfitSummary = (
 
   const returnedRevenue = returnRecords.reduce((sum, rec) => sum + (rec.returnedAmount || 0), 0);
   const returnedCost = inv.items.reduce((sum, it) => {
-    const retQty = getAllocationsReturnedQty(it.stockAllocations, it.conversionRate);
+    const retQty = getAllocationsReturnedQty(it.stockAllocations, it.quantity, it.conversionRate);
     return sum + retQty * Number(it.costPriceAtSale || 0);
   }, 0);
   const effectiveCost = Math.max(0, totalCost - returnedCost);

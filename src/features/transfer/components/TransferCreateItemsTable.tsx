@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { SelectDropdown } from '../../../components/common';
 import type { TransferItem } from '../types';
@@ -6,7 +6,8 @@ import { formatDateVN } from '../utils/transferDate';
 
 export interface TransferCreateItemsTableProps {
   items: TransferItem[];
-  receiverStockMap: Record<string, number>;
+  receiverStockMap: Record<string, number> | null;
+  receiverStockError?: string | null;
   totalQty: number;
   totalAmount: number;
   getItemMaxAvailable: (item: TransferItem) => number;
@@ -23,6 +24,7 @@ export interface TransferCreateItemsTableProps {
 export const TransferCreateItemsTable: React.FC<TransferCreateItemsTableProps> = ({
   items,
   receiverStockMap,
+  receiverStockError,
   totalQty,
   totalAmount,
   getItemMaxAvailable,
@@ -30,7 +32,10 @@ export const TransferCreateItemsTable: React.FC<TransferCreateItemsTableProps> =
   onOpenBatchModal,
   onChangeUnit,
   onUpdateQty,
-}) => (
+}) => {
+  const [draftQtyById, setDraftQtyById] = useState<Record<string, string>>({});
+
+  return (
   <div
     className="trf-card"
     style={{
@@ -62,7 +67,10 @@ export const TransferCreateItemsTable: React.FC<TransferCreateItemsTableProps> =
         <tbody>
           {items.map((it, idx) => {
             const maxAvailable = getItemMaxAvailable(it);
-            const receiverStock = receiverStockMap[it.productCode.toLowerCase()] ?? it.onHandReceiver ?? 0;
+            const hasReceiverError = Boolean(receiverStockError) || receiverStockMap === null;
+            const receiverStock = hasReceiverError
+              ? null
+              : (receiverStockMap[it.productCode.toLowerCase()] ?? it.onHandReceiver ?? 0);
             const unitOptions = (it.units ?? []).map((u) => ({
               value: u.unitName,
               label: u.conversionRate > 1 ? `${u.unitName} (×${u.conversionRate})` : u.unitName,
@@ -164,16 +172,43 @@ export const TransferCreateItemsTable: React.FC<TransferCreateItemsTableProps> =
 
                 <td style={{ textAlign: 'right', fontWeight: 600 }}>{it.onHandSender}</td>
 
-                <td style={{ textAlign: 'right', color: '#64748b' }}>{receiverStock}</td>
+                <td style={{ textAlign: 'right', color: hasReceiverError ? '#dc2626' : '#64748b' }} title={receiverStockError ?? undefined}>
+                  {hasReceiverError ? 'Lỗi tải' : receiverStock}
+                </td>
 
                 <td style={{ textAlign: 'center' }}>
                   <input
                     type="number"
                     className="filter-input"
                     style={{ width: 68, textAlign: 'center', padding: '4px', borderRadius: 6 }}
-                    value={it.sentQty}
-                    onChange={(e) => onUpdateQty(it.id, Number(e.target.value))}
-                    min={1}
+                    value={draftQtyById[it.id] ?? String(it.sentQty)}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      setDraftQtyById((prev) => ({ ...prev, [it.id]: raw }));
+                      if (raw === '' || raw.endsWith('.') || raw.endsWith(',')) {
+                        return;
+                      }
+                      const parsed = Number(raw);
+                      if (Number.isFinite(parsed) && parsed > 0) {
+                        onUpdateQty(it.id, parsed);
+                      }
+                    }}
+                    onBlur={() => {
+                      const raw = draftQtyById[it.id];
+                      if (raw !== undefined) {
+                        const parsed = Number(raw);
+                        if (!Number.isFinite(parsed) || parsed <= 0) {
+                          onUpdateQty(it.id, parsed);
+                        }
+                        setDraftQtyById((prev) => {
+                          const next = { ...prev };
+                          delete next[it.id];
+                          return next;
+                        });
+                      }
+                    }}
+                    min={0}
+                    step="any"
                     max={Math.floor((maxAvailable / (it.conversionRate ?? 1)) * 1000) / 1000}
                   />
                   {(it.conversionRate ?? 1) > 1 && (
@@ -208,4 +243,5 @@ export const TransferCreateItemsTable: React.FC<TransferCreateItemsTableProps> =
       </table>
     </div>
   </div>
-);
+  );
+};

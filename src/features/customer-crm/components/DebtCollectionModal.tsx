@@ -147,7 +147,7 @@ export const DebtCollectionModal: FC<DebtCollectionModalProps> = ({
     (method === 'Cash' || (Boolean(qrUrl) && bankPaymentConfirmed));
 
   const handleCollectFullDebt = () => {
-    setAmount(Math.round(currentDebt));
+    setAmount(Math.floor(currentDebt));
     setErrorMsg('');
   };
 
@@ -281,6 +281,7 @@ export const DebtCollectionModal: FC<DebtCollectionModalProps> = ({
                 </label>
                 <textarea
                   id="debt-collect-note"
+                  maxLength={500}
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
                   placeholder="Ghi chú thêm..."

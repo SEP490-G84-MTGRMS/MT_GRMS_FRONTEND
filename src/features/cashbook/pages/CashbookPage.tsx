@@ -20,7 +20,7 @@ import { CashbookLedgerTable } from '../components/CashbookLedgerTable';
 import { CashVoucherDialog } from '../components/CashVoucherDialog';
 import { InternalTransferModal } from '../components/InternalTransferModal';
 import { CashbookDetailModal } from '../components/CashbookDetailModal';
-import { AdminToast, type ToastState } from '../../admin/components/common/AdminToast';
+import { AppToast, type ToastState } from '../../../components/common';
 import {
   formatVnd,
   getThisMonthRange,
@@ -201,15 +201,19 @@ export const CashbookPage: FC = () => {
     void queryClient.invalidateQueries({ queryKey: ['tax'] });
   };
 
-  const handleVoidTransaction = async (tx: LedgerTransaction, reason: string) => {
-    const comp = await cashbookService.voidTransaction(tx.id, reason);
+  const handleVoidTransaction = async (
+    tx: LedgerTransaction,
+    reason: string,
+    idempotencyKey?: string
+  ) => {
+    const comp = await cashbookService.voidTransaction(tx.id, reason, idempotencyKey);
     showToast(`Đã hủy phiếu ${tx.transactionCode} qua bút toán ${comp.transactionCode}`);
     refreshAll();
     void queryClient.invalidateQueries({ queryKey: ['tax'] });
   };
   return (
     <div className="cb-page">
-      <AdminToast toast={toast} onClose={() => setToast(null)} />
+      <AppToast toast={toast} durationMs={3500} onClose={() => setToast(null)} />
 
       {/* 1. Tiêu đề & cụm nút thao tác nghiệp vụ */}
       <div className="cb-header-row">

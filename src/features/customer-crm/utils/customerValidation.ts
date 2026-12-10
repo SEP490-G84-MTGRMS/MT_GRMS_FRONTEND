@@ -45,7 +45,7 @@ export function validateSafeCustomerText(text: string): boolean {
  */
 export function validateVietnamesePhone(phone: string): boolean {
   const cleanPhone = phone.trim();
-  const phoneRegex = /^(0[3|5|7|8|9])[0-9]{8}$/;
+  const phoneRegex = /^(0|\+84)[35789][0-9]{8}$/;
   return phoneRegex.test(cleanPhone);
 }
 

@@ -1,5 +1,6 @@
 import { useEffect, useState, type FC, type FormEvent } from 'react';
 import { Loader2 } from 'lucide-react';
+import { SelectDropdown } from '../../../components/common';
 import type {
   FinanceAccountItem,
   FinanceAccountType,
@@ -153,6 +154,7 @@ export const FinanceAccountModal: FC<FinanceAccountModalProps> = ({
             Tên nhận diện
             <input
               required
+              maxLength={150}
               placeholder={
                 isBankForm
                   ? 'VD: Vietcombank chi nhánh chính'
@@ -165,45 +167,51 @@ export const FinanceAccountModal: FC<FinanceAccountModalProps> = ({
             />
           </label>
 
-          <label>
-            Loại
-            <select
+          <div className="fa-field">
+            <span className="fa-field-label">Loại</span>
+            <SelectDropdown
+              ariaLabel="Loại quỹ"
+              fullWidth
+              portal
               disabled={Boolean(editingItem)}
               value={form.accountType}
-              onChange={(e) => {
-                const nextType = e.target.value as FinanceAccountType;
+              options={[
+                { value: 'Bank', label: 'Tài khoản ngân hàng' },
+                { value: 'Till', label: 'Két quầy (Bán hàng POS)' },
+                { value: 'Safe', label: 'Két sắt (Bảo mật chi nhánh)' },
+              ]}
+              onChange={(val) => {
+                const nextType = val as FinanceAccountType;
                 const nextBase = createInitialAccountForm(nextType, form.branchId ?? branches[0]?.id ?? null);
                 onChangeForm({ ...nextBase, accountName: form.accountName });
               }}
-            >
-              <option value="Bank">Tài khoản ngân hàng</option>
-              <option value="Till">Két quầy (Bán hàng POS)</option>
-              <option value="Safe">Két sắt (Bảo mật chi nhánh)</option>
-            </select>
-          </label>
+            />
+          </div>
 
           {isBankForm ? (
             <>
-              <label>
-                Ngân hàng
-                <select
+              <div className="fa-field">
+                <span className="fa-field-label">Ngân hàng</span>
+                <SelectDropdown
+                  ariaLabel="Ngân hàng"
+                  fullWidth
+                  portal
                   disabled={isIdentityLocked}
                   value={form.bankCode ?? 'VCB'}
-                  onChange={(e) => {
-                    const bank = VIETQR_BANKS.find((x) => x.code === e.target.value);
+                  options={VIETQR_BANKS.map((b) => ({
+                    value: b.code,
+                    label:
+                      b.shortName.toUpperCase() === b.code.toUpperCase()
+                        ? b.shortName
+                        : `${b.shortName} (${b.code})`,
+                  }))}
+                  onChange={(val) => {
+                    const bank = VIETQR_BANKS.find((x) => x.code === val);
                     onChangeManualVerified(false);
                     onChangeForm({ ...form, bankCode: bank?.code, bankName: bank?.shortName });
                   }}
-                >
-                  {VIETQR_BANKS.map((b) => (
-                    <option key={b.code} value={b.code}>
-                      {b.shortName.toUpperCase() === b.code.toUpperCase()
-                        ? b.shortName
-                        : `${b.shortName} (${b.code})`}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                />
+              </div>
 
               <label>
                 Số tài khoản
@@ -241,21 +249,21 @@ export const FinanceAccountModal: FC<FinanceAccountModalProps> = ({
                 {holderNameError && <span className="fa-field-error">{holderNameError}</span>}
               </label>
 
-              <label>
-                Chi nhánh
-                <select
+              <div className="fa-field">
+                <span className="fa-field-label">Chi nhánh</span>
+                <SelectDropdown
+                  ariaLabel="Chi nhánh tài khoản ngân hàng"
+                  fullWidth
+                  portal
                   disabled={isIdentityLocked}
                   value={form.branchId ?? ''}
-                  onChange={(e) => onChangeForm({ ...form, branchId: e.target.value || null })}
-                >
-                  <option value="">Toàn cửa hàng (dùng chung mọi chi nhánh)</option>
-                  {branches.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  options={[
+                    { value: '', label: 'Toàn cửa hàng (dùng chung mọi chi nhánh)' },
+                    ...branches.map((b) => ({ value: b.id, label: b.name })),
+                  ]}
+                  onChange={(val) => onChangeForm({ ...form, branchId: val || null })}
+                />
+              </div>
 
               {!form.branchId && (
                 <div className="fa-form-note wide">
@@ -299,21 +307,18 @@ export const FinanceAccountModal: FC<FinanceAccountModalProps> = ({
               )}
             </>
           ) : (
-            <label className="wide">
-              Chi nhánh
-              <select
-                required={!isIdentityLocked}
+            <div className="fa-field wide">
+              <span className="fa-field-label">Chi nhánh</span>
+              <SelectDropdown
+                ariaLabel="Chi nhánh két quỹ"
+                fullWidth
+                portal
                 disabled={isIdentityLocked}
                 value={form.branchId ?? ''}
-                onChange={(e) => onChangeForm({ ...form, branchId: e.target.value })}
-              >
-                {branches.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+                options={branches.map((b) => ({ value: b.id, label: b.name }))}
+                onChange={(val) => onChangeForm({ ...form, branchId: val })}
+              />
+            </div>
           )}
 
           {form.accountType === 'Safe' && existingActiveSafeForBranch && (

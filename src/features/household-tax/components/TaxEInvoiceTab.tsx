@@ -161,7 +161,7 @@ export const TaxEInvoiceTab: FC<TaxEInvoiceTabProps> = ({
           <AlertTriangle size={18} />
           <span>
             Có <strong>{totalInvalidCount}</strong> hóa đơn{' '}
-            {hasGlobalInvalidCount || !hasMultiplePages ? 'trong bộ lọc hiện tại' : 'trên trang hiện tại'} chưa đạt chuẩn kiểm duyệt. Hệ thống tạm khóa xuất tệp JSON/Excel cho đến khi bạn bổ sung hoặc sửa đủ thông tin bắt buộc.
+            {hasGlobalInvalidCount || !hasMultiplePages ? 'trong bộ lọc hiện tại' : 'trên trang hiện tại'} chưa đạt chuẩn kiểm duyệt. Hệ thống tạm khóa xuất tệp JSON cho đến khi bạn bổ sung hoặc sửa đủ thông tin bắt buộc.
           </span>
         </div>
       )}
