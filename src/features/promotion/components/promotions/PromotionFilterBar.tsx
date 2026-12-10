@@ -8,6 +8,7 @@ interface PromotionFilterBarProps {
   onRefresh: () => void;
 }
 
+/** Thanh tìm kiếm và lọc chương trình khuyến mãi theo từ khóa, loại ưu đãi và trạng thái. */
 export const PromotionFilterBar: FC<PromotionFilterBarProps> = ({
   filter,
   onFilterChange,
@@ -23,11 +24,13 @@ export const PromotionFilterBar: FC<PromotionFilterBarProps> = ({
     filter.searchTerm || draftSearch || filter.type !== 'ALL' || filter.status !== 'ALL'
   );
 
+  /** Áp dụng từ khóa tìm kiếm hiện tại vào bộ lọc danh sách. */
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     onFilterChange({ ...filter, searchTerm: draftSearch.trim() });
   };
 
+  /** Đặt lại toàn bộ bộ lọc tìm kiếm, loại và trạng thái về mặc định. */
   const handleReset = () => {
     setDraftSearch('');
     onFilterChange({ ...filter, searchTerm: '', type: 'ALL', status: 'ALL' });

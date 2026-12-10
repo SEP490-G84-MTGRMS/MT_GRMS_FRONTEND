@@ -397,6 +397,7 @@ export interface BarcodeProductResponse extends RawBranchProductDto {
   units?: Array<RawBranchProductUnitDto & { conversionFactor?: number | string }>;
 }
 
+/** Ánh xạ DTO sản phẩm theo chi nhánh từ BE sang model Product dùng trên lưới & giỏ hàng POS. */
 const mapBranchProductToPos = (p: RawBranchProductDto): Product => {
   const rawCategory = p.category;
   const categoryId =
@@ -1058,6 +1059,7 @@ export const isRetailInvoiceOrder = (o: RawOrderDto): boolean =>
   o.status !== 'PreOrder' &&
   o.status !== 'PendingPickup';
 
+/** Ánh xạ 1 dòng hàng từ DTO hóa đơn BE sang InvoiceItemDTO (ưu tiên lấy mã lô thực tế từ stockAllocations). */
 const mapRawOrderItemToInvoiceItem = (it: RawOrderItemDto): InvoiceItemDTO => ({
   itemId: it.id || '',
   batchId:
@@ -1140,6 +1142,7 @@ export const mapBackendOrderToInvoice = (o: RawOrderDto): InvoiceDTO => {
 
   const backendDebtAmount = typeof o.debtAmount === 'number' && o.debtAmount >= 0 ? o.debtAmount : undefined;
 
+  // Tách số đã thu (finalPaidAmount) và phần ghi nợ (debtAmount) theo 3 trường hợp: MIXED (theo paymentSplits), DEBT (finalAmount - depositAmount), hoặc PendingPayment (đã thu = 0)
   let debtAmount = 0;
   let paidDebtAmount = 0;
   if (isMixedMethod) {

@@ -12,6 +12,7 @@ interface VoucherPrintModalProps {
   isOpen: boolean;
   onClose: () => void;
   batch: VoucherBatchItem;
+  branchMap?: Map<string, string>;
   initialCode?: VoucherCodeItem | null;
   availableCodes?: VoucherCodeItem[];
 }
@@ -30,11 +31,13 @@ export const VoucherPrintModal: FC<VoucherPrintModalProps> = ({
   isOpen,
   onClose,
   batch,
+  branchMap,
   initialCode,
   availableCodes = [],
 }) => {
   const { user } = useAuthStore();
   const storeActiveBranch = useActiveBranchStore((s) => s.activeBranch);
+  const storeBranches = useActiveBranchStore((s) => s.branches);
 
   const unusedCodes = useMemo(
     () => availableCodes.filter((c) => c.status === 'UNUSED'),
@@ -78,6 +81,30 @@ export const VoucherPrintModal: FC<VoucherPrintModalProps> = ({
     const resolved = storeActiveBranch ?? readSessionActiveBranch();
     return resolved && resolved.id && resolved.id !== 'ALL' ? resolved : null;
   }, [storeActiveBranch]);
+
+  const branchScope = useMemo(() => {
+    const tokens = (batch.branches ?? []).map((b) => b.trim()).filter(Boolean);
+    if (tokens.length === 0 || tokens.some((b) => b.toUpperCase() === 'ALL')) {
+      return {
+        label: 'Toàn hệ thống chi nhánh',
+        condition: '- Áp dụng tại toàn bộ các chi nhánh trong hệ thống.',
+      };
+    }
+
+    const resolvedNames = tokens.map((token) => {
+      const fromMap = branchMap?.get(token);
+      if (fromMap) return fromMap;
+      const matched = storeBranches.find(
+        (b) => b.id === token || b.code.toLowerCase() === token.toLowerCase()
+      );
+      return matched?.name || token;
+    });
+    const label = resolvedNames.join(', ');
+    return {
+      label,
+      condition: `- Chỉ áp dụng tại: ${label}.`,
+    };
+  }, [batch.branches, branchMap, storeBranches]);
 
   const codesToPrint: VoucherCodeItem[] = useMemo(() => {
     if (unusedCodes.length === 0) return [];
@@ -312,7 +339,7 @@ export const VoucherPrintModal: FC<VoucherPrintModalProps> = ({
                         )}
                         <div className="promo-vprint-row">
                           <span>Phạm vi:</span>
-                          <strong className="promo-vprint-row-scope">Toàn hệ thống chi nhánh</strong>
+                          <strong className="promo-vprint-row-scope">{branchScope.label}</strong>
                         </div>
                         <div className="promo-vprint-row">
                           <span>Hạn dùng đến:</span>
@@ -328,7 +355,7 @@ export const VoucherPrintModal: FC<VoucherPrintModalProps> = ({
 
                       <div className="promo-vprint-terms">
                         <div>* Điều kiện sử dụng:</div>
-                        <div>- Áp dụng tại toàn bộ các chi nhánh trong hệ thống.</div>
+                        <div>{branchScope.condition}</div>
                         <div>- Xuất trình mã cho thu ngân khi thanh toán tại quầy POS.</div>
                         <div>- Mỗi mã chỉ có giá trị sử dụng 01 lần.</div>
                         <div>- Không có giá trị quy đổi thành tiền mặt.</div>

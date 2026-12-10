@@ -1,15 +1,11 @@
-import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import type { FC } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import type { FC, FormEvent } from 'react';
 import { Save, RefreshCw, X, Search } from 'lucide-react';
 import { posShiftApi } from '../api/posShiftApi';
 import type { ShiftCashMovementDto } from '../types/posShift.types';
 import { TablePagination } from '../../../components/common';
 import { AdminToast, type ToastState } from '../../admin/components';
-import {
-  BRANCH_CHANGED_EVENT,
-  readSessionActiveBranch,
-  useActiveBranchStore,
-} from '../../../stores/useActiveBranchStore';
+import { useActiveBranchStore } from '../../../stores/useActiveBranchStore';
 import './store-pos-cash-control.css';
 
 type QueueFilter = 'ALL' | 'PENDING_EXPENSE' | 'UNCONFIRMED_DROP';
@@ -22,6 +18,7 @@ interface PendingQueueItem {
 const THRESHOLD_PRESETS = [0, 100000, 500000, 1000000];
 const SHIFT_LIMIT_PRESETS = [0, 500000, 1000000, 2000000];
 
+/** Chuẩn hóa mốc thời gian ISO (UTC) sang định dạng hiển thị dd/MM/yyyy HH:mm theo giờ Việt Nam. */
 function formatOccurredAt(iso?: string | null): string {
   if (!iso) return 'Vừa tạo';
   const normalized = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(iso) ? iso : `${iso}Z`;
@@ -37,6 +34,7 @@ function formatOccurredAt(iso?: string | null): string {
   });
 }
 
+/** Quy đổi mốc thời gian ISO sang timestamp (ms) để sắp xếp hàng đợi phiếu mới nhất lên đầu. */
 function getOccurredTimeMs(iso?: string | null): number {
   if (!iso) return 0;
   const normalized = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(iso) ? iso : `${iso}Z`;
@@ -44,11 +42,11 @@ function getOccurredTimeMs(iso?: string | null): number {
   return Number.isNaN(ms) ? 0 : ms;
 }
 
+/** Màn hình Hạn mức & duyệt chi két POS (SC-51): cấu hình hạn mức chi tại quầy và duyệt phiếu chi / rút két chờ xử lý. */
 export const StorePosCashControlPage: FC = () => {
   const storeActiveBranch = useActiveBranchStore((s) => s.activeBranch);
-
-  const [selectedBranchId, setSelectedBranchId] = useState<string>('ALL');
-  const [selectedBranchName, setSelectedBranchName] = useState<string>('Toàn hệ thống');
+  const selectedBranchId = storeActiveBranch?.id || 'ALL';
+  const selectedBranchName = storeActiveBranch?.name || 'Toàn hệ thống';
 
   const [threshold, setThreshold] = useState<number>(200000);
   const [shiftTotalLimit, setShiftTotalLimit] = useState<number>(0);
@@ -81,27 +79,7 @@ export const StorePosCashControlPage: FC = () => {
     };
   }, []);
 
-  useEffect(() => {
-    const branch = storeActiveBranch ?? readSessionActiveBranch();
-    if (branch) {
-      setSelectedBranchId(branch.id || 'ALL');
-      setSelectedBranchName(branch.name || 'Toàn hệ thống');
-    }
-  }, [storeActiveBranch]);
-
-  useEffect(() => {
-    const handleGlobalBranchChange = (e: Event) => {
-      const branch = (e as CustomEvent<{ id?: string; name?: string }>).detail;
-      if (branch) {
-        setSelectedBranchId(branch.id || 'ALL');
-        setSelectedBranchName(branch.name || 'Toàn hệ thống');
-      }
-    };
-
-    window.addEventListener(BRANCH_CHANGED_EVENT, handleGlobalBranchChange);
-    return () => window.removeEventListener(BRANCH_CHANGED_EVENT, handleGlobalBranchChange);
-  }, []);
-
+  /** Tải song song cấu hình hạn mức chi két và danh sách phiếu chi/rút két chờ chủ xử lý theo chi nhánh hiện tại. */
   const loadData = useCallback(async () => {
     setIsLoading(true);
     try {
@@ -127,7 +105,8 @@ export const StorePosCashControlPage: FC = () => {
     void loadData();
   }, [loadData]);
 
-  const handleSaveSettings = async (e: React.FormEvent) => {
+  /** Lưu thiết lập hạn mức tự duyệt mỗi phiếu chi và trần tổng chi trong ca. */
+  const handleSaveSettings = async (e: FormEvent) => {
     e.preventDefault();
     setIsSavingSettings(true);
     try {
@@ -146,6 +125,7 @@ export const StorePosCashControlPage: FC = () => {
     }
   };
 
+  /** Phê duyệt phiếu chi vượt hạn mức đang chờ duyệt và trừ vào tiền dự kiến két của ca. */
   const handleApprove = async (id: string) => {
     setActionLoadingId(id);
     try {
@@ -159,6 +139,7 @@ export const StorePosCashControlPage: FC = () => {
     }
   };
 
+  /** Xác nhận từ chối phiếu chi két kèm lý do bắt buộc. */
   const handleRejectConfirm = async () => {
     if (!rejectingId) return;
     if (!rejectionReason.trim()) {
@@ -179,6 +160,7 @@ export const StorePosCashControlPage: FC = () => {
     }
   };
 
+  /** Xác nhận Chủ cửa hàng đã nhận đủ tiền mặt từ phiếu rút két giữa ca (CASH_DRAW) để ghi vào Két sắt. */
   const handleConfirmDrop = async (id: string) => {
     setActionLoadingId(id);
     try {
@@ -192,6 +174,7 @@ export const StorePosCashControlPage: FC = () => {
     }
   };
 
+  // Gộp 2 loại phiếu chờ chủ xử lý (phiếu chi PendingApproval + phiếu rút két CASH_DRAW chưa xác nhận), sắp xếp mới nhất trước
   const queueItems = useMemo<PendingQueueItem[]>(() => {
     const items: PendingQueueItem[] = [];
     for (const m of movements) {

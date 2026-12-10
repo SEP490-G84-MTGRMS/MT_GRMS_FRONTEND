@@ -157,6 +157,31 @@ describe('VoucherPrintModal (browser 58mm thermal print)', () => {
     expect(printButton.disabled).toBe(true);
     expect(screen.getByText(/Không có mã voucher chưa dùng nào để in/)).toBeTruthy();
   });
+
+  it('prints branch-scoped label and condition instead of all-branches when batch targets specific branches', () => {
+    const branchScopedBatch: VoucherBatchItem = {
+      ...sampleBatch,
+      branches: ['branch-bd'],
+    };
+    const branchMap = new Map<string, string>([
+      ['branch-bd', 'An Nhiên Mart - Chi nhánh Ba Đình'],
+    ]);
+
+    render(
+      <VoucherPrintModal
+        isOpen
+        onClose={vi.fn()}
+        batch={branchScopedBatch}
+        branchMap={branchMap}
+        availableCodes={[sampleCodes[0]]}
+      />
+    );
+
+    expect(screen.getByText('An Nhiên Mart - Chi nhánh Ba Đình')).toBeTruthy();
+    expect(screen.getByText('- Chỉ áp dụng tại: An Nhiên Mart - Chi nhánh Ba Đình.')).toBeTruthy();
+    expect(screen.queryByText('Toàn hệ thống chi nhánh')).toBeNull();
+    expect(screen.queryByText('- Áp dụng tại toàn bộ các chi nhánh trong hệ thống.')).toBeNull();
+  });
 });
 
 describe('promotionApi helpers', () => {
