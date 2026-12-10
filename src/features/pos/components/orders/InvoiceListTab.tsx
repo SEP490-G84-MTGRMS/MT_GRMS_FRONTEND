@@ -155,6 +155,7 @@ const renderCostAndProfitSummary = (
   );
   if (totalCost <= 0) return null;
 
+  // Giá vốn còn lại = tổng giá vốn bán - giá vốn hàng đã trả; Doanh thu thực = tổng hàng - giảm giá - tiền hàng trả; Lãi gộp = doanh thu thực - giá vốn còn lại
   const returnedRevenue = returnRecords.reduce((sum, rec) => sum + (rec.returnedAmount || 0), 0);
   const returnedCost = inv.items.reduce((sum, it) => {
     const retQty = getAllocationsReturnedQty(it.stockAllocations, it.quantity, it.conversionRate);

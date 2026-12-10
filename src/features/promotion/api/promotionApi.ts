@@ -232,49 +232,59 @@ export interface LoyaltyConfigDto {
   maxRedemptionPercent?: number;
 }
 
+/** Client API tập trung cho phân hệ Khuyến mãi, Đợt Voucher và Cấu hình Tích điểm thành viên. */
 export const promotionApi = {
   // 1. Promotions
+  /** Lấy danh sách chương trình khuyến mãi có phân trang và lọc theo từ khóa/loại/trạng thái/chi nhánh. */
   async getPromotions(query?: PromotionFilterQuery) {
     const res = await httpClient.get<{ success: boolean; data: { items: PromotionDto[]; totalItems: number; page: number; pageSize: number } }>('/promotions', { params: query });
     return res.data?.data;
   },
 
+  /** Tạo mới một chương trình khuyến mãi kèm danh sách điều kiện sản phẩm/bậc thang. */
   async createPromotion(data: PromotionCreateRequest) {
     const res = await httpClient.post<{ success: boolean; data: PromotionDto }>('/promotions', data);
     return res.data?.data;
   },
 
+  /** Cập nhật chương trình khuyến mãi theo ID. */
   async updatePromotion(id: string, data: PromotionUpdateRequest) {
     const res = await httpClient.put<{ success: boolean; data: PromotionDto }>(`/promotions/${id}`, data);
     return res.data?.data;
   },
 
+  /** Bật/tắt trạng thái kích hoạt của chương trình khuyến mãi. */
   async togglePromotionStatus(id: string) {
     const res = await httpClient.patch<{ success: boolean; data: boolean }>(`/promotions/${id}/status`);
     return res.data?.data;
   },
 
+  /** Xóa mềm chương trình khuyến mãi (chỉ xóa được khi đã tạm dừng/hết hạn). */
   async deletePromotion(id: string) {
     const res = await httpClient.delete<{ success: boolean; data: boolean }>(`/promotions/${id}`);
     return res.data?.data;
   },
 
+  /** Thẩm định giỏ hàng POS để tính tự động ưu đãi tốt nhất (Best-Offer), quà tặng và voucher. */
   async evaluateCart(data: EvaluateCartRequest) {
     const res = await httpClient.post<{ success: boolean; data: EvaluateCartResponse }>('/promotions/evaluate-cart', data);
     return res.data?.data;
   },
 
   // 2. Vouchers
+  /** Lấy danh sách các đợt phát hành voucher có phân trang và lọc. */
   async getVoucherBatches(params?: { pageIndex?: number; pageSize?: number; searchTerm?: string; status?: string }) {
     const res = await httpClient.get<{ success: boolean; data: { items: VoucherBatchDto[]; totalItems: number; page: number; pageSize: number } }>('/vouchers', { params });
     return res.data?.data;
   },
 
+  /** Tạo đợt phát hành voucher mới (có thể giới hạn theo chi nhánh và tự sinh mã ngay). */
   async createVoucherBatch(data: VoucherBatchCreateRequest) {
     const res = await httpClient.post<{ success: boolean; data: VoucherBatchDto }>('/vouchers', data);
     return res.data?.data;
   },
 
+  /** Cập nhật cấu hình đợt phát hành voucher (mức giảm, hạn dùng, chi nhánh, cờ gộp KM). */
   async updateVoucherBatch(id: string, data: {
     name: string;
     discountType: 'FIXED_AMOUNT' | 'PERCENT';
@@ -291,26 +301,31 @@ export const promotionApi = {
     return res.data?.data;
   },
 
+  /** Sinh bổ sung hàng loạt mã voucher ngẫu nhiên cho một đợt phát hành. */
   async generateVoucherCodes(batchId: string, quantity: number, prefix?: string) {
     const res = await httpClient.post<{ success: boolean; data: number }>(`/vouchers/${batchId}/generate-codes`, { quantity, prefix });
     return res.data?.data;
   },
 
+  /** Lấy danh sách các mã voucher chi tiết bên trong một đợt phát hành. */
   async getVoucherCodes(batchId: string, params?: { pageIndex?: number; pageSize?: number; status?: string }) {
     const res = await httpClient.get<{ success: boolean; data: { items: VoucherCodeDto[]; totalItems: number; page: number; pageSize: number } }>(`/vouchers/${batchId}/codes`, { params });
     return res.data?.data;
   },
 
+  /** Xóa mềm đợt phát hành voucher (chỉ xóa khi đã tạm dừng/hết hạn/hết lượt). */
   async deleteVoucherBatch(batchId: string) {
     const res = await httpClient.delete<{ success: boolean; data: boolean }>(`/vouchers/${batchId}`);
     return res.data?.data;
   },
 
+  /** Bật/tắt trạng thái lưu hành của đợt phát hành voucher. */
   async toggleVoucherBatchStatus(batchId: string) {
     const res = await httpClient.patch<{ success: boolean; data: boolean }>(`/vouchers/${batchId}/status`);
     return res.data?.data;
   },
 
+  /** Kiểm tra hợp lệ mã voucher tại quầy POS (hạn dùng, chi nhánh, đơn tối thiểu, khách hàng, quy tắc gộp KM). */
   async validateVoucher(
     code: string,
     cartTotal: number,
@@ -336,11 +351,13 @@ export const promotionApi = {
   },
 
   // 3. Loyalty Configuration
+  /** Lấy cấu hình tích điểm và quy đổi điểm thành viên hiện tại của cửa hàng. */
   async getLoyaltyConfig() {
     const res = await httpClient.get<{ success: boolean; data: LoyaltyConfigDto }>('/loyalty-config');
     return res.data?.data;
   },
 
+  /** Lưu cập nhật cấu hình tích điểm và quy đổi điểm thành viên. */
   async updateLoyaltyConfig(data: LoyaltyConfigDto) {
     const res = await httpClient.put<{ success: boolean; data: LoyaltyConfigDto }>('/loyalty-config', data);
     return res.data?.data;

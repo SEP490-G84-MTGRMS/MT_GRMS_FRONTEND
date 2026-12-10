@@ -148,6 +148,7 @@ export const PosPaymentPanel: FC<Props> = ({
     customer.name.trim().toLowerCase() === 'khách lẻ' ||
     customer.name.trim().toLowerCase() === 'khách hàng lẻ';
 
+  // Công thức tổng tiền & giảm giá: subTotalBeforePoints = max(0, totalItemAmount - (orderDiscount + couponDiscount)) -> finalAmount = max(0, subTotalBeforePoints - pointsDeduction)
   const orderDiscountAmount =
     externalOrderDiscount !== undefined
       ? externalOrderDiscount
@@ -167,6 +168,7 @@ export const PosPaymentPanel: FC<Props> = ({
   const finalAmount = Math.max(0, subTotalBeforePoints - pointsDeduction);
   const changeAmount = Math.max(0, cashTendered - finalAmount);
 
+  // Thanh toán kết hợp (mixed): tổng phân bổ = cash + bank + debt; chỉ tính tiền thừa trả khách (splitCashChange) khi phần không dùng tiền mặt (bank + debt) <= finalAmount
   const splitCash = Math.max(0, splitPayment?.cashAmount ?? 0);
   const splitBank = Math.max(0, splitPayment?.bankAmount ?? 0);
   const splitDebt = isStoreOwner ? Math.max(0, splitPayment?.debtAmount ?? 0) : 0;
@@ -213,12 +215,12 @@ export const PosPaymentPanel: FC<Props> = ({
     el?.focus();
   };
 
+  // Ghi nợ có trả trước 1 phần: debtPrepaidCash = min(finalAmount, cashTendered); phần còn lại ghi vào công nợ (finalAmount - debtPrepaidCash)
   const debtPrepaidCash = paymentMethod === 'debt'
     ? Math.min(finalAmount, Math.max(0, cashTendered))
     : 0;
   const debtRemainingToRecord = Math.max(0, finalAmount - debtPrepaidCash);
 
-  /** Hiển thị thẻ đối chiếu công nợ khách hàng (Nợ hiện tại, Trả trước, Ghi nợ đơn này, Tổng nợ sau đơn). */
   /** Render dropdown chọn tài khoản ngân hàng đang hoạt động (chi nhánh hoặc toàn cửa hàng) cho VietQR và Thanh toán kết hợp. */
   const renderBankAccountSelector = (inSplitBox = false) => {
     if (bankAccounts === undefined) return null;
@@ -261,6 +263,7 @@ export const PosPaymentPanel: FC<Props> = ({
     );
   };
 
+  /** Hiển thị thẻ đối chiếu công nợ khách hàng (Nợ hiện tại, Trả trước, Ghi nợ đơn này, Tổng nợ sau đơn). */
   const renderCustomerDebtLedger = (debtAddAmount: number, prepaidCashAmount = 0) => {
     if (!customer || isWalkIn) {
       return (

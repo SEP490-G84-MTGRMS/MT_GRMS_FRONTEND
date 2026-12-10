@@ -1,8 +1,10 @@
 import { useState } from 'react';
 
 type Product = { id: string; name: string; productCode: string; barcode: string; baseUnit: string };
+/** Chuẩn hóa chuỗi tiếng Việt không dấu, chữ thường để tìm nhanh sản phẩm theo tên/mã/barcode. */
 const normalize = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase().trim();
 
+/** Combobox tìm và chọn sản phẩm áp dụng/quà tặng trong form khuyến mãi (hỗ trợ điều hướng bàn phím). */
 export function ProductPicker({ products, value, selectedName, optional, onChange }: { products: Product[]; value?: string; selectedName?: string; optional?: boolean; onChange: (product?: Product) => void }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');

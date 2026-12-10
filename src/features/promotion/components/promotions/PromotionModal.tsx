@@ -18,6 +18,7 @@ interface PromotionModalProps {
   branches?: string[];
 }
 
+/** Modal tạo mới hoặc sửa Chương trình khuyến mãi (Chiết khấu đơn đa bậc, Mua X tặng Y, Giảm giá sản phẩm). */
 export const PromotionModal: FC<PromotionModalProps> = ({
   isOpen,
   onClose,
@@ -138,6 +139,7 @@ export const PromotionModal: FC<PromotionModalProps> = ({
 
   if (!isOpen) return null;
 
+  /** Thêm 1 bậc thang ưu đãi mới với giá trị gợi ý tăng dần theo cấp bậc. */
   const handleAddTier = () => {
     const nextLevel = tiers.length + 1;
     const newTier: PromotionTier = {
@@ -159,6 +161,7 @@ export const PromotionModal: FC<PromotionModalProps> = ({
     setTiers([...tiers, newTier]);
   };
 
+  /** Xóa 1 bậc thang (luôn giữ tối thiểu 1 bậc) và đánh lại số thứ tự tierLevel. */
   const handleRemoveTier = (index: number) => {
     if (tiers.length <= 1) return;
     setTiers((prev) =>
@@ -168,6 +171,7 @@ export const PromotionModal: FC<PromotionModalProps> = ({
     );
   };
 
+  /** Cập nhật 1 trường hoặc 1 nhóm trường trên bậc thang tại vị trí index. */
   const handleUpdateTier = (
     index: number,
     fieldOrUpdates: keyof PromotionTier | Partial<PromotionTier>,
@@ -184,6 +188,7 @@ export const PromotionModal: FC<PromotionModalProps> = ({
     });
   };
 
+  /** Đổi loại khuyến mãi và chuẩn hóa lại các trường bậc thang mặc định phù hợp với loại mới. */
   const handleTypeChange = (newType: PromotionType) => {
     setType(newType);
     setValidationErrors([]);
@@ -221,6 +226,7 @@ export const PromotionModal: FC<PromotionModalProps> = ({
     }
   };
 
+  /** Validate dữ liệu, quy đổi tiers -> PromotionConditions (BUY/GIFT/DISCOUNT), nhúng [TIERS_JSON] kèm múi giờ +07:00 và lưu lên BE. */
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const errors: string[] = [];

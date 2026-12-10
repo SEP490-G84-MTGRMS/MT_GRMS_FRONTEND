@@ -36,6 +36,7 @@ const computePromotionStatus = (isActive: boolean, startDate?: string, endDate?:
   return 'ACTIVE';
 };
 
+/** Màn hình quản lý Chương trình khuyến mãi: lọc theo chi nhánh/loại/trạng thái, tạo/sửa/bật-tắt và xóa mềm. */
 export const PromotionListPage: FC = () => {
   const [promotions, setPromotions] = useState<PromotionItem[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -97,6 +98,7 @@ export const PromotionListPage: FC = () => {
     return map;
   }, [dbBranches]);
 
+  /** Ánh xạ DTO khuyến mãi BE sang PromotionItem (giải mã bậc thang từ [TIERS_JSON], fallback sang dto.conditions nếu dữ liệu cũ). */
   const mapDtoToItem = useCallback((dto: PromotionDto): PromotionItem => {
     let parsedTiers: PromotionTier[] | null = null;
     let cleanDescription = dto.description || '';
@@ -208,6 +210,7 @@ export const PromotionListPage: FC = () => {
     };
   }, []);
 
+  /** Tải danh sách chương trình khuyến mãi từ BE (dùng requestId guard tránh response cũ ghi đè). */
   const loadPromotions = useCallback(async () => {
     const requestId = ++loadRequestIdRef.current;
     setIsLoading(true);
@@ -259,6 +262,7 @@ export const PromotionListPage: FC = () => {
     }, 3500);
   };
 
+  // Lọc cục bộ theo mã/tên, loại CTKM, trạng thái và chi nhánh (so khớp linh hoạt theo cả ID lẫn tên chi nhánh)
   const filteredPromotions = useMemo(() => {
     return promotions.filter((item) => {
       if (filter.searchTerm.trim()) {
@@ -311,6 +315,7 @@ export const PromotionListPage: FC = () => {
     setIsModalOpen(true);
   };
 
+  /** Bật/tắt trạng thái kích hoạt CTKM (khóa đổi trạng thái khi chương trình đã EXPIRED). */
   const handleToggleStatus = async (id: string) => {
     const target = promotions.find((p) => p.id === id);
     if (!target) return;
@@ -339,6 +344,7 @@ export const PromotionListPage: FC = () => {
     }
   };
 
+  /** Mở hộp thoại xác nhận xóa CTKM (chặn xóa khi chương trình đang ở trạng thái ACTIVE). */
   const handleDelete = (id: string) => {
     const promo = promotions.find((p) => p.id === id);
     if (!promo) return;
