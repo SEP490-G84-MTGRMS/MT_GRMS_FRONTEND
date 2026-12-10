@@ -341,6 +341,7 @@ export const computeNormalizedSplitPayments = (
   const rawCash = Math.max(0, Math.round(splitPayment?.cashAmount ?? 0));
   const rawBank = Math.max(0, Math.round(splitPayment?.bankAmount ?? 0));
   const rawDebt = isStoreOwner ? Math.max(0, Math.round(splitPayment?.debtAmount ?? 0)) : 0;
+  // Phần tiền mặt hạch toán vào split bị chặn bởi phần còn thiếu sau Bank + Debt; phần dư ra là tiền thối lại khách
   const effectiveCash = Math.max(0, Math.min(rawCash, Math.max(0, targetTotal - rawBank - rawDebt)));
   const splits: PaymentSplitItem[] = [];
   if (effectiveCash > 0) splits.push({ method: 'CASH', amount: effectiveCash });
@@ -1499,6 +1500,7 @@ export const PosCheckoutPage: FC = () => {
   }, []);
 
   // Tổng hợp tiền & Chiết khấu (tự động trừ khuyến mãi chống conflict Best-Offer)
+  // Nguyên tắc Best-Offer không cộng dồn: giảm tay chỉ thắng khi > max(KM tiền tự động, giá trị quy đổi quà tặng); sau đó mới trừ Voucher trên phần còn lại
   const totalItemAmount = currentTab.cart.reduce((sum, item) => sum + item.totalAmount, 0);
   const manualOrderDiscount = Math.round((totalItemAmount * currentTab.orderDiscountPercent) / 100);
   const autoGiftEquivalentValue = giftItems.reduce((sum, g) => sum + (g.equivalentValue || 0), 0);
@@ -1534,6 +1536,7 @@ export const PosCheckoutPage: FC = () => {
     isLoyaltyEnabled &&
     loyaltyConfig?.allowPointsWithPromotions === false &&
     (orderDiscountAmount > 0 || couponDiscountAmount > 0 || effectiveGiftItems.length > 0);
+  // Trần điểm tối đa theo % hóa đơn: maxPointsByInvoiceCap = floor((subTotalBeforePoints * maxRedemptionPercent% / rateAmount) * ratePoints); tiền trừ = round((points / ratePoints) * rateAmount)
   const maxPointsByInvoiceCap = Math.floor(
     ((subTotalBeforePoints * (maxRedemptionPercent / 100)) / redemptionRateAmount) * redemptionRatePoints
   );
@@ -1564,32 +1567,47 @@ export const PosCheckoutPage: FC = () => {
       : 0;
   const finalAmount = Math.max(0, subTotalBeforePoints - pointsDeduction);
 
+  // Chuẩn hóa danh sách dòng hợp lệ (productId là GUID) và khóa nội dung ổn định để quá trình hydrate sau F5 không hủy ngang evaluate-cart.
+  const evaluatableCartItems = useMemo(
+    () =>
+      (currentTab.cart || []).flatMap((c) => {
+        const resolvedProductId = isValidGuid(c.product.id)
+          ? c.product.id
+          : isValidGuid(c.matchedProductId)
+            ? c.matchedProductId!
+            : '';
+        if (!resolvedProductId) return [];
+        return [
+          {
+            productId: resolvedProductId,
+            productName: c.product.name,
+            unitPrice: c.unitPrice,
+            quantity: c.quantity,
+            conversionRate: c.conversionRate ?? 1,
+            unit: c.unit,
+          },
+        ];
+      }),
+    [currentTab.cart]
+  );
+  const evalCartSignature = useMemo(
+    () =>
+      evaluatableCartItems
+        .map((i) => `${i.productId}:${i.unitPrice}:${i.quantity}:${i.conversionRate}:${i.unit}`)
+        .join('|'),
+    [evaluatableCartItems]
+  );
+  const cartItemCount = currentTab.cart?.length ?? 0;
+  const evaluatableCartItemsRef = useRef(evaluatableCartItems);
+  evaluatableCartItemsRef.current = evaluatableCartItems;
+  const hasEvaluatedCartRef = useRef(false);
+
   // Thẩm định giỏ hàng tự động (Khuyến mãi bậc thang, Best-Offer không cộng dồn, mua X tặng Y, chiết khấu sản phẩm)
   useEffect(() => {
     // Bỏ qua khi modal hóa đơn vừa thanh toán đang mở để tránh re-validate voucher vừa tiêu hao
     if (isReceiptModalOpen) return;
 
-    // Chỉ gửi các dòng có productId hợp lệ (GUID) lên evaluate-cart; bỏ qua dòng nhập nhanh manual-* chưa tạo sản phẩm trong DB
-    const evaluatableItems = (currentTab.cart || []).flatMap((c) => {
-      const resolvedProductId = isValidGuid(c.product.id)
-        ? c.product.id
-        : isValidGuid(c.matchedProductId)
-          ? c.matchedProductId!
-          : '';
-      if (!resolvedProductId) return [];
-      return [
-        {
-          productId: resolvedProductId,
-          productName: c.product.name,
-          unitPrice: c.unitPrice,
-          quantity: c.quantity,
-          conversionRate: c.conversionRate ?? 1,
-          unit: c.unit,
-        },
-      ];
-    });
-
-    if (!currentTab.cart || currentTab.cart.length === 0 || (evaluatableItems.length === 0 && !currentTab.couponCode?.trim())) {
+    if (cartItemCount === 0 || (!evalCartSignature && !currentTab.couponCode?.trim())) {
       setAppliedPromotionId(undefined);
       setAppliedPromotions([]);
       setGiftItems([]);
@@ -1601,13 +1619,18 @@ export const PosCheckoutPage: FC = () => {
       return;
     }
 
+    // Chờ nạp xong chi nhánh hợp lệ trước khi thẩm định khuyến mãi theo chi nhánh (tránh gửi thiếu branchId lúc F5)
+    if (!branchesReady || !isValidGuid(activeBranch.id)) return;
+
     let cancelled = false;
-    const timer = setTimeout(() => {
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const runEvaluate = (allowRetry: boolean) => {
       const payload = {
-        items: evaluatableItems,
+        items: evaluatableCartItemsRef.current,
         subTotal: totalItemAmount,
         couponCode: currentTab.couponCode?.trim() || undefined,
-        branchId: isValidGuid(activeBranch.id) ? activeBranch.id : undefined,
+        branchId: activeBranch.id,
         customerId: isValidGuid(currentTab.customer?.id) ? currentTab.customer?.id : undefined,
       };
 
@@ -1615,6 +1638,7 @@ export const PosCheckoutPage: FC = () => {
         .evaluateCart(payload)
         .then((res) => {
           if (cancelled || !res) return;
+          hasEvaluatedCartRef.current = true;
           setAppliedPromotionId(res.appliedPromotionId || undefined);
           const promoLabels = (res.appliedPromotions || []).filter((p) => !p.startsWith('Voucher ['));
           setAppliedPromotions(promoLabels);
@@ -1636,14 +1660,34 @@ export const PosCheckoutPage: FC = () => {
             }
           }
         })
-        .catch(() => { });
-    }, 350);
+        .catch(() => {
+          if (!cancelled && allowRetry) {
+            retryTimer = setTimeout(() => {
+              if (!cancelled) runEvaluate(false);
+            }, 600);
+          }
+        });
+    };
+
+    const delayMs = hasEvaluatedCartRef.current ? 250 : 0;
+    const timer = setTimeout(() => runEvaluate(true), delayMs);
 
     return () => {
       cancelled = true;
       clearTimeout(timer);
+      if (retryTimer) clearTimeout(retryTimer);
     };
-  }, [activeTabId, currentTab.cart, currentTab.couponCode, currentTab.customer?.id, totalItemAmount, activeBranch.id, isReceiptModalOpen]);
+  }, [
+    activeTabId,
+    cartItemCount,
+    evalCartSignature,
+    currentTab.couponCode,
+    currentTab.customer?.id,
+    totalItemAmount,
+    activeBranch.id,
+    branchesReady,
+    isReceiptModalOpen,
+  ]);
 
   // Handler thẩm định mã Voucher độc lập
   // ── 4. Khuyến mãi, Voucher & Thanh toán ─────────────────────────────────────
@@ -1742,6 +1786,7 @@ export const PosCheckoutPage: FC = () => {
         })),
       ];
 
+    // Điểm thưởng cộng mới sau thanh toán = floor(finalAmount / earningRateAmount) * earningPoints; điểm mới = max(0, điểm cũ - điểm đã dùng) + điểm cộng
     const earnedPoints =
       isLoyaltyEnabled && !isWalkInCustomer && currentTab.customer
         ? Math.floor(resolvedFinalAmount / (loyaltyConfig?.earningRateAmount || 10000)) *

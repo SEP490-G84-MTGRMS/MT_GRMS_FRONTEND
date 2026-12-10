@@ -20,6 +20,7 @@ export const LoyaltyConfigForm: FC<LoyaltyConfigFormProps> = ({ config, onChange
   const maxRedemptionPercent = config.maxRedemptionPercent ?? 50;
   const earningPoints = config.earningPoints > 0 ? config.earningPoints : 1;
   const redemptionRatePoints = config.redemptionRatePoints > 0 ? config.redemptionRatePoints : 1;
+  // Mô phỏng nhanh trên đơn mẫu 200.000đ: điểm tích = floor(200.000 / earningRateAmount) * earningPoints; giá trị quy đổi = round((điểm / redemptionRatePoints) * redemptionRateAmount)
   const samplePoints =
     config.earningRateAmount > 0
       ? Math.floor(SAMPLE_ORDER_AMOUNT / config.earningRateAmount) * earningPoints

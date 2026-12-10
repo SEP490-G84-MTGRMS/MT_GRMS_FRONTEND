@@ -18,6 +18,7 @@ interface VoucherBatchModalProps {
   branches?: Array<{ id: string; name: string }>;
 }
 
+/** Modal tạo mới hoặc chỉnh sửa đợt phát hành voucher (hỗ trợ giới hạn chi nhánh và cấu hình gộp khuyến mãi). */
 export const VoucherBatchModal: FC<VoucherBatchModalProps> = ({
   isOpen,
   onClose,
@@ -78,6 +79,7 @@ export const VoucherBatchModal: FC<VoucherBatchModalProps> = ({
 
   if (!isOpen) return null;
 
+  /** Validate biểu mẫu, gắn múi giờ VN (+07:00) cho ngày hiệu lực và gọi API tạo/cập nhật đợt voucher. */
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const errors: string[] = [];
