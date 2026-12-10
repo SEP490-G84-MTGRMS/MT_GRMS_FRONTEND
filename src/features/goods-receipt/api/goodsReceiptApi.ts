@@ -203,7 +203,15 @@ export const goodsReceiptApi = {
 
   async completeGoodsReceipt(
     id: string,
-    payload?: { rowVersion?: number; paidAmount?: number; paymentMethod?: string | null; note?: string } | string
+    payload?:
+      | {
+          rowVersion?: number;
+          paidAmount?: number;
+          paymentMethod?: string | null;
+          cashbookAccountId?: string | null;
+          note?: string;
+        }
+      | string
   ): Promise<BackendGoodsReceiptDto> {
     const body = typeof payload === 'string' ? { note: payload } : (payload ?? {});
     const res = await httpClient.post<ApiResponse<BackendGoodsReceiptDto>>(

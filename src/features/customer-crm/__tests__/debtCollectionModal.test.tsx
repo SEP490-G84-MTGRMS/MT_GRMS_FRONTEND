@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { DebtCollectionModal } from '../components/DebtCollectionModal';
 import { cashbookService } from '../../cashbook/services/cashbookService';
+import { useActiveBranchStore } from '../../../stores/useActiveBranchStore';
 import type { CustomerDto } from '../types/customer.types';
 import type { CashAccount } from '../../cashbook/types/cashbook.types';
 
@@ -84,6 +85,7 @@ describe('DebtCollectionModal - Two-Drawer Rule & Dynamic VietQR', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    useActiveBranchStore.getState().reset();
     vi.spyOn(cashbookService, 'getCashAccounts').mockResolvedValue(mockAccounts);
   });
 
@@ -197,5 +199,65 @@ describe('DebtCollectionModal - Two-Drawer Rule & Dynamic VietQR', () => {
     fireEvent.change(screen.getByLabelText(/Thu bao nhiêu/i), { target: { value: '2500000' } });
     expect((confirmation as HTMLInputElement).checked).toBe(false);
     expect((screen.getByRole('button', { name: /^Thu 2.500.000/ }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('passes activeBranchId and defaults Cash receipt to active branch Safe even when another branch Safe appears first', async () => {
+    useActiveBranchStore.setState({
+      activeBranch: { id: 'b-1', code: 'BR-01', name: 'Chi nhánh 1' },
+    });
+    const multiBranchAccounts: CashAccount[] = [
+      {
+        id: 'safe-cn2',
+        branchId: 'b-2',
+        branchName: 'Chi nhánh 2',
+        accountName: 'Két sắt - Chi nhánh 2',
+        accountType: 'CASH',
+        isSafeDeposit: true,
+        currentBalance: 0,
+        isActive: true,
+      },
+      {
+        id: 'safe-cn1',
+        branchId: 'b-1',
+        branchName: 'Chi nhánh 1',
+        accountName: 'Két sắt - Chi nhánh chính',
+        accountType: 'CASH',
+        isSafeDeposit: true,
+        currentBalance: 10000000,
+        isActive: true,
+      },
+    ];
+    vi.mocked(cashbookService.getCashAccounts).mockResolvedValue(multiBranchAccounts);
+    const handleConfirm = vi.fn().mockResolvedValue(undefined);
+
+    render(
+      <DebtCollectionModal
+        isOpen
+        onClose={vi.fn()}
+        customer={mockCustomer}
+        onConfirm={handleConfirm}
+        isSubmitting={false}
+      />
+    );
+
+    await waitFor(() => {
+      expect(cashbookService.getCashAccounts).toHaveBeenCalledWith('b-1');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Tiền mặt/i }));
+    const combobox = screen.getByRole('combobox', { name: /Két sắt chi nhánh nhận tiền/i });
+    expect(combobox.textContent).toContain('Két sắt - Chi nhánh chính');
+
+    fireEvent.click(screen.getByRole('button', { name: /^Thu hết$/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Thu 5.000.000/i }));
+
+    await waitFor(() => {
+      expect(handleConfirm).toHaveBeenCalledWith(
+        expect.objectContaining({
+          method: 'Cash',
+          targetAccountId: 'safe-cn1',
+        })
+      );
+    });
   });
 });
