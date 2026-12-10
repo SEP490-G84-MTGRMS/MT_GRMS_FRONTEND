@@ -700,6 +700,8 @@ export const PosCheckoutPage: FC = () => {
     shiftId?: string | null;
     branchId?: string;
     financeAccountId?: string | null;
+    /** Điểm thưởng của khách ngay trước khi đơn chờ tạm giữ điểm (tránh tụt điểm khi F5). */
+    customerPointsBeforeHold?: number;
   };
   const [branchBankAccounts, setBranchBankAccounts] = useState<PosBankAccountOption[]>([]);
   const [isLoadingBankAccounts, setIsLoadingBankAccounts] = useState(false);
@@ -1536,6 +1538,38 @@ export const PosCheckoutPage: FC = () => {
     isLoyaltyEnabled &&
     loyaltyConfig?.allowPointsWithPromotions === false &&
     (orderDiscountAmount > 0 || couponDiscountAmount > 0 || effectiveGiftItems.length > 0);
+  /** Kiểm tra đơn chờ VietQR còn hạn và khớp chi nhánh/ca hiện tại để dùng chung cho bù điểm, giữ voucher và mở lại QR. */
+  const isPendingOrderLiveForScope = (
+    order: PendingOrderRecord | null,
+    branchId: string,
+    shiftId?: string | null
+  ): order is PendingOrderRecord =>
+    Boolean(
+      order &&
+        order.qrExpiresAtMs &&
+        order.qrExpiresAtMs > Date.now() &&
+        (!order.branchId || order.branchId === branchId) &&
+        (shiftId === undefined || !order.shiftId || order.shiftId === shiftId)
+    );
+
+  // Cộng bù điểm đang bị chính đơn chờ VietQR của tab hiện tại tạm giữ trên server (tránh mất điểm đổi khi F5)
+  const isCurrentPendingOrderActive = isPendingOrderLiveForScope(
+    pendingPaymentOrder,
+    activeBranch.id,
+    currentShift?.id ?? null
+  );
+  const heldPendingCustomerPoints =
+    isCurrentPendingOrderActive &&
+    pendingPaymentOrder?.customerId &&
+    currentTab.customer?.id &&
+    pendingPaymentOrder.customerId === currentTab.customer.id
+      ? Math.max(0, pendingPaymentOrder.pointsRedeemed || 0)
+      : 0;
+  const availableCustomerPoints = currentTab.customer
+    ? heldPendingCustomerPoints > 0 && pendingPaymentOrder?.customerPointsBeforeHold !== undefined
+      ? Math.min(pendingPaymentOrder.customerPointsBeforeHold, currentTab.customer.loyaltyPoints + heldPendingCustomerPoints)
+      : currentTab.customer.loyaltyPoints + heldPendingCustomerPoints
+    : 0;
   // Trần điểm tối đa theo % hóa đơn: maxPointsByInvoiceCap = floor((subTotalBeforePoints * maxRedemptionPercent% / rateAmount) * ratePoints); tiền trừ = round((points / ratePoints) * rateAmount)
   const maxPointsByInvoiceCap = Math.floor(
     ((subTotalBeforePoints * (maxRedemptionPercent / 100)) / redemptionRateAmount) * redemptionRatePoints
@@ -1545,8 +1579,8 @@ export const PosCheckoutPage: FC = () => {
       !isPointsBlockedByPromo &&
       !isWalkInCustomer &&
       currentTab.customer &&
-      currentTab.customer.loyaltyPoints >= minPointsRequired
-      ? Math.max(0, Math.min(currentTab.customer.loyaltyPoints, maxPointsByInvoiceCap))
+      availableCustomerPoints >= minPointsRequired
+      ? Math.max(0, Math.min(availableCustomerPoints, maxPointsByInvoiceCap))
       : 0;
   const isPointsEligible = maxPointsCanUse >= minPointsRequired && maxPointsCanUse > 0;
   const rawPointsInput = currentTab.pointsToRedeem ?? maxPointsCanUse;
@@ -1655,8 +1689,20 @@ export const PosCheckoutPage: FC = () => {
               setVoucherDiscount(effectiveVoucher);
               setCouponStatusText(res.voucherResult.message || 'Mã hợp lệ');
             } else {
-              setVoucherDiscount(0);
-              setCouponStatusText(res.voucherResult.message || '');
+              // Giữ nguyên giảm giá voucher nếu mã đang được chính đơn chờ VietQR của tab này tạm giữ trên server (tránh đội giá sau F5)
+              const heldPending = pendingPaymentOrdersByTabRef.current[activeTabId] ?? null;
+              if (
+                isPendingOrderLiveForScope(heldPending, activeBranch.id) &&
+                heldPending.appliedVoucherCode &&
+                currentTab.couponCode.trim().toUpperCase() === heldPending.appliedVoucherCode.trim().toUpperCase() &&
+                (heldPending.voucherDiscountAmount ?? 0) > 0
+              ) {
+                setVoucherDiscount(Math.round(heldPending.voucherDiscountAmount || 0));
+                setCouponStatusText(`Đang giữ mã cho đơn chờ ${heldPending.orderCode}`);
+              } else {
+                setVoucherDiscount(0);
+                setCouponStatusText(res.voucherResult.message || '');
+              }
             }
           }
         })
@@ -1798,7 +1844,7 @@ export const PosCheckoutPage: FC = () => {
         name: currentTab.customer.name,
         phone: currentTab.customer.phone,
         address: currentTab.customer.address,
-        loyaltyPoints: Math.max(0, currentTab.customer.loyaltyPoints - effectivePointsToRedeem) + earnedPoints,
+        loyaltyPoints: Math.max(0, availableCustomerPoints - effectivePointsToRedeem) + earnedPoints,
       }
       : null;
 
@@ -1859,7 +1905,9 @@ export const PosCheckoutPage: FC = () => {
       appliedVoucherCode: backendOrder?.appliedVoucherCode || currentTab.couponCode?.trim() || undefined,
       pointsRedeemed: backendOrder?.pointsRedeemed ?? effectivePointsToRedeem,
       pointsDiscountAmount: pointsDisc,
-      appliedPromotionSummary: backendOrder?.appliedPromotionSummary || effectivePromoLabels.join('; ') || undefined,
+      appliedPromotionSummary: backendOrder
+        ? backendOrder.appliedPromotionSummary || undefined
+        : effectivePromoLabels.join('; ') || undefined,
       finalAmount: resolvedFinalAmount,
       paymentMethodText,
       paymentSplits: receiptSplits,
@@ -1873,25 +1921,49 @@ export const PosCheckoutPage: FC = () => {
   const buildCreateOrderPayload = (
     isPendingPayment = false,
     paymentMethodOverride?: PaymentMethod,
-    cartOverride?: CartItem[]
+    cartOverride?: CartItem[],
+    discountOverride?: {
+      voucherDiscount?: number;
+      autoPromoDiscount?: number;
+      appliedPromotionId?: string;
+      appliedPromotionLabels?: string[];
+    }
   ) => {
     const resolvedMethod: PaymentMethod = paymentMethodOverride ?? currentTab.paymentMethod;
     const isMixed = resolvedMethod === 'mixed';
     const paymentMethodBackend = PAYMENT_METHOD_TO_BE[resolvedMethod];
 
-    const normalizedSplit = isMixed ? getSplitSummary(finalAmount) : null;
-    let cashTenderedVal = finalAmount;
+    const resolvedOrderDisc =
+      !isManualDiscountWinning && discountOverride?.autoPromoDiscount !== undefined
+        ? Math.min(totalItemAmount, discountOverride.autoPromoDiscount)
+        : orderDiscountAmount;
+    const resolvedVoucherDisc =
+      discountOverride?.voucherDiscount !== undefined
+        ? Math.min(Math.max(0, totalItemAmount - resolvedOrderDisc), discountOverride.voucherDiscount)
+        : couponDiscountAmount;
+    const resolvedFinal = Math.max(0, totalItemAmount - resolvedOrderDisc - resolvedVoucherDisc - pointsDeduction);
+    const resolvedPromoId =
+      !isManualDiscountWinning && discountOverride?.appliedPromotionId !== undefined
+        ? discountOverride.appliedPromotionId
+        : effectivePromoId;
+    const resolvedPromoLabels =
+      !isManualDiscountWinning && discountOverride?.appliedPromotionLabels !== undefined
+        ? discountOverride.appliedPromotionLabels
+        : effectivePromoLabels;
+
+    const normalizedSplit = isMixed ? getSplitSummary(resolvedFinal) : null;
+    let cashTenderedVal = resolvedFinal;
     if (isMixed) {
       cashTenderedVal = normalizedSplit?.cashTenderedForSplit ?? 0;
     } else if (resolvedMethod === 'cash') {
-      cashTenderedVal = currentTab.cashTendered >= finalAmount ? currentTab.cashTendered : finalAmount;
+      cashTenderedVal = currentTab.cashTendered >= resolvedFinal ? currentTab.cashTendered : resolvedFinal;
     } else if (resolvedMethod === 'debt') {
       cashTenderedVal = Math.max(0, Math.round(currentTab.cashTendered || 0));
     }
 
     const effectiveCustomerId =
       currentTab.customer?.id && isValidGuid(currentTab.customer.id) ? currentTab.customer.id : null;
-    const totalOrderDiscount = orderDiscountAmount + couponDiscountAmount + pointsDeduction;
+    const totalOrderDiscount = resolvedOrderDisc + resolvedVoucherDisc + pointsDeduction;
 
     const purchasedItems = mapCartItemsToOrderDtos(cartOverride ?? currentTab.cart);
 
@@ -1924,10 +1996,10 @@ export const PosCheckoutPage: FC = () => {
       pointsRedeemed: effectivePointsToRedeem,
       shiftId: isStoreOwner ? null : currentShift?.id || null,
       voucherCode: currentTab.couponCode.trim() || null,
-      appliedPromotionId: !isManualDiscountWinning ? effectivePromoId : null,
-      appliedPromotionSummary: effectivePromoLabels.length > 0 ? effectivePromoLabels.join('; ') : null,
-      promotionDiscountAmount: !isManualDiscountWinning ? orderDiscountAmount : 0,
-      voucherDiscountAmount: couponDiscountAmount,
+      appliedPromotionId: !isManualDiscountWinning ? resolvedPromoId : null,
+      appliedPromotionSummary: resolvedPromoLabels.length > 0 ? resolvedPromoLabels.join('; ') : null,
+      promotionDiscountAmount: !isManualDiscountWinning ? resolvedOrderDisc : 0,
+      voucherDiscountAmount: resolvedVoucherDisc,
       pointsDiscountAmount: pointsDeduction,
       isPendingPayment,
       financeAccountId:
@@ -2088,6 +2160,9 @@ export const PosCheckoutPage: FC = () => {
     }
 
     // Kiểm tra đơn chờ thanh toán lưu trên tab (tránh tạo đơn trùng nếu khách đã chuyển tiền ở nền!)
+    let freshDiscountOverride:
+      | { voucherDiscount?: number; autoPromoDiscount?: number; appliedPromotionId?: string; appliedPromotionLabels?: string[] }
+      | undefined;
     if (pendingPaymentOrder) {
       const targetQrMethod: 'vietqr' | 'mixed' = effectiveQrMethod === 'mixed' ? 'mixed' : 'vietqr';
       const existingQrMethod: 'vietqr' | 'mixed' =
@@ -2132,37 +2207,75 @@ export const PosCheckoutPage: FC = () => {
       }
 
       // Chỉ gọi hủy lên server nếu đơn cũ thật sự vẫn đang PendingPayment trên server (khác số tiền hoặc đổi TK nhận)
+      let cancelledOldPending = false;
       if (isServerStillPending) {
         try {
           await posOrderApi.cancelOrder(pendingPaymentOrder.id, {
             reason: 'Cập nhật lại giỏ hàng trước khi thanh toán QR',
             userRole: user?.role,
           });
+          cancelledOldPending = true;
         } catch {
           // ignore
         }
       }
       setPendingPaymentOrder(null);
+
+      // Sau khi hủy đơn cũ (BE vừa hoàn voucher UNUSED & hoàn điểm), thẩm định lại ngay để đơn QR mới giữ đúng giảm giá
+      if (cancelledOldPending && currentTab.couponCode.trim() && isValidGuid(activeBranch.id)) {
+        try {
+          const freshEval = await promotionApi.evaluateCart({
+            items: evaluatableCartItemsRef.current,
+            subTotal: totalItemAmount,
+            couponCode: currentTab.couponCode.trim(),
+            branchId: activeBranch.id,
+            customerId: isValidGuid(currentTab.customer?.id) ? currentTab.customer?.id : undefined,
+          });
+          if (freshEval) {
+            const effVoucher = freshEval.voucherResult?.isValid
+              ? Math.max(0, Math.round(freshEval.voucherResult.discountAmount || 0))
+              : 0;
+            const effAuto = Math.max(0, Math.round((freshEval.totalDiscountAmount || 0) - effVoucher));
+            const promoLabels = (freshEval.appliedPromotions || []).filter((p) => !p.startsWith('Voucher ['));
+            setAppliedPromotionId(freshEval.appliedPromotionId || undefined);
+            setAppliedPromotions(promoLabels);
+            setAutoPromoDiscount(effAuto);
+            setVoucherDiscount(effVoucher);
+            setCouponStatusText(freshEval.voucherResult?.message || (effVoucher > 0 ? 'Mã hợp lệ' : ''));
+            freshDiscountOverride = {
+              voucherDiscount: effVoucher,
+              autoPromoDiscount: effAuto,
+              appliedPromotionId: freshEval.appliedPromotionId || undefined,
+              appliedPromotionLabels: promoLabels,
+            };
+          }
+        } catch {
+          // Giữ nguyên state hiện tại nếu re-evaluate tạm thời lỗi mạng
+        }
+      }
     }
 
     try {
       const resolvedCart = await resolveManualCartItemsBeforeCheckout(currentTab.cart);
-      const payload = buildCreateOrderPayload(true, effectiveQrMethod, resolvedCart);
+      const payload = buildCreateOrderPayload(true, effectiveQrMethod, resolvedCart, freshDiscountOverride);
       const heldOrder = await posOrderApi.createOrder(payload);
+      const resolvedQrAmount =
+        effectiveQrMethod === 'mixed' ? targetQrAmount : (heldOrder.finalAmount ?? targetQrAmount);
       setPendingPaymentOrder({
         ...heldOrder,
-        qrAmount: targetQrAmount,
+        qrAmount: resolvedQrAmount,
         qrMethod: effectiveQrMethod === 'mixed' ? 'mixed' : 'vietqr',
         qrExpiresAtMs: Date.now() + 5 * 60 * 1000,
         shiftId: currentShift?.id ?? null,
         branchId: activeBranch.id,
         financeAccountId: effectiveSelectedBankAccountId || null,
+        customerPointsBeforeHold: currentTab.customer ? availableCustomerPoints : undefined,
       });
       setIsVietQrOpen(true);
       refreshBranchProducts(activeBranch.id);
       showToast(
         effectiveQrMethod === 'mixed'
-          ? `Đã giữ hàng cho đơn ${heldOrder.orderCode} chờ xác nhận chuyển khoản ${targetQrAmount.toLocaleString('vi-VN')} đ!`
+          ? `Đã giữ hàng cho đơn ${heldOrder.orderCode} chờ xác nhận chuyển khoản ${resolvedQrAmount.toLocaleString('vi-VN')} đ!`
           : `Đã giữ hàng cho đơn ${heldOrder.orderCode} chờ xác nhận thanh toán VietQR!`,
         'info'
       );
@@ -2193,16 +2306,29 @@ export const PosCheckoutPage: FC = () => {
       return;
     }
     const orderToCancel = pendingPaymentOrder;
+    const clearPendingAndRefresh = (toastMessage: string) => {
+      setPendingPaymentOrder(null);
+      setIsVietQrOpen(false);
+      showToast(toastMessage, 'info');
+      refreshBranchProducts(activeBranch.id);
+      posOrderApi.getAllCustomers().then((freshCustomers) => {
+        if (!freshCustomers?.length) return;
+        setCustomers(freshCustomers);
+        setTabs((previous) =>
+          previous.map((tab) => ({
+            ...tab,
+            customer: tab.customer ? freshCustomers.find((c) => c.id === tab.customer?.id) ?? tab.customer : null,
+          }))
+        );
+      }).catch(() => {});
+    };
     try {
       await posOrderApi.cancelOrder(orderToCancel.id, {
         reason: 'Chưa xác nhận thanh toán / Khách hủy chuyển khoản VietQR',
         note: 'Hệ thống đã hoàn trả tồn kho giữ tạm.',
         userRole: user?.role,
       });
-      setPendingPaymentOrder(null);
-      setIsVietQrOpen(false);
-      showToast(`Đã hủy đơn chờ ${orderToCancel.orderCode} và hoàn trả tồn kho về quầy!`, 'info');
-      refreshBranchProducts(activeBranch.id);
+      clearPendingAndRefresh(`Đã hủy đơn chờ ${orderToCancel.orderCode} và hoàn trả tồn kho về quầy!`);
     } catch (err: unknown) {
       const statusCode = (err as { response?: { status?: number } })?.response?.status;
       const msg = extractPosApiError(
@@ -2210,16 +2336,25 @@ export const PosCheckoutPage: FC = () => {
         'Không thể hủy đơn chờ thanh toán. Vui lòng kiểm tra quyền hoặc thử lại.'
       );
       const lowerMsg = String(msg).toLowerCase();
-      const isStaleOrder =
+      let isStaleOrder =
         lowerMsg.includes('đã bị hủy') ||
         lowerMsg.includes('không tìm thấy') ||
-        statusCode === 404 ||
-        (statusCode === 403 && Boolean(orderToCancel.qrExpiresAtMs && orderToCancel.qrExpiresAtMs <= Date.now()));
+        statusCode === 404;
+      // Khi BE trả 403/400 (VD: đơn đã bị hủy ở màn Hóa đơn hoặc hết hạn), xác minh lại trạng thái thực tế trên server để tránh kẹt tab
+      if (!isStaleOrder && (statusCode === 403 || statusCode === 400)) {
+        try {
+          const serverCheck = await posOrderApi.checkOrderPaymentStatus(orderToCancel.orderCode);
+          const serverStatus = String(serverCheck?.status || '').toLowerCase();
+          isStaleOrder =
+            serverStatus === 'cancelled' ||
+            serverStatus === 'completed' ||
+            Boolean(serverCheck?.isPaid);
+        } catch {
+          isStaleOrder = Boolean(orderToCancel.qrExpiresAtMs && orderToCancel.qrExpiresAtMs <= Date.now());
+        }
+      }
       if (isStaleOrder) {
-        setPendingPaymentOrder(null);
-        setIsVietQrOpen(false);
-        showToast(`Đơn chờ ${orderToCancel.orderCode} đã hết hiệu lực hoặc đã bị hủy trước đó.`, 'info');
-        refreshBranchProducts(activeBranch.id);
+        clearPendingAndRefresh(`Đơn chờ ${orderToCancel.orderCode} đã hết hiệu lực hoặc đã được xử lý trước đó.`);
         return;
       }
       showToast(msg, 'error');
@@ -2429,9 +2564,9 @@ export const PosCheckoutPage: FC = () => {
       }
     }
 
-    /** Mở lại QR đang chờ hoặc hỏi xác nhận hủy mã cũ tạo mã mới khi phương thức, số tiền CK hoặc TK nhận thay đổi. */
+    /** Mở lại QR đang chờ (sau khi xác minh server) hoặc hỏi xác nhận hủy mã cũ tạo mã mới khi tham số QR thay đổi. */
     const openOrConfirmPendingQr = (targetQrAmount: number, targetMethod: 'vietqr' | 'mixed') => {
-      if (!pendingPaymentOrder) {
+      if (!isCurrentPendingOrderActive || !pendingPaymentOrder) {
         void handleStartVietQrPayment(targetQrAmount, targetMethod);
         return;
       }
@@ -2449,8 +2584,10 @@ export const PosCheckoutPage: FC = () => {
         Math.abs((pendingPaymentOrder.finalAmount ?? 0) - finalAmount) > 1 ||
         (Boolean(nextBankId) && existingBankId !== nextBankId);
 
+      // Khi tham số QR không đổi: luôn đi qua handleStartVietQrPayment để xác minh đơn còn PendingPayment trên server
+      // (tránh mở lại đơn đã hủy/hết hạn trong localStorage gây lỗi 400/403 và kẹt tab).
       if (!hasQrParamChanged) {
-        setIsVietQrOpen(true);
+        void handleStartVietQrPayment(targetQrAmount, targetMethod);
         return;
       }
 

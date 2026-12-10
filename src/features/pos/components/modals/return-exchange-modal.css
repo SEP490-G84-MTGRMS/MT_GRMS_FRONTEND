@@ -46,7 +46,8 @@
   font-weight: 600;
 }
 
-.ret-ex-modal .ret-ex-close {
+.ret-ex-modal .ret-ex-close,
+.ret-ex-qr-zoom-card .ret-ex-close {
   width: 30px;
   height: 30px;
   border-radius: 6px;
@@ -61,7 +62,8 @@
   transition: background-color 0.15s ease, color 0.15s ease;
 }
 
-.ret-ex-modal .ret-ex-close:hover:not(:disabled) {
+.ret-ex-modal .ret-ex-close:hover:not(:disabled),
+.ret-ex-qr-zoom-card .ret-ex-close:hover:not(:disabled) {
   background: #f1f5f9;
   color: #0f172a;
 }
@@ -393,7 +395,8 @@
   margin-left: auto;
 }
 
-.ret-ex-modal .ret-ex-btn-cancel {
+.ret-ex-modal .ret-ex-btn-cancel,
+.ret-ex-qr-zoom-card .ret-ex-btn-cancel {
   height: 36px;
   padding: 0 16px;
   border-radius: 6px;
@@ -405,7 +408,8 @@
   cursor: pointer;
 }
 
-.ret-ex-modal .ret-ex-btn-cancel:hover:not(:disabled) {
+.ret-ex-modal .ret-ex-btn-cancel:hover:not(:disabled),
+.ret-ex-qr-zoom-card .ret-ex-btn-cancel:hover:not(:disabled) {
   background: #f8fafc;
   border-color: #94a3b8;
 }
@@ -490,8 +494,19 @@
 .ret-ex-modal .ret-ex-vietqr-bank-row { display: flex; flex-direction: column; gap: 5px; }
 .ret-ex-modal .ret-ex-vietqr-hint { font-size: 12px; color: #64748b; }
 .ret-ex-modal .ret-ex-vietqr-warn { font-size: 12px; font-weight: 600; color: #b91c1c; }
-.ret-ex-modal .ret-ex-vietqr-preview { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
-.ret-ex-modal .ret-ex-vietqr-img { width: 128px; height: 128px; flex-shrink: 0; border-radius: 6px; border: 1px solid #e2e8f0; background: #ffffff; padding: 4px; object-fit: contain; }
-.ret-ex-modal .ret-ex-vietqr-meta { flex: 1; min-width: 200px; display: flex; flex-direction: column; gap: 3px; font-size: 12.5px; color: #334155; line-height: 1.45; }
-.ret-ex-modal .ret-ex-vietqr-amount { color: #0f766e; font-size: 13.5px; }
+.ret-ex-modal .ret-ex-vietqr-preview { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.ret-ex-modal .ret-ex-vietqr-trigger { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 0; border: none; background: transparent; cursor: zoom-in; flex-shrink: 0; }
+.ret-ex-modal .ret-ex-vietqr-img { width: 184px; height: 216px; flex-shrink: 0; border-radius: 8px; border: 1px solid #cbd5e1; background: #ffffff; padding: 6px; object-fit: contain; transition: border-color 0.15s, box-shadow 0.15s; }
+.ret-ex-modal .ret-ex-vietqr-trigger:hover .ret-ex-vietqr-img { border-color: #0f766e; box-shadow: 0 2px 10px rgba(15, 118, 110, 0.14); }
+.ret-ex-modal .ret-ex-vietqr-zoom-hint { font-size: 11px; color: #0f766e; font-weight: 500; }
+.ret-ex-modal .ret-ex-vietqr-meta { flex: 1; min-width: 200px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #334155; line-height: 1.5; }
+.ret-ex-modal .ret-ex-vietqr-amount,
+.ret-ex-qr-zoom-card .ret-ex-vietqr-amount { color: #0f766e; font-size: 14px; }
 .ret-ex-modal .ret-ex-vietqr-note { margin-top: 4px; font-size: 11.5px; color: #64748b; }
+
+/* VietQR zoom lightbox */
+.ret-ex-qr-zoom-overlay { position: fixed; inset: 0; z-index: 1200; background: rgba(15, 23, 42, 0.65); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.ret-ex-qr-zoom-card { width: min(400px, 94vw); background: #ffffff; border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; align-items: center; gap: 12px; box-shadow: 0 20px 50px rgba(15, 23, 42, 0.3); }
+.ret-ex-qr-zoom-head { width: 100%; display: flex; align-items: center; justify-content: space-between; font-size: 14px; color: #0f172a; }
+.ret-ex-qr-zoom-img { width: min(320px, 82vw); height: auto; max-height: 62vh; border-radius: 8px; border: 1px solid #e2e8f0; background: #ffffff; padding: 6px; object-fit: contain; }
+.ret-ex-qr-zoom-meta { text-align: center; font-size: 12.5px; color: #334155; line-height: 1.5; }

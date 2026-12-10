@@ -35,17 +35,6 @@ export const posShiftApi = {
   },
 
   /**
-   * Lấy danh sách tất cả các ca đang mở tại chi nhánh (dành cho Chủ cửa hàng / Quản trị)
-   */
-  async getActiveShifts(branchId: string): Promise<ShiftDetailResponse[]> {
-    const res = await httpClient.get('/pos/shifts/active-list', {
-      params: { branchId },
-    });
-    const payload = res.data?.data ?? res.data;
-    return Array.isArray(payload) ? payload : [];
-  },
-
-  /**
    * Lấy chi tiết ca theo ID
    */
   async getShiftById(id: string): Promise<ShiftDetailResponse> {

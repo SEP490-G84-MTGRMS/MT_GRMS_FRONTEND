@@ -3,7 +3,6 @@ import { X } from 'lucide-react';
 
 interface AccountModalShellProps {
   title: string;
-  wide?: boolean;
   onClose: () => void;
   children: ReactNode;
 }
@@ -11,7 +10,6 @@ interface AccountModalShellProps {
 /** Khung hộp thoại dùng chung cho trang cấu hình Tài khoản ngân hàng & Két quỹ */
 export const AccountModalShell: FC<AccountModalShellProps> = ({
   title,
-  wide,
   onClose,
   children,
 }) => (
@@ -25,7 +23,6 @@ export const AccountModalShell: FC<AccountModalShellProps> = ({
       className="fa-modal"
       role="dialog"
       aria-modal="true"
-      style={wide ? { width: 'min(880px, 96vw)' } : undefined}
     >
       <header>
         <h2>{title}</h2>
