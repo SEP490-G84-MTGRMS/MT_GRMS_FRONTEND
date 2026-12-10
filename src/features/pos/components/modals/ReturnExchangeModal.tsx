@@ -42,13 +42,35 @@ const RETURN_REASON_OPTIONS = [
   { value: 'OTHER', label: 'Lý do khác (bắt buộc nhập ghi chú chi tiết bên dưới)' },
 ];
 
+const TECHNICAL_UUID_PATTERN = /^[0-9a-f]{32}$|^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /** Tạo khóa định danh ổn định cho từng dòng hàng trên hóa đơn gốc (phân biệt hàng mua và hàng tặng). */
 const getInvoiceLineKey = (item: InvoiceItemDTO, idx: number): string =>
   item.itemId || `${item.productId}_${item.isGift ? 'gift' : 'paid'}_${idx}`;
 
+/** Làm tròn số lượng tối đa 3 chữ số thập phân (chuẩn kho) và kẹp trong khoảng [0, maxQty]. */
+const roundQty3 = (val: number): number => Math.round(val * 1000) / 1000;
+const clampReturnQty = (val: number, maxQty: number): number => {
+  if (!Number.isFinite(val)) return 0;
+  return roundQty3(Math.max(0, Math.min(roundQty3(maxQty), val)));
+};
+
 /** Định dạng hạn sử dụng lô hàng từ ISO YYYY-MM-DD sang dd/MM/yyyy. */
 const formatLotExpiryDate = (rawIso?: string): string =>
   rawIso ? rawIso.slice(0, 10).split('-').reverse().join('/') || 'Không có' : 'Không có';
+
+/** Chuẩn hóa nhãn hiển thị lô hàng: ẩn chuỗi UUID kỹ thuật ở sản phẩm không quản lý lô/HSD. */
+const formatReturnLotLabel = (batchCode?: string | null, branchStockId?: string | null, rawExpiry?: string): string => {
+  const trimmedCode = (batchCode || '').trim();
+  if (trimmedCode) {
+    return !TECHNICAL_UUID_PATTERN.test(trimmedCode) || Boolean(rawExpiry) ? trimmedCode : 'Không quản lý lô';
+  }
+  const trimmedId = (branchStockId || '').trim();
+  if (trimmedId && !TECHNICAL_UUID_PATTERN.test(trimmedId)) {
+    return trimmedId;
+  }
+  return 'Không quản lý lô';
+};
 
 /** Lấy danh sách đơn vị tính hợp lệ của sản phẩm đổi mới (không bịa ĐVT giả). */
 const getEffectiveUnitPrices = (product: Product) => {
@@ -85,6 +107,7 @@ export const ReturnExchangeModal: FC<ReturnExchangeModalProps> = ({
   const [note, setNote] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isQrZoomed, setIsQrZoomed] = useState(false);
 
   // Reset form & idempotency key khi mở modal với hóa đơn khác
   useEffect(() => {
@@ -102,6 +125,7 @@ export const ReturnExchangeModal: FC<ReturnExchangeModalProps> = ({
     setNote('');
     setFormError(null);
     setIsSubmitting(false);
+    setIsQrZoomed(false);
   }, [isOpen, invoice]);
 
   // Nạp hạn sử dụng các lô đã bán thuộc hóa đơn gốc để chặn Restock lô hết hạn
@@ -167,7 +191,8 @@ export const ReturnExchangeModal: FC<ReturnExchangeModalProps> = ({
 
   if (!isOpen || !invoice) return null;
 
-  // Bù trừ đổi/trả: hàng quà tặng hoàn 0đ; netAmount = tổng hàng mới - tổng hàng trả (> 0 thu thêm, < 0 hoàn tiền/trừ nợ). Đơn có ghi nợ ưu tiên cấn trừ nợ thay vì kiểm tra két tiền mặt.
+  // Bù trừ đổi/trả: hàng quà tặng hoàn 0đ; netAmount = tổng hàng mới - tổng hàng trả (> 0 thu thêm, < 0 hoàn tiền/trừ nợ).
+  // Với đơn có ghi nợ (CREDIT/DEBT/MIXED): trừ tối đa phần nợ gốc của đơn trước, phần dư vượt nợ hoàn bằng tiền mặt từ két.
   const totalReturnAmount = indexedReturnItems.reduce((sum, { item, lineKey }) => {
     const qty = returnQtys[lineKey] || 0;
     const refundableUnit = item.isGift ? 0 : (item.actualPrice ?? item.unitPrice);
@@ -180,9 +205,18 @@ export const ReturnExchangeModal: FC<ReturnExchangeModalProps> = ({
     invoice.paymentMethod === 'CREDIT' ||
     invoice.paymentMethod === 'DEBT' ||
     (invoice.debtAmount || 0) > 0;
+  const orderDebtCap =
+    (invoice.debtAmount || 0) > 0
+      ? Math.max(0, invoice.debtAmount || 0)
+      : isCreditReturn && !(invoice.finalPaidAmount > 0)
+        ? refundAmount
+        : 0;
+  const plannedDebtOffset = isCreditReturn ? Math.min(refundAmount, orderDebtCap) : 0;
+  const cashRefundOverflow = Math.max(0, refundAmount - plannedDebtOffset);
   const isSafeFundSource = (cashFundSource ?? (isStoreOwner ? 'SAFE' : 'SHIFT')) === 'SAFE';
   const fundBalanceLabel = isSafeFundSource ? 'Số dư két sắt:' : 'Số dư két ca:';
-  const isDrawerCashInsufficient = netAmount < 0 && !isCreditReturn && currentDrawerCash !== undefined && refundAmount > currentDrawerCash;
+  const isDrawerCashInsufficient =
+    cashRefundOverflow > 0 && currentDrawerCash !== undefined && cashRefundOverflow > currentDrawerCash;
   const isVietQrExtraSelected = netAmount > 0 && settlementMethod === 'VIETQR';
   const effectiveSelectedBank =
     bankAccounts.find((b) => b.id === selectedBankAccountId) ?? bankAccounts[0] ?? null;
@@ -199,6 +233,7 @@ export const ReturnExchangeModal: FC<ReturnExchangeModalProps> = ({
         description: exchangeQrTransferContent,
       })
       : null;
+  const showQrZoom = isQrZoomed && isVietQrExtraSelected && Boolean(exchangeQrUrl && effectiveSelectedBank);
   const hasAnySelection = Object.values(returnQtys).some((q) => q > 0) || newItems.length > 0;
   const isConfirmDisabled = isSubmitting || !hasAnySelection || isDrawerCashInsufficient || isBankMissingForVietQr;
   const showReturnFilterBar = indexedReturnItems.length > 3 || Boolean(returnSearchQuery) || selectedReturnCount > 0;
@@ -206,10 +241,10 @@ export const ReturnExchangeModal: FC<ReturnExchangeModalProps> = ({
   /** Đóng modal an toàn (chặn đóng khi đang gửi yêu cầu Đổi/Trả lên server). */
   const handleSafeClose = () => { if (!isSubmitting) onClose(); };
 
-  /** Cập nhật số lượng trả cho dòng hàng đơn lô hoặc không phân bổ lô. */
+  /** Cập nhật số lượng trả cho dòng hàng đơn lô hoặc không phân bổ lô (hỗ trợ số thập phân chuẩn 3 chữ số). */
   const handleReturnQtyChange = (lineKey: string, maxQty: number, val: number, item: InvoiceItemDTO) => {
     setFormError(null);
-    const validQty = Math.max(0, Math.min(maxQty, Math.floor(val || 0)));
+    const validQty = clampReturnQty(val, maxQty);
     setReturnQtys((prev) => ({ ...prev, [lineKey]: validQty }));
 
     const allocations = item.stockAllocations || [];
@@ -220,9 +255,9 @@ export const ReturnExchangeModal: FC<ReturnExchangeModalProps> = ({
       let remaining = validQty;
       const nextLotQtys: Record<string, number> = {};
       for (const a of allocations) {
-        const allocQty = Math.min(remaining, (a.quantityBase - a.returnedBase) / rate);
+        const allocQty = clampReturnQty(remaining, (a.quantityBase - a.returnedBase) / rate);
         nextLotQtys[`${lineKey}:${a.branchStockId}`] = allocQty;
-        remaining -= allocQty;
+        remaining = roundQty3(Math.max(0, remaining - allocQty));
       }
       setReturnLotQtys((prev) => ({ ...prev, ...nextLotQtys }));
     }
@@ -241,9 +276,11 @@ export const ReturnExchangeModal: FC<ReturnExchangeModalProps> = ({
     allocations: InvoiceStockAllocation[]
   ) => {
     setFormError(null);
-    const validQty = Math.max(0, Math.min(maxQty, Number(value) || 0));
+    const validQty = clampReturnQty(value, maxQty);
     const nextLotQtys = { ...returnLotQtys, [`${lineKey}:${branchStockId}`]: validQty };
-    const totalLineQty = allocations.reduce((sum, a) => sum + (nextLotQtys[`${lineKey}:${a.branchStockId}`] || 0), 0);
+    const totalLineQty = roundQty3(
+      allocations.reduce((sum, a) => sum + (nextLotQtys[`${lineKey}:${a.branchStockId}`] || 0), 0)
+    );
 
     setReturnLotQtys(nextLotQtys);
     setReturnQtys((prev) => ({ ...prev, [lineKey]: totalLineQty }));
@@ -408,9 +445,12 @@ export const ReturnExchangeModal: FC<ReturnExchangeModalProps> = ({
   const renderReturnLotCell = (item: InvoiceItemDTO, lineKey: string) => {
     const allocations = item.stockAllocations || [];
     if (allocations.length === 0) {
+      const rawExpiry = item.batchId ? lotExpiryDates[item.batchId] : undefined;
       return (
         <span className="ret-ex-lot-fallback">
-          {item.batchId ? `${item.batchId} · HSD: ${formatLotExpiryDate(lotExpiryDates[item.batchId])}` : '—'}
+          {item.batchId
+            ? `${formatReturnLotLabel(null, item.batchId, rawExpiry)} · HSD: ${formatLotExpiryDate(rawExpiry)}`
+            : '—'}
         </span>
       );
     }
@@ -418,11 +458,12 @@ export const ReturnExchangeModal: FC<ReturnExchangeModalProps> = ({
     const rate = resolveItemConversionRate(allocations, item.quantity, item.conversionRate);
     if (allocations.length === 1) {
       const alloc = allocations[0];
-      const maxQty = (alloc.quantityBase - alloc.returnedBase) / rate;
+      const maxQty = roundQty3((alloc.quantityBase - alloc.returnedBase) / rate);
+      const rawExpiry = lotExpiryDates[alloc.branchStockId];
       return (
         <div className="ret-ex-lot-single">
-          <div className="ret-ex-lot-code">{alloc.batchCode || alloc.branchStockId}</div>
-          <div className="ret-ex-lot-meta">HSD: {formatLotExpiryDate(lotExpiryDates[alloc.branchStockId])} · Còn {maxQty} {item.unitName || 'cái'}</div>
+          <div className="ret-ex-lot-code">{formatReturnLotLabel(alloc.batchCode, alloc.branchStockId, rawExpiry)}</div>
+          <div className="ret-ex-lot-meta">HSD: {formatLotExpiryDate(rawExpiry)} · Còn {maxQty} {item.unitName || 'cái'}</div>
         </div>
       );
     }
@@ -430,21 +471,23 @@ export const ReturnExchangeModal: FC<ReturnExchangeModalProps> = ({
     return (
       <div className="ret-ex-lot-grid">
         {allocations.map((alloc) => {
-          const maxQty = (alloc.quantityBase - alloc.returnedBase) / rate;
+          const maxQty = roundQty3((alloc.quantityBase - alloc.returnedBase) / rate);
           const lotQty = returnLotQtys[`${lineKey}:${alloc.branchStockId}`] || 0;
+          const rawExpiry = lotExpiryDates[alloc.branchStockId];
+          const lotLabel = formatReturnLotLabel(alloc.batchCode, alloc.branchStockId, rawExpiry);
           return (
             <label key={alloc.branchStockId} className="ret-ex-lot-row">
               <span className="ret-ex-lot-row-info">
-                <span className="ret-ex-lot-code">{alloc.batchCode || alloc.branchStockId}</span>
+                <span className="ret-ex-lot-code">{lotLabel}</span>
                 <br />
-                <span className="ret-ex-text-muted">HSD: {formatLotExpiryDate(lotExpiryDates[alloc.branchStockId])} · Còn {maxQty} {item.unitName || 'cái'}</span>
+                <span className="ret-ex-text-muted">HSD: {formatLotExpiryDate(rawExpiry)} · Còn {maxQty} {item.unitName || 'cái'}</span>
               </span>
               <input
                 type="number"
                 min={0}
                 max={maxQty}
                 step="any"
-                aria-label={`Số lượng hoàn lô ${alloc.batchCode || alloc.branchStockId}`}
+                aria-label={`Số lượng hoàn lô ${lotLabel}`}
                 value={lotQty}
                 onChange={(e) => handleReturnLotQtyChange(lineKey, alloc.branchStockId, maxQty, Number(e.target.value), allocations)}
                 className={`ret-ex-qty-input ret-ex-lot-qty-input ${lotQty > 0 ? 'has-val' : ''}`}
@@ -559,9 +602,14 @@ export const ReturnExchangeModal: FC<ReturnExchangeModalProps> = ({
                     const allocations = item.stockAllocations || [];
                     const singleAlloc = allocations.length === 1 ? allocations[0] : null;
                     const rate = resolveItemConversionRate(allocations, item.quantity, item.conversionRate);
-                    const maxQty = singleAlloc
-                      ? Math.min(item.quantity, (singleAlloc.quantityBase - singleAlloc.returnedBase) / rate)
-                      : item.quantity;
+                    const maxQty = roundQty3(
+                      singleAlloc
+                        ? Math.min(item.quantity, (singleAlloc.quantityBase - singleAlloc.returnedBase) / rate)
+                        : item.quantity
+                    );
+                    const singleLotLabel = singleAlloc
+                      ? formatReturnLotLabel(singleAlloc.batchCode, singleAlloc.branchStockId, lotExpiryDates[singleAlloc.branchStockId])
+                      : '';
 
                     return (
                       <tr key={lineKey} className={item.isGift ? 'ret-ex-row-gift' : undefined}>
@@ -577,9 +625,10 @@ export const ReturnExchangeModal: FC<ReturnExchangeModalProps> = ({
                             type="number"
                             min={0}
                             max={maxQty}
+                            step="any"
                             value={currentQty}
                             disabled={allocations.length > 1}
-                            aria-label={singleAlloc ? `Số lượng hoàn lô ${singleAlloc.batchCode || singleAlloc.branchStockId}` : `Số lượng trả ${item.productName}`}
+                            aria-label={singleAlloc ? `Số lượng hoàn lô ${singleLotLabel}` : `Số lượng trả ${item.productName}`}
                             onChange={(e) => handleReturnQtyChange(lineKey, maxQty, parseFloat(e.target.value), item)}
                             className={`ret-ex-qty-input ${currentQty > 0 ? 'has-val' : ''}`}
                           />
@@ -758,11 +807,19 @@ export const ReturnExchangeModal: FC<ReturnExchangeModalProps> = ({
                 {effectiveSelectedBank && (
                   <div className="ret-ex-vietqr-preview">
                     {exchangeQrUrl && (
-                      <img
-                        src={exchangeQrUrl}
-                        alt={`Mã VietQR thu thêm ${Math.round(netAmount).toLocaleString('vi-VN')} đ`}
-                        className="ret-ex-vietqr-img"
-                      />
+                      <button
+                        type="button"
+                        className="ret-ex-vietqr-trigger"
+                        onClick={() => setIsQrZoomed(true)}
+                        title="Bấm để phóng to mã VietQR"
+                      >
+                        <img
+                          src={exchangeQrUrl}
+                          alt={`Mã VietQR thu thêm ${Math.round(netAmount).toLocaleString('vi-VN')} đ`}
+                          className="ret-ex-vietqr-img"
+                        />
+                        <span className="ret-ex-vietqr-zoom-hint">Bấm ảnh để phóng to</span>
+                      </button>
                     )}
                     <div className="ret-ex-vietqr-meta">
                       <div>
@@ -804,7 +861,7 @@ export const ReturnExchangeModal: FC<ReturnExchangeModalProps> = ({
                     ? <><strong>Trừ công nợ khách hàng</strong> · Phần dư vượt nợ (nếu có) hoàn từ {refundSourceLabel || (isSafeFundSource ? 'Két sắt chi nhánh' : 'Két ca hiện tại')}</>
                     : <>Nguồn chi hoàn: <strong>{refundSourceLabel || (isSafeFundSource ? 'Két sắt chi nhánh' : 'Két ca hiện tại')}</strong></>}
                 </span>
-                {!isCreditReturn && currentDrawerCash !== undefined && (
+                {cashRefundOverflow > 0 && currentDrawerCash !== undefined && (
                   <span className={`ret-ex-drawer-balance ${isDrawerCashInsufficient ? 'is-insufficient' : ''}`}>
                     {fundBalanceLabel} <strong>{currentDrawerCash.toLocaleString('vi-VN')} đ</strong>
                   </span>
@@ -823,12 +880,12 @@ export const ReturnExchangeModal: FC<ReturnExchangeModalProps> = ({
                   {isSafeFundSource ? (
                     <>
                       Két sắt chi nhánh hiện có <strong>{currentDrawerCash?.toLocaleString('vi-VN')} đ</strong>, không đủ để hoàn{' '}
-                      <strong>{refundAmount.toLocaleString('vi-VN')} đ</strong>. Vui lòng nạp thêm tiền vào két sắt trên Sổ quỹ trước khi hoàn tiền.
+                      <strong>{cashRefundOverflow.toLocaleString('vi-VN')} đ</strong>. Vui lòng nạp thêm tiền vào két sắt trên Sổ quỹ trước khi hoàn tiền.
                     </>
                   ) : (
                     <>
                       Két ca hiện có <strong>{currentDrawerCash?.toLocaleString('vi-VN')} đ</strong>, không đủ để hoàn{' '}
-                      <strong>{refundAmount.toLocaleString('vi-VN')} đ</strong>. Vui lòng nạp thêm tiền vào két ca trước khi hoàn tiền.
+                      <strong>{cashRefundOverflow.toLocaleString('vi-VN')} đ</strong>. Vui lòng nạp thêm tiền vào két ca trước khi hoàn tiền.
                     </>
                   )}
                 </div>
@@ -842,7 +899,18 @@ export const ReturnExchangeModal: FC<ReturnExchangeModalProps> = ({
             {netAmount > 0 ? (
               <><span>Khách trả thêm:</span><strong className="is-collect">+{netAmount.toLocaleString('vi-VN')} đ</strong></>
             ) : netAmount < 0 ? (
-              <><span>{isCreditReturn ? 'Giảm công nợ:' : 'Hoàn lại khách:'}</span><strong className="is-refund">{Math.abs(netAmount).toLocaleString('vi-VN')} đ</strong></>
+              plannedDebtOffset > 0 && cashRefundOverflow > 0 ? (
+                <>
+                  <span>Giảm công nợ:</span>
+                  <strong className="is-refund">{plannedDebtOffset.toLocaleString('vi-VN')} đ</strong>
+                  <span>· Hoàn tiền mặt:</span>
+                  <strong className="is-refund">{cashRefundOverflow.toLocaleString('vi-VN')} đ</strong>
+                </>
+              ) : plannedDebtOffset > 0 ? (
+                <><span>Giảm công nợ:</span><strong className="is-refund">{plannedDebtOffset.toLocaleString('vi-VN')} đ</strong></>
+              ) : (
+                <><span>Hoàn lại khách:</span><strong className="is-refund">{cashRefundOverflow.toLocaleString('vi-VN')} đ</strong></>
+              )
             ) : (
               <><span>Chênh lệch:</span><strong>0 đ</strong></>
             )}
@@ -870,6 +938,44 @@ export const ReturnExchangeModal: FC<ReturnExchangeModalProps> = ({
           </div>
         </div>
       </div>
+
+      {showQrZoom && exchangeQrUrl && effectiveSelectedBank && (
+        <div
+          className="ret-ex-qr-zoom-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Phóng to mã VietQR thu thêm đổi trả"
+          onClick={(e) => e.target === e.currentTarget && setIsQrZoomed(false)}
+        >
+          <div className="ret-ex-qr-zoom-card">
+            <div className="ret-ex-qr-zoom-head">
+              <strong>Quét mã VietQR thanh toán chênh lệch</strong>
+              <button type="button" className="ret-ex-close" onClick={() => setIsQrZoomed(false)} aria-label="Đóng phóng to QR">
+                <X size={18} />
+              </button>
+            </div>
+            <img
+              src={exchangeQrUrl}
+              alt={`Phóng to mã VietQR thu thêm ${Math.round(netAmount).toLocaleString('vi-VN')} đ`}
+              className="ret-ex-qr-zoom-img"
+            />
+            <div className="ret-ex-qr-zoom-meta">
+              <div>
+                <strong>{resolveBankDisplayName(effectiveSelectedBank.bankCode, effectiveSelectedBank.bankName)}</strong> ·{' '}
+                <strong>{effectiveSelectedBank.accountNumber}</strong>
+                {effectiveSelectedBank.accountHolderName ? ` (${effectiveSelectedBank.accountHolderName})` : ''}
+              </div>
+              <div>
+                Số tiền: <strong className="ret-ex-vietqr-amount">{Math.round(netAmount).toLocaleString('vi-VN')} đ</strong> ·
+                Nội dung: <strong>{exchangeQrTransferContent}</strong>
+              </div>
+            </div>
+            <button type="button" className="ret-ex-btn-cancel" onClick={() => setIsQrZoomed(false)}>
+              Đóng phóng to
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

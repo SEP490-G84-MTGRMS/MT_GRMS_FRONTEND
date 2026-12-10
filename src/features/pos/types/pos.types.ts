@@ -220,29 +220,10 @@ export class ReceiptDataDTO {
   }
 }
 
-// ============================================================================
-// Shift Management DTOs (dùng chung với DenominationCounter)
-// ============================================================================
-
-/**
- * Currency Denomination Tally Item DTO (Kiểm đếm tiền mặt theo mệnh giá)
- * C# Equivalent: CashDenominationDto / DenominationItemDto
- */
-export class DenominationItemDTO {
-  value: number = 0;
-  label: string = '';
-  count: number = 0;
-
-  constructor(init?: Partial<DenominationItemDTO>) {
-    Object.assign(this, init);
-  }
-}
-
 export type Product = ProductDTO;
 export type CartItem = CartItemDTO;
 export type Customer = CustomerDTO;
 export type OrderTab = OrderTabDTO;
 export type ReceiptData = ReceiptDataDTO;
-export type DenominationItem = DenominationItemDTO;
 export type PaymentMethod = 'cash' | 'vietqr' | 'debt' | 'mixed';
 

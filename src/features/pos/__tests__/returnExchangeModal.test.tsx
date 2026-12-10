@@ -500,4 +500,128 @@ describe('ReturnExchangeModal new item barcode scan & search', () => {
     const confirmBtn = screen.getByRole('button', { name: /Xác Nhận Đổi \/ Trả Hàng/ }) as HTMLButtonElement;
     expect(confirmBtn.disabled).toBe(true);
   });
+
+  it('BUG-SC20-001 & BUG-SC20-003: allows decimal return quantities (0.5 / 1.5) and hides technical UUID lot code', async () => {
+    const apiSpy = vi
+      .spyOn(posOrderApi, 'returnExchangeOrder')
+      .mockResolvedValue({ orderCode: 'DT2612100002' });
+    const rawUuid = '01a25f2c4dc47424bba64a193f24a300';
+    const weightedInvoice = new InvoiceDTO({
+      ...invoice,
+      items: [
+        {
+          itemId: 'detail-bread',
+          productId: 'prod-bread',
+          productName: 'Bánh mì bơ sữa nướng (Ổ)',
+          sku: 'SX-007',
+          unitName: 'Ổ',
+          quantity: 1.5,
+          unitPrice: 22000,
+          actualPrice: 22000,
+          discountAmount: 0,
+          totalAmount: 33000,
+          stockAllocations: [
+            {
+              branchStockId: 'stock-bread-1',
+              batchCode: rawUuid,
+              quantityBase: 1.5,
+              returnedBase: 1,
+            },
+          ],
+        },
+      ],
+    });
+
+    render(
+      <ReturnExchangeModal
+        isOpen
+        invoice={weightedInvoice}
+        availableProducts={availableProducts}
+        currentDrawerCash={500000}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+      />
+    );
+
+    // Ẩn chuỗi UUID kỹ thuật 32 ký tự ở cột Lô hàng
+    expect(screen.queryByText(rawUuid)).toBeNull();
+    expect(screen.getByText('Không quản lý lô')).toBeTruthy();
+
+    // Cho phép nhập 0.5 (không bị Math.floor cắt về 0)
+    const qtyInput = screen.getByRole('spinbutton') as HTMLInputElement;
+    expect(qtyInput.getAttribute('step')).toBe('any');
+    fireEvent.change(qtyInput, { target: { value: '0.5' } });
+    expect(qtyInput.value).toBe('0.5');
+
+    fireEvent.click(screen.getByRole('button', { name: /Xác Nhận Đổi \/ Trả Hàng/ }));
+    await waitFor(() =>
+      expect(apiSpy).toHaveBeenCalledWith(
+        'order-1',
+        expect.objectContaining({
+          returnedItems: [expect.objectContaining({ quantity: 0.5, batchId: 'stock-bread-1' })],
+        }),
+        expect.any(String)
+      )
+    );
+  });
+
+  it('BUG-SC20-002: splits MIXED return into debt offset + cash overflow and blocks submit when drawer lacks overflow cash', () => {
+    const mixedInvoice = new InvoiceDTO({
+      ...invoice,
+      paymentMethod: 'MIXED',
+      debtAmount: 30000,
+      finalPaidAmount: 13000,
+      items: [
+        {
+          itemId: 'detail-mixed',
+          productId: 'prod-mixed',
+          productName: 'Gạo ST25',
+          sku: 'G01',
+          unitName: 'Túi',
+          quantity: 2,
+          unitPrice: 21500,
+          actualPrice: 16000,
+          discountAmount: 0,
+          totalAmount: 32000,
+        },
+      ],
+    });
+
+    const { rerender } = render(
+      <ReturnExchangeModal
+        isOpen
+        invoice={mixedInvoice}
+        availableProducts={availableProducts}
+        isStoreOwner
+        cashFundSource="SAFE"
+        currentDrawerCash={1000}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+      />
+    );
+
+    fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '2' } });
+    // Trả 32.000 đ trên đơn nợ 30.000 đ => Giảm công nợ 30.000 đ + Hoàn tiền mặt 2.000 đ
+    expect(screen.getByText('Giảm công nợ:')).toBeTruthy();
+    expect(screen.getByText('30.000 đ')).toBeTruthy();
+    expect(screen.getByText('· Hoàn tiền mặt:')).toBeTruthy();
+    expect(screen.getAllByText('2.000 đ').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText(/Két sắt chi nhánh hiện có/)).toBeTruthy();
+    expect((screen.getByRole('button', { name: /Xác Nhận Đổi \/ Trả Hàng/ }) as HTMLButtonElement).disabled).toBe(true);
+
+    // Khi két đủ 2.000 đ => mở khóa nút xác nhận
+    rerender(
+      <ReturnExchangeModal
+        isOpen
+        invoice={mixedInvoice}
+        availableProducts={availableProducts}
+        isStoreOwner
+        cashFundSource="SAFE"
+        currentDrawerCash={5000}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+      />
+    );
+    expect((screen.getByRole('button', { name: /Xác Nhận Đổi \/ Trả Hàng/ }) as HTMLButtonElement).disabled).toBe(false);
+  });
 });
