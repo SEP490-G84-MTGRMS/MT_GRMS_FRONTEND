@@ -139,7 +139,7 @@ export interface PayslipResponse {
 
 // ─── Frontend ViewModels ───
 
-/** Dữ liệu hiển thị bảng lương, chi tiết phiếu lương, mẫu in và xuất Excel */
+/** Dữ liệu hiển thị bảng lương, chi tiết phiếu lương và mẫu in */
 export interface PayslipDetailedRecord {
   id: string;
   payslipCode?: string;

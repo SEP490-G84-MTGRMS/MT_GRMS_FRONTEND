@@ -560,7 +560,7 @@ export const ShiftConfigPage: React.FC = () => {
         )}
       </div>
 
-      {/* Modal Tạo mới / Chỉnh sửa ca làm việc (dùng chung với WorkSchedulePage) */}
+      {/* Modal Tạo mới / Chỉnh sửa ca làm việc */}
       <ShiftConfigModal
         isOpen={showFormModal}
         onClose={handleCloseFormModal}

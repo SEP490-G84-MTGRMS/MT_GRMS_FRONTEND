@@ -1,12 +1,11 @@
 /**
  * Sub-modal xác nhận Duyệt hoặc Từ chối phiếu yêu cầu ca làm việc,
- * dùng chung giữa `ApprovalRequestsPage` và `ApprovalRequestsModal` để tránh trùng lặp UI & validate.
+ * được dùng bên trong `ApprovalRequestsModal`.
  */
 import React from 'react';
-import { X, CheckCircle2, XCircle, Loader2, Check, AlertCircle } from 'lucide-react';
+import { X, Loader2, Check, AlertCircle } from 'lucide-react';
 import {
   ScheduleRequestType,
-  ScheduleRequestTypeLabels,
   type ScheduleApprovalRequestDto,
 } from '../../../types/scheduleApprovalTypes';
 import '../../../css/components/ReviewActionConfirmModal.css';
@@ -19,17 +18,15 @@ export interface ReviewActionConfirmModalProps {
   approvedMinutes: number;
   submitting: boolean;
   reviewError?: string | null;
-  showSummaryDetails?: boolean;
   onChangeReviewNote: (value: string) => void;
   onChangeApprovedMinutes: (value: number) => void;
-  onOpenLightbox?: (images: string[], index: number) => void;
   onClose: () => void;
   onSubmit: (e: React.FormEvent) => void;
 }
 
 /**
- * Modal xác nhận Duyệt hoặc Từ chối phiếu yêu cầu ca làm việc, hỗ trợ nhập ghi chú phản hồi,
- * số phút OT phê duyệt (với đơn OT) và tùy chọn nghỉ hưởng lương (với đơn nghỉ phép).
+ * Modal xác nhận Duyệt hoặc Từ chối phiếu yêu cầu ca làm việc, hỗ trợ nhập ghi chú phản hồi
+ * và số phút OT phê duyệt (với đơn OT).
  */
 export const ReviewActionConfirmModal: React.FC<ReviewActionConfirmModalProps> = ({
   isOpen,
@@ -39,10 +36,8 @@ export const ReviewActionConfirmModal: React.FC<ReviewActionConfirmModalProps> =
   approvedMinutes,
   submitting,
   reviewError,
-  showSummaryDetails = false,
   onChangeReviewNote,
   onChangeApprovedMinutes,
-  onOpenLightbox,
   onClose,
   onSubmit,
 }) => {
@@ -50,26 +45,14 @@ export const ReviewActionConfirmModal: React.FC<ReviewActionConfirmModalProps> =
 
   return (
     <div className="emp-modal-overlay racm-overlay">
-      <div
-        className={`emp-modal-box racm-modal-box${showSummaryDetails ? ' racm-modal-box--wide' : ''}`}
-      >
+      <div className="emp-modal-box racm-modal-box">
         {/* Header */}
-        <div
-          className={`emp-modal-header racm-header${
-            showSummaryDetails
-              ? isApproveAction
-                ? ' racm-header--approve'
-                : ' racm-header--reject'
-              : ''
-          }`}
-        >
+        <div className="emp-modal-header racm-header">
           <h4
             className={`racm-title ${
               isApproveAction ? 'racm-title--approve' : 'racm-title--reject'
-            }${showSummaryDetails ? ' racm-title--lg' : ''}`}
+            }`}
           >
-            {showSummaryDetails &&
-              (isApproveAction ? <CheckCircle2 size={18} /> : <XCircle size={18} />)}
             <span>
               {isApproveAction ? 'Xác nhận phê duyệt yêu cầu' : 'Từ chối yêu cầu'}
             </span>
@@ -92,46 +75,9 @@ export const ReviewActionConfirmModal: React.FC<ReviewActionConfirmModalProps> =
               </div>
             )}
 
-            {showSummaryDetails ? (
-              <div className="racm-summary-card">
-                <div>
-                  <strong>Nhân viên:</strong> {request.employeeName} ({request.employeeCode})
-                </div>
-                <div>
-                  <strong>Loại đơn:</strong> {ScheduleRequestTypeLabels[request.requestType]}
-                </div>
-                <div>
-                  <strong>Ngày làm việc:</strong>{' '}
-                  {new Date(request.workDate).toLocaleDateString('vi-VN')} ({request.shiftName})
-                </div>
-                <div>
-                  <strong>Lý do gửi:</strong> {request.reason}
-                </div>
-                {request.evidenceImageUrls && request.evidenceImageUrls.length > 0 && (
-                  <div className="racm-evidence-section">
-                    <strong>Ảnh minh chứng:</strong>
-                    <div className="racm-evidence-grid">
-                      {request.evidenceImageUrls.map((url, idx) => (
-                        <img
-                          key={url}
-                          src={url}
-                          alt={`Minh chứng ${idx + 1}`}
-                          className={`racm-evidence-thumb${
-                            onOpenLightbox ? ' racm-evidence-thumb--clickable' : ''
-                          }`}
-                          onClick={() => onOpenLightbox?.(request.evidenceImageUrls!, idx)}
-                          title="Bấm để xem phóng to"
-                        />
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div className="racm-employee-brief">
-                Nhân viên: <b>{request.employeeName}</b> ({request.employeeCode})
-              </div>
-            )}
+            <div className="racm-employee-brief">
+              Nhân viên: <b>{request.employeeName}</b> ({request.employeeCode})
+            </div>
 
             {/* Số phút OT phê duyệt */}
             {isApproveAction && request.requestType === ScheduleRequestType.Overtime && (
@@ -148,11 +94,6 @@ export const ReviewActionConfirmModal: React.FC<ReviewActionConfirmModalProps> =
                   value={approvedMinutes}
                   onChange={(e) => onChangeApprovedMinutes(parseInt(e.target.value, 10) || 0)}
                 />
-                {showSummaryDetails && (
-                  <span className="racm-ot-hint">
-                    Yêu cầu ban đầu: {request.requestedOvertimeMinutes || 0} phút
-                  </span>
-                )}
               </div>
             )}
 
@@ -164,7 +105,7 @@ export const ReviewActionConfirmModal: React.FC<ReviewActionConfirmModalProps> =
               </label>
               <textarea
                 className="emp-form-input racm-note-textarea"
-                rows={showSummaryDetails ? 3 : 2}
+                rows={2}
                 maxLength={500}
                 value={reviewNote}
                 onChange={(e) => onChangeReviewNote(e.target.value)}

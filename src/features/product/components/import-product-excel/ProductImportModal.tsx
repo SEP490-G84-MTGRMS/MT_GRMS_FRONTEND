@@ -30,13 +30,36 @@ const DEFAULT_OPTIONS: InitialImportOptions = {
   replaceDuplicateName: false,
   replaceDuplicateBarcode: false,
   updateDescription: false,
+  updateSellingPrice: false,
 };
 
 const ACTION_META = {
   CREATE: { label: 'Tạo mới', cls: 'pim-badge--create' },
   UPDATE: { label: 'Ghi đè', cls: 'pim-badge--update' },
   ERROR: { label: 'Lỗi', cls: 'pim-badge--error' },
+  UNIT: { label: 'ĐVT quy đổi', cls: 'pim-badge--unit' },
+  ADD_BATCH: { label: 'Bổ sung lô', cls: 'pim-badge--batch' },
+  MERGE_BATCH: { label: 'Gộp lô', cls: 'pim-badge--batch' },
 } as const;
+
+function resolveImportRowBadge(action: 'CREATE' | 'UPDATE' | 'ERROR', message: string) {
+  if (action === 'ERROR') {
+    return ACTION_META.ERROR;
+  }
+  if (action === 'CREATE') {
+    return ACTION_META.CREATE;
+  }
+  if (message.startsWith('ĐVT quy đổi:')) {
+    return ACTION_META.UNIT;
+  }
+  if (message.startsWith('Bổ sung lô HSD') || message.startsWith('Đã bổ sung lô HSD')) {
+    return ACTION_META.ADD_BATCH;
+  }
+  if (message.startsWith('Gộp vào lô HSD') || message.startsWith('Đã gộp vào lô HSD')) {
+    return ACTION_META.MERGE_BATCH;
+  }
+  return ACTION_META.UPDATE;
+}
 
 function formatActiveBranchLabel(branch: ActiveBranchInfo): string {
   if (branch.id === 'ALL') {
@@ -245,6 +268,32 @@ export const ProductImportModal: FC<ProductImportModalProps> = ({
           <span>Có</span>
         </label>
       </div>
+
+      <div className="pim-option-group">
+        <div className="pim-option-heading">
+          <span>Cập nhật giá bán?</span>
+        </div>
+        <label className="pim-radio-label">
+          <input
+            type="radio"
+            name="updateSellingPrice"
+            className="pim-radio-input"
+            checked={!options.updateSellingPrice}
+            onChange={() => setOptions((prev) => ({ ...prev, updateSellingPrice: false }))}
+          />
+          <span>Không</span>
+        </label>
+        <label className="pim-radio-label">
+          <input
+            type="radio"
+            name="updateSellingPrice"
+            className="pim-radio-input"
+            checked={options.updateSellingPrice}
+            onChange={() => setOptions((prev) => ({ ...prev, updateSellingPrice: true }))}
+          />
+          <span>Có</span>
+        </label>
+      </div>
     </div>
   );
 
@@ -288,15 +337,15 @@ export const ProductImportModal: FC<ProductImportModalProps> = ({
             </tr>
           </thead>
           <tbody>
-            {result.rows.map((row) => {
-              const meta = ACTION_META[row.action];
+            {result.rows.map((row, index) => {
+              const meta = resolveImportRowBadge(row.action, row.message || '');
               const isErrorRow = row.action === 'ERROR';
               return (
                 <tr
-                  key={`${row.rowNumber}-${row.productCode}`}
+                  key={`${row.rowNumber}-${row.productCode}-${index}`}
                   className={isErrorRow ? 'pim-row-error' : undefined}
                 >
-                  <td>{row.rowNumber}</td>
+                  <td title={`Dòng ${row.rowNumber} trong file Excel`}>{index + 1}</td>
                   <td className="pim-code-cell">{row.productCode}</td>
                   <td className="pim-name-cell">{row.productName}</td>
                   <td className="pim-num">
@@ -310,6 +359,12 @@ export const ProductImportModal: FC<ProductImportModalProps> = ({
                       <>
                         <strong>{row.initialStock.toLocaleString('vi-VN')}</strong> {row.baseUnit}
                       </>
+                    ) : row.action === 'CREATE' ? (
+                      <>
+                        0 {row.baseUnit}
+                      </>
+                    ) : row.action === 'UPDATE' ? (
+                      <span title="Ghi đè sản phẩm luôn giữ nguyên tồn kho hiện tại">Giữ nguyên</span>
                     ) : (
                       '—'
                     )}

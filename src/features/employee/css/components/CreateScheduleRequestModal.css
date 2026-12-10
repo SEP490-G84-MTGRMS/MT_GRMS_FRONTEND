@@ -163,11 +163,12 @@
 /* Lưới chọn loại phiếu yêu cầu */
 .csr-type-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 
 .csr-type-option {
+  min-width: 0;
   padding: 10px 12px;
   border-radius: 8px;
   border: 1px solid #CBD5E1;
@@ -175,9 +176,13 @@
   cursor: pointer;
   opacity: 1;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 10px;
   transition: border-color 0.15s ease;
+}
+
+.csr-type-option:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
 }
 
 .csr-type-option--selected {
@@ -187,7 +192,7 @@
 
 .csr-type-option--disabled {
   background: #F8FAFC;
-  opacity: 0.55;
+  opacity: 0.6;
   cursor: not-allowed;
 }
 
@@ -197,6 +202,7 @@
 
 .csr-type-option-body {
   min-width: 0;
+  flex: 1;
 }
 
 .csr-type-option-title {
@@ -211,12 +217,12 @@
 }
 
 .csr-type-option-desc {
-  font-size: 11px;
+  font-size: 11.5px;
+  line-height: 1.35;
   color: #64748B;
-  margin-top: 1px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  margin-top: 2px;
+  white-space: normal;
+  word-break: break-word;
 }
 
 .csr-type-option-desc--selected {
@@ -236,48 +242,6 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-}
-
-.csr-sub-label {
-  font-size: 12px;
-  font-weight: 600;
-  color: #334155;
-  display: block;
-  margin-bottom: 4px;
-}
-
-.emp-form-select.csr-panel-select {
-  width: 100%;
-  height: 38px;
-  font-size: 13px;
-  background: #FFFFFF;
-}
-
-.csr-checkbox-label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  color: #334155;
-  cursor: pointer;
-  user-select: none;
-}
-
-.csr-checkbox-input {
-  width: 16px;
-  height: 16px;
-  accent-color: #0F766E;
-  cursor: pointer;
-}
-
-.csr-swap-guide {
-  padding: 10px 12px;
-  background: #F0FDFA;
-  border-radius: 8px;
-  border: 1px solid #CCFBF1;
-  font-size: 12.5px;
-  color: #115E59;
-  line-height: 1.5;
 }
 
 .csr-panel-row-header {
@@ -307,27 +271,6 @@
   height: 38px;
   font-size: 13px;
   background: #FFFFFF;
-}
-
-.csr-info-note {
-  padding: 8px 10px;
-  border-radius: 6px;
-  font-size: 12px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.csr-info-note--emerald {
-  background: #ECFDF5;
-  border: 1px solid #A7F3D0;
-  color: #065F46;
-}
-
-.csr-info-note--blue {
-  background: #EFF6FF;
-  border: 1px solid #BFDBFE;
-  color: #1E40AF;
 }
 
 /* Trường nhập số phút tăng ca (OT) */

@@ -2960,6 +2960,9 @@ export const PosCheckoutPage: FC = () => {
       } else if (cashierEligibility?.reasonCode === 'SHIFT_EXPIRED_NEED_OT') {
         shiftBlockedReason = 'Ca đã hết giờ';
         shiftBlockedBannerTitle = 'Ca làm việc đã hết giờ';
+      } else if (cashierEligibility?.reasonCode === 'SHIFT_EXPIRED_OT_PENDING') {
+        shiftBlockedReason = 'Chờ duyệt OT';
+        shiftBlockedBannerTitle = 'Đơn OT đang chờ Chủ duyệt';
       } else {
         shiftBlockedReason = 'Ngoài ca trực';
         shiftBlockedBannerTitle = 'Không trong ca làm việc';
@@ -3101,8 +3104,23 @@ export const PosCheckoutPage: FC = () => {
                 )}
               </>
             )}
+            {cashierEligibility.reasonCode === 'SHIFT_EXPIRED_OT_PENDING' && (
+              <>
+                <span className="pos-shift-banner-lock-badge">Chờ duyệt OT</span>
+                {currentShift && canCloseShift && (
+                  <button
+                    type="button"
+                    className="pos-btn-primary pos-shift-banner-action"
+                    onClick={() => setIsCloseShiftModalOpen(true)}
+                  >
+                    Đóng ca
+                  </button>
+                )}
+              </>
+            )}
             {cashierEligibility.reasonCode !== 'NOT_CHECKED_IN' &&
-              cashierEligibility.reasonCode !== 'SHIFT_EXPIRED_NEED_OT' && (
+              cashierEligibility.reasonCode !== 'SHIFT_EXPIRED_NEED_OT' &&
+              cashierEligibility.reasonCode !== 'SHIFT_EXPIRED_OT_PENDING' && (
                 <span className="pos-shift-banner-lock-badge">Khóa bán hàng</span>
               )}
           </div>

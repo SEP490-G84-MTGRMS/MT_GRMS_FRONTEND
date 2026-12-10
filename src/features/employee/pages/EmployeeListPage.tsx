@@ -6,7 +6,6 @@ import {
   Search,
   Plus,
   MoreHorizontal,
-  Download,
   Clock,
   User,
   Trash2,
@@ -14,7 +13,6 @@ import {
 import type { Employee, Branch, EmployeeStatus } from '../types';
 import { employeeApi } from '../api/employeeApi';
 import { matchesAnyVietnameseSearch } from '../lib/vietnamTime';
-import { exportEmployeesToExcel } from '../lib/employeeExcelExporter';
 import { useActiveBranchStore } from '../../../stores/useActiveBranchStore';
 import {
   EmployeeFormModal,
@@ -37,7 +35,7 @@ export interface EmployeeNotificationState {
   message: string | React.ReactNode;
   itemCode?: string;
 }
-/** Component trang Danh sách nhân viên, quản lý tìm kiếm, lọc, thêm/sửa/xóa và xuất Excel. */
+/** Component trang Danh sách nhân viên, quản lý tìm kiếm, lọc và thêm/sửa/xóa nhân viên. */
 export const EmployeeListPage: React.FC = () => {
   const navigate = useNavigate();
 
@@ -151,28 +149,6 @@ export const EmployeeListPage: React.FC = () => {
     }
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [showActionDropdown]);
-
-  // Selection
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
-
-  /** Chọn hoặc bỏ chọn toàn bộ nhân viên đang hiển thị trên trang hiện tại */
-  const handleSelectAll = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.checked) {
-      setSelectedIds(employees.map((item) => item.id));
-    } else {
-      setSelectedIds([]);
-    }
-  };
-
-  /** Bật/tắt chọn một dòng nhân viên (chặn nổi bọt sự kiện để không mở modal chi tiết) */
-  const handleToggleSelect = (id: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (selectedIds.includes(id)) {
-      setSelectedIds(selectedIds.filter((item) => item !== id));
-    } else {
-      setSelectedIds([...selectedIds, id]);
-    }
-  };
 
   /** Mở modal tạo mới hồ sơ nhân viên với dữ liệu form trống */
   const handleCreateNew = () => {
@@ -314,7 +290,6 @@ export const EmployeeListPage: React.FC = () => {
       } else {
         setEmployees((prev) => prev.filter((e) => e.id !== target.id));
         setTotalItems((prev) => Math.max(0, prev - 1));
-        setSelectedIds((prev) => prev.filter((id) => id !== target.id));
         if (selectedDetailEmployee?.id === target.id) {
           setSelectedDetailEmployee(null);
         }
@@ -357,79 +332,6 @@ export const EmployeeListPage: React.FC = () => {
       }
     } finally {
       setIsDeleting(false);
-    }
-  };
-
-  /**
-   * Xuất toàn bộ danh sách nhân viên khớp bộ lọc hiện tại ra file Excel (`.xlsx`),
-   * ưu tiên sắp xếp nhân viên đang làm việc (`active`) lên đầu.
-   */
-  const handleExportExcel = async () => {
-    setShowActionDropdown(false);
-    try {
-      const currentBranchId =
-        activeBranch && activeBranch.id && activeBranch.id !== 'ALL'
-          ? activeBranch.id
-          : undefined;
-
-      const trimmedKeyword = appliedSearch.trim();
-      const res = await employeeApi.getEmployeesPaged({
-        branchId: currentBranchId,
-        status: statusFilter !== 'all' ? statusFilter : undefined,
-        page: 1,
-        pageSize: 10000,
-      });
-
-      const filteredItems = trimmedKeyword
-        ? res.items.filter((emp) =>
-            matchesAnyVietnameseSearch(
-              [emp.fullName, emp.employeeCode, emp.phone, emp.citizenId, emp.email],
-              trimmedKeyword
-            )
-          )
-        : res.items;
-
-      const sortedItems = [...filteredItems].sort((a, b) => {
-        const aActive = a.status === 'active' ? 0 : 1;
-        const bActive = b.status === 'active' ? 0 : 1;
-        return aActive - bActive;
-      });
-
-      if (sortedItems.length === 0) {
-        setNotification({
-          isOpen: true,
-          type: 'warning',
-          title: 'Không có dữ liệu',
-          message: 'Không có nhân viên nào phù hợp với bộ lọc hiện tại để xuất file Excel.',
-        });
-        return;
-      }
-
-      const statusLabel =
-        statusFilter === 'active'
-          ? 'Đang làm việc'
-          : statusFilter === 'inactive'
-            ? 'Đã nghỉ việc'
-            : 'Tất cả trạng thái';
-
-      await exportEmployeesToExcel(sortedItems, {
-        branchName: activeBranch?.name,
-        statusLabel,
-      });
-
-      setNotification({
-        isOpen: true,
-        type: 'success',
-        title: 'Xuất Excel thành công',
-        message: `Đã xuất danh sách ${sortedItems.length} nhân viên ra file Excel (.xlsx).`,
-      });
-    } catch (err: any) {
-      setNotification({
-        isOpen: true,
-        type: 'error',
-        title: 'Xuất Excel thất bại',
-        message: err?.response?.data?.message || err?.message || 'Không thể xuất file Excel danh sách nhân viên.',
-      });
     }
   };
 
@@ -539,7 +441,7 @@ export const EmployeeListPage: React.FC = () => {
             <span>Nhân viên</span>
           </button>
 
-          {/* Menu thao tác mở rộng (Xuất Excel, Cấu hình ca) */}
+          {/* Menu thao tác mở rộng (Cấu hình ca) */}
           <div ref={actionDropdownRef} className="elv-action-dropdown">
             <button
               type="button"
@@ -554,14 +456,6 @@ export const EmployeeListPage: React.FC = () => {
                 <button
                   type="button"
                   className="elv-action-menu-item"
-                  onClick={handleExportExcel}
-                >
-                  <Download size={15} />
-                  <span>Xuất file Excel</span>
-                </button>
-                <button
-                  type="button"
-                  className="elv-action-menu-item elv-action-menu-item--divided"
                   onClick={() => {
                     navigate('/store-owner/employees/shifts');
                     setShowActionDropdown(false);
@@ -623,7 +517,6 @@ export const EmployeeListPage: React.FC = () => {
         <div className="emp-table-scroll supplier-table-scroll-container">
           <table className="emp-table elv-table">
             <colgroup>
-              <col className="elv-col-checkbox" />
               <col className="elv-col-avatar" />
               <col className="elv-col-code" />
               <col className="elv-col-name" />
@@ -635,14 +528,6 @@ export const EmployeeListPage: React.FC = () => {
             </colgroup>
             <thead>
               <tr>
-                <th className="elv-cell-center">
-                  <input
-                    type="checkbox"
-                    onChange={handleSelectAll}
-                    checked={employees.length > 0 && selectedIds.length === employees.length}
-                    className="elv-checkbox"
-                  />
-                </th>
                 <th className="elv-cell-center"></th>
                 <th>Mã NV</th>
                 <th>Tên nhân viên</th>
@@ -656,7 +541,7 @@ export const EmployeeListPage: React.FC = () => {
             <tbody>
               {isLoading ? (
                 <tr>
-                  <td colSpan={9} className="elv-state-cell elv-state-cell--loading">
+                  <td colSpan={8} className="elv-state-cell elv-state-cell--loading">
                     <div className="elv-loading-inline">
                       <RotateCw className="emp-spin-icon" size={18} />
                       <span>Đang tải danh sách nhân viên từ máy chủ...</span>
@@ -670,17 +555,6 @@ export const EmployeeListPage: React.FC = () => {
                     onClick={() => setSelectedDetailEmployee(emp)}
                     title="Nhấn để xem chi tiết nhân viên 360 độ"
                   >
-                    <td
-                      className="elv-cell-center"
-                      onClick={(e) => handleToggleSelect(emp.id, e)}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={selectedIds.includes(emp.id)}
-                        onChange={() => { }}
-                        className="elv-checkbox"
-                      />
-                    </td>
                     <td className="elv-cell-center">
                       <div className="emp-avatar-cell">
                         {emp.avatarUrl ? (
@@ -732,7 +606,7 @@ export const EmployeeListPage: React.FC = () => {
                 ))
               ) : (
                 <tr>
-                  <td colSpan={9} className="elv-state-cell elv-state-cell--empty">
+                  <td colSpan={8} className="elv-state-cell elv-state-cell--empty">
                     <p className="elv-empty-title">
                       Không tìm thấy nhân viên nào phù hợp với bộ lọc hiện tại
                     </p>

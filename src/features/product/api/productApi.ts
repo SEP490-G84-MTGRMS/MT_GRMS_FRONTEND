@@ -29,6 +29,7 @@ export interface InitialImportOptions {
   replaceDuplicateName: boolean;
   replaceDuplicateBarcode: boolean;
   updateDescription: boolean;
+  updateSellingPrice: boolean;
 }
 
 export interface InitialImportRow {
@@ -362,6 +363,7 @@ export const productApi = {
           replaceDuplicateName: Boolean(options?.replaceDuplicateName),
           replaceDuplicateBarcode: Boolean(options?.replaceDuplicateBarcode),
           updateDescription: Boolean(options?.updateDescription),
+          updateSellingPrice: Boolean(options?.updateSellingPrice),
         },
         headers: { 'Content-Type': 'multipart/form-data' },
       }

@@ -55,33 +55,19 @@
   justify-content: center;
 }
 
-.scl-branch-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 40px;
-  padding: 0 14px;
-  border-radius: 8px;
-  background: #F0FDFA;
-  border: 1px solid #99F6E4;
-  color: #0F766E;
-  font-size: 13px;
-  font-weight: 500;
-}
-
-.scl-branch-name {
-  font-weight: 600;
-}
-
 .scl-status-wrap {
   min-width: 150px;
 }
 
 .emp-form-select.scl-status-select {
   height: 40px;
+  line-height: 38px;
   padding: 0 12px;
   font-size: 13px;
   background: #F8FAFC;
+  box-sizing: border-box;
+  text-align: center;
+  text-align-last: center;
 }
 
 .scl-reset-btn {
@@ -349,14 +335,6 @@
     min-width: 0;
   }
 
-  .scl-branch-badge {
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    flex: 1 1 auto;
-  }
-
   .scl-status-wrap {
     flex: 1 1 150px;
     min-width: 0;
@@ -397,7 +375,6 @@
     align-items: stretch;
   }
 
-  .scl-branch-badge,
   .scl-status-wrap,
   .scl-reset-btn {
     width: 100%;

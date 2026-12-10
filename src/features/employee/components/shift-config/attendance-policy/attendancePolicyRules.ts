@@ -88,9 +88,6 @@ export const DEFAULT_ATTENDANCE_CONFIG: AttendanceConfig = {
   isCustomized: false,
 };
 
-/** Alias của `DEFAULT_ATTENDANCE_CONFIG` để giữ tương thích ngược với các module gọi cũ */
-export const EMPTY_ATTENDANCE_CONFIG = DEFAULT_ATTENDANCE_CONFIG;
-
 /**
  * Chuyển đổi DTO `AttendancePolicyResponse` nhận từ Backend sang object `AttendanceConfig`
  * dùng cho state form của Frontend, đồng thời parse và chuẩn hóa danh sách bậc quy đổi.
