@@ -37,7 +37,29 @@ const ACTION_META = {
   CREATE: { label: 'Tạo mới', cls: 'pim-badge--create' },
   UPDATE: { label: 'Ghi đè', cls: 'pim-badge--update' },
   ERROR: { label: 'Lỗi', cls: 'pim-badge--error' },
+  UNIT: { label: 'ĐVT quy đổi', cls: 'pim-badge--unit' },
+  ADD_BATCH: { label: 'Bổ sung lô', cls: 'pim-badge--batch' },
+  MERGE_BATCH: { label: 'Gộp lô', cls: 'pim-badge--batch' },
 } as const;
+
+function resolveImportRowBadge(action: 'CREATE' | 'UPDATE' | 'ERROR', message: string) {
+  if (action === 'ERROR') {
+    return ACTION_META.ERROR;
+  }
+  if (action === 'CREATE') {
+    return ACTION_META.CREATE;
+  }
+  if (message.startsWith('ĐVT quy đổi:')) {
+    return ACTION_META.UNIT;
+  }
+  if (message.startsWith('Bổ sung lô HSD') || message.startsWith('Đã bổ sung lô HSD')) {
+    return ACTION_META.ADD_BATCH;
+  }
+  if (message.startsWith('Gộp vào lô HSD') || message.startsWith('Đã gộp vào lô HSD')) {
+    return ACTION_META.MERGE_BATCH;
+  }
+  return ACTION_META.UPDATE;
+}
 
 function formatActiveBranchLabel(branch: ActiveBranchInfo): string {
   if (branch.id === 'ALL') {
@@ -316,7 +338,7 @@ export const ProductImportModal: FC<ProductImportModalProps> = ({
           </thead>
           <tbody>
             {result.rows.map((row, index) => {
-              const meta = ACTION_META[row.action];
+              const meta = resolveImportRowBadge(row.action, row.message || '');
               const isErrorRow = row.action === 'ERROR';
               return (
                 <tr
