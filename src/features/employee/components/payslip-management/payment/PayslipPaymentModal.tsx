@@ -1,7 +1,7 @@
 /**
- * Modal thanh toán phiếu lương (đơn lẻ / hàng loạt) và tạm ứng lương (`PayslipPaymentModal`):
+ * Modal thanh toán phiếu lương và tạm ứng lương (`PayslipPaymentModal`):
  * Tự quản lý state form chi trả, nạp tài khoản nguồn quỹ & thông tin ngân hàng nhân viên,
- * hiển thị bảng phân bổ chi hàng loạt, mã VietQR Napas 247 (`EmployeeVietQrCard`),
+ * hiển thị mã VietQR Napas 247 (`EmployeeVietQrCard`),
  * validate số tiền và bật `ConfirmModal` cảnh báo khóa kỳ lương trước khi thực thi API.
  */
 import React, { useState, useEffect, useMemo } from 'react';

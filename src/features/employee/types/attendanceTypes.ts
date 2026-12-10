@@ -127,6 +127,7 @@ export interface AttendanceRecord {
   durationHours?: number;
   isCheckInNextDay?: boolean;
   status: 'ontime' | 'late' | 'early' | 'not_checked' | 'absent' | 'missing';
+  scheduleStatus?: string;
   lateMinutes?: number;
   earlyLeaveMinutes?: number;
   overtimeMinutes?: number;

@@ -2,7 +2,7 @@ import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { FC } from 'react';
 import { Users, Plus, Loader2 } from 'lucide-react';
-import { AdminToast, type ToastState } from '../../admin/components';
+import { AppToast, type ToastState } from '../../../components/common';
 import { useAuthStore } from '../../../stores/useAuthStore';
 import { useCustomerCrm } from '../hooks/useCustomerCrm';
 import { CustomerFilterBar } from '../components/CustomerFilterBar';
@@ -13,6 +13,20 @@ import { DebtCollectionModal } from '../components/DebtCollectionModal';
 import type { CollectDebtInput, CreateCustomerInput, UpdateCustomerInput, DebtFilterStatus } from '../types/customer.types';
 import '../../../styles/so-list-page.css';
 import '../customer-crm.css';
+
+const extractCustomerErrorMessage = (err: unknown, fallback: string): string => {
+  if (err && typeof err === 'object') {
+    const record = err as {
+      vietnameseMessage?: string;
+      message?: string;
+      response?: { data?: { message?: string } };
+    };
+    if (record.vietnameseMessage) return record.vietnameseMessage;
+    if (record.response?.data?.message) return record.response.data.message;
+    if (record.message) return record.message;
+  }
+  return fallback;
+};
 
 export const CustomerManagementPage: FC = () => {
   const canManageDebt = useAuthStore((state) => state.user?.role === 'STORE_OWNER');
@@ -111,8 +125,8 @@ export const CustomerManagementPage: FC = () => {
         await createMutation.mutateAsync(data as CreateCustomerInput);
         showToast(`Thêm mới khách hàng ${data.fullName} thành công!`);
       }
-    } catch (err: any) {
-      showToast(err.message || 'Lỗi xử lý dữ liệu khách hàng', 'error');
+    } catch (err: unknown) {
+      showToast(extractCustomerErrorMessage(err, 'Lỗi xử lý dữ liệu khách hàng'), 'error');
       throw err;
     }
   };
@@ -126,7 +140,7 @@ export const CustomerManagementPage: FC = () => {
         } và đồng bộ Sổ quỹ thành công!`
       );
     } catch (err: unknown) {
-      showToast(err instanceof Error ? err.message : 'Lỗi khi thu nợ', 'error');
+      showToast(extractCustomerErrorMessage(err, 'Lỗi khi thu nợ'), 'error');
     }
   };
 
@@ -211,15 +225,14 @@ export const CustomerManagementPage: FC = () => {
       }}
     >
       {/* Toast Notification */}
-      {toast && (
-        <AdminToast
-          toast={toast}
-          onClose={() => {
-            if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-            setToast(null);
-          }}
-        />
-      )}
+      <AppToast
+        toast={toast}
+        durationMs={3500}
+        onClose={() => {
+          if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+          setToast(null);
+        }}
+      />
 
       {/* ── 1. Page Header: Fixed Height ~44px Standard Store-Owner Header ── */}
       <div className="so-list-header" style={{ minHeight: 44 }}>
@@ -262,10 +275,11 @@ export const CustomerManagementPage: FC = () => {
 
       {error && (
         <div role="alert" className="crm-load-error-banner">
-          <span>{error instanceof Error ? error.message : 'Không thể tải danh sách khách hàng.'}</span>
+          <span>{extractCustomerErrorMessage(error, 'Không thể tải danh sách khách hàng.')}</span>
           <button
             type="button"
             className="crm-header-btn crm-header-btn--secondary"
+            disabled={isLoading}
             onClick={() => void refetch()}
           >
             Thử lại

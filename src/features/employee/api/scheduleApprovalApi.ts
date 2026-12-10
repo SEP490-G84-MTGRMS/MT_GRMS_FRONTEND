@@ -53,17 +53,19 @@ export const scheduleApprovalApi = {
   },
 
   /**
-   * Quản lý lấy danh sách tất cả các đơn yêu cầu có lọc theo Chi nhánh, Loại đơn, Trạng thái
+   * Quản lý lấy danh sách tất cả các đơn yêu cầu có lọc theo Chi nhánh, Loại đơn, Trạng thái, Ngày làm việc
    */
   getAllRequests: async (
     branchId?: string,
     requestType?: ScheduleRequestType,
-    status?: ScheduleApprovalStatus | 'ALL'
+    status?: ScheduleApprovalStatus | 'ALL',
+    workDate?: string
   ): Promise<PendingApprovalRequestsResponse> => {
     const params: Record<string, any> = {};
     if (branchId) params.branchId = branchId;
     if (requestType) params.requestType = requestType;
     if (status && status !== 'ALL') params.status = status;
+    if (workDate) params.workDate = workDate;
 
     const res = await httpClient.get<ApiResponse<PendingApprovalRequestsResponse>>('/schedule-approval-requests', {
       params,

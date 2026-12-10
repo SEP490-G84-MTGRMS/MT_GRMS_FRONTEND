@@ -39,7 +39,7 @@ export const PromotionTable: FC<PromotionTableProps> = ({
 }) => {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(15);
+  const [pageSize, setPageSize] = useState(10);
 
   const { sort, handleSort, sortedItems } = useTableSort(promotions, {
     code: (item) => item.code,
@@ -419,7 +419,7 @@ export const PromotionTable: FC<PromotionTableProps> = ({
         currentPage={safeCurrentPage}
         pageSize={pageSize}
         totalItems={promotions.length}
-        pageSizeOptions={[15, 24, 36, 48]}
+        pageSizeOptions={[10, 20, 30, 50]}
         itemLabel="chương trình"
         onPageChange={setCurrentPage}
         onPageSizeChange={(newSize) => {

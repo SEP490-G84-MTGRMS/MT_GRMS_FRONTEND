@@ -76,12 +76,6 @@ export interface EmployeeBackendDetailDto {
 
 // ─── Frontend ViewModels ───
 
-export interface Department {
-  id: string;
-  name: string;
-  employeeCount?: number;
-}
-
 export interface Branch {
   id: string;
   name: string;
@@ -199,13 +193,4 @@ export interface Employee {
   workSchedule?: WorkShift[];
   payslips?: PayslipItem[];
   debtHistory?: DebtTransaction[];
-}
-
-export interface EmployeeFilterState {
-  keyword: string;
-  status: 'all' | 'active' | 'inactive';
-  workingBranchId?: string;
-  selectedBranchIds?: string[];
-  salaryBranchId?: string;
-  departmentId?: string;
 }

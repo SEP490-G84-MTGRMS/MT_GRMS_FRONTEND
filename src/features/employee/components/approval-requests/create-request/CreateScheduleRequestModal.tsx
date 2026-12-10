@@ -74,7 +74,7 @@ function getCurrentHHmm(): string {
  * Hỗ trợ:
  * - Chọn ca làm việc (từ ca truyền sẵn hoặc tự động tải danh sách ca cá nhân trong 3 tuần gần nhất);
  * - Chọn loại phiếu yêu cầu kèm kiểm tra ma trận xung đột với trạng thái ca & đơn hiện có;
- * - Nhập thông tin đặc thù theo từng loại đơn (Nghỉ phép, Đổi ca, Check-in, Check-out, OT);
+ * - Nhập thông tin đặc thù theo từng loại đơn (Check-in, Check-out, OT);
  * - Đính kèm, xem trước và xóa tối đa 8 ảnh minh chứng;
  * - Gửi API tạo mới hoặc cập nhật phiếu và hiển thị thông báo thành công.
  */
@@ -135,7 +135,8 @@ export const CreateScheduleRequestModal: React.FC<CreateScheduleRequestModalProp
   });
 
   /** Kết quả kiểm tra lỗi hợp lệ của lý do giải trình và số phút OT */
-  const reasonError = validateReason(reason);
+  const isReasonRequired = requestType === ScheduleRequestType.Overtime;
+  const reasonError = validateReason(reason, requestType);
   const overtimeError = validateOvertimeMinutes(requestType, overtimeMinutes);
 
   /**
@@ -221,6 +222,7 @@ export const CreateScheduleRequestModal: React.FC<CreateScheduleRequestModalProp
             checkOutTime: s.checkOutTime,
             checkInMethod: s.checkInMethod,
             checkOutMethod: s.checkOutMethod,
+            approvalType: s.approvalType,
           }));
           setMySchedules(list);
           if (list.length > 0) {
@@ -695,14 +697,24 @@ export const CreateScheduleRequestModal: React.FC<CreateScheduleRequestModalProp
                   </div>
                 </div>
                 {overtimeError && <div className="csr-field-error">• {overtimeError}</div>}
+                <div className="csr-panel-hint" style={{ marginTop: 6, fontSize: 12, color: '#64748b' }}>
+                  Đơn OT chỉ dùng cho tăng ca kéo dài sau ca đang trực. Trường hợp tăng ca trước ca hoặc nguyên buổi, vui lòng báo Chủ cửa hàng phân ca OT riêng.
+                </div>
               </div>
             )}
 
-            {/* Khu vực nhập lý do giải trình bắt buộc kèm bộ đếm ký tự */}
+            {/* Khu vực nhập lý do giải trình kèm bộ đếm ký tự (bắt buộc với OT, tùy chọn với Check-in/Check-out) */}
             <div>
               <div className="csr-label-row">
                 <label className="csr-field-label-inline">
-                  Lý do giải trình <span className="csr-required-star">*</span>
+                  Lý do giải trình{' '}
+                  {isReasonRequired ? (
+                    <span className="csr-required-star">*</span>
+                  ) : (
+                    <span style={{ fontWeight: 400, color: '#64748B', fontSize: 12 }}>
+                      (không bắt buộc)
+                    </span>
+                  )}
                 </label>
                 <span
                   className={`csr-char-count${reason.length > 500 ? ' csr-char-count--over' : ''}`}
@@ -722,8 +734,12 @@ export const CreateScheduleRequestModal: React.FC<CreateScheduleRequestModalProp
                   if (!reasonTouched) setReasonTouched(true);
                 }}
                 onBlur={() => setReasonTouched(true)}
-                placeholder="Nhập lý do gửi yêu cầu (tối thiểu 5 ký tự)..."
-                required
+                placeholder={
+                  isReasonRequired
+                    ? 'Nhập lý do gửi yêu cầu (tối thiểu 5 ký tự)...'
+                    : 'Nhập lý do gửi yêu cầu (không bắt buộc)...'
+                }
+                required={isReasonRequired}
               />
               {reasonTouched && reasonError && (
                 <div className="csr-field-error">• {reasonError}</div>
@@ -765,7 +781,7 @@ export const CreateScheduleRequestModal: React.FC<CreateScheduleRequestModalProp
               {uploadingImage ? (
                 <div className="csr-uploading-box">
                   <Loader2 size={16} className="emp-spin-icon" />
-                  <span>Đang tải ảnh lên Cloudinary...</span>
+                  <span>Đang tải ảnh lên...</span>
                 </div>
               ) : evidenceImageUrls.length > 0 ? (
                 <div className="csr-thumb-list">

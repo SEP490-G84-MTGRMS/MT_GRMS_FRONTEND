@@ -123,24 +123,6 @@
   line-height: 1;
 }
 
-.attl-branch-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 40px;
-  padding: 0 14px;
-  border-radius: 8px;
-  background: #F0FDFA;
-  border: 1px solid #99F6E4;
-  color: #0F766E;
-  font-size: 13px;
-  font-weight: 500;
-}
-
-.attl-branch-name {
-  font-weight: 600;
-}
-
 .emp-date-navigator-label.attl-week-label {
   cursor: pointer;
 }
@@ -193,12 +175,6 @@
   border-color: #5EEAD4;
 }
 
-.emp-header-actions.attl-header-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
 /* ─── Thông báo lỗi & trạng thái tải / trống ─── */
 .attl-error-banner {
   display: flex;
@@ -225,7 +201,7 @@
 }
 
 .emp-table-container.attl-table-container {
-  overflow-x: auto;
+  overflow: hidden;
 }
 
 .attl-state-box {
@@ -579,10 +555,6 @@
     min-width: 200px;
   }
 
-  .emp-header-actions.attl-header-actions {
-    flex-wrap: wrap;
-  }
-
   .emp-table.attl-table {
     min-width: 960px;
   }
@@ -665,17 +637,6 @@
     flex: 1 1 100%;
     width: 100%;
     min-width: 0;
-  }
-
-  .attl-branch-pill {
-    width: 100%;
-    box-sizing: border-box;
-  }
-
-  .emp-header-actions.attl-header-actions {
-    width: 100%;
-    justify-content: flex-start;
-    gap: 8px;
   }
 
   .attl-error-banner {

@@ -388,51 +388,55 @@ export const ShiftHandoverModal: FC<{
         </div>
 
         <div className="shift-modal-body">
-          <div className="shift-ledger">
-            <div className="shift-ledger-row">
-              <span className="shift-muted">Tiền đầu ca khai báo</span>
-              <span className="shift-num">
-                {formatVnd(shift.openingFloat ?? 0)}
-                {hasOpeningDiscrepancy && (
-                  <span className="shift-minus" style={{ marginLeft: 6 }}>({formatSignedVnd(openingDiff)})</span>
-                )}
-              </span>
+          <div className="shift-reconcile-grid">
+            <div className="shift-reconcile-col">
+              <div className="shift-ledger-row">
+                <span className="shift-muted">Đầu ca khai báo</span>
+                <span className="shift-num">
+                  {formatVnd(shift.openingFloat ?? 0)}
+                  {hasOpeningDiscrepancy && (
+                    <span className="shift-minus" style={{ marginLeft: 5 }}>({formatSignedVnd(openingDiff)})</span>
+                  )}
+                </span>
+              </div>
+              <div className="shift-ledger-row">
+                <span className="shift-muted">Hệ thống kỳ vọng</span>
+                <span className="shift-num">{formatVnd(expectedCash)}</span>
+              </div>
+              <div className="shift-ledger-row">
+                <span className="shift-muted">Thu ngân thực đếm</span>
+                <b className="shift-num">{formatVnd(reportedActual)}</b>
+              </div>
             </div>
-            <div className="shift-ledger-row">
-              <span className="shift-muted">Tiền hệ thống kỳ vọng</span>
-              <span className="shift-num">{formatVnd(expectedCash)}</span>
-            </div>
-            <div className="shift-ledger-row">
-              <span className="shift-muted">Thu ngân thực đếm</span>
-              <b className="shift-num">{formatVnd(reportedActual)}</b>
-            </div>
-            <div className="shift-ledger-row">
-              <span className="shift-muted">Chênh lệch cuối ca</span>
-              <b className={`shift-num ${closingDiff < 0 ? 'shift-minus' : closingDiff > 0 ? 'shift-plus' : ''}`}>
-                {formatSignedVnd(closingDiff)}
-              </b>
-            </div>
-            <div className="shift-ledger-row">
-              <span className="shift-muted">Để lại két ca sau</span>
-              <span className="shift-num">{formatVnd(reportedRetained)}</span>
-            </div>
-            <div className="shift-ledger-row shift-ledger-row--total">
-              <span>Nộp két sắt (vào Sổ quỹ)</span>
-              <span className="shift-num shift-primary">+{formatVnd(reportedDropped)}</span>
+            <div className="shift-reconcile-col">
+              <div className="shift-ledger-row">
+                <span className="shift-muted">Chênh lệch cuối ca</span>
+                <b className={`shift-num ${closingDiff < 0 ? 'shift-minus' : closingDiff > 0 ? 'shift-plus' : ''}`}>
+                  {formatSignedVnd(closingDiff)}
+                </b>
+              </div>
+              <div className="shift-ledger-row">
+                <span className="shift-muted">Để lại két ca sau</span>
+                <span className="shift-num">{formatVnd(reportedRetained)}</span>
+              </div>
+              <div className="shift-ledger-row shift-ledger-row--total" style={{ marginTop: 'auto' }}>
+                <span>Nộp két sắt</span>
+                <span className="shift-num shift-primary">+{formatVnd(reportedDropped)}</span>
+              </div>
             </div>
           </div>
 
           {shiftNotes && (
             <div className="shift-note">
-              <b>Ghi chú / Giải trình ca</b>
+              <b>Ghi chú ca</b>
               {shiftNotes}
             </div>
           )}
 
           {hasOpeningDiscrepancy && (
             <div className="shift-note shift-note--danger">
-              <b>Cảnh báo lệch đầu ca ({formatSignedVnd(openingDiff)})</b>
-              Ca trước để lại {formatVnd(shift.openingFloatExpected ?? 0)}, nhưng thu ngân khai báo đầu ca {formatVnd(shift.openingFloat ?? 0)}. Nếu xác nhận duyệt, hệ thống sẽ tự tạo bút toán điều chỉnh đầu ca (OPEN-ADJ) vào số dư két quầy.
+              <b>Lệch đầu ca ({formatSignedVnd(openingDiff)})</b>
+              Ca trước để lại {formatVnd(shift.openingFloatExpected ?? 0)}, đầu ca khai báo {formatVnd(shift.openingFloat ?? 0)}. Khi duyệt sẽ tự điều chỉnh số dư két.
             </div>
           )}
 
@@ -444,7 +448,7 @@ export const ShiftHandoverModal: FC<{
               onClick={() => { setDecision(2); setFormError(null); }}
             >
               <span>Xác nhận bàn giao</span>
-              <small>Chốt số & ghi Sổ quỹ</small>
+              <small>Ghi sổ quỹ</small>
             </button>
             <button
               type="button"
@@ -453,7 +457,7 @@ export const ShiftHandoverModal: FC<{
               onClick={() => { setDecision(3); setFormError(null); }}
             >
               <span>Tạm giữ đối soát</span>
-              <small>Chưa ghi Sổ quỹ để đối soát</small>
+              <small>Chưa ghi sổ quỹ</small>
             </button>
           </div>
 
@@ -467,7 +471,7 @@ export const ShiftHandoverModal: FC<{
                     disabled={busy}
                     onChange={(e) => { setAckOpeningDiscrepancy(e.target.checked); setFormError(null); }}
                   />
-                  <span>Tôi đã kiểm tra nguyên nhân lệch đầu ca và đồng ý hạch toán điều chỉnh (OPEN-ADJ).</span>
+                  <span>Đã kiểm tra lệch đầu ca và đồng ý điều chỉnh số dư két.</span>
                 </label>
               )}
 
@@ -479,7 +483,7 @@ export const ShiftHandoverModal: FC<{
                     disabled={busy}
                     onChange={(e) => { setEnableVerifiedOverride(e.target.checked); setFormError(null); }}
                   />
-                  <span>Thu ngân đếm/nhập nhầm — điều chỉnh lại số tiền thực nhận sau đối soát</span>
+                  <span>Điều chỉnh lại số tiền thực nhận</span>
                 </label>
               )}
 
@@ -541,11 +545,6 @@ export const ShiftHandoverModal: FC<{
                 </div>
               )}
 
-              {!enableVerifiedOverride && (
-                <div className="shift-note">
-                  Xác nhận đã kiểm đếm tiền bàn giao và hạch toán vào Sổ quỹ (két quầy khớp tiền để lại, tiền nộp cộng vào Két sắt).
-                </div>
-              )}
             </>
           ) : (
             <>
@@ -561,7 +560,7 @@ export const ShiftHandoverModal: FC<{
                 />
               </div>
               <div className="shift-note">
-                Ca sẽ chuyển sang trạng thái <strong>Cần đối soát</strong> và <strong>chưa ghi Sổ quỹ</strong>; số dư Két quầy &amp; Két sắt được giữ nguyên cho đến khi đối soát xong.
+                Số dư két quầy &amp; két sắt giữ nguyên đến khi duyệt.
               </div>
             </>
           )}
@@ -619,14 +618,14 @@ export const ForceCloseShiftModal: FC<{
         <div className="shift-modal-body">
           {Math.abs(shift.openingDiscrepancy ?? 0) >= 1000 && (
             <div className="shift-note shift-note--danger">
-              <b>Cảnh báo lệch đầu ca ({(shift.openingDiscrepancy ?? 0) > 0 ? `+${formatVnd(shift.openingDiscrepancy ?? 0)}` : formatVnd(shift.openingDiscrepancy ?? 0)})</b>
-              Ca trước để lại {formatVnd(shift.openingFloatExpected ?? 0)}, nhưng ca này khai báo đầu ca {formatVnd(shift.openingFloat ?? 0)}. Nếu xác nhận duyệt, hệ thống sẽ tạo bút toán điều chỉnh đầu ca (OPEN-ADJ) vào số dư két quầy.
+              <b>Lệch đầu ca ({formatSignedVnd(shift.openingDiscrepancy ?? 0)})</b>
+              Ca trước để lại {formatVnd(shift.openingFloatExpected ?? 0)}, đầu ca khai báo {formatVnd(shift.openingFloat ?? 0)}. Khi duyệt sẽ tự điều chỉnh số dư két.
             </div>
           )}
 
           <div className="shift-ledger">
             <div className="shift-ledger-row"><span className="shift-muted">Lý thuyết trong két</span><b className="shift-num shift-primary">{formatVnd(expected)}</b></div>
-            <div className="shift-ledger-row"><span className="shift-muted">Chênh lệch tạm tính</span><b className={`shift-num ${diff < 0 ? 'shift-minus' : 'shift-plus'}`}>{diff > 0 ? `+${formatVnd(diff)}` : formatVnd(diff)}</b></div>
+            <div className="shift-ledger-row"><span className="shift-muted">Chênh lệch tạm tính</span><b className={`shift-num ${diff < 0 ? 'shift-minus' : 'shift-plus'}`}>{formatSignedVnd(diff)}</b></div>
           </div>
 
           <div className="shift-field">

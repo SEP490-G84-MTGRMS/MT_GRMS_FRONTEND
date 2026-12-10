@@ -289,7 +289,7 @@ export const ReceiveTransferPage: React.FC = () => {
                 border: 'none',
                 cursor: 'pointer',
                 fontWeight: activeTab === 'mismatch' ? 700 : 500,
-                color: activeTab === 'mismatch' ? '#ea580c' : '#ea580c',
+                color: '#ea580c',
                 fontSize: 13.5,
                 borderBottom: activeTab === 'mismatch' ? '2px solid #ea580c' : 'none',
                 paddingBottom: 6,

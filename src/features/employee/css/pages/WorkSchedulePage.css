@@ -77,24 +77,6 @@
   line-height: 1;
 }
 
-.wsl-branch-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 40px;
-  padding: 0 14px;
-  border-radius: 8px;
-  background: #F0FDFA;
-  border: 1px solid #99F6E4;
-  color: #0F766E;
-  font-size: 13px;
-  font-weight: 500;
-}
-
-.wsl-branch-name {
-  font-weight: 600;
-}
-
 .emp-btn.emp-btn-secondary.wsl-current-week-btn {
   height: 36px;
   padding: 0 12px;
@@ -145,74 +127,11 @@
 
 .emp-filter-select.wsl-view-mode-select {
   width: 180px;
-}
-
-/* ─── 2. Menu ngữ cảnh nổi khi click thẻ ca ─── */
-.wsl-context-menu {
-  position: fixed;
-  z-index: 9999;
-  background: #FFFFFF;
-  box-shadow:
-    0 10px 25px -5px rgba(15, 23, 42, 0.15),
-    0 8px 10px -6px rgba(15, 23, 42, 0.1);
-  border-radius: 8px;
-  border: 1px solid #E2E8F0;
-  min-width: 205px;
-  overflow: hidden;
-  text-align: left;
-}
-
-.wsl-context-menu-header {
-  padding: 8px 12px;
-  background: #F8FAFC;
-  border-bottom: 1px solid #F1F5F9;
-  font-size: 11px;
-  font-weight: 600;
-  color: #475569;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.wsl-context-menu-title {
-  max-width: 120px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.wsl-context-menu-time {
-  color: #0F766E;
-  font-weight: 700;
-}
-
-.wsl-context-menu-list {
-  padding: 4px 0;
-}
-
-.wsl-context-menu-btn {
-  width: 100%;
-  padding: 8px 12px;
-  font-size: 12.5px;
-  cursor: pointer;
-  color: #1E293B;
-  background: none;
-  border: none;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  text-align: left;
-  transition: background 0.12s ease;
-}
-
-.wsl-context-menu-btn:hover {
-  background: #F0FDFA;
-}
-
-.wsl-context-menu-divider {
-  height: 1px;
-  background: #F1F5F9;
-  margin: 4px 0;
+  height: 38px;
+  line-height: 36px;
+  box-sizing: border-box;
+  text-align: center;
+  text-align-last: center;
 }
 
 /* ─── 3. Lưới bảng lịch làm việc dùng chung ─── */
@@ -220,6 +139,7 @@
   text-align: center;
   table-layout: fixed;
   width: 100%;
+  min-width: 980px;
 }
 
 .emp-table th.wsl-col-employee {
@@ -310,22 +230,43 @@
 
 .wsl-shift-chip-anchor {
   position: relative;
-  width: 90%;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .wsl-shift-chip {
   border: none;
   border-radius: 6px;
-  padding: 4px 8px;
+  padding: 4px 6px 4px 8px;
   font-size: 11px;
   font-weight: 700;
   display: flex;
   align-items: center;
   gap: 4px;
   width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  overflow: hidden;
   justify-content: space-between;
   cursor: pointer;
   transition: all 0.15s ease;
+}
+
+.wsl-shift-chip-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.wsl-shift-chip-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  min-width: 0;
 }
 
 .wsl-shift-chip--leave {
@@ -382,6 +323,9 @@
   font-weight: 700;
   color: #0F172A;
   font-size: 14px;
+  white-space: normal;
+  word-break: break-word;
+  line-height: 1.35;
 }
 
 .wsl-shift-time {
@@ -409,8 +353,9 @@
 
 .wsl-emp-card-anchor {
   position: relative;
-  width: 92%;
+  width: 100%;
   max-width: 165px;
+  min-width: 0;
 }
 
 .wsl-emp-card {
@@ -419,6 +364,8 @@
   border-radius: 8px;
   padding: 5px 8px;
   width: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
   cursor: pointer;
   text-align: center;
   transition: all 0.15s ease;
@@ -435,12 +382,17 @@
   align-items: center;
   justify-content: center;
   gap: 4px;
+  min-width: 0;
   font-size: 12px;
   font-weight: 700;
   color: #0F766E;
-  white-space: nowrap;
+}
+
+.wsl-emp-card-name-text {
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
 }
 
 .wsl-emp-card-name--leave {
@@ -466,11 +418,6 @@
 
 /* ─── Responsive ─── */
 @media (max-width: 1024px) {
-  .emp-table-container:has(.wsl-table) {
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-  }
-
   .emp-table.wsl-table {
     min-width: 860px;
   }
@@ -510,13 +457,6 @@
   .emp-filter-select.wsl-view-mode-select {
     width: 100%;
     min-width: 0;
-  }
-
-  .wsl-branch-badge {
-    width: 100%;
-    height: auto;
-    min-height: 36px;
-    padding: 6px 12px;
   }
 
   .emp-table.wsl-table {
@@ -598,16 +538,11 @@
   .wsl-col-day-date {
     font-size: 13px;
   }
-
-  .wsl-context-menu {
-    max-width: calc(100vw - 24px);
-    min-width: 180px;
-  }
 }
 
 .wsl-ot-badge {
   display: inline-block;
-  margin-left: 5px;
+  flex-shrink: 0;
   padding: 1px 5px;
   border-radius: 4px;
   font-size: 10px;

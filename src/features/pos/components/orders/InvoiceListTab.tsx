@@ -157,7 +157,7 @@ const renderCostAndProfitSummary = (
 
   const returnedRevenue = returnRecords.reduce((sum, rec) => sum + (rec.returnedAmount || 0), 0);
   const returnedCost = inv.items.reduce((sum, it) => {
-    const retQty = getAllocationsReturnedQty(it.stockAllocations, it.conversionRate);
+    const retQty = getAllocationsReturnedQty(it.stockAllocations, it.quantity, it.conversionRate);
     return sum + retQty * Number(it.costPriceAtSale || 0);
   }, 0);
   const effectiveCost = Math.max(0, totalCost - returnedCost);
@@ -197,7 +197,7 @@ export const InvoiceListTab: FC<InvoiceListTabProps> = ({
   onRefundOverpayment,
 }) => {
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(15);
+  const [pageSize, setPageSize] = useState(10);
   const [expandedInvoiceId, setExpandedInvoiceId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -220,22 +220,6 @@ export const InvoiceListTab: FC<InvoiceListTabProps> = ({
     return sortedItems.slice(start, start + pageSize);
   }, [sortedItems, page, pageSize]);
 
-  const totalNetRevenue = useMemo(
-    () =>
-      Math.round(
-        invoices.reduce((sum, inv) => {
-          if (inv.status !== 'COMPLETED') return sum;
-          // Cộng hàng đổi mới và trừ hàng khách trả của toàn bộ phiếu DT thuộc hóa đơn (kể cả đổi/trả nhiều cấp)
-          const exchangeNetDelta = (returnRecordsByOrder[inv.invoiceId] || []).reduce(
-            (rs, rec) => rs + (rec.newGoodsAmount || 0) - (rec.returnedAmount || 0),
-            0
-          );
-          return sum + Math.max(0, inv.finalPaidAmount + (inv.debtAmount || 0) + exchangeNetDelta);
-        }, 0)
-      ),
-    [invoices, returnRecordsByOrder]
-  );
-
   /** Mở hoặc đóng khung chi tiết dòng hóa đơn. */
   const toggleExpand = (invoiceId: string) => {
     setExpandedInvoiceId((prev) => (prev === invoiceId ? null : invoiceId));
@@ -247,10 +231,6 @@ export const InvoiceListTab: FC<InvoiceListTabProps> = ({
         <h3 className="inv-card-title">Danh sách hóa đơn</h3>
         <div className="inv-card-summary">
           <span>{invoices.length} hóa đơn</span>
-          <span className="inv-card-summary-sep">·</span>
-          <span>
-            Doanh thu: <strong>{totalNetRevenue.toLocaleString('vi-VN')} đ</strong>
-          </span>
         </div>
       </div>
 
@@ -775,7 +755,7 @@ export const InvoiceListTab: FC<InvoiceListTabProps> = ({
         currentPage={page}
         pageSize={pageSize}
         totalItems={invoices.length}
-        pageSizeOptions={[15, 24, 36, 48]}
+        pageSizeOptions={[10, 20, 30, 50]}
         onPageChange={(p) => setPage(p)}
         onPageSizeChange={(s) => {
           setPageSize(s);

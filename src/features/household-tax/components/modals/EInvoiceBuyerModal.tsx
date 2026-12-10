@@ -13,7 +13,7 @@ import {
   BUYER_TAX_CODE_REGEX,
   CCCD_REGEX,
   INVOICE_SYMBOL_REGEX,
-  normalizePaymentMethodCode,
+  parsePaymentMethodCode,
   PAYMENT_METHOD_OPTIONS,
   syncInvoiceSymbolYear,
   TAX_FIELD_MAX_LENGTHS,
@@ -43,7 +43,7 @@ const EInvoiceBuyerModalForm: FC<Omit<EInvoiceBuyerModalProps, 'open'>> = ({
   onUpdate,
 }) => {
   const isEdit = mode === 'edit' && Boolean(invoice);
-  const initialPayment = normalizePaymentMethodCode(
+  const initialPayment = parsePaymentMethodCode(
     isEdit && invoice ? invoice.paymentMethod : orderRow?.paymentMethod,
   );
   const initialDate =
@@ -60,7 +60,7 @@ const EInvoiceBuyerModalForm: FC<Omit<EInvoiceBuyerModalProps, 'open'>> = ({
     !INVOICE_SYMBOL_REGEX.test(initialSymbol.trim()),
   );
   const [invoiceDate, setInvoiceDate] = useState(initialDate);
-  const [paymentMethod, setPaymentMethod] = useState<SePayPaymentMethod>(initialPayment);
+  const [paymentMethod, setPaymentMethod] = useState<SePayPaymentMethod | ''>(initialPayment);
   const [buyerType, setBuyerType] = useState<EInvoiceBuyerType>(
     isEdit && invoice ? invoice.buyerType : 'Personal',
   );
@@ -106,6 +106,10 @@ const EInvoiceBuyerModalForm: FC<Omit<EInvoiceBuyerModalProps, 'open'>> = ({
     }
     if (!invoiceDate.trim()) {
       setErrorMsg('Vui lòng chọn ngày lập hóa đơn.');
+      return;
+    }
+    if (!paymentMethod) {
+      setErrorMsg('Vui lòng chọn hình thức thanh toán trước khi lưu hóa đơn điện tử.');
       return;
     }
 
@@ -229,14 +233,20 @@ const EInvoiceBuyerModalForm: FC<Omit<EInvoiceBuyerModalProps, 'open'>> = ({
         </div>
 
         <div className="tax-field-group">
-          <label className="tax-label" htmlFor="einvoice-payment">Hình thức thanh toán</label>
+          <label className="tax-label" htmlFor="einvoice-payment">
+            Hình thức thanh toán <span className="tax-req">*</span>
+          </label>
           <SelectDropdown
             id="einvoice-payment"
             ariaLabel="Hình thức thanh toán"
             fullWidth
             value={paymentMethod}
-            options={PAYMENT_METHOD_OPTIONS}
-            onChange={(next) => setPaymentMethod(next as SePayPaymentMethod)}
+            options={
+              paymentMethod
+                ? PAYMENT_METHOD_OPTIONS
+                : [{ value: '', label: 'Chọn hình thức thanh toán...' }, ...PAYMENT_METHOD_OPTIONS]
+            }
+            onChange={(next) => setPaymentMethod(next as SePayPaymentMethod | '')}
           />
         </div>
       </div>

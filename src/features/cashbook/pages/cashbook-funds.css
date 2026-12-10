@@ -394,22 +394,6 @@
   color: #0f172a;
 }
 
-.cb-subtext {
-  font-size: 11px;
-  color: #64748b;
-  margin-top: 2px;
-}
-
-.cb-cell-desc {
-  font-size: 11.5px;
-  color: #64748b;
-  margin-top: 2px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 320px;
-}
-
 /* Nhãn phân loại thuế HKD */
 .cb-tax-pill {
   display: inline-flex;

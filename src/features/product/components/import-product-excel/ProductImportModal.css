@@ -315,6 +315,16 @@
   color: #b91c1c;
 }
 
+.pim-badge--unit {
+  background: #ede9fe;
+  color: #6d28d9;
+}
+
+.pim-badge--batch {
+  background: #e0f2fe;
+  color: #0369a1;
+}
+
 .pim-msg-error {
   color: #b91c1c;
 }

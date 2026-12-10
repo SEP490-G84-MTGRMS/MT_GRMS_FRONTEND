@@ -3,12 +3,13 @@ import type { FC, FormEvent } from 'react';
 import { X, RotateCcw, AlertCircle } from 'lucide-react';
 import type { LedgerTransaction } from '../types/cashbook.types';
 import { formatVnd, resolveTaxTreatmentMeta, extractCashbookErrorMessage } from '../utils/cashbookFormatters';
+import { useCashbookSubmissionKey } from '../hooks/useCashbookSubmissionKey';
 import './receipt-voucher.css';
 
 interface CashbookDetailModalProps {
   transaction: LedgerTransaction | null;
   onClose: () => void;
-  onVoidTransaction: (tx: LedgerTransaction, reason: string) => Promise<void>;
+  onVoidTransaction: (tx: LedgerTransaction, reason: string, idempotencyKey?: string) => Promise<void>;
 }
 
 /**
@@ -25,6 +26,7 @@ export const CashbookDetailModal: FC<CashbookDetailModalProps> = ({
   const [voidReason, setVoidReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const getSubmissionKey = useCashbookSubmissionKey(Boolean(transaction) && showVoidForm);
 
   useEffect(() => {
     setShowVoidForm(false);
@@ -53,7 +55,12 @@ export const CashbookDetailModal: FC<CashbookDetailModalProps> = ({
     setSubmitting(true);
     setErrorMsg('');
     try {
-      await onVoidTransaction(transaction, voidReason.trim());
+      const trimmedReason = voidReason.trim();
+      const idempotencyKey = getSubmissionKey({
+        transactionId: transaction.id,
+        reason: trimmedReason,
+      });
+      await onVoidTransaction(transaction, trimmedReason, idempotencyKey);
       onClose();
     } catch (err: unknown) {
       setErrorMsg(extractCashbookErrorMessage(err, 'Không thể tạo bút toán đảo.'));
@@ -196,7 +203,7 @@ export const CashbookDetailModal: FC<CashbookDetailModalProps> = ({
               <input
                 id="kv-void-reason"
                 type="text"
-                maxLength={500}
+                maxLength={400}
                 className="kv-input"
                 placeholder="VD: Nhập nhầm số tiền hoặc sai tài khoản..."
                 value={voidReason}

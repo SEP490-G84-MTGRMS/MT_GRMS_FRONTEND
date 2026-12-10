@@ -224,13 +224,15 @@ export const StoreSettingsHubPage: FC = () => {
     }
   };
 
+  const isFinanceAccountsTab = activeTab === "finance-accounts";
+
   return (
-    <div className="store-hub-container">
+    <div className={`store-hub-container${isFinanceAccountsTab ? " store-hub-container--fixed" : ""}`}>
       {/* 1. Sidebar bên trái chuẩn phong cách KiotViet */}
       <StoreSidebarNav activeTab={activeTab} onSelectTab={handleSelectTab} />
 
       {/* 2. Không gian làm việc chính bên phải */}
-      <div className="store-hub-main">
+      <div className={`store-hub-main${isFinanceAccountsTab ? " store-hub-main--fixed" : ""}`}>
         {/* Top Status Bar — ẩn trên tab Tài khoản & Két quỹ và Nhật ký để giao diện thoáng, tập trung */}
         {activeTab !== "finance-accounts" && activeTab !== "activity-logs" && (
           <StoreTopStatusBar

@@ -42,6 +42,8 @@ export interface ScheduleSelectionItem {
   checkInMethod?: string | null;
   /** Phương thức check-out (ví dụ: MANUAL, INCIDENT_PENDING, INCIDENT_EXPLAINED) */
   checkOutMethod?: string | null;
+  /** Loại phê duyệt/phân loại ca (ví dụ: OVERTIME_SHIFT, OVERTIME, INCIDENT_RESOLVED) */
+  approvalType?: string | null;
 }
 
 /** Số lượng ảnh minh chứng tối đa được phép đính kèm trong một phiếu yêu cầu */
@@ -90,11 +92,17 @@ export function resolveIsoDatePrefix(workDate?: string | null): string {
  * @param reason Nội dung lý do giải trình người dùng nhập
  * @returns Thông báo lỗi tiếng Việt hoặc `null` nếu hợp lệ
  */
-export function validateReason(reason: string): string | null {
-  if (!reason.trim()) {
+export function validateReason(
+  reason: string,
+  requestType?: ScheduleRequestType
+): string | null {
+  const isRequired =
+    requestType === undefined || requestType === ScheduleRequestType.Overtime;
+
+  if (isRequired && !reason.trim()) {
     return 'Vui lòng nhập lý do giải trình.';
   }
-  if (reason.trim().length < 5) {
+  if (isRequired && reason.trim().length < 5) {
     return 'Lý do giải trình tối thiểu 5 ký tự.';
   }
   if (reason.length > 500) {
@@ -208,6 +216,22 @@ export function getOptionDisabledReason(params: {
     }
   }
 
+  if (optType === ScheduleRequestType.Overtime) {
+    if (selectedSchedule.approvalType?.toUpperCase() === 'OVERTIME_SHIFT') {
+      return 'Ca này là ca tăng ca (OVERTIME_SHIFT), không thể gửi thêm đơn OT';
+    }
+    const normalizedStatus = (selectedSchedule.status ?? '').toUpperCase();
+    const hasCheckedIn =
+      Boolean(selectedSchedule.checkInTime) ||
+      normalizedStatus === 'INPROGRESS' ||
+      normalizedStatus === 'COMPLETED' ||
+      pendingRequests.some((r) => r.requestType === ScheduleRequestType.CheckInIncident) ||
+      approvedRequests.some((r) => r.requestType === ScheduleRequestType.CheckInIncident);
+    if (!hasCheckedIn) {
+      return 'Cần Check-in vào ca trước khi gửi đơn OT (OT trước ca do Chủ tạo ca OT)';
+    }
+  }
+
   return null;
 }
 
@@ -248,8 +272,36 @@ export function buildScheduleRequestPayload(params: {
     const datePrefix = resolveIsoDatePrefix(selectedSchedule.workDate);
     payload.requestedCheckInTime = `${datePrefix}T${safeFormatTime(checkInTime, '08:00')}:00`;
   } else if (requestType === ScheduleRequestType.CheckOutIncident) {
-    const datePrefix = resolveIsoDatePrefix(selectedSchedule.workDate);
-    payload.requestedCheckOutTime = `${datePrefix}T${safeFormatTime(checkOutTime, '17:00')}:00`;
+    const baseDatePrefix = resolveIsoDatePrefix(selectedSchedule.workDate);
+    const formattedOut = safeFormatTime(checkOutTime, '17:00');
+    const formattedPlannedStart = safeFormatTime(selectedSchedule.plannedStartTime, '08:00');
+    const formattedPlannedEnd = safeFormatTime(selectedSchedule.plannedEndTime, '17:00');
+
+    const toMinutes = (hhmm: string): number => {
+      const parts = hhmm.split(':');
+      const h = Number(parts[0]) || 0;
+      const m = Number(parts[1]) || 0;
+      return h * 60 + m;
+    };
+
+    const outMinutes = toMinutes(formattedOut);
+    const startMinutes = toMinutes(formattedPlannedStart);
+    const endMinutes = toMinutes(formattedPlannedEnd);
+    const isOvernightShift = endMinutes <= startMinutes;
+
+    let checkOutDatePrefix = baseDatePrefix;
+    if (isOvernightShift && outMinutes < startMinutes) {
+      const dateParts = baseDatePrefix.split('-').map(Number);
+      if (dateParts.length === 3 && !dateParts.some(Number.isNaN)) {
+        const nextDay = new Date(Date.UTC(dateParts[0], dateParts[1] - 1, dateParts[2] + 1));
+        const y = nextDay.getUTCFullYear();
+        const m = String(nextDay.getUTCMonth() + 1).padStart(2, '0');
+        const d = String(nextDay.getUTCDate()).padStart(2, '0');
+        checkOutDatePrefix = `${y}-${m}-${d}`;
+      }
+    }
+
+    payload.requestedCheckOutTime = `${checkOutDatePrefix}T${formattedOut}:00`;
   } else if (requestType === ScheduleRequestType.Overtime) {
     payload.requestedOvertimeMinutes = overtimeMinutes;
   }

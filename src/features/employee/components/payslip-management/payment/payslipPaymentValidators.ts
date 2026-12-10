@@ -73,15 +73,6 @@ export function getLocalDateTimeInputValue(): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-/**
- * Giới hạn tối đa cho input `datetime-local` (hiện tại + 1 ngày) để tránh lập phiếu chi ở tương lai.
- */
-export function getMaxLocalDateTimeInputValue(): string {
-  const d = new Date(Date.now() + 24 * 60 * 60 * 1000);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
 const MAX_ADVANCE_AMOUNT = 1_000_000_000;
 const MIN_ALLOWED_PAID_AT_MS = new Date('2020-01-01T00:00:00Z').getTime();
 
@@ -148,8 +139,9 @@ export function validatePayslipPayment(params: {
     return 'Vui lòng nhập số tiền chi lớn hơn 0.';
   }
 
-  if (parsedAmount !== currentPayable) {
-    return `Số tiền thanh toán phải bằng đúng số tiền thực nhận của phiếu lương (${formatPaymentAmount(currentPayable)}đ).`;
+  const roundedPayable = Math.round(currentPayable);
+  if (parsedAmount !== roundedPayable) {
+    return `Số tiền thanh toán phải bằng đúng số tiền thực nhận của phiếu lương (${formatPaymentAmount(roundedPayable)}đ).`;
   }
 
   return null;

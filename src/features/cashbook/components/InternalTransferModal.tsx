@@ -334,6 +334,7 @@ export const InternalTransferModal: FC<InternalTransferModalProps> = ({
                   <input
                     id="kv-transfer-note"
                     type="text"
+                    maxLength={500}
                     className="kv-input"
                     placeholder="VD: Cấp tiền lẻ cho két quầy / Nộp tiền mặt vào ngân hàng"
                     value={note}

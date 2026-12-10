@@ -2,6 +2,7 @@ import axios, { type AxiosError } from 'axios';
 import { mapProblemDetailsToVietnamese } from './problemDetailsMapper';
 import { generateUuidV7 } from '../utils/uuid';
 import { attachSessionRefresh } from './sessionRefresh';
+import { useActiveBranchStore } from '../stores/useActiveBranchStore';
 
 export interface EnhancedAxiosError extends AxiosError {
   vietnameseMessage?: string;
@@ -45,9 +46,13 @@ function resolveStoredTenantId(): string | null {
 
 financeHttpClient.interceptors.request.use((config) => {
   const tenantId = resolveStoredTenantId();
+  const activeBranchId = useActiveBranchStore.getState().activeBranch?.id?.trim() || null;
   if (config.headers) {
     if (tenantId) {
       config.headers['X-Tenant-Id'] = tenantId;
+    }
+    if (activeBranchId && !config.headers['X-Branch-Id']) {
+      config.headers['X-Branch-Id'] = activeBranchId;
     }
     const method = (config.method || '').toLowerCase();
     if (['post', 'put', 'patch', 'delete'].includes(method) && !config.headers['Idempotency-Key']) {

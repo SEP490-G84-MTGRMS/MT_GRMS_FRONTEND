@@ -576,18 +576,18 @@ export const ScheduleRequestsHistoryModal: React.FC<ScheduleRequestsHistoryModal
       setNotification({
         isOpen: true,
         type: 'success',
-        title: 'Xóa phiếu yêu cầu thành công',
-        message: 'Phiếu yêu cầu đang chờ duyệt đã được xóa khỏi hệ thống.',
+        title: 'Hủy phiếu yêu cầu thành công',
+        message: 'Phiếu yêu cầu đang chờ duyệt đã được chuyển sang trạng thái Đã hủy và lưu lại trong lịch sử.',
       });
     } catch (err: unknown) {
       const msg =
         (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
-        'Không thể xóa phiếu yêu cầu. Vui lòng thử lại sau.';
+        'Không thể hủy phiếu yêu cầu. Vui lòng thử lại sau.';
       setDeleteTarget(null);
       setNotification({
         isOpen: true,
         type: 'error',
-        title: 'Xóa phiếu yêu cầu thất bại',
+        title: 'Không thể hủy phiếu yêu cầu',
         message: msg,
       });
     } finally {

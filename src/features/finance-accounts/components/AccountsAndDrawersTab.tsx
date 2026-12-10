@@ -26,6 +26,7 @@ interface AccountsAndDrawersTabProps {
   onOpenEdit: (item: FinanceAccountItem) => void;
   onRequestDelete: (item: FinanceAccountItem) => void;
   onToggleStatus: (item: FinanceAccountItem) => void;
+  onSetDefaultVietQr?: (item: FinanceAccountItem) => void;
   ensuringBranchId?: string | null;
   onEnsureBranchFunds?: (branchId: string, branchName: string) => void;
   onNavigateCashbook: (branchId?: string | null) => void;
@@ -49,6 +50,7 @@ export const AccountsAndDrawersTab: FC<AccountsAndDrawersTabProps> = ({
   onOpenEdit,
   onRequestDelete,
   onToggleStatus,
+  onSetDefaultVietQr,
   ensuringBranchId,
   onEnsureBranchFunds,
   onNavigateCashbook,
@@ -136,6 +138,7 @@ export const AccountsAndDrawersTab: FC<AccountsAndDrawersTabProps> = ({
                   onEdit={canOpenEditModal(item) ? () => onOpenEdit(item) : undefined}
                   onDelete={item.canDelete ? () => onRequestDelete(item) : undefined}
                   onToggle={() => onToggleStatus(item)}
+                  onSetDefaultVietQr={onSetDefaultVietQr ? () => onSetDefaultVietQr(item) : undefined}
                 />
               ))}
             </tbody>
@@ -252,7 +255,7 @@ export const AccountsAndDrawersTab: FC<AccountsAndDrawersTabProps> = ({
         currentPage={safePage}
         pageSize={pageSize}
         totalItems={totalItems}
-        pageSizeOptions={[10, 20, 30]}
+        pageSizeOptions={[10, 20, 30, 50]}
         itemLabel={isAccountsMode ? 'tài khoản' : 'nhóm két'}
         onPageChange={setPage}
         onPageSizeChange={(size) => {

@@ -192,27 +192,6 @@
 }
 
 /* ── Tables ── */
-.transfer-table-wrapper {
-  background: #ffffff;
-  border-radius: 8px;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
-  border: 1px solid #e2e8f0;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 auto;
-  min-height: 0;
-  max-height: 100%;
-}
-
-.transfer-table-scroll {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  overflow-x: auto;
-  width: 100%;
-}
-
 .transfer-table {
   width: 100%;
   border-collapse: separate;
@@ -308,34 +287,6 @@
   border-color: #ddd6fe;
 }
 
-.transfer-status-text {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 12.5px;
-  font-weight: 600;
-  background: transparent;
-  border: none;
-  padding: 0;
-  white-space: nowrap;
-}
-
-.transfer-status-text.pending {
-  color: #475569;
-}
-
-.transfer-status-text.transit {
-  color: #1d4ed8;
-}
-
-.transfer-status-text.received {
-  color: #15803d;
-}
-
-.transfer-status-text.cancelled {
-  color: #dc2626;
-}
-
 /* ── Modal Shell (Flexbox scroll guarantee — footer never clipped) ── */
 .trf-modal-dialog {
   width: 100%;
@@ -379,23 +330,6 @@
   flex-wrap: wrap;
   gap: 10px;
   flex-shrink: 0;
-}
-
-.trf-unit-select {
-  height: 30px;
-  padding: 0 8px;
-  border: 1px solid #cbd5e1;
-  border-radius: 6px;
-  background-color: #ffffff;
-  color: #0f172a;
-  font-size: 12.5px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.trf-unit-select:focus {
-  outline: none;
-  border-color: #0f766e;
 }
 
 .transfer-filter-select {

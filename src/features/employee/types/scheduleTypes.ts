@@ -96,24 +96,6 @@ export interface ScheduleQueryFilter {
   pageSize?: number;
 }
 
-/** Dữ liệu gửi lên khi phân một ca làm việc đơn lẻ cho nhân viên */
-export interface CreateScheduleItemRequest {
-  employeeId: string;
-  branchId: string;
-  workDate: string; // "YYYY-MM-DD"
-  shiftConfigId?: string | null;
-  shiftCode?: string | null;
-  shiftName?: string | null;
-  plannedStartTime?: string | null; // TimeSpan "HH:mm:ss"
-  plannedEndTime?: string | null; // TimeSpan "HH:mm:ss"
-  durationHours?: number | null;
-  isCheckInNextDay?: boolean | null;
-  isOvertimeShift?: boolean;
-}
-
-/** Alias tương thích ngược với scheduleApi.ts */
-export type CreateScheduleItemPayload = CreateScheduleItemRequest;
-
 /** Dữ liệu gửi lên khi cập nhật thông tin một ca làm việc đã phân công */
 export interface UpdateScheduleRequest {
   employeeId?: string | null;
@@ -131,17 +113,6 @@ export interface UpdateScheduleRequest {
 
 /** Alias tương thích ngược với scheduleApi.ts */
 export type UpdateSchedulePayload = UpdateScheduleRequest;
-
-/** Dữ liệu gửi lên khi phân ca làm việc hàng loạt theo danh sách */
-export interface BatchCreateScheduleRequest {
-  branchId: string;
-  schedules: CreateScheduleItemRequest[];
-  hasEndDate?: boolean | null;
-  endDate?: string | null; // "YYYY-MM-DD"
-}
-
-/** Alias tương thích ngược với scheduleApi.ts */
-export type BatchCreateSchedulePayload = BatchCreateScheduleRequest;
 
 /** Dữ liệu gửi lên khi đặt lịch lặp lại hàng tuần cho nhân viên đến ngày kết thúc chỉ định */
 export interface CreateRecurringScheduleRequest {
@@ -164,17 +135,6 @@ export interface CreateRecurringScheduleRequest {
 
 /** Alias tương thích ngược với scheduleApi.ts */
 export type CreateRecurringSchedulePayload = CreateRecurringScheduleRequest;
-
-/** Dữ liệu gửi lên khi ban hành (publish) lịch làm việc theo khoảng ngày cho chi nhánh */
-export interface PublishSchedulesRequest {
-  branchId: string;
-  fromDate: string; // "YYYY-MM-DD"
-  toDate: string; // "YYYY-MM-DD"
-  employeeIds?: string[] | null;
-}
-
-/** Alias tương thích ngược với scheduleApi.ts */
-export type PublishSchedulesPayload = PublishSchedulesRequest;
 
 /** Thông tin chi tiết một lịch phân ca làm việc và kết quả chấm công của nhân viên */
 export interface ScheduleResponse {
@@ -212,12 +172,6 @@ export interface ScheduleResponse {
   bonusAmount?: number;
   penaltyAmount?: number;
   adjustmentsJson?: string | null;
-}
-
-/** Kết quả sau khi phát hành hàng loạt lịch làm việc cho nhân viên */
-export interface PublishSchedulesResponse {
-  publishedCount: number;
-  message: string;
 }
 
 /** Kết quả sau khi đặt lại dữ liệu chấm công của một ca làm việc */
@@ -331,19 +285,4 @@ export interface ScheduleAssignment {
   actualWorkHours?: number;
   isLeave?: boolean;
   isPaidLeave?: boolean;
-}
-
-/** Payload yêu cầu đổi ca làm việc giữa 2 nhân viên cùng chi nhánh */
-export interface SwapScheduleRequest {
-  sourceScheduleId: string;
-  targetEmployeeId: string;
-  targetScheduleId?: string | null;
-}
-
-/** Kết quả trả về sau khi đổi ca làm việc thành công */
-export interface SwapScheduleResponse {
-  swapType: number | string;
-  sourceSchedule: ScheduleResponse;
-  targetSchedule?: ScheduleResponse | null;
-  message: string;
 }

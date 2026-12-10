@@ -95,7 +95,7 @@ export const printTransferA4 = (
       <div style="text-align:center;margin:10px 0 14px;">
         <h1 style="margin:0;font-size:14pt;font-weight:800;text-transform:uppercase;">PHIẾU ĐIỀU CHUYỂN KHO NỘI BỘ</h1>
         <div style="font-size:9.5pt;font-style:italic;color:#475569;margin-top:3px;">
-          Ngày lập: ${escapePrintHtml(formatDateTimeVN(transfer.transferDate))}
+          Ngày lập: ${escapePrintHtml(formatDateTimeVN(transfer.createdAt))}
         </div>
       </div>
 

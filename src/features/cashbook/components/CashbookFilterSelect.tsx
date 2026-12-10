@@ -1,4 +1,1 @@
-export {
-  SelectDropdown as CashbookFilterSelect,
-  type SelectDropdownOption as FilterSelectOption,
-} from '../../../components/common/SelectDropdown';
+export { SelectDropdown as CashbookFilterSelect } from '../../../components/common/SelectDropdown';

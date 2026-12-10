@@ -9,6 +9,8 @@ import {
 } from 'lucide-react';
 import { AdminToast, type ToastState } from '../../admin/components';
 import { ConfirmDialog } from '../../../components/common';
+import { employeeApi } from '../../employee/api/employeeApi';
+import { useBranchScope } from '../../../hooks/useBranchScope';
 import { VoucherBatchTable } from '../components/vouchers/VoucherBatchTable';
 import { VoucherBatchModal } from '../components/vouchers/VoucherBatchModal';
 import { GenerateCodesModal } from '../components/vouchers/GenerateCodesModal';
@@ -26,6 +28,8 @@ import type {
 import '../promotion.css';
 
 export const VoucherListPage: FC = () => {
+  const { topbarBranch: activeBranch } = useBranchScope('store_owner');
+  const [dbBranches, setDbBranches] = useState<Array<{ id: string; name: string }>>([]);
   const [batches, setBatches] = useState<VoucherBatchItem[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -43,6 +47,23 @@ export const VoucherListPage: FC = () => {
   const [deleteTargetBatch, setDeleteTargetBatch] = useState<VoucherBatchItem | null>(null);
   const loadRequestIdRef = useRef(0);
 
+  useEffect(() => {
+    employeeApi
+      .getBranches()
+      .then((list) => {
+        if (Array.isArray(list)) {
+          setDbBranches(list.map((b) => ({ id: b.id, name: b.name })));
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const branchMap = useMemo(() => {
+    const map = new Map<string, string>();
+    dbBranches.forEach((b) => map.set(b.id, b.name));
+    return map;
+  }, [dbBranches]);
+
   const mapDtoToBatch = useCallback((dto: VoucherBatchDto): VoucherBatchItem => {
     const rawDesc = dto.description || '';
     const cleanDescription = stripVoucherConfigTag(rawDesc);
@@ -50,6 +71,9 @@ export const VoucherListPage: FC = () => {
       dto.allowWithPromotions !== undefined
         ? dto.allowWithPromotions
         : !rawDesc.includes('"allowWithPromotions":false');
+    const branches = dto.targetBranches
+      ? dto.targetBranches.split(',').map((b) => b.trim()).filter(Boolean)
+      : ['ALL'];
 
     return {
       id: dto.id,
@@ -67,6 +91,7 @@ export const VoucherListPage: FC = () => {
       prefix: dto.prefix,
       description: cleanDescription,
       allowWithPromotions,
+      branches,
       codes: [],
     };
   }, []);
@@ -136,9 +161,19 @@ export const VoucherListPage: FC = () => {
       if (filter.status !== 'ALL' && b.status !== filter.status) {
         return false;
       }
+      if (activeBranch.id !== 'ALL') {
+        const targetList = b.branches && b.branches.length > 0 ? b.branches : ['ALL'];
+        const activeIdLower = activeBranch.id.toLowerCase();
+        const activeNameLower = (activeBranch.name || '').toLowerCase();
+        const matchesBranch = targetList.some((token) => {
+          const t = token.toLowerCase();
+          return t === 'all' || t === activeIdLower || (Boolean(activeNameLower) && t === activeNameLower);
+        });
+        if (!matchesBranch) return false;
+      }
       return true;
     });
-  }, [batches, filter]);
+  }, [batches, filter, activeBranch.id, activeBranch.name]);
 
   /** Bật/tắt lưu hành đợt voucher theo kết quả trả về từ BE (khóa đối với đợt hết hạn hoặc hết mã). */
   const handleToggleBatchStatus = async (batchId: string) => {
@@ -360,6 +395,7 @@ export const VoucherListPage: FC = () => {
       <VoucherBatchTable
         batches={filteredBatches}
         isLoading={isLoading && batches.length === 0}
+        branchMap={branchMap}
         codesRefreshSignal={codesRefreshSignal}
         onOpenGenerateCodes={(batch) => setGenerateTargetBatch(batch)}
         onToggleBatchStatus={handleToggleBatchStatus}
@@ -376,6 +412,7 @@ export const VoucherListPage: FC = () => {
         }}
         onSaved={handleBatchSaved}
         editingBatch={editingBatch}
+        branches={dbBranches}
       />
 
       {/* Generate Extra Codes Modal */}

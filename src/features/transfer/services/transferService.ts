@@ -3,7 +3,16 @@ import type { BatchItem, ProductUnitOption, TransferItem, TransferOrder } from '
 import { formatDateTimeVN, isBatchExpired } from '../utils/transferDate';
 
 type ApiEnvelope<T> = { data?: T; Data?: T };
-type ApiPage<T> = { items?: T[]; Items?: T[] };
+type ApiPage<T> = {
+  items?: T[];
+  Items?: T[];
+  totalCount?: number;
+  TotalCount?: number;
+  totalItems?: number;
+  TotalItems?: number;
+  totalPages?: number;
+  TotalPages?: number;
+};
 
 export type ApiTransferLine = {
   id: string;
@@ -165,14 +174,33 @@ export const transferService = {
     }));
   },
 
-  /** Loads active products belonging to a source branch. */
+  /** Loads all active products belonging to a source branch across pages (no silent 500-item truncation). */
   async products(branchId: string): Promise<TransferItem[]> {
-    const response = await httpClient.get<ApiEnvelope<ApiPage<Record<string, unknown>>>>(`/branches/${branchId}/products`, {
-      params: { PageIndex: 1, PageSize: 500, Status: 'Active' },
-    });
-    const page = unwrap(response.data);
-    const list = Array.isArray(page) ? page : (page?.items ?? page?.Items ?? []);
-    return list
+    const pageSize = 500;
+    const maxPages = 20;
+    const allRaw: Array<Record<string, unknown>> = [];
+
+    for (let pageIndex = 1; pageIndex <= maxPages; pageIndex += 1) {
+      const response = await httpClient.get<ApiEnvelope<ApiPage<Record<string, unknown>>>>(`/branches/${branchId}/products`, {
+        params: { PageIndex: pageIndex, PageSize: pageSize, Status: 'Active' },
+      });
+      const page = unwrap(response.data);
+      const list = Array.isArray(page) ? page : (page?.items ?? page?.Items ?? []);
+      allRaw.push(...list);
+
+      if (Array.isArray(page) || list.length < pageSize) {
+        break;
+      }
+
+      const totalCount = Number(page?.totalCount ?? page?.TotalCount ?? page?.totalItems ?? page?.TotalItems ?? 0);
+      const totalPages = Number(page?.totalPages ?? page?.TotalPages ?? 0);
+      if ((totalCount > 0 && allRaw.length >= totalCount) || (totalPages > 0 && pageIndex >= totalPages)) {
+        break;
+      }
+    }
+
+    const seenIds = new Set<string>();
+    return allRaw
       .map((product) => {
         const id = String(product.productId ?? product.id ?? '');
         const stock = Number(product.currentStock ?? product.quantityOnHand ?? 0);
@@ -234,7 +262,11 @@ export const transferService = {
           }),
         } satisfies TransferItem;
       })
-      .filter((product) => product.productId);
+      .filter((product) => {
+        if (!product.productId || seenIds.has(product.productId)) return false;
+        seenIds.add(product.productId);
+        return true;
+      });
   },
 
   /** Loads non-expired sellable BranchStocks at a source branch. */

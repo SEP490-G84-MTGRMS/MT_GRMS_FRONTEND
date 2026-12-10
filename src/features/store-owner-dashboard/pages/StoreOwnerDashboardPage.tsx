@@ -165,7 +165,7 @@ export const StoreOwnerDashboardPage = () => {
         </div>
       )}
 
-      {data && !loading && (
+      {data && !loading && !error && (
         <>
           <DashboardSummaryRow
             finance={data.finance}

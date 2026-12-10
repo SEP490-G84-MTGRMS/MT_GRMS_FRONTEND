@@ -300,6 +300,7 @@ export const CashVoucherDialog: FC<CashVoucherDialogProps> = ({
                 <input
                   id="kv-entry-code"
                   type="text"
+                  maxLength={50}
                   className="kv-input"
                   placeholder="Tự động"
                   value={entryCode}
@@ -342,6 +343,7 @@ export const CashVoucherDialog: FC<CashVoucherDialogProps> = ({
                 <input
                   id="kv-party-name"
                   type="text"
+                  maxLength={200}
                   className="kv-input"
                   placeholder={isPayment ? 'VD: EVN, Chủ nhà, NCC...' : 'VD: Khách lẻ, Chủ cửa hàng...'}
                   value={counterpartyName}
@@ -379,6 +381,7 @@ export const CashVoucherDialog: FC<CashVoucherDialogProps> = ({
                 <input
                   id="kv-reference-code"
                   type="text"
+                  maxLength={100}
                   className="kv-input"
                   placeholder={
                     isTaxPayment
