@@ -1,5 +1,6 @@
 import type { CSSProperties, FC, ReactNode } from 'react';
 import type { UserRole } from '../../types/grn.types';
+import type { CashAccount } from '../../../cashbook/types/cashbook.types';
 import { GrnSupplierCombobox, type GrnSupplierOption } from './GrnSupplierCombobox';
 import { GrnDateTimePicker } from './GrnDateTimePicker';
 
@@ -24,6 +25,10 @@ interface GrnFormHeaderCardProps {
   grandTotal: number;
   paidAmount: number;
   paymentMethod: GrnCashPaymentMethod;
+  bankAccounts?: CashAccount[];
+  cashbookAccountId?: string;
+  isLoadingBankAccounts?: boolean;
+  bankAccountLoadError?: string | null;
   role: UserRole;
   employeeBranchId?: string;
   readOnly?: boolean;
@@ -35,6 +40,8 @@ interface GrnFormHeaderCardProps {
   onDiscountAmountChange: (val: number) => void;
   onPaidAmountChange: (val: number) => void;
   onPaymentMethodChange: (val: GrnCashPaymentMethod) => void;
+  onCashbookAccountChange?: (accountId: string) => void;
+  onRetryLoadBankAccounts?: () => void;
 }
 
 const controlBase: CSSProperties = {
@@ -92,6 +99,10 @@ export const GrnFormHeaderCard: FC<GrnFormHeaderCardProps> = ({
   grandTotal,
   paidAmount,
   paymentMethod,
+  bankAccounts = [],
+  cashbookAccountId = '',
+  isLoadingBankAccounts = false,
+  bankAccountLoadError = null,
   role,
   employeeBranchId = '',
   readOnly = false,
@@ -103,9 +114,20 @@ export const GrnFormHeaderCard: FC<GrnFormHeaderCardProps> = ({
   onDiscountAmountChange,
   onPaidAmountChange,
   onPaymentMethodChange,
+  onCashbookAccountChange,
+  onRetryLoadBankAccounts,
 }) => {
   const isBranchLocked = readOnly || (role === 'employee' && Boolean(employeeBranchId));
   const debtAmount = Math.max(0, grandTotal - paidAmount);
+  const showBankAccountSelector =
+    paidAmount > 0 && paymentMethod === 'BANK_TRANSFER' && role !== 'employee';
+  const selectedBankAccount = bankAccounts.find((acc) => acc.id === cashbookAccountId) ?? null;
+  const isSelectedBankInsufficient =
+    showBankAccountSelector &&
+    !isLoadingBankAccounts &&
+    !bankAccountLoadError &&
+    selectedBankAccount !== null &&
+    selectedBankAccount.currentBalance < paidAmount;
 
   return (
     <div
@@ -363,6 +385,101 @@ export const GrnFormHeaderCard: FC<GrnFormHeaderCardProps> = ({
               <option value="BANK_TRANSFER">Chuyển khoản</option>
             </select>
           </InlineFieldRow>
+        )}
+
+        {showBankAccountSelector && (
+          <>
+            <InlineFieldRow label="Tài khoản chi">
+              <select
+                aria-label="Tài khoản ngân hàng chi"
+                value={cashbookAccountId}
+                onChange={(e) => onCashbookAccountChange?.(e.target.value)}
+                disabled={readOnly || isLoadingBankAccounts || bankAccounts.length === 0}
+                style={{
+                  ...controlBase,
+                  fontWeight: 500,
+                  backgroundColor:
+                    readOnly || isLoadingBankAccounts || bankAccounts.length === 0
+                      ? '#f8fafc'
+                      : '#ffffff',
+                  cursor:
+                    readOnly || isLoadingBankAccounts || bankAccounts.length === 0
+                      ? 'default'
+                      : 'pointer',
+                }}
+              >
+                {isLoadingBankAccounts && <option value="">Đang tải tài khoản...</option>}
+                {!isLoadingBankAccounts && bankAccounts.length === 0 && (
+                  <option value="">Chưa có tài khoản ngân hàng</option>
+                )}
+                {!isLoadingBankAccounts &&
+                  bankAccounts.map((acc) => {
+                    const scopeLabel = acc.branchId === 'ALL' ? ' (Dùng chung)' : '';
+                    return (
+                      <option key={acc.id} value={acc.id}>
+                        {`${acc.accountName}${scopeLabel} — ${formatVnd(acc.currentBalance)} đ`}
+                      </option>
+                    );
+                  })}
+              </select>
+            </InlineFieldRow>
+
+            {bankAccountLoadError && (
+              <div
+                role="alert"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                  padding: '6px 8px',
+                  borderRadius: 6,
+                  backgroundColor: '#fef2f2',
+                  border: '1px solid #fecaca',
+                  color: '#b91c1c',
+                  fontSize: 11.5,
+                }}
+              >
+                <span>{bankAccountLoadError}</span>
+                {onRetryLoadBankAccounts && (
+                  <button
+                    type="button"
+                    onClick={onRetryLoadBankAccounts}
+                    style={{
+                      padding: '2px 7px',
+                      borderRadius: 5,
+                      border: '1px solid #fca5a5',
+                      backgroundColor: '#ffffff',
+                      color: '#b91c1c',
+                      fontSize: 11,
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      flexShrink: 0,
+                    }}
+                  >
+                    Thử lại
+                  </button>
+                )}
+              </div>
+            )}
+
+            {isSelectedBankInsufficient && selectedBankAccount && (
+              <div
+                role="status"
+                style={{
+                  padding: '6px 8px',
+                  borderRadius: 6,
+                  backgroundColor: '#fffbeb',
+                  border: '1px solid #fde68a',
+                  color: '#92400e',
+                  fontSize: 11.5,
+                  lineHeight: 1.4,
+                }}
+              >
+                {`Số dư '${selectedBankAccount.accountName}' (${formatVnd(selectedBankAccount.currentBalance)} đ) chưa đủ trả ${formatVnd(paidAmount)} đ.`}
+              </div>
+            )}
+          </>
         )}
 
         <div

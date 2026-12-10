@@ -40,8 +40,32 @@ import type { Category, ProductItem } from '../../product/types';
 import { supplierApi } from '../../supplier/api/supplierApi';
 import { CreateSupplierModal } from '../../supplier/components/CreateSupplierModal';
 import type { SupplierSummary } from '../../supplier/types/supplier.types';
+import { cashbookService } from '../../cashbook/services/cashbookService';
+import type { CashAccount } from '../../cashbook/types/cashbook.types';
 import { AdminToast, type ToastState } from '../../admin/components';
 import '../../purchase-order/purchase-order.css';
+
+/** Select the best default bank disbursement account for a goods receipt branch and amount. */
+function selectDefaultGrnBankAccount(
+  accounts: CashAccount[],
+  targetBranchId: string,
+  requiredAmount: number
+): CashAccount | null {
+  if (accounts.length === 0) return null;
+  const inBranch = accounts.filter((acc) => acc.branchId === targetBranchId);
+  const sufficientInBranch = inBranch.filter((acc) => acc.currentBalance >= requiredAmount);
+  const sufficientAny = accounts.filter((acc) => acc.currentBalance >= requiredAmount);
+
+  return (
+    sufficientInBranch.find((acc) => acc.isDefault) ||
+    sufficientInBranch[0] ||
+    sufficientAny.find((acc) => acc.isDefault) ||
+    sufficientAny[0] ||
+    inBranch.find((acc) => acc.isDefault) ||
+    inBranch[0] ||
+    accounts[0]
+  );
+}
 
 const computeLineTotal = (qty: number, unitPrice: number, discountAmount = 0): number => {
   const gross = Math.max(0, qty) * Math.max(0, unitPrice);
@@ -184,6 +208,10 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
   const [rowVersion, setRowVersion] = useState<number>(1);
   const [paidAmount, setPaidAmount] = useState<number>(0);
   const [paymentMethod, setPaymentMethod] = useState<GrnCashPaymentMethod>('CASH');
+  const [bankAccounts, setBankAccounts] = useState<CashAccount[]>([]);
+  const [cashbookAccountId, setCashbookAccountId] = useState<string>('');
+  const [isLoadingBankAccounts, setIsLoadingBankAccounts] = useState<boolean>(false);
+  const [bankAccountLoadError, setBankAccountLoadError] = useState<string | null>(null);
   const [notes, setNotes] = useState('');
   const [items, setItems] = useState<GrnItemDetail[]>([]);
   const [discountAmount, setDiscountAmount] = useState<number>(0);
@@ -194,6 +222,49 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
     setToast({ id: Date.now().toString(), message, type });
     setTimeout(() => setToast(null), 3500);
   };
+
+  const loadBankAccountsForBranch = useCallback(async (targetBranchId: string) => {
+    if (role === 'employee' || !targetBranchId) {
+      setBankAccounts([]);
+      setCashbookAccountId('');
+      setBankAccountLoadError(null);
+      return;
+    }
+
+    setIsLoadingBankAccounts(true);
+    setBankAccountLoadError(null);
+    try {
+      const accounts = await cashbookService.getCashAccounts(targetBranchId);
+      const activeBanks = accounts.filter(
+        (acc) => acc.accountType === 'BANK' && acc.isActive
+      );
+      setBankAccounts(activeBanks);
+    } catch (err: any) {
+      setBankAccounts([]);
+      setBankAccountLoadError(
+        err?.message || 'Không thể tải danh sách tài khoản ngân hàng.'
+      );
+    } finally {
+      setIsLoadingBankAccounts(false);
+    }
+  }, [role]);
+
+  useEffect(() => {
+    void loadBankAccountsForBranch(branchId);
+  }, [branchId, loadBankAccountsForBranch]);
+
+  useEffect(() => {
+    if (role === 'employee') return;
+    if (bankAccounts.length === 0) {
+      setCashbookAccountId('');
+      return;
+    }
+    const stillValid = bankAccounts.some((acc) => acc.id === cashbookAccountId);
+    if (!stillValid) {
+      const preferred = selectDefaultGrnBankAccount(bankAccounts, branchId, paidAmount);
+      setCashbookAccountId(preferred?.id || '');
+    }
+  }, [role, bankAccounts, branchId, paidAmount, cashbookAccountId]);
 
   const loadExisting = useCallback(async () => {
     if (!id || id === 'create') return;
@@ -956,6 +1027,22 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
       }
     }
 
+    if (
+      !isDraft &&
+      effectivePaidAmount > 0 &&
+      paymentMethod === 'BANK_TRANSFER' &&
+      role !== 'employee'
+    ) {
+      if (isLoadingBankAccounts) {
+        showToast('Đang tải danh sách tài khoản ngân hàng, vui lòng đợi giây lát.', 'error');
+        return false;
+      }
+      if (!cashbookAccountId) {
+        showToast('Vui lòng chọn tài khoản ngân hàng chi tiền cho phiếu nhập.', 'error');
+        return false;
+      }
+    }
+
     return true;
   };
 
@@ -1012,6 +1099,14 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
       ];
     });
 
+    const resolvedCashbookAccountId =
+      effectivePaidAmount > 0 &&
+      paymentMethod === 'BANK_TRANSFER' &&
+      role !== 'employee' &&
+      cashbookAccountId
+        ? cashbookAccountId
+        : null;
+
     return {
       branchId,
       supplierId,
@@ -1019,6 +1114,7 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
       discountAmount: effectiveDiscount,
       paidAmount: effectivePaidAmount,
       paymentMethod: effectivePaidAmount > 0 ? paymentMethod : null,
+      cashbookAccountId: resolvedCashbookAccountId,
       note: notes.trim() || null,
       isDraft,
       lines: flattenedLines,
@@ -1040,6 +1136,13 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
             rowVersion: saved.rowVersion,
             paidAmount: effectivePaidAmount,
             paymentMethod: effectivePaidAmount > 0 ? paymentMethod : null,
+            cashbookAccountId:
+              effectivePaidAmount > 0 &&
+              paymentMethod === 'BANK_TRANSFER' &&
+              role !== 'employee' &&
+              cashbookAccountId
+                ? cashbookAccountId
+                : null,
             note: notes.trim() || undefined,
           });
         }
@@ -1212,11 +1315,16 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
               grandTotal={grandTotal}
               paidAmount={effectivePaidAmount}
               paymentMethod={paymentMethod}
+              bankAccounts={bankAccounts}
+              cashbookAccountId={cashbookAccountId}
+              isLoadingBankAccounts={isLoadingBankAccounts}
+              bankAccountLoadError={bankAccountLoadError}
               role={role}
               employeeBranchId={employeeBranchId}
               readOnly={isReadOnly || !isCreateMode}
               onBranchChange={(nextBranchId) => {
                 setBranchId(nextBranchId);
+                setCashbookAccountId('');
                 loadedBatchKeysRef.current.clear();
                 setProductBatches([]);
                 const selectedSupplier = suppliers.find(supplier => supplier.id === supplierId);
@@ -1235,6 +1343,10 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
               onDiscountAmountChange={setDiscountAmount}
               onPaidAmountChange={setPaidAmount}
               onPaymentMethodChange={setPaymentMethod}
+              onCashbookAccountChange={setCashbookAccountId}
+              onRetryLoadBankAccounts={() => {
+                void loadBankAccountsForBranch(branchId);
+              }}
             />
 
             <GrnFormFooter
