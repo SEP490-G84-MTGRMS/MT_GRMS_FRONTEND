@@ -9,6 +9,31 @@ import { MoneyInput } from '../../../components/common/MoneyInput';
 import { SelectDropdown, type SelectDropdownOption } from '../../../components/common/SelectDropdown/SelectDropdown';
 import { formatMoney } from '../../../utils/formatters';
 import { buildVietQrUrl, normalizeVietQrContent, resolveBankDisplayName } from '../../../utils/vietQrHelper';
+import {
+  readSessionActiveBranch,
+  useActiveBranchStore,
+} from '../../../stores/useActiveBranchStore';
+
+/** Normalize an optional branch id, treating ALL or blank as unscoped. */
+function normalizeBranchScopeId(raw?: string | null): string | undefined {
+  const trimmed = raw?.trim();
+  if (!trimmed || trimmed === 'ALL') return undefined;
+  return trimmed;
+}
+
+/** Pick the default receiving account, prioritizing the active branch before fallback accounts. */
+function pickDefaultReceiptAccount(
+  accounts: CashAccount[],
+  activeBranchId?: string
+): CashAccount | null {
+  if (accounts.length === 0) return null;
+  if (activeBranchId) {
+    const inBranch = accounts.filter((acc) => acc.branchId === activeBranchId);
+    const branchDefault = inBranch.find((acc) => acc.isDefault) || inBranch[0];
+    if (branchDefault) return branchDefault;
+  }
+  return accounts.find((acc) => acc.isDefault) || accounts[0];
+}
 
 interface DebtCollectionModalProps {
   isOpen: boolean;
@@ -37,6 +62,11 @@ export const DebtCollectionModal: FC<DebtCollectionModalProps> = ({
   const [accountLoadFailed, setAccountLoadFailed] = useState(false);
   const [isLoadingAccounts, setIsLoadingAccounts] = useState(false);
 
+  const storeActiveBranch = useActiveBranchStore((state) => state.activeBranch);
+  const activeBranchId = normalizeBranchScopeId(
+    storeActiveBranch?.id ?? readSessionActiveBranch()?.id
+  );
+
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -53,7 +83,8 @@ export const DebtCollectionModal: FC<DebtCollectionModalProps> = ({
     let isMounted = true;
     setAccountLoadFailed(false);
     setIsLoadingAccounts(true);
-    cashbookService.getCashAccounts().then((accs) => {
+    setSelectedAccountId('');
+    cashbookService.getCashAccounts(activeBranchId).then((accs) => {
       if (isMounted) {
         setAccounts(accs);
       }
@@ -65,7 +96,7 @@ export const DebtCollectionModal: FC<DebtCollectionModalProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [isOpen]);
+  }, [isOpen, activeBranchId]);
 
   // Luật 2 két (BR-CB-03): Thu nợ tiền mặt chỉ vào Két sắt (Safe, isSafeDeposit=true), cấm Két quầy (Till).
   const filteredAccounts = useMemo(
@@ -81,13 +112,13 @@ export const DebtCollectionModal: FC<DebtCollectionModalProps> = ({
     if (filteredAccounts.length > 0) {
       const isSelectedValid = filteredAccounts.some((a) => a.id === selectedAccountId);
       if (!isSelectedValid) {
-        const defaultAcc = filteredAccounts.find((a) => a.isDefault) || filteredAccounts[0];
-        setSelectedAccountId(defaultAcc.id);
+        const defaultAcc = pickDefaultReceiptAccount(filteredAccounts, activeBranchId);
+        setSelectedAccountId(defaultAcc?.id || '');
       }
     } else {
       setSelectedAccountId('');
     }
-  }, [method, filteredAccounts, selectedAccountId]);
+  }, [method, filteredAccounts, selectedAccountId, activeBranchId]);
 
   const selectedAccount = filteredAccounts.find((a) => a.id === selectedAccountId);
 

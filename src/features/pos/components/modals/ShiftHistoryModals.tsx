@@ -7,7 +7,9 @@ import type {
   ShiftParticipantDto,
 } from '../../types/posShift.types';
 
+/** Định dạng số tiền sang chuỗi VNĐ làm tròn (VD: 1.250.000 đ). */
 export const formatVnd = (n: number) => `${Math.round(n).toLocaleString('vi-VN')} đ`;
+/** Định dạng số tiền chênh lệch kèm dấu +/- để dễ nhận biết thừa hay thiếu. */
 const formatSignedVnd = (n: number) => (n > 0 ? `+${formatVnd(n)}` : formatVnd(n));
 
 /** Hiển thị trực tiếp chuỗi thời gian giờ Việt Nam (UTC+7) từ BE, không chuyển đổi múi giờ. */
@@ -37,6 +39,7 @@ function formatUtcToVnDate(iso?: string | null): string {
   });
 }
 
+/** Lọc trùng danh sách thu ngân tham gia ca theo userId hoặc họ tên. */
 export function dedupeParticipants(list?: ShiftParticipantDto[]): ShiftParticipantDto[] {
   if (!list?.length) return [];
   const seen = new Set<string>();
@@ -48,6 +51,7 @@ export function dedupeParticipants(list?: ShiftParticipantDto[]): ShiftParticipa
   });
 }
 
+/** Ánh xạ trạng thái vòng đời ca (Open/Closing) và trạng thái bàn giao (Pending/Confirmed/Disputed) sang nhãn hiển thị. */
 export function getShiftStatus(s: ShiftDetailResponse): { label: string; tone: string } {
   if (s.status === 'Open' || s.status === 1) return { label: 'Đang mở ca', tone: 'open' };
   if (s.status === 'Closing' || s.status === 3) return { label: 'Đang kiểm đếm', tone: 'closing' };
@@ -56,12 +60,13 @@ export function getShiftStatus(s: ShiftDetailResponse): { label: string; tone: s
   return { label: 'Chờ xác nhận', tone: 'pending' };
 }
 
+/** Kiểm tra ca đã chốt và chưa được xác nhận bàn giao (đủ điều kiện hiện nút Duyệt bàn giao). */
 export const canApproveShift = (s: ShiftDetailResponse) =>
   Boolean(s.closedAtUtc) &&
   s.handoverStatus !== 2 &&
   s.handoverStatus !== 'CONFIRMED';
 
-/* ─── 1. Modal Chi tiết phiên ca ─── */
+/** Modal xem chi tiết kết toán tiền két, chênh lệch và danh sách phiếu thu/chi của 1 phiên ca. */
 export const ShiftDetailModal: FC<{
   shift: ShiftDetailResponse;
   canApprove?: boolean;
@@ -71,6 +76,7 @@ export const ShiftDetailModal: FC<{
   const status = getShiftStatus(shift);
   const cashiers = dedupeParticipants(shift.participants).map((p) => p.fullName || p.userName || 'Thu ngân');
   const cashRefunds = shift.totalCashRefunds ?? 0;
+  // Nếu BE chưa trả trực tiếp totalCashSales, suy ngược từ công thức két: cashSales = expectedCash - openingFloat - totalCashIn + totalCashOut + cashRefunds
   const cashSales =
     shift.totalCashSales ??
     Math.max(0, shift.expectedCash - shift.openingFloat - shift.totalCashIn + shift.totalCashOut + cashRefunds);
@@ -265,7 +271,7 @@ export const ShiftDetailModal: FC<{
   );
 };
 
-/* ─── 2. Modal Duyệt bàn giao ca (hỗ trợ Tạm giữ đối soát, xác nhận lệch đầu ca & chốt lại số thực nhận) ─── */
+/** Modal Chủ cửa hàng duyệt bàn giao ca (Xác nhận ghi Sổ quỹ, Tạm giữ đối soát, xác nhận lệch đầu ca và điều chỉnh lại số tiền thực nhận). */
 export const ShiftHandoverModal: FC<{
   shift: ShiftDetailResponse;
   busy: boolean;
@@ -277,6 +283,7 @@ export const ShiftHandoverModal: FC<{
   const reportedRetained = shift.retainedFloatAmount ?? 0;
   const reportedDropped = shift.droppedToSafeAmount ?? 0;
   const openingDiff = shift.openingDiscrepancy ?? 0;
+  // Ngưỡng cảnh báo chênh lệch đầu/cuối ca >= 1.000đ; khi Chủ điều chỉnh số thực nhận phải bảo toàn: verifiedRetained + verifiedDropped = verifiedActual
   const closingDiff = shift.discrepancy ?? (reportedActual - expectedCash);
 
   const hasOpeningDiscrepancy = Math.abs(openingDiff) >= 1000;
@@ -298,6 +305,7 @@ export const ShiftHandoverModal: FC<{
   const allocationDelta = Math.abs(verifiedRetained + verifiedDropped - verifiedActual);
   const shiftNotes = (shift.notes || '').trim();
 
+  /** Cập nhật số tiền thực nhận sau đối soát và tự tính lại phần nộp két sắt (= thực nhận - để lại két). */
   const handleVerifiedActualChange = (nextActual: number) => {
     const safeActual = Number.isFinite(nextActual) ? Math.max(0, nextActual) : 0;
     const nextRetained = Math.min(verifiedRetained, safeActual);
@@ -307,6 +315,7 @@ export const ShiftHandoverModal: FC<{
     setFormError(null);
   };
 
+  /** Cập nhật số tiền để lại két ca sau và tự tính lại phần nộp két sắt (= max(0, thực nhận - để lại két)). */
   const handleVerifiedRetainedChange = (nextRetained: number) => {
     const safeRetained = Number.isFinite(nextRetained) ? Math.max(0, nextRetained) : 0;
     setVerifiedRetained(safeRetained);
@@ -314,6 +323,7 @@ export const ShiftHandoverModal: FC<{
     setFormError(null);
   };
 
+  /** Kiểm tra điều kiện đối soát/lệch đầu ca/bảo toàn phân bổ tiền và gửi quyết định bàn giao ca lên BE. */
   const handleSubmit = async () => {
     setFormError(null);
 
@@ -590,7 +600,7 @@ export const ShiftHandoverModal: FC<{
   );
 };
 
-/* ─── 3. Modal Buộc đóng ca (khi nhân viên quên chốt) ─── */
+/** Modal Chủ cửa hàng buộc đóng ca từ xa khi nhân viên quên chốt (dropped = max(0, actualCash - retainedFloat), diff = actualCash - expected). */
 export const ForceCloseShiftModal: FC<{
   shift: ShiftDetailResponse;
   busy: boolean;

@@ -21,6 +21,42 @@ import { MoneyInput } from '../../../../components/common/MoneyInput';
 import { formatMoney } from '../../../../utils/formatters';
 import { cashbookService } from '../../../cashbook/services/cashbookService';
 import type { CashAccount } from '../../../cashbook/types/cashbook.types';
+import {
+  readSessionActiveBranch,
+  useActiveBranchStore,
+} from '../../../../stores/useActiveBranchStore';
+
+/** Normalize an optional branch id, treating ALL or blank as unscoped. */
+function normalizeBranchScopeId(raw?: string | null): string | undefined {
+  const trimmed = raw?.trim();
+  if (!trimmed || trimmed === 'ALL') return undefined;
+  return trimmed;
+}
+
+/** Pick the preferred disbursement account, prioritizing the active branch and sufficient balance. */
+function pickDefaultDisbursementAccount(
+  accounts: CashAccount[],
+  requiredAmount: number,
+  activeBranchId?: string
+): CashAccount | null {
+  if (accounts.length === 0) return null;
+  const inBranch = activeBranchId
+    ? accounts.filter((acc) => acc.branchId === activeBranchId)
+    : [];
+  const sufficientInBranch = inBranch.filter((acc) => acc.currentBalance >= requiredAmount);
+  const sufficientAny = accounts.filter((acc) => acc.currentBalance >= requiredAmount);
+
+  return (
+    sufficientInBranch.find((acc) => acc.isDefault) ||
+    sufficientInBranch[0] ||
+    sufficientAny.find((acc) => acc.isDefault) ||
+    sufficientAny[0] ||
+    inBranch.find((acc) => acc.isDefault) ||
+    inBranch[0] ||
+    accounts.find((acc) => acc.isDefault) ||
+    accounts[0]
+  );
+}
 
 interface Props {
   isOpen: boolean;
@@ -114,6 +150,11 @@ export const SupplierPayablePaymentModal: FC<Props> = ({
   const [isLoadingAccounts, setIsLoadingAccounts] = useState(false);
   const [selectedAccountId, setSelectedAccountId] = useState('');
 
+  const storeActiveBranch = useActiveBranchStore((state) => state.activeBranch);
+  const activeBranchId = normalizeBranchScopeId(
+    storeActiveBranch?.id ?? readSessionActiveBranch()?.id
+  );
+
   const idempotencyKeyRef = useRef<string>(generateIdempotencyKey());
 
   /** Chia số tiền thanh toán lần lượt cho các hóa đơn từ cũ đến mới, tối đa bằng số còn nợ của từng hóa đơn. */
@@ -149,7 +190,7 @@ export const SupplierPayablePaymentModal: FC<Props> = ({
     setIsLoadingOpenBills(true);
 
     cashbookService
-      .getCashAccounts()
+      .getCashAccounts(activeBranchId)
       .then((accounts) => {
         if (!mounted) return;
         setCashAccounts(accounts);
@@ -182,12 +223,15 @@ export const SupplierPayablePaymentModal: FC<Props> = ({
     return () => {
       mounted = false;
     };
-  }, [isOpen, supplier.id, currentDebt, actorName]);
+  }, [isOpen, supplier.id, currentDebt, actorName, activeBranchId]);
 
+  // Two-drawer rule (BR-CB-03): Supplier payments must use branch Safe (isSafeDeposit=true) or Bank, never Till.
   const matchingAccounts = useMemo(
     () =>
       cashAccounts.filter((a) =>
-        paymentMethod === 'CASH' ? a.accountType === 'CASH' : a.accountType === 'BANK'
+        paymentMethod === 'CASH'
+          ? a.accountType === 'CASH' && a.isSafeDeposit === true
+          : a.accountType === 'BANK'
       ),
     [cashAccounts, paymentMethod]
   );
@@ -201,11 +245,14 @@ export const SupplierPayablePaymentModal: FC<Props> = ({
     }
     const stillValid = matchingAccounts.some((a) => a.id === selectedAccountId);
     if (!stillValid) {
-      const sufficient =
-        matchingAccounts.find((a) => a.currentBalance >= amount) || matchingAccounts[0];
-      setSelectedAccountId(sufficient.id);
+      const preferred = pickDefaultDisbursementAccount(
+        matchingAccounts,
+        amount,
+        activeBranchId
+      );
+      setSelectedAccountId(preferred?.id || '');
     }
-  }, [isOpen, isLoadingAccounts, matchingAccounts, selectedAccountId, amount]);
+  }, [isOpen, isLoadingAccounts, matchingAccounts, selectedAccountId, amount, activeBranchId]);
 
   if (!isOpen) return null;
 
@@ -581,7 +628,7 @@ export const SupplierPayablePaymentModal: FC<Props> = ({
                     <option value="">
                       {paymentMethod === 'BANK_TRANSFER'
                         ? 'Chưa có tài khoản ngân hàng'
-                        : 'Chưa có quỹ tiền mặt'}
+                        : 'Chưa có két sắt chi nhánh'}
                     </option>
                   )}
                   {!isLoadingAccounts &&
@@ -589,10 +636,18 @@ export const SupplierPayablePaymentModal: FC<Props> = ({
                       const showBankSuffix =
                         a.bankName &&
                         !a.accountName.toLowerCase().includes(a.bankName.toLowerCase());
+                      const scopeSuffix =
+                        a.branchId === 'ALL'
+                          ? ' (Dùng chung)'
+                          : a.branchName &&
+                              !a.accountName.toLowerCase().includes(a.branchName.toLowerCase())
+                            ? ` (${a.branchName})`
+                            : '';
                       return (
                         <option key={a.id} value={a.id}>
                           {a.accountName}
-                          {showBankSuffix ? ` · ${a.bankName}` : ''} — {formatMoney(a.currentBalance)}
+                          {showBankSuffix ? ` · ${a.bankName}` : ''}
+                          {scopeSuffix} — {formatMoney(a.currentBalance)}
                         </option>
                       );
                     })}

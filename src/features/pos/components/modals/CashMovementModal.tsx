@@ -60,6 +60,7 @@ interface Props {
   onMovementAdded: (action?: 'created' | 'cancelled') => void;
 }
 
+/** Modal lập phiếu thu/chi két giữa ca và theo dõi lịch sử phiếu (hỗ trợ tự động nhận biết phiếu vượt hạn mức cần chủ duyệt). */
 export const CashMovementModal: FC<Props> = ({
   isOpen,
   shift,
@@ -102,19 +103,23 @@ export const CashMovementModal: FC<Props> = ({
 
   if (!isOpen) return null;
 
+  // Tiền mặt khả dụng hiện tại trong két (= expectedCash, hoặc mở ca + bán TM + thu - chi - hoàn trả)
   const currentDrawerCash = Math.max(
     0,
     shift.expectedCash ??
       (shift.openingFloat + (shift.totalCashSales ?? 0) + shift.totalCashIn - shift.totalCashOut - (shift.totalCashRefunds ?? 0))
   );
+  // Tổng chi vặt đã ghi nhận (Recorded) trong ca (không cộng phiếu chờ duyệt/từ chối/hủy)
   const existingShiftExpenses = movementsList
     .filter((m) => (m.category === 1 || m.category === 'EXPENSE') && (m.status === 1 || m.status === 'Recorded'))
     .reduce((sum, m) => sum + (m.amount || 0), 0);
+  // Phiếu chi vặt chuyển sang "Chờ chủ duyệt" khi vượt hạn mức mỗi phiếu (amount > threshold) hoặc vượt trần tổng chi cả ca (existing + amount > shiftTotalLimit)
   const isExpenseOut = movementType === 'OUT' && category === MANUAL_CASH_MOVEMENT_CATEGORY.EXPENSE;
   const isExceedPerVoucherThreshold = isExpenseOut && amount > threshold;
   const isExceedShiftTotalLimit = isExpenseOut && shiftTotalLimit > 0 && existingShiftExpenses + amount > shiftTotalLimit;
   const isExceedThreshold = isExceedPerVoucherThreshold || isExceedShiftTotalLimit;
 
+  /** Kiểm tra số dư két, lý do và gửi yêu cầu tạo phiếu thu/chi két trong ca. */
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!Number.isSafeInteger(amount) || amount <= 0) {
@@ -156,6 +161,7 @@ export const CashMovementModal: FC<Props> = ({
     }
   };
 
+  /** Cho phép thu ngân tự hủy phiếu chi đang chờ chủ duyệt của mình. */
   const handleCancelPending = async (movementId: string) => {
     if (!window.confirm('Bạn có chắc chắn muốn hủy yêu cầu chi này?')) return;
     try {

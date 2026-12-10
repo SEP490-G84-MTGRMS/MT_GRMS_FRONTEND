@@ -111,6 +111,7 @@ const buildInvoiceReceiptData = (
   const itemDiscountAmount = Math.round(
     invoice.items.reduce((sum, it) => sum + (it.isGift ? 0 : Math.max(0, Number(it.discountAmount || 0))), 0)
   );
+  // Suy luận tiền khách đưa khi in lại hóa đơn: nếu có paymentSplits thì lấy phần tiền mặt + tiền thừa trả lại
   const cashSplitTotal = (invoice.paymentSplits ?? [])
     .filter((s) => s.method === 'CASH')
     .reduce((sum, s) => sum + Number(s.amount || 0), 0);
@@ -120,6 +121,7 @@ const buildInvoiceReceiptData = (
     : invoice.cashTendered && invoice.cashTendered > 0
       ? invoice.cashTendered
       : invoice.finalPaidAmount;
+  // Chiết khấu cấp đơn (ưu tiên số BE chốt; nếu không có thì suy ngược = tổng giảm - giảm dòng - voucher - đổi điểm)
   const orderDiscountAmount =
     invoice.promotionDiscountAmount && invoice.promotionDiscountAmount > 0
       ? Math.round(invoice.promotionDiscountAmount)

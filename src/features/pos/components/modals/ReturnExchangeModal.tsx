@@ -167,6 +167,7 @@ export const ReturnExchangeModal: FC<ReturnExchangeModalProps> = ({
 
   if (!isOpen || !invoice) return null;
 
+  // Bù trừ đổi/trả: hàng quà tặng hoàn 0đ; netAmount = tổng hàng mới - tổng hàng trả (> 0 thu thêm, < 0 hoàn tiền/trừ nợ). Đơn có ghi nợ ưu tiên cấn trừ nợ thay vì kiểm tra két tiền mặt.
   const totalReturnAmount = indexedReturnItems.reduce((sum, { item, lineKey }) => {
     const qty = returnQtys[lineKey] || 0;
     const refundableUnit = item.isGift ? 0 : (item.actualPrice ?? item.unitPrice);

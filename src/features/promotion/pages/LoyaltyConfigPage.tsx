@@ -97,6 +97,7 @@ export const LoyaltyConfigPage: FC = () => {
     );
   };
 
+  /** Validate cấu hình tích điểm và gọi API lưu thiết lập của cửa hàng. */
   const handleSaveConfig = async () => {
     const errors = validateLoyaltyConfig(config);
     if (errors.length > 0) {

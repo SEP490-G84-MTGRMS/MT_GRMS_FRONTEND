@@ -27,6 +27,7 @@ import type {
 } from '../types/promotion.types';
 import '../promotion.css';
 
+/** Màn hình quản lý Đợt phát hành Voucher: tạo/sửa/xóa đợt, lọc theo chi nhánh, sinh mã hàng loạt và in phiếu 58mm. */
 export const VoucherListPage: FC = () => {
   const { topbarBranch: activeBranch } = useBranchScope('store_owner');
   const [dbBranches, setDbBranches] = useState<Array<{ id: string; name: string }>>([]);
@@ -64,6 +65,7 @@ export const VoucherListPage: FC = () => {
     return map;
   }, [dbBranches]);
 
+  /** Ánh xạ DTO đợt voucher BE sang VoucherBatchItem (gỡ thẻ [CONFIG_JSON], suy luận cờ gộp KM và danh sách chi nhánh). */
   const mapDtoToBatch = useCallback((dto: VoucherBatchDto): VoucherBatchItem => {
     const rawDesc = dto.description || '';
     const cleanDescription = stripVoucherConfigTag(rawDesc);
@@ -96,6 +98,7 @@ export const VoucherListPage: FC = () => {
     };
   }, []);
 
+  /** Tải danh sách đợt voucher từ BE (dùng requestId guard tránh dữ liệu request cũ ghi đè). */
   const loadBatches = useCallback(async () => {
     const requestId = ++loadRequestIdRef.current;
     setIsLoading(true);
@@ -146,6 +149,7 @@ export const VoucherListPage: FC = () => {
     }, 3500);
   };
 
+  // Lọc cục bộ theo từ khóa (mã đợt/tên/tiền tố), kiểu giảm giá, trạng thái và chi nhánh đang chọn trên thanh điều hướng
   const filteredBatches = useMemo(() => {
     return batches.filter((b) => {
       if (filter.searchTerm.trim()) {
@@ -212,6 +216,7 @@ export const VoucherListPage: FC = () => {
     setIsCreateModalOpen(true);
   };
 
+  /** Mở hộp thoại xác nhận xóa đợt voucher (chặn xóa khi đợt đang ở trạng thái ACTIVE). */
   const handleDeleteBatch = (batchId: string) => {
     const target = batches.find((b) => b.id === batchId);
     if (!target) return;
