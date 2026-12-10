@@ -827,9 +827,12 @@ export const AppTopNav: FC = () => {
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const accountMenuRef = useRef<HTMLDivElement | null>(null);
   const accountTimerRef = useRef<number | null>(null);
+  const accountHoverOpenedAtRef = useRef<number>(0);
   const [settingsMenuOpen, setSettingsMenuOpen] = useState(false);
   const settingsMenuRef = useRef<HTMLDivElement | null>(null);
   const settingsTimerRef = useRef<number | null>(null);
+  const settingsHoverOpenedAtRef = useRef<number>(0);
+  const menuHoverOpenedAtRef = useRef<{ id: string | null; at: number }>({ id: null, at: 0 });
   const [is2FAActive, setIs2FAActive] = useState<boolean>(() => Boolean(user?.isTwoFactorEnabled));
 
   useEffect(() => {
@@ -884,12 +887,18 @@ export const AppTopNav: FC = () => {
 
   const handleSettingsEnter = useCallback(() => {
     clearSettingsTimer();
-    setSettingsMenuOpen(true);
+    setSettingsMenuOpen((prev) => {
+      if (!prev) {
+        settingsHoverOpenedAtRef.current = Date.now();
+      }
+      return true;
+    });
   }, [clearSettingsTimer]);
 
   const handleSettingsLeave = useCallback(() => {
     clearSettingsTimer();
     settingsTimerRef.current = window.setTimeout(() => {
+      settingsHoverOpenedAtRef.current = 0;
       setSettingsMenuOpen(false);
     }, 220);
   }, [clearSettingsTimer]);
@@ -914,12 +923,18 @@ export const AppTopNav: FC = () => {
 
   const handleAccountEnter = useCallback(() => {
     clearAccountTimer();
-    setAccountMenuOpen(true);
+    setAccountMenuOpen((prev) => {
+      if (!prev) {
+        accountHoverOpenedAtRef.current = Date.now();
+      }
+      return true;
+    });
   }, [clearAccountTimer]);
 
   const handleAccountLeave = useCallback(() => {
     clearAccountTimer();
     accountTimerRef.current = window.setTimeout(() => {
+      accountHoverOpenedAtRef.current = 0;
       setAccountMenuOpen(false);
     }, 220);
   }, [clearAccountTimer]);
@@ -1001,7 +1016,12 @@ export const AppTopNav: FC = () => {
   const handleMenuEnter = useCallback(
     (id: string) => {
       clearCloseTimer();
-      setOpenMenu(id);
+      setOpenMenu((prev) => {
+        if (prev !== id) {
+          menuHoverOpenedAtRef.current = { id, at: Date.now() };
+        }
+        return id;
+      });
     },
     [clearCloseTimer],
   );
@@ -1009,6 +1029,7 @@ export const AppTopNav: FC = () => {
   const handleMenuLeave = useCallback(() => {
     clearCloseTimer();
     closeTimerRef.current = window.setTimeout(() => {
+      menuHoverOpenedAtRef.current = { id: null, at: 0 };
       setOpenMenu(null);
     }, 180);
   }, [clearCloseTimer]);
@@ -1016,7 +1037,17 @@ export const AppTopNav: FC = () => {
   const toggleMenu = useCallback(
     (id: string) => {
       clearCloseTimer();
-      setOpenMenu((prev) => (prev === id ? null : id));
+      setOpenMenu((prev) => {
+        if (
+          prev === id &&
+          menuHoverOpenedAtRef.current.id === id &&
+          Date.now() - menuHoverOpenedAtRef.current.at < 400
+        ) {
+          menuHoverOpenedAtRef.current = { id: null, at: 0 };
+          return id;
+        }
+        return prev === id ? null : id;
+      });
     },
     [clearCloseTimer],
   );
@@ -1428,7 +1459,13 @@ export const AppTopNav: FC = () => {
                 type="button"
                 onClick={() => {
                   clearSettingsTimer();
-                  setSettingsMenuOpen((v) => !v);
+                  setSettingsMenuOpen((v) => {
+                    if (v && Date.now() - settingsHoverOpenedAtRef.current < 400) {
+                      settingsHoverOpenedAtRef.current = 0;
+                      return true;
+                    }
+                    return !v;
+                  });
                 }}
                 style={{
                   position: "relative",
@@ -1706,7 +1743,13 @@ export const AppTopNav: FC = () => {
                 type="button"
                 onClick={() => {
                   clearAccountTimer();
-                  setAccountMenuOpen((v) => !v);
+                  setAccountMenuOpen((v) => {
+                    if (v && Date.now() - accountHoverOpenedAtRef.current < 400) {
+                      accountHoverOpenedAtRef.current = 0;
+                      return true;
+                    }
+                    return !v;
+                  });
                 }}
                 style={{
                   width: 32,
