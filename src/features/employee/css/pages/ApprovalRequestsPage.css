@@ -81,6 +81,19 @@
   min-width: 150px;
 }
 
+.arl-date-filter-wrap {
+  min-width: 155px;
+}
+
+.emp-form-input.arl-date-input {
+  height: 40px;
+  padding: 0 12px;
+  font-size: 13px;
+  background: #F8FAFC;
+  box-sizing: border-box;
+  color: #1E293B;
+}
+
 .emp-form-select.arl-filter-select {
   height: 40px;
   line-height: 38px;

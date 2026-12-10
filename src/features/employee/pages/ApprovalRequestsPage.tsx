@@ -33,6 +33,19 @@ import {
 import '../css/employee.css';
 import '../css/pages/ApprovalRequestsPage.css';
 
+/** Chuyển ngày làm việc của phiếu sang chuỗi `YYYY-MM-DD` khớp với ngày hiển thị trên bảng. */
+function toLocalDateIso(dateValue?: string | null): string {
+  if (!dateValue) return '';
+  const parsed = new Date(dateValue);
+  if (Number.isNaN(parsed.getTime())) {
+    return dateValue.slice(0, 10);
+  }
+  const year = parsed.getFullYear();
+  const month = String(parsed.getMonth() + 1).padStart(2, '0');
+  const day = String(parsed.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
 /* ============================================================================
  * ApprovalRequestsToolbar — Thanh tiêu đề và bộ lọc trang Duyệt đơn yêu cầu
  * ============================================================================ */
@@ -46,6 +59,8 @@ interface ApprovalRequestsToolbarProps {
   selectedType: string;
   /** Trạng thái duyệt đang lọc (`'ALL'` hoặc giá trị `ScheduleApprovalStatus`) */
   selectedStatus: string;
+  /** Ngày làm việc đang lọc (`YYYY-MM-DD` hoặc rỗng) */
+  selectedDate: string;
   /** Cờ xác định có bộ lọc hoặc từ khóa đang được áp dụng hay không */
   hasActiveFilters: boolean;
   /** Callback tải lại danh sách đơn yêu cầu */
@@ -60,16 +75,19 @@ interface ApprovalRequestsToolbarProps {
   onTypeChange: (value: string) => void;
   /** Callback thay đổi bộ lọc trạng thái duyệt */
   onStatusChange: (value: string) => void;
+  /** Callback thay đổi bộ lọc ngày làm việc */
+  onDateChange: (value: string) => void;
   /** Callback xóa toàn bộ bộ lọc và từ khóa tìm kiếm */
   onResetFilters: () => void;
 }
 
-/** Thanh tiêu đề và bộ lọc (từ khóa, loại đơn, trạng thái, đặt lại) của trang Duyệt đơn yêu cầu. */
+/** Thanh tiêu đề và bộ lọc (từ khóa, loại đơn, trạng thái, ngày, đặt lại) của trang Duyệt đơn yêu cầu. */
 const ApprovalRequestsToolbar: React.FC<ApprovalRequestsToolbarProps> = ({
   isLoading,
   searchInput,
   selectedType,
   selectedStatus,
+  selectedDate,
   hasActiveFilters,
   onRefresh,
   onSearchInputChange,
@@ -77,6 +95,7 @@ const ApprovalRequestsToolbar: React.FC<ApprovalRequestsToolbarProps> = ({
   onSearchClear,
   onTypeChange,
   onStatusChange,
+  onDateChange,
   onResetFilters,
 }) => {
   return (
@@ -158,6 +177,18 @@ const ApprovalRequestsToolbar: React.FC<ApprovalRequestsToolbarProps> = ({
               <option value={ScheduleApprovalStatus.Rejected}>Đã từ chối</option>
               <option value={ScheduleApprovalStatus.Cancelled}>Đã hủy</option>
             </select>
+          </div>
+
+          {/* Lọc theo ngày làm việc */}
+          <div className="arl-date-filter-wrap">
+            <input
+              type="date"
+              className="emp-form-input arl-date-input"
+              value={selectedDate}
+              onChange={(e) => onDateChange(e.target.value)}
+              aria-label="Lọc theo ngày làm việc"
+              title="Lọc theo ngày làm việc của ca"
+            />
           </div>
 
           {/* Nút Đặt lại bộ lọc */}
@@ -437,6 +468,7 @@ export const ApprovalRequestsPage: React.FC = () => {
   const [appliedSearch, setAppliedSearch] = useState('');
   const [selectedType, setSelectedType] = useState<string>('ALL');
   const [selectedStatus, setSelectedStatus] = useState<string>('ALL');
+  const [selectedDate, setSelectedDate] = useState<string>('');
 
   // Detail modal state
   const [detailRequest, setDetailRequest] = useState<ScheduleApprovalRequestDto | null>(null);
@@ -461,7 +493,8 @@ export const ApprovalRequestsPage: React.FC = () => {
       const res = await scheduleApprovalApi.getAllRequests(
         effectiveBranchId,
         typeParam,
-        statusParam
+        statusParam,
+        selectedDate || undefined
       );
       const list = (res as any)?.items || (res as any)?.Items || (Array.isArray(res) ? res : []);
       setRequests(list);
@@ -476,7 +509,7 @@ export const ApprovalRequestsPage: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
-  }, [effectiveBranchId, selectedType, selectedStatus]);
+  }, [effectiveBranchId, selectedType, selectedStatus, selectedDate]);
 
   useEffect(() => {
     fetchRequests();
@@ -484,14 +517,25 @@ export const ApprovalRequestsPage: React.FC = () => {
 
   const filteredRequests = useMemo(() => {
     return requests.filter((req) => {
-      if (
-        appliedSearch.trim() &&
-        !matchesAnyVietnameseSearch(
-          [req.employeeName, req.employeeCode, req.reason, req.shiftName],
-          appliedSearch
-        )
-      ) {
-        return false;
+      if (selectedDate) {
+        const reqDateIso = toLocalDateIso(req.workDate);
+        if (reqDateIso !== selectedDate) {
+          return false;
+        }
+      }
+
+      if (appliedSearch.trim()) {
+        const formattedWorkDate = req.workDate
+          ? new Date(req.workDate).toLocaleDateString('vi-VN')
+          : '';
+        if (
+          !matchesAnyVietnameseSearch(
+            [req.employeeName, req.employeeCode, req.reason, req.shiftName, formattedWorkDate],
+            appliedSearch
+          )
+        ) {
+          return false;
+        }
       }
 
       if (activeBranch && activeBranch.id !== 'ALL') {
@@ -500,7 +544,7 @@ export const ApprovalRequestsPage: React.FC = () => {
 
       return true;
     });
-  }, [requests, appliedSearch, activeBranch]);
+  }, [requests, appliedSearch, selectedDate, activeBranch]);
 
   const totalItems = filteredRequests.length;
   const paginatedRequests = useMemo(
@@ -511,7 +555,8 @@ export const ApprovalRequestsPage: React.FC = () => {
   const hasActiveFilters =
     Boolean(searchInput.trim() || appliedSearch.trim()) ||
     selectedType !== 'ALL' ||
-    selectedStatus !== 'ALL';
+    selectedStatus !== 'ALL' ||
+    Boolean(selectedDate);
 
   /** Áp dụng từ khóa tìm kiếm khi nhấn Enter hoặc bấm Tìm kiếm */
   const handleSearchSubmit = useCallback(
@@ -530,12 +575,13 @@ export const ApprovalRequestsPage: React.FC = () => {
     setPage(1);
   }, []);
 
-  /** Đặt lại bộ lọc tìm kiếm, loại đơn, trạng thái và đưa phân trang về trang 1 */
+  /** Đặt lại bộ lọc tìm kiếm, loại đơn, trạng thái, ngày và đưa phân trang về trang 1 */
   const handleResetFilters = useCallback(() => {
     setSearchInput('');
     setAppliedSearch('');
     setSelectedType('ALL');
     setSelectedStatus('ALL');
+    setSelectedDate('');
     setPage(1);
   }, []);
 
@@ -553,6 +599,7 @@ export const ApprovalRequestsPage: React.FC = () => {
         searchInput={searchInput}
         selectedType={selectedType}
         selectedStatus={selectedStatus}
+        selectedDate={selectedDate}
         hasActiveFilters={hasActiveFilters}
         onRefresh={fetchRequests}
         onSearchInputChange={setSearchInput}
@@ -564,6 +611,10 @@ export const ApprovalRequestsPage: React.FC = () => {
         }}
         onStatusChange={(val) => {
           setSelectedStatus(val);
+          setPage(1);
+        }}
+        onDateChange={(val) => {
+          setSelectedDate(val);
           setPage(1);
         }}
         onResetFilters={handleResetFilters}
