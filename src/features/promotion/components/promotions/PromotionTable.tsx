@@ -25,10 +25,12 @@ const PROMO_STATUS_META: Record<PromotionStatus, { label: string; tone: string }
   EXPIRED: { label: 'Đã kết thúc', tone: 'expired' },
 };
 
+/** Định dạng ngày YYYY-MM-DD sang dd/MM/yyyy để hiển thị trên bảng. */
 function formatDateVn(raw?: string): string {
   return raw ? raw.replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$3/$2/$1') : '—';
 }
 
+/** Bảng danh sách chương trình khuyến mãi (hỗ trợ sắp xếp, phân trang và mở rộng xem chi tiết các bậc thang). */
 export const PromotionTable: FC<PromotionTableProps> = ({
   promotions,
   isLoading = false,
@@ -58,6 +60,7 @@ export const PromotionTable: FC<PromotionTableProps> = ({
     safeCurrentPage * pageSize
   );
 
+  /** Mở rộng hoặc thu gọn dòng chi tiết bậc thang của 1 chương trình khuyến mãi. */
   const toggleExpand = (id: string) => {
     setExpandedId((prev) => (prev === id ? null : id));
   };

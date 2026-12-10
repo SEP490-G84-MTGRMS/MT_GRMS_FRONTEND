@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { productApi } from '../../../product/api/productApi';
 
+/** Dropdown tải và chọn đơn vị tính (ĐVT cơ bản + ĐVT quy đổi) của 1 sản phẩm trong form khuyến mãi. */
 export function ProductUnitPicker({ productId, baseUnit, value, onChange }: { productId?: string; baseUnit?: string; value?: string; onChange: (unit: string) => void }) {
   const [loaded, setLoaded] = useState<{ id: string; units: string[] } | null>(null);
   useEffect(() => {

@@ -35,6 +35,7 @@ import '../shiftHistory.css';
 
 type TimePreset = 'today' | '7days' | '30days' | 'all';
 
+/** Quy đổi bộ lọc mốc thời gian nhanh (Hôm nay / 7 ngày / 30 ngày) sang chuỗi ISO để lọc lịch sử ca. */
 function getFromIso(preset: TimePreset): string | undefined {
   const now = new Date();
   if (preset === 'today') return new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
@@ -52,6 +53,7 @@ const COLGROUP = (
   </colgroup>
 );
 
+/** Màn hình Lịch sử chốt ca & bàn giao quầy: lọc, xem chi tiết kết toán, duyệt bàn giao và đóng ca cưỡng bức. */
 export const PosShiftPage: FC = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -157,6 +159,7 @@ export const PosShiftPage: FC = () => {
     };
   }, [branchFromUrl, user?.branchId, isOwnerOrAdmin, setSearchParams]);
 
+  /** Tải danh sách lịch sử ca theo chi nhánh đang chọn (hoặc gộp toàn bộ chi nhánh nếu Chủ chọn ALL). */
   const fetchShifts = useCallback(async () => {
     if (!branchId || branchId.startsWith('BR-')) return;
     setIsLoading(true);
@@ -187,6 +190,7 @@ export const PosShiftPage: FC = () => {
     return Array.from(map.entries()).map(([id, name]) => ({ id, name }));
   }, [shifts]);
 
+  // Lọc ca trên client theo mã ca, tên thu ngân, két quầy, trạng thái và ngưỡng chênh lệch >= 1.000đ (đầu ca hoặc cuối ca)
   const filteredShifts = useMemo(() => {
     const cq = codeQuery.trim().toLowerCase();
     const nq = cashierQuery.trim().toLowerCase();
@@ -233,6 +237,7 @@ export const PosShiftPage: FC = () => {
     setTimePreset('7days'); setStatusFilter('ALL'); setTillFilter('ALL'); setOnlyDiscrepancy(false); setPageIndex(1);
   };
 
+  /** Gửi quyết định duyệt bàn giao ca (CONFIRMED = ghi Sổ quỹ, DISPUTED = tạm giữ đối soát) lên backend. */
   const handleHandover = async (id: string, req: ConfirmHandoverRequest) => {
     setBusy(true);
     try {
@@ -250,6 +255,7 @@ export const PosShiftPage: FC = () => {
     } finally { setBusy(false); }
   };
 
+  /** Thực hiện đóng ca cưỡng bức từ xa cho ca đang mở và kết chuyển số tiền kiểm đếm vào Sổ quỹ. */
   const handleForceClose = async (shift: ShiftDetailResponse, req: ForceCloseShiftRequest) => {
     setBusy(true);
     try {

@@ -46,10 +46,12 @@ const CODE_STATUS_META: Record<VoucherCodeStatus, { label: string; tone: string 
   LOCKED: { label: 'Đang khóa', tone: 'paused' },
 };
 
+/** Định dạng ngày YYYY-MM-DD sang dd/MM/yyyy để hiển thị trên bảng. */
 function formatDateVn(raw?: string): string {
   return raw ? raw.replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$3/$2/$1') : '—';
 }
 
+/** Chuyển mốc thời gian sử dụng voucher (ISO UTC) sang chuỗi dd/MM/yyyy HH:mm theo giờ local. */
 function formatUsedAtLocal(raw?: string): string | undefined {
   if (!raw) return undefined;
   const normalized = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw) ? raw : `${raw}Z`;
@@ -63,6 +65,7 @@ function formatUsedAtLocal(raw?: string): string | undefined {
   return `${dd}/${mm}/${yyyy} ${hh}:${min}`;
 }
 
+/** Bảng danh sách đợt phát hành voucher kèm mở rộng xem danh sách mã con, sao chép mã và in phiếu nhiệt 58mm. */
 export const VoucherBatchTable: FC<VoucherBatchTableProps> = ({
   batches,
   isLoading = false,
@@ -91,6 +94,7 @@ export const VoucherBatchTable: FC<VoucherBatchTableProps> = ({
     selectedCode: null,
   });
 
+  /** Tải danh sách mã voucher con của 1 đợt khi mở rộng dòng hoặc khi vừa sinh thêm mã mới. */
   const fetchCodesForBatch = async (batchId: string) => {
     setLoadingCodesMap((prev) => ({ ...prev, [batchId]: true }));
     setCodesErrorMap((prev) => ({ ...prev, [batchId]: null }));
@@ -135,6 +139,7 @@ export const VoucherBatchTable: FC<VoucherBatchTableProps> = ({
     safeCurrentPage * pageSize
   );
 
+  /** Mở rộng hoặc thu gọn danh sách mã con của 1 đợt voucher. */
   const toggleExpand = (id: string) => {
     const next = expandedId === id ? null : id;
     setExpandedId(next);
@@ -157,6 +162,7 @@ export const VoucherBatchTable: FC<VoucherBatchTableProps> = ({
     };
   }, []);
 
+  /** Sao chép mã voucher vào clipboard và hiện trạng thái đã chép trong 2 giây. */
   const handleCopy = (code: string) => {
     navigator.clipboard?.writeText(code);
     setCopiedCode(code);
@@ -578,6 +584,7 @@ export const VoucherBatchTable: FC<VoucherBatchTableProps> = ({
           isOpen={printModalState.isOpen}
           onClose={() => setPrintModalState((prev) => ({ ...prev, isOpen: false }))}
           batch={printModalState.batch}
+          branchMap={branchMap}
           initialCode={printModalState.selectedCode}
           availableCodes={batchCodesMap[printModalState.batch.id] ?? printModalState.batch.codes ?? []}
         />
