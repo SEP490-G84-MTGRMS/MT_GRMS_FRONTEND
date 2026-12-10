@@ -6,7 +6,8 @@ import { formatDateVN } from '../utils/transferDate';
 
 export interface TransferCreateItemsTableProps {
   items: TransferItem[];
-  receiverStockMap: Record<string, number>;
+  receiverStockMap: Record<string, number> | null;
+  receiverStockError?: string | null;
   totalQty: number;
   totalAmount: number;
   getItemMaxAvailable: (item: TransferItem) => number;
@@ -23,6 +24,7 @@ export interface TransferCreateItemsTableProps {
 export const TransferCreateItemsTable: React.FC<TransferCreateItemsTableProps> = ({
   items,
   receiverStockMap,
+  receiverStockError,
   totalQty,
   totalAmount,
   getItemMaxAvailable,
@@ -65,7 +67,10 @@ export const TransferCreateItemsTable: React.FC<TransferCreateItemsTableProps> =
         <tbody>
           {items.map((it, idx) => {
             const maxAvailable = getItemMaxAvailable(it);
-            const receiverStock = receiverStockMap[it.productCode.toLowerCase()] ?? it.onHandReceiver ?? 0;
+            const hasReceiverError = Boolean(receiverStockError) || receiverStockMap === null;
+            const receiverStock = hasReceiverError
+              ? null
+              : (receiverStockMap[it.productCode.toLowerCase()] ?? it.onHandReceiver ?? 0);
             const unitOptions = (it.units ?? []).map((u) => ({
               value: u.unitName,
               label: u.conversionRate > 1 ? `${u.unitName} (×${u.conversionRate})` : u.unitName,
@@ -167,7 +172,9 @@ export const TransferCreateItemsTable: React.FC<TransferCreateItemsTableProps> =
 
                 <td style={{ textAlign: 'right', fontWeight: 600 }}>{it.onHandSender}</td>
 
-                <td style={{ textAlign: 'right', color: '#64748b' }}>{receiverStock}</td>
+                <td style={{ textAlign: 'right', color: hasReceiverError ? '#dc2626' : '#64748b' }} title={receiverStockError ?? undefined}>
+                  {hasReceiverError ? 'Lỗi tải' : receiverStock}
+                </td>
 
                 <td style={{ textAlign: 'center' }}>
                   <input

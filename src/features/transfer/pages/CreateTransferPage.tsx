@@ -46,7 +46,8 @@ export const CreateTransferPage: React.FC = () => {
 
   const [branches, setBranches] = useState<Branch[]>([]);
   const [products, setProducts] = useState<TransferItem[]>([]);
-  const [receiverStockMap, setReceiverStockMap] = useState<Record<string, number>>({});
+  const [receiverStockMap, setReceiverStockMap] = useState<Record<string, number> | null>({});
+  const [receiverStockError, setReceiverStockError] = useState<string | null>(null);
   const [fromBranchId, setFromBranchId] = useState('');
   const [toBranchId, setToBranchId] = useState('');
   const [note, setNote] = useState('');
@@ -226,6 +227,7 @@ export const CreateTransferPage: React.FC = () => {
     if (!effectiveToBranchId) return;
 
     let cancelled = false;
+    setReceiverStockError(null);
     transferService
       .products(effectiveToBranchId)
       .then((receiverProducts) => {
@@ -235,15 +237,20 @@ export const CreateTransferPage: React.FC = () => {
           map[prod.productCode.toLowerCase()] = prod.onHandSender;
         }
         setReceiverStockMap(map);
+        setReceiverStockError(null);
       })
-      .catch(() => {
-        if (!cancelled) setReceiverStockMap({});
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          const message = getTransferErrorMessage(error);
+          setReceiverStockMap(null);
+          setReceiverStockError(message);
+        }
       });
 
     return () => {
       cancelled = true;
     };
-  }, [effectiveToBranchId]);
+  }, [effectiveToBranchId, reloadNonce]);
 
   const activeProducts = fromBranchId ? products : [];
   const activeReceiverStockMap = effectiveToBranchId ? receiverStockMap : {};
@@ -256,7 +263,7 @@ export const CreateTransferPage: React.FC = () => {
     )
     .map((p) => ({
       ...p,
-      onHandReceiver: activeReceiverStockMap[p.productCode.toLowerCase()] ?? 0,
+      onHandReceiver: activeReceiverStockMap ? (activeReceiverStockMap[p.productCode.toLowerCase()] ?? 0) : 0,
     }));
 
   const handleAddItem = (prod: TransferItem) => {
@@ -280,7 +287,7 @@ export const CreateTransferPage: React.FC = () => {
     const newItem: TransferItem = {
       ...prod,
       sourceBranchStockId: selectedBatch.branchStockId,
-      onHandReceiver: activeReceiverStockMap[prod.productCode.toLowerCase()] ?? 0,
+      onHandReceiver: activeReceiverStockMap ? (activeReceiverStockMap[prod.productCode.toLowerCase()] ?? 0) : 0,
       batchNumber: selectedBatch.batchNumber,
       expiryDate: selectedBatch.expiryDate,
       sentQty: initialQty,
@@ -566,7 +573,12 @@ export const CreateTransferPage: React.FC = () => {
                           )}
                         </div>
                         <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 2 }}>
-                          Tồn gửi: <b>{p.onHandSender}</b> {p.unitName} &bull; Tồn nhận: <b>{p.onHandReceiver}</b>
+                          Tồn gửi: <b>{p.onHandSender}</b> {p.unitName} &bull; Tồn nhận:{' '}
+                          {receiverStockError ? (
+                            <b style={{ color: '#dc2626' }} title={receiverStockError}>Lỗi tải</b>
+                          ) : (
+                            <b>{p.onHandReceiver}</b>
+                          )}
                         </div>
                       </div>
                       <div style={{ fontWeight: 700, color: '#0F766E', fontSize: 13 }}>
@@ -622,10 +634,39 @@ export const CreateTransferPage: React.FC = () => {
         </div>
       )}
 
+      {receiverStockError && (
+        <div
+          role="alert"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+            padding: '10px 14px',
+            borderRadius: 8,
+            backgroundColor: '#fffbeb',
+            border: '1px solid #fcd34d',
+            color: '#92400e',
+            fontSize: 13,
+          }}
+        >
+          <span>Không thể tải tồn kho chi nhánh nhận: {receiverStockError}</span>
+          <button
+            type="button"
+            className="btn-secondary-pill"
+            onClick={() => setReloadNonce((n) => n + 1)}
+            style={{ borderRadius: 6, padding: '5px 12px', fontSize: 12.5, whiteSpace: 'nowrap' }}
+          >
+            Thử lại
+          </button>
+        </div>
+      )}
+
       <div className="transfer-create-layout">
         <TransferCreateItemsTable
           items={items}
           receiverStockMap={activeReceiverStockMap}
+          receiverStockError={receiverStockError}
           totalQty={totalQty}
           totalAmount={totalAmount}
           getItemMaxAvailable={getItemMaxAvailable}

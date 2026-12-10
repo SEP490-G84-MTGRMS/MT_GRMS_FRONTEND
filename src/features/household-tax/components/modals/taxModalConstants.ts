@@ -52,12 +52,16 @@ export function getFallbackInvoiceSymbol(year = new Date().getFullYear()): strin
   return `2C${String(year % 100).padStart(2, '0')}MMT`;
 }
 
-export function normalizePaymentMethodCode(raw?: string | null): SePayPaymentMethod {
+export function parsePaymentMethodCode(raw?: string | null): SePayPaymentMethod | '' {
   const normalized = (raw ?? '').trim().toUpperCase();
-  if (normalized === 'CK' || normalized === 'TM/CK' || normalized === 'KHAC') {
+  if (normalized === 'TM' || normalized === 'CK' || normalized === 'TM/CK' || normalized === 'KHAC') {
     return normalized;
   }
-  return 'TM';
+  return '';
+}
+
+export function normalizePaymentMethodCode(raw?: string | null): SePayPaymentMethod {
+  return parsePaymentMethodCode(raw) || 'TM';
 }
 
 export function formatPaymentMethodLabel(raw?: string | null): string {
