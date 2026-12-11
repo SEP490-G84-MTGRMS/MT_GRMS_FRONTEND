@@ -7,10 +7,13 @@ import {
   FileCheck2,
   FileJson,
   FilePlus,
+  FileSpreadsheet,
+  RotateCcw,
   Search,
   Trash2,
 } from 'lucide-react';
 import { SelectDropdown, TablePagination, type SelectDropdownOption } from '../../../components/common';
+import { TaxDatePicker } from './TaxDatePicker';
 import { useActiveBranchStore, type ActiveBranchOption } from '../../../stores/useActiveBranchStore';
 import { formatDate, formatMoney } from '../../../utils/formatters';
 import type {
@@ -38,7 +41,8 @@ interface TaxEInvoiceTabProps {
   onCreateAdjustment: (originInvoice: EInvoiceDto) => void;
   onMarkSubmitted: (invoice: EInvoiceDto) => void;
   onRequestDelete: (invoice: EInvoiceDto) => void;
-  onExportJson: (keywordOverride?: string) => Promise<void>;
+  onExportExcel: (filterOverride?: Partial<EInvoiceQuery>) => Promise<void>;
+  onExportJson: (filterOverride?: Partial<EInvoiceQuery>) => Promise<void>;
 }
 
 const ADJUSTMENT_LABELS: Record<EInvoiceAdjustmentType, string> = {
@@ -78,6 +82,7 @@ export const TaxEInvoiceTab: FC<TaxEInvoiceTabProps> = ({
   onCreateAdjustment,
   onMarkSubmitted,
   onRequestDelete,
+  onExportExcel,
   onExportJson,
 }) => {
   const storeBranches = useActiveBranchStore((s) => s.branches);
@@ -93,22 +98,35 @@ export const TaxEInvoiceTab: FC<TaxEInvoiceTabProps> = ({
     [effectiveBranches],
   );
 
-  const [keywordDraft, setKeywordDraft] = useState(query.keyword ?? '');
+  const [draft, setDraft] = useState({
+    keyword: query.keyword ?? '',
+    branchId: query.branchId ?? '',
+    quarter: query.quarter ? String(query.quarter) : '',
+    fromDate: query.fromDate ?? '',
+    toDate: query.toDate ?? '',
+    submissionStatus: query.submissionStatus ?? '',
+    onlyInvalid: Boolean(query.onlyInvalid),
+  });
 
   useEffect(() => {
-    setKeywordDraft(query.keyword ?? '');
-  }, [query.keyword]);
-
-  useEffect(() => {
-    const trimmed = keywordDraft.trim();
-    const current = (query.keyword ?? '').trim();
-    if (trimmed === current) return;
-
-    const timer = window.setTimeout(() => {
-      onQueryChange({ keyword: keywordDraft, page: 1 });
-    }, 350);
-    return () => window.clearTimeout(timer);
-  }, [keywordDraft, query.keyword, onQueryChange]);
+    setDraft({
+      keyword: query.keyword ?? '',
+      branchId: query.branchId ?? '',
+      quarter: query.quarter ? String(query.quarter) : '',
+      fromDate: query.fromDate ?? '',
+      toDate: query.toDate ?? '',
+      submissionStatus: query.submissionStatus ?? '',
+      onlyInvalid: Boolean(query.onlyInvalid),
+    });
+  }, [
+    query.keyword,
+    query.branchId,
+    query.quarter,
+    query.fromDate,
+    query.toDate,
+    query.submissionStatus,
+    query.onlyInvalid,
+  ]);
 
   const rows = data?.items ?? [];
   const totalItems = data?.totalItems ?? 0;
@@ -122,17 +140,89 @@ export const TaxEInvoiceTab: FC<TaxEInvoiceTabProps> = ({
   const effectiveYear = query.year ?? new Date().getFullYear();
   const yearMinDate = `${effectiveYear}-01-01`;
   const yearMaxDate = `${effectiveYear}-12-31`;
-  const fromMaxDate = query.toDate && query.toDate <= yearMaxDate ? query.toDate : yearMaxDate;
-  const toMinDate = query.fromDate && query.fromDate >= yearMinDate ? query.fromDate : yearMinDate;
+  const fromMaxDate = draft.toDate && draft.toDate <= yearMaxDate ? draft.toDate : yearMaxDate;
+  const toMinDate = draft.fromDate && draft.fromDate >= yearMinDate ? draft.fromDate : yearMinDate;
+
+  const buildDraftPatch = (): Partial<EInvoiceQuery> => ({
+    keyword: draft.keyword.trim() || undefined,
+    branchId: draft.branchId || undefined,
+    quarter: draft.quarter ? Number(draft.quarter) : undefined,
+    fromDate: draft.fromDate || undefined,
+    toDate: draft.toDate || undefined,
+    submissionStatus: (draft.submissionStatus as EInvoiceSubmissionStatus) || undefined,
+    onlyInvalid: draft.onlyInvalid,
+    page: 1,
+  });
+
+  const handleApplyFilters = () => {
+    onQueryChange(buildDraftPatch());
+  };
+
+  const hasActiveFilters = Boolean(
+    draft.keyword.trim() ||
+      draft.branchId ||
+      draft.quarter ||
+      draft.fromDate ||
+      draft.toDate ||
+      draft.submissionStatus ||
+      draft.onlyInvalid ||
+      query.keyword?.trim() ||
+      query.branchId ||
+      query.quarter ||
+      query.fromDate ||
+      query.toDate ||
+      query.submissionStatus ||
+      query.onlyInvalid,
+  );
+
+  const handleResetFilters = () => {
+    setDraft({
+      keyword: '',
+      branchId: '',
+      quarter: '',
+      fromDate: '',
+      toDate: '',
+      submissionStatus: '',
+      onlyInvalid: false,
+    });
+    onQueryChange({
+      keyword: undefined,
+      branchId: undefined,
+      quarter: undefined,
+      fromDate: undefined,
+      toDate: undefined,
+      submissionStatus: undefined,
+      onlyInvalid: false,
+      page: 1,
+    });
+  };
 
   return (
     <div className="tax-card-panel tax-card-panel--table">
       <div className="tax-section-header">
         <div>
-          <h3>Hóa đơn điện tử bán hàng (Mẫu 2 — Chuẩn SePay &amp; Nghị định 70/2025)</h3>
+          <h3>Hóa đơn điện tử bán hàng</h3>
           <span className="tax-branch-scope-note">Tờ khai thuế luôn hợp nhất toàn chuỗi</span>
         </div>
         <div className="tax-inline-actions">
+          <button
+            type="button"
+            className="tax-btn tax-btn--secondary"
+            disabled={isExporting || rows.length === 0 || totalInvalidCount > 0}
+            title={
+              totalInvalidCount > 0
+                ? 'Còn hóa đơn chưa đạt chuẩn kiểm duyệt, vui lòng sửa trước khi xuất.'
+                : 'Xuất bảng kê hóa đơn điện tử ra tệp Excel (.xlsx)'
+            }
+            onClick={() => {
+              const patch = buildDraftPatch();
+              onQueryChange(patch);
+              void onExportExcel(patch);
+            }}
+          >
+            <FileSpreadsheet size={15} />
+            <span>{isExporting ? 'Đang xuất...' : 'Xuất Excel'}</span>
+          </button>
           <button
             type="button"
             className="tax-btn tax-btn--primary"
@@ -143,10 +233,9 @@ export const TaxEInvoiceTab: FC<TaxEInvoiceTabProps> = ({
                 : 'Xuất gói dữ liệu JSON chuẩn SePay'
             }
             onClick={() => {
-              if (keywordDraft.trim() !== (query.keyword ?? '').trim()) {
-                onQueryChange({ keyword: keywordDraft, page: 1 });
-              }
-              void onExportJson(keywordDraft);
+              const patch = buildDraftPatch();
+              onQueryChange(patch);
+              void onExportJson(patch);
             }}
           >
             <FileJson size={15} />
@@ -161,7 +250,7 @@ export const TaxEInvoiceTab: FC<TaxEInvoiceTabProps> = ({
           <AlertTriangle size={18} />
           <span>
             Có <strong>{totalInvalidCount}</strong> hóa đơn{' '}
-            {hasGlobalInvalidCount || !hasMultiplePages ? 'trong bộ lọc hiện tại' : 'trên trang hiện tại'} chưa đạt chuẩn kiểm duyệt. Hệ thống tạm khóa xuất tệp JSON cho đến khi bạn bổ sung hoặc sửa đủ thông tin bắt buộc.
+            {hasGlobalInvalidCount || !hasMultiplePages ? 'trong bộ lọc hiện tại' : 'trên trang hiện tại'} chưa đạt chuẩn kiểm duyệt. Hệ thống tạm khóa xuất tệp Excel / JSON cho đến khi bạn bổ sung hoặc sửa đủ thông tin bắt buộc.
           </span>
         </div>
       )}
@@ -174,85 +263,88 @@ export const TaxEInvoiceTab: FC<TaxEInvoiceTabProps> = ({
             type="text"
             className="tax-input"
             placeholder="Tìm theo mã tham chiếu, số hóa đơn, tên hoặc MST người mua..."
-            value={keywordDraft}
-            onChange={(e) => setKeywordDraft(e.target.value)}
+            value={draft.keyword}
+            onChange={(e) => setDraft((prev) => ({ ...prev, keyword: e.target.value }))}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                onQueryChange({ keyword: keywordDraft, page: 1 });
-              }
+              if (e.key === 'Enter') handleApplyFilters();
             }}
           />
         </div>
 
         <SelectDropdown
           ariaLabel="Lọc theo chi nhánh"
-          value={query.branchId ?? ''}
+          value={draft.branchId}
           options={branchOptions}
           minWidth={172}
-          onChange={(val) =>
-            onQueryChange({
-              branchId: val || undefined,
-              page: 1,
-            })
-          }
+          onChange={(val) => setDraft((prev) => ({ ...prev, branchId: val }))}
         />
 
         <SelectDropdown
           ariaLabel="Chọn quý lập hóa đơn"
-          value={query.quarter ? String(query.quarter) : ''}
+          value={draft.quarter}
           options={QUARTER_OPTIONS}
           minWidth={136}
-          onChange={(val) =>
-            onQueryChange({
-              quarter: val ? Number(val) : undefined,
-              page: 1,
-            })
-          }
+          onChange={(val) => setDraft((prev) => ({ ...prev, quarter: val }))}
         />
 
-        <input
-          type="date"
-          className="tax-input tax-date-input"
+        <TaxDatePicker
+          value={draft.fromDate}
           min={yearMinDate}
           max={fromMaxDate}
-          value={query.fromDate ?? ''}
-          aria-label="Từ ngày hóa đơn"
+          placeholder="Từ ngày"
+          ariaLabel="Từ ngày hóa đơn"
           title="Từ ngày lập hóa đơn"
-          onChange={(e) => onQueryChange({ fromDate: e.target.value || undefined, page: 1 })}
+          onChange={(nextIso) => setDraft((prev) => ({ ...prev, fromDate: nextIso }))}
         />
 
-        <input
-          type="date"
-          className="tax-input tax-date-input"
+        <TaxDatePicker
+          value={draft.toDate}
           min={toMinDate}
           max={yearMaxDate}
-          value={query.toDate ?? ''}
-          aria-label="Đến ngày hóa đơn"
+          placeholder="Đến ngày"
+          ariaLabel="Đến ngày hóa đơn"
           title="Đến ngày lập hóa đơn"
-          onChange={(e) => onQueryChange({ toDate: e.target.value || undefined, page: 1 })}
+          onChange={(nextIso) => setDraft((prev) => ({ ...prev, toDate: nextIso }))}
         />
 
         <SelectDropdown
           ariaLabel="Lọc trạng thái nộp"
-          value={query.submissionStatus ?? ''}
+          value={draft.submissionStatus}
           options={SUBMISSION_STATUS_OPTIONS}
           minWidth={172}
-          onChange={(val) =>
-            onQueryChange({
-              submissionStatus: (val as EInvoiceSubmissionStatus) || undefined,
-              page: 1,
-            })
-          }
+          onChange={(val) => setDraft((prev) => ({ ...prev, submissionStatus: val }))}
         />
 
         <label className="tax-checkbox-label">
           <input
             type="checkbox"
-            checked={Boolean(query.onlyInvalid)}
-            onChange={(e) => onQueryChange({ onlyInvalid: e.target.checked, page: 1 })}
+            checked={draft.onlyInvalid}
+            onChange={(e) => setDraft((prev) => ({ ...prev, onlyInvalid: e.target.checked }))}
           />
           <span>Chỉ xem hóa đơn chưa đạt chuẩn</span>
         </label>
+
+        <div className="tax-filter-actions">
+          <button
+            type="button"
+            className="tax-btn tax-btn--primary tax-filter-icon-btn"
+            aria-label="Tìm kiếm"
+            title="Tìm kiếm"
+            onClick={handleApplyFilters}
+          >
+            <Search size={14} />
+          </button>
+          <button
+            type="button"
+            className="tax-btn tax-btn--secondary tax-filter-icon-btn"
+            aria-label="Đặt lại"
+            title="Đặt lại bộ lọc"
+            disabled={!hasActiveFilters}
+            onClick={handleResetFilters}
+          >
+            <RotateCcw size={14} />
+          </button>
+        </div>
       </div>
 
       {isError && (

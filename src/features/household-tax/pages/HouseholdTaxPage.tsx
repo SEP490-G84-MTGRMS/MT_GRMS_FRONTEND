@@ -319,26 +319,47 @@ export const HouseholdTaxPage: FC = () => {
     }
   };
 
-  const buildEInvoiceExportRequest = (keywordOverride?: string) => ({
-    year: eInvoiceQuery.year ?? null,
-    quarter: eInvoiceQuery.quarter ?? null,
-    fromDate: eInvoiceQuery.fromDate || null,
-    toDate: eInvoiceQuery.toDate || null,
-    branchId: eInvoiceQuery.branchId || null,
-    submissionStatus: eInvoiceQuery.submissionStatus ?? null,
-    nature: eInvoiceQuery.nature ?? null,
-    keyword: (keywordOverride ?? eInvoiceQuery.keyword)?.trim() || null,
-  });
+  const buildEInvoiceExportRequest = (filterOverride?: Partial<EInvoiceQuery>) => {
+    const merged = { ...eInvoiceQuery, ...filterOverride };
+    return {
+      year: merged.year ?? null,
+      quarter: merged.quarter ?? null,
+      fromDate: merged.fromDate || null,
+      toDate: merged.toDate || null,
+      branchId: merged.branchId || null,
+      submissionStatus: merged.submissionStatus ?? null,
+      nature: merged.nature ?? null,
+      keyword: merged.keyword?.trim() || null,
+    };
+  };
 
-  const handleExportSePayJson = async (keywordOverride?: string) => {
+  const handleExportSePayJson = async (filterOverride?: Partial<EInvoiceQuery>) => {
     if (isExporting) return;
     setIsExporting(true);
     try {
-      const bundle = await householdTaxApi.exportSePayJson(buildEInvoiceExportRequest(keywordOverride));
-      downloadJsonFile(bundle, `SePay-HoaDonDienTu-${eInvoiceQuery.year ?? selectedYear}.json`);
+      const req = buildEInvoiceExportRequest(filterOverride);
+      const bundle = await householdTaxApi.exportSePayJson(req);
+      downloadJsonFile(bundle, `SePay-HoaDonDienTu-${req.year ?? selectedYear}.json`);
       showToast(`Đã xuất gói tệp JSON chuẩn SePay (${bundle.totalInvoices} hóa đơn).`);
     } catch (err) {
       showToast(toErrorMessage(err, 'Không thể xuất gói JSON.'), 'error');
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const handleExportEInvoiceExcel = async (filterOverride?: Partial<EInvoiceQuery>) => {
+    if (isExporting) return;
+    setIsExporting(true);
+    try {
+      const req = buildEInvoiceExportRequest(filterOverride);
+      const blob = await householdTaxApi.exportEInvoicesExcel(req);
+      const yearLabel = req.year ?? selectedYear;
+      const quarterSuffix = req.quarter ? `_Q${req.quarter}` : '';
+      downloadBlobFile(blob, `BangKe_HoaDonDienTu_${yearLabel}${quarterSuffix}.xlsx`);
+      showToast('Đã xuất tệp bảng kê Excel hóa đơn điện tử.');
+    } catch (err) {
+      showToast(toErrorMessage(err, 'Không thể xuất bảng kê Excel.'), 'error');
     } finally {
       setIsExporting(false);
     }
@@ -518,6 +539,7 @@ export const HouseholdTaxPage: FC = () => {
             onCreateAdjustment={(inv) => setAdjustingInvoice(inv)}
             onMarkSubmitted={(inv) => setSubmittingInvoice(inv)}
             onRequestDelete={(inv) => setDeletingInvoice(inv)}
+            onExportExcel={handleExportEInvoiceExcel}
             onExportJson={handleExportSePayJson}
           />
         )}
