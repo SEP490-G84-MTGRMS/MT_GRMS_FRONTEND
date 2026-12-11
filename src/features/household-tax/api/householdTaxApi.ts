@@ -205,6 +205,31 @@ export const householdTaxApi = {
     }
   },
 
+  /**
+   * Exports validated E-Invoices as an Excel (.xlsx) workbook with Original and Adjustment sheets.
+   */
+  async exportEInvoicesExcel(req: ExportEInvoicesRequest): Promise<Blob> {
+    try {
+      const res = await financeHttpClient.post('/tax/einvoices/export-excel', req, {
+        responseType: 'blob',
+        timeout: 60000,
+      });
+      return res.data as Blob;
+    } catch (err) {
+      const enhanced = err as EnhancedAxiosError;
+      const rawData = enhanced?.response?.data;
+      if (rawData instanceof Blob) {
+        try {
+          const parsed = JSON.parse(await rawData.text()) as ApiEnvelope<unknown>;
+          if (parsed?.message) throw new Error(parsed.message);
+        } catch (parseErr) {
+          if (parseErr instanceof Error && !(parseErr instanceof SyntaxError)) throw parseErr;
+        }
+      }
+      throw new Error(extractErrorMessage(err, 'Không thể xuất tệp bảng kê Excel hóa đơn điện tử.'));
+    }
+  },
+
   async exportSePayJson(req: ExportEInvoicesRequest): Promise<SePayExportBundleDto> {
     try {
       const res = await financeHttpClient.post<ApiEnvelope<SePayExportBundleDto>>('/tax/einvoices/export-sepay-json', req);
