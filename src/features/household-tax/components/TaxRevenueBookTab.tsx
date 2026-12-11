@@ -69,22 +69,53 @@ export const TaxRevenueBookTab: FC<TaxRevenueBookTabProps> = ({
     [effectiveBranches],
   );
 
-  const [keywordDraft, setKeywordDraft] = useState(query.keyword ?? '');
+  const [draft, setDraft] = useState({
+    keyword: query.keyword ?? '',
+    branchId: query.branchId ?? '',
+    quarter: query.quarter ? String(query.quarter) : '',
+    includeExcluded: Boolean(query.includeExcluded),
+  });
 
   useEffect(() => {
-    setKeywordDraft(query.keyword ?? '');
-  }, [query.keyword]);
+    setDraft({
+      keyword: query.keyword ?? '',
+      branchId: query.branchId ?? '',
+      quarter: query.quarter ? String(query.quarter) : '',
+      includeExcluded: Boolean(query.includeExcluded),
+    });
+  }, [query.keyword, query.branchId, query.quarter, query.includeExcluded]);
 
-  useEffect(() => {
-    const trimmed = keywordDraft.trim();
-    const current = (query.keyword ?? '').trim();
-    if (trimmed === current) return;
+  const handleApplyFilters = () => {
+    onQueryChange({
+      keyword: draft.keyword.trim() || undefined,
+      branchId: draft.branchId || undefined,
+      quarter: draft.quarter ? Number(draft.quarter) : undefined,
+      includeExcluded: draft.includeExcluded,
+      page: 1,
+    });
+  };
 
-    const timer = window.setTimeout(() => {
-      onQueryChange({ keyword: keywordDraft, page: 1 });
-    }, 350);
-    return () => window.clearTimeout(timer);
-  }, [keywordDraft, query.keyword, onQueryChange]);
+  const hasActiveFilters = Boolean(
+    draft.keyword.trim() ||
+      draft.branchId ||
+      draft.quarter ||
+      draft.includeExcluded ||
+      query.keyword?.trim() ||
+      query.branchId ||
+      query.quarter ||
+      query.includeExcluded,
+  );
+
+  const handleResetFilters = () => {
+    setDraft({ keyword: '', branchId: '', quarter: '', includeExcluded: false });
+    onQueryChange({
+      keyword: undefined,
+      branchId: undefined,
+      quarter: undefined,
+      includeExcluded: false,
+      page: 1,
+    });
+  };
 
   const rows = data?.items ?? [];
   const totalItems = data?.totalItems ?? 0;
@@ -106,50 +137,60 @@ export const TaxRevenueBookTab: FC<TaxRevenueBookTabProps> = ({
             type="text"
             className="tax-input"
             placeholder="Tìm theo mã chứng từ hoặc ghi chú..."
-            value={keywordDraft}
-            onChange={(e) => setKeywordDraft(e.target.value)}
+            value={draft.keyword}
+            onChange={(e) => setDraft((prev) => ({ ...prev, keyword: e.target.value }))}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                onQueryChange({ keyword: keywordDraft, page: 1 });
-              }
+              if (e.key === 'Enter') handleApplyFilters();
             }}
           />
         </div>
 
         <SelectDropdown
           ariaLabel="Lọc theo chi nhánh"
-          value={query.branchId ?? ''}
+          value={draft.branchId}
           options={branchOptions}
           minWidth={172}
-          onChange={(val) =>
-            onQueryChange({
-              branchId: val || undefined,
-              page: 1,
-            })
-          }
+          onChange={(val) => setDraft((prev) => ({ ...prev, branchId: val }))}
         />
 
         <SelectDropdown
           ariaLabel="Chọn quý tra cứu"
-          value={query.quarter ? String(query.quarter) : ''}
+          value={draft.quarter}
           options={QUARTER_OPTIONS}
           minWidth={140}
-          onChange={(val) =>
-            onQueryChange({
-              quarter: val ? Number(val) : undefined,
-              page: 1,
-            })
-          }
+          onChange={(val) => setDraft((prev) => ({ ...prev, quarter: val }))}
         />
 
         <label className="tax-checkbox-label">
           <input
             type="checkbox"
-            checked={Boolean(query.includeExcluded)}
-            onChange={(e) => onQueryChange({ includeExcluded: e.target.checked, page: 1 })}
+            checked={draft.includeExcluded}
+            onChange={(e) => setDraft((prev) => ({ ...prev, includeExcluded: e.target.checked }))}
           />
           <span>Hiển thị cả đơn nội bộ đã loại trừ</span>
         </label>
+
+        <div className="tax-filter-actions">
+          <button
+            type="button"
+            className="tax-btn tax-btn--primary tax-filter-icon-btn"
+            aria-label="Tìm kiếm"
+            title="Tìm kiếm"
+            onClick={handleApplyFilters}
+          >
+            <Search size={14} />
+          </button>
+          <button
+            type="button"
+            className="tax-btn tax-btn--secondary tax-filter-icon-btn"
+            aria-label="Đặt lại"
+            title="Đặt lại bộ lọc"
+            disabled={!hasActiveFilters}
+            onClick={handleResetFilters}
+          >
+            <RotateCcw size={14} />
+          </button>
+        </div>
       </div>
 
       {isError && (

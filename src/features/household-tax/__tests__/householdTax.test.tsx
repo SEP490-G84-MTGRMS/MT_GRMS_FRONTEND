@@ -439,8 +439,11 @@ describe('HouseholdTaxPage (Thuế Hộ kinh doanh tối giản & HĐĐT SePay)'
 
     const keywordInput = screen.getByPlaceholderText(/Tìm theo mã tham chiếu/i);
     fireEvent.change(keywordInput, { target: { value: 'REF-OK-1' } });
-    const fromDateInput = document.querySelector('input[type="date"]') as HTMLInputElement;
+    const fromDateInput = screen.getByLabelText('Từ ngày hóa đơn') as HTMLInputElement;
+    fireEvent.click(fromDateInput);
+    expect(screen.getByRole('dialog', { name: /bảng chọn từ ngày hóa đơn/i })).toBeInTheDocument();
     fireEvent.change(fromDateInput, { target: { value: '2026-03-01' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Tìm kiếm' }));
 
     const exportExcelBtn = screen.getByRole('button', { name: 'Xuất Excel' });
     fireEvent.click(exportExcelBtn);
@@ -467,6 +470,12 @@ describe('HouseholdTaxPage (Thuế Hộ kinh doanh tối giản & HĐĐT SePay)'
         }),
       );
     });
+
+    // Bấm nút Đặt lại phải xóa sạch bộ lọc ngày & từ khóa
+    const resetBtn = screen.getByRole('button', { name: 'Đặt lại' });
+    fireEvent.click(resetBtn);
+    expect(fromDateInput.value).toBe('');
+    expect((keywordInput as HTMLInputElement).value).toBe('');
   });
 
   it('hiển thị gọn đúng 1 dòng kỳ kê khai Cả năm cho Nhóm 1 (<= 1 tỷ) và cho phép bung đối chiếu 4 quý', async () => {
