@@ -264,6 +264,7 @@ describe('Wave0TaxAuditProbe (Red tests for Tax, E-Invoice & Cache Invalidation)
         onMarkSubmitted={vi.fn()}
         onRequestDelete={vi.fn()}
         onExportJson={vi.fn().mockResolvedValue(undefined)}
+        onExportExcel={vi.fn().mockResolvedValue(undefined)}
       />,
     );
 
