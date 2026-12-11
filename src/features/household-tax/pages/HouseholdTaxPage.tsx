@@ -344,6 +344,22 @@ export const HouseholdTaxPage: FC = () => {
     }
   };
 
+  const handleExportEInvoiceExcel = async (keywordOverride?: string) => {
+    if (isExporting) return;
+    setIsExporting(true);
+    try {
+      const blob = await householdTaxApi.exportEInvoicesExcel(buildEInvoiceExportRequest(keywordOverride));
+      const yearLabel = eInvoiceQuery.year ?? selectedYear;
+      const quarterSuffix = eInvoiceQuery.quarter ? `_Q${eInvoiceQuery.quarter}` : '';
+      downloadBlobFile(blob, `BangKe_HoaDonDienTu_${yearLabel}${quarterSuffix}.xlsx`);
+      showToast('Đã xuất tệp bảng kê Excel hóa đơn điện tử.');
+    } catch (err) {
+      showToast(toErrorMessage(err, 'Không thể xuất bảng kê Excel.'), 'error');
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   const isRefreshing =
     profileQuery.isFetching ||
     summaryQuery.isFetching ||
@@ -518,6 +534,7 @@ export const HouseholdTaxPage: FC = () => {
             onCreateAdjustment={(inv) => setAdjustingInvoice(inv)}
             onMarkSubmitted={(inv) => setSubmittingInvoice(inv)}
             onRequestDelete={(inv) => setDeletingInvoice(inv)}
+            onExportExcel={handleExportEInvoiceExcel}
             onExportJson={handleExportSePayJson}
           />
         )}

@@ -426,6 +426,9 @@ describe('HouseholdTaxPage (Thuế Hộ kinh doanh tối giản & HĐĐT SePay)'
       createPayloads: [{}],
       adjustPayloads: [],
     });
+    const exportExcelSpy = vi
+      .spyOn(householdTaxApi, 'exportEInvoicesExcel')
+      .mockResolvedValue(new Blob(['xlsx-bytes'], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:mock-sepay');
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
 
@@ -438,6 +441,19 @@ describe('HouseholdTaxPage (Thuế Hộ kinh doanh tối giản & HĐĐT SePay)'
     fireEvent.change(keywordInput, { target: { value: 'REF-OK-1' } });
     const fromDateInput = document.querySelector('input[type="date"]') as HTMLInputElement;
     fireEvent.change(fromDateInput, { target: { value: '2026-03-01' } });
+
+    const exportExcelBtn = screen.getByRole('button', { name: 'Xuất Excel' });
+    fireEvent.click(exportExcelBtn);
+
+    await waitFor(() => {
+      expect(exportExcelSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          year: 2026,
+          fromDate: '2026-03-01',
+          keyword: 'REF-OK-1',
+        }),
+      );
+    });
 
     const exportBtn = screen.getByRole('button', { name: 'Xuất gói Json' });
     fireEvent.click(exportBtn);

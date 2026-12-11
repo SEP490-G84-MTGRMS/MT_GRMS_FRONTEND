@@ -7,6 +7,7 @@ import {
   FileCheck2,
   FileJson,
   FilePlus,
+  FileSpreadsheet,
   Search,
   Trash2,
 } from 'lucide-react';
@@ -38,6 +39,7 @@ interface TaxEInvoiceTabProps {
   onCreateAdjustment: (originInvoice: EInvoiceDto) => void;
   onMarkSubmitted: (invoice: EInvoiceDto) => void;
   onRequestDelete: (invoice: EInvoiceDto) => void;
+  onExportExcel: (keywordOverride?: string) => Promise<void>;
   onExportJson: (keywordOverride?: string) => Promise<void>;
 }
 
@@ -78,6 +80,7 @@ export const TaxEInvoiceTab: FC<TaxEInvoiceTabProps> = ({
   onCreateAdjustment,
   onMarkSubmitted,
   onRequestDelete,
+  onExportExcel,
   onExportJson,
 }) => {
   const storeBranches = useActiveBranchStore((s) => s.branches);
@@ -135,6 +138,25 @@ export const TaxEInvoiceTab: FC<TaxEInvoiceTabProps> = ({
         <div className="tax-inline-actions">
           <button
             type="button"
+            className="tax-btn tax-btn--secondary"
+            disabled={isExporting || rows.length === 0 || totalInvalidCount > 0}
+            title={
+              totalInvalidCount > 0
+                ? 'Còn hóa đơn chưa đạt chuẩn kiểm duyệt, vui lòng sửa trước khi xuất.'
+                : 'Xuất bảng kê hóa đơn điện tử ra tệp Excel (.xlsx)'
+            }
+            onClick={() => {
+              if (keywordDraft.trim() !== (query.keyword ?? '').trim()) {
+                onQueryChange({ keyword: keywordDraft, page: 1 });
+              }
+              void onExportExcel(keywordDraft);
+            }}
+          >
+            <FileSpreadsheet size={15} />
+            <span>{isExporting ? 'Đang xuất...' : 'Xuất Excel'}</span>
+          </button>
+          <button
+            type="button"
             className="tax-btn tax-btn--primary"
             disabled={isExporting || rows.length === 0 || totalInvalidCount > 0}
             title={
@@ -161,7 +183,7 @@ export const TaxEInvoiceTab: FC<TaxEInvoiceTabProps> = ({
           <AlertTriangle size={18} />
           <span>
             Có <strong>{totalInvalidCount}</strong> hóa đơn{' '}
-            {hasGlobalInvalidCount || !hasMultiplePages ? 'trong bộ lọc hiện tại' : 'trên trang hiện tại'} chưa đạt chuẩn kiểm duyệt. Hệ thống tạm khóa xuất tệp JSON cho đến khi bạn bổ sung hoặc sửa đủ thông tin bắt buộc.
+            {hasGlobalInvalidCount || !hasMultiplePages ? 'trong bộ lọc hiện tại' : 'trên trang hiện tại'} chưa đạt chuẩn kiểm duyệt. Hệ thống tạm khóa xuất tệp Excel / JSON cho đến khi bạn bổ sung hoặc sửa đủ thông tin bắt buộc.
           </span>
         </div>
       )}
