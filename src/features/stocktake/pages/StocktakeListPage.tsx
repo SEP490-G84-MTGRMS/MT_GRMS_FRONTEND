@@ -67,6 +67,7 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
   const navigate = useNavigate();
   const location = useLocation();
   const { isEmployee, scopedBranchId } = useBranchScope(defaultRole);
+  const showCost = !isEmployee;
   const basePath = isEmployee ? '/employee/stocktakes' : '/store-owner/stocktakes';
   const batchPath = isEmployee ? '/employee/inventory' : '/store-owner/inventory';
 
@@ -230,7 +231,7 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
     setApplied(reset);
   };
 
-  const tableColGroup = (
+  const tableColGroup = showCost ? (
     <colgroup>
       <col style={{ width: '3.5%' }} />
       <col style={{ width: '12%' }} />
@@ -242,6 +243,19 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
       <col style={{ width: '8.5%' }} />
       <col style={{ width: '10%' }} />
       <col style={{ width: '8.5%' }} />
+      <col style={{ width: '6%' }} />
+    </colgroup>
+  ) : (
+    <colgroup>
+      <col style={{ width: '3.5%' }} />
+      <col style={{ width: '14%' }} />
+      <col style={{ width: '16%' }} />
+      <col style={{ width: '14%' }} />
+      <col style={{ width: '13.5%' }} />
+      <col style={{ width: '7%' }} />
+      <col style={{ width: '8%' }} />
+      <col style={{ width: '9%' }} />
+      <col style={{ width: '9%' }} />
       <col style={{ width: '6%' }} />
     </colgroup>
   );
@@ -577,7 +591,7 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
                   </div>
                 </th>
                 <th style={{ ...thStyle, textAlign: 'right' }}>Tổng lệch SL</th>
-                <th style={{ ...thStyle, textAlign: 'right' }}>Giá trị lệch</th>
+                {showCost && <th style={{ ...thStyle, textAlign: 'right' }}>Giá trị lệch</th>}
                 <th
                   style={{ ...thStyle, textAlign: 'center', cursor: 'pointer' }}
                   onClick={() => handleSort('status')}
@@ -784,29 +798,31 @@ export const StocktakeListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
                           ? `+${fmt(item.totalVarianceQty)}`
                           : fmt(item.totalVarianceQty)}
                       </td>
-                      <td
-                        style={{
-                          ...tdStyle,
-                          textAlign: 'right',
-                          fontWeight: 600,
-                          fontVariantNumeric: 'tabular-nums',
-                          color:
-                            item.totalVarianceValue < 0
-                              ? '#dc2626'
-                              : item.totalVarianceValue > 0
-                                ? '#0f766e'
-                                : '#64748b',
-                        }}
-                        title={
-                          item.totalVarianceValue > 0
+                      {showCost && (
+                        <td
+                          style={{
+                            ...tdStyle,
+                            textAlign: 'right',
+                            fontWeight: 600,
+                            fontVariantNumeric: 'tabular-nums',
+                            color:
+                              item.totalVarianceValue < 0
+                                ? '#dc2626'
+                                : item.totalVarianceValue > 0
+                                  ? '#0f766e'
+                                  : '#64748b',
+                          }}
+                          title={
+                            item.totalVarianceValue > 0
+                              ? `+${fmtMoney(item.totalVarianceValue)} đ`
+                              : `${fmtMoney(item.totalVarianceValue)} đ`
+                          }
+                        >
+                          {item.totalVarianceValue > 0
                             ? `+${fmtMoney(item.totalVarianceValue)} đ`
-                            : `${fmtMoney(item.totalVarianceValue)} đ`
-                        }
-                      >
-                        {item.totalVarianceValue > 0
-                          ? `+${fmtMoney(item.totalVarianceValue)} đ`
-                          : `${fmtMoney(item.totalVarianceValue)} đ`}
-                      </td>
+                            : `${fmtMoney(item.totalVarianceValue)} đ`}
+                        </td>
+                      )}
                       <td className="so-list-td--status" style={{ ...tdStyle, textAlign: 'center' }}>
                         <span
                           style={{

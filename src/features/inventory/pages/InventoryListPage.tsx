@@ -31,9 +31,13 @@ function resolveUniqueBranchId(
   return matched.length === 1 ? matched[0].id : '';
 }
 
-export const InventoryListPage: FC = () => {
+export const InventoryListPage: FC<{ defaultRole?: 'store_owner' | 'employee' }> = ({
+  defaultRole,
+}) => {
   const navigate = useNavigate();
-  const { isEmployee, isBranchLocked, lockedBranchId, scopedBranchId } = useBranchScope();
+  const { isEmployee, isBranchLocked, lockedBranchId, scopedBranchId } =
+    useBranchScope(defaultRole);
+  const showCostColumns = !isEmployee;
   const stocktakePath = isEmployee ? '/employee/stocktakes' : '/store-owner/stocktakes';
   const lockedBranch = lockedBranchId;
   const [drawerItem, setDrawerItem] = useState<InventoryItem | null>(null);
@@ -164,8 +168,7 @@ export const InventoryListPage: FC = () => {
       'Hết hạn',
       'Khả dụng',
       'Điểm đặt lại',
-      'Giá vốn',
-      'Tổng giá trị tồn',
+      ...(showCostColumns ? ['Giá vốn', 'Tổng giá trị tồn'] : []),
       'Trạng thái',
     ];
 
@@ -180,8 +183,7 @@ export const InventoryListPage: FC = () => {
       item.expiredQty ?? 0,
       item.available,
       item.reorderPoint,
-      item.avgCost,
-      item.totalValue,
+      ...(showCostColumns ? [item.avgCost, item.totalValue] : []),
       item.status === 'Low'
         ? 'Sắp hết'
         : item.status === 'Out'
@@ -308,6 +310,7 @@ export const InventoryListPage: FC = () => {
         totalCount={totalCount}
         pageIndex={applied.pageIndex}
         pageSize={applied.pageSize}
+        showCostColumns={showCostColumns}
         onPageChange={(page) => setApplied((prev) => ({ ...prev, pageIndex: page }))}
         onPageSizeChange={(size) =>
           setApplied((prev) => ({ ...prev, pageSize: size, pageIndex: 1 }))

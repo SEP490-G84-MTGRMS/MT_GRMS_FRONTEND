@@ -839,7 +839,7 @@ export const router = createBrowserRouter([
         path: 'inventory',
         element: (
           <ProtectedRoute allowedRoles={['STAFF', 'Staff']}>
-            <InventoryListPage />
+            <InventoryListPage defaultRole="employee" />
           </ProtectedRoute>
         ),
       },

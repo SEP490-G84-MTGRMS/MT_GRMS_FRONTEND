@@ -17,6 +17,7 @@ export interface StocktakeCountPatch {
 interface StocktakeProductEntryTableProps {
   lines: UpsertStocktakeLineInput[];
   branchId: string;
+  showCostPrice?: boolean;
   catalogProducts?: StocktakeCatalogProduct[];
   isLoadingCatalog?: boolean;
   isSearching?: boolean;
@@ -89,6 +90,7 @@ const qtyInputStyle = (changed?: boolean): CSSProperties => ({
 export const StocktakeProductEntryTable: FC<StocktakeProductEntryTableProps> = ({
   lines,
   branchId,
+  showCostPrice = true,
   catalogProducts = [],
   isLoadingCatalog = false,
   isSearching = false,
@@ -631,17 +633,19 @@ export const StocktakeProductEntryTable: FC<StocktakeProductEntryTableProps> = (
                         }}
                       >
                         {group[0].sku} · {group[0].productName}
-                        <span
-                          style={{
-                            fontWeight: 600,
-                            color: '#64748b',
-                            marginLeft: 8,
-                            fontFamily: "'JetBrains Mono', Consolas, monospace",
-                            fontVariantNumeric: 'tabular-nums',
-                          }}
-                        >
-                          (Giá vốn: {formatCurrency(productCostPrice)} đ)
-                        </span>
+                        {showCostPrice && (
+                          <span
+                            style={{
+                              fontWeight: 600,
+                              color: '#64748b',
+                              marginLeft: 8,
+                              fontFamily: "'JetBrains Mono', Consolas, monospace",
+                              fontVariantNumeric: 'tabular-nums',
+                            }}
+                          >
+                            (Giá vốn: {formatCurrency(productCostPrice)} đ)
+                          </span>
+                        )}
                       </td>
                       <td
                         style={{

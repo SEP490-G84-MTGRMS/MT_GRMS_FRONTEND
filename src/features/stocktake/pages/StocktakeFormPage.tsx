@@ -109,14 +109,10 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
   const locState = (location.state as LocationState | null) || null;
 
   const user = useAuthStore((s) => s.user);
-  const userRole = user?.role;
   const userBranchId = user?.branchId || '';
-  const { scopedBranchId } = useBranchScope(defaultRole);
-  const isStoreOwner =
-    defaultRole === 'store_owner' ||
-    userRole === 'STORE_OWNER' ||
-    userRole === 'ADMIN';
-  const basePath = defaultRole === 'employee' ? '/employee/stocktakes' : '/store-owner/stocktakes';
+  const { isEmployee, isStoreOwner, scopedBranchId } = useBranchScope(defaultRole);
+  const showCost = !isEmployee;
+  const basePath = isEmployee ? '/employee/stocktakes' : '/store-owner/stocktakes';
 
   const [branchId, setBranchId] = useState<string>(
     scopedBranchId || userBranchId || locState?.branchId || ''
@@ -928,6 +924,7 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
           <StocktakeProductEntryTable
             lines={lines}
             branchId={branchId}
+            showCostPrice={showCost}
             catalogProducts={catalogProducts}
             isLoadingCatalog={isLoadingCatalog}
             isSearching={isSearching}
@@ -988,6 +985,7 @@ export const StocktakeFormPage: FC<{ defaultRole?: 'store_owner' | 'employee' }>
             notes={note}
             isSaving={isSaving}
             disabled={!branchId}
+            showCost={showCost}
             totalLinesCount={lines.length}
             totalVarianceValue={totalVarianceValue}
             onNotesChange={setNote}

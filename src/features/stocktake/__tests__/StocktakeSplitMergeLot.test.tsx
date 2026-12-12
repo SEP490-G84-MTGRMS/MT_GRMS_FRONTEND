@@ -431,3 +431,208 @@ describe('InventoryListPage, StocktakeListPage & StocktakeDetailPage UI updates'
     expect(printBtn).toHaveStyle({ borderRadius: '8px' });
   });
 });
+
+describe('Employee RBAC — ẩn giá vốn và tổng giá trị trên tồn kho & kiểm kê', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    useAuthStore.setState({
+      isAuthenticated: true,
+      user: {
+        id: 'usr-staff-1',
+        fullName: 'Nhân viên kho',
+        email: 'staff@test.com',
+        role: 'STAFF',
+        tenantId: 'tenant-1',
+        branchId: 'br-1',
+        isAdmin: false,
+      },
+    });
+    vi.spyOn(branchApi, 'getBranches').mockResolvedValue({
+      items: [{ id: 'br-1', code: 'CN01', name: 'Chi nhánh 1', status: 'ACTIVE' }],
+      totalItems: 1,
+      page: 1,
+      pageSize: 100,
+      totalPages: 1,
+    } as never);
+    vi.spyOn(lotExpand, 'fetchBranchInventoryProducts').mockResolvedValue([]);
+    vi.spyOn(productApi, 'getProductUnits').mockResolvedValue([]);
+  });
+
+  it('InventoryListPage ẩn cột Giá vốn và Giá trị khi nhân viên đăng nhập', async () => {
+    vi.spyOn(inventoryApi, 'getStockSummary').mockResolvedValue({
+      items: [
+        {
+          id: 'inv-1',
+          productId: 'prod-1',
+          sku: 'NL-002',
+          productName: 'Sữa đặc ngôi sao',
+          category: 'Dairy',
+          categoryLabel: 'Sữa',
+          branchId: 'br-1',
+          branchName: 'Chi nhánh 1',
+          location: '—',
+          unit: 'hộp',
+          onHand: 60,
+          committed: 0,
+          available: 60,
+          onOrder: 0,
+          reorderPoint: 10,
+          avgCost: 20000,
+          totalValue: 1200000,
+          status: 'OK',
+          batchCount: 1,
+          expiredQty: 0,
+        },
+      ],
+      totalCount: 1,
+    } as never);
+
+    render(
+      <MemoryRouter initialEntries={['/employee/inventory']}>
+        <Routes>
+          <Route path="/employee/inventory" element={<InventoryListPage defaultRole="employee" />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Sữa đặc ngôi sao')).toBeInTheDocument();
+    });
+
+    expect(screen.queryByRole('columnheader', { name: /Giá vốn/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: /Giá trị/i })).not.toBeInTheDocument();
+    expect(screen.queryByText('20.000')).not.toBeInTheDocument();
+    expect(screen.queryByText('1.200.000')).not.toBeInTheDocument();
+  });
+
+  it('StocktakeFormPage ẩn Giá vốn và Tổng giá trị chênh lệch đối với nhân viên', async () => {
+    render(
+      <MemoryRouter
+        initialEntries={[
+          {
+            pathname: '/employee/stocktakes/create',
+            state: {
+              branchId: 'br-1',
+              preselectedBatches: [makeBatch({ id: 'bs-1', qtyCurrent: 60, costPrice: 20000 })],
+            },
+          },
+        ]}
+      >
+        <Routes>
+          <Route
+            path="/employee/stocktakes/create"
+            element={<StocktakeFormPage defaultRole="employee" />}
+          />
+          <Route path="/employee/stocktakes" element={<div>Employee Stocktake List</div>} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('20270306')).toBeInTheDocument();
+    });
+
+    expect(screen.queryByText(/Giá vốn:/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Tổng giá trị chênh lệch/i)).not.toBeInTheDocument();
+  });
+
+  it('StocktakeListPage và StocktakeDetailPage ẩn Giá vốn và Giá trị lệch đối với nhân viên', async () => {
+    vi.spyOn(stocktakeApi, 'getList').mockResolvedValue({
+      items: [
+        {
+          id: 'st-1',
+          code: 'KK-20261207-001',
+          branchId: 'br-1',
+          branchCode: 'CN01',
+          branchName: 'Chi nhánh 1',
+          reasonType: 'PERIODIC',
+          status: 'COMPLETED',
+          createdByName: 'Nhân viên kho',
+          createdAt: '2026-12-07T15:26:15Z',
+          completedAt: '2026-12-07T15:26:15Z',
+          lineCount: 1,
+          discrepancyLines: 1,
+          totalSystemQty: 60,
+          totalActualQty: 57,
+          totalVarianceQty: -3,
+          totalVarianceValue: -60000,
+        },
+      ],
+      totalCount: 1,
+      pageIndex: 1,
+      pageSize: 20,
+    });
+
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/employee/stocktakes']}>
+        <Routes>
+          <Route path="/employee/stocktakes" element={<StocktakeListPage defaultRole="employee" />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('KK-20261207-001')).toBeInTheDocument();
+    });
+    expect(screen.queryByRole('columnheader', { name: /Giá trị lệch/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/-60\.000 đ/)).not.toBeInTheDocument();
+    unmount();
+
+    vi.spyOn(stocktakeApi, 'getById').mockResolvedValue({
+      id: 'st-1',
+      code: 'KK-20261207-001',
+      branchId: 'br-1',
+      branchCode: 'CN01',
+      branchName: 'Chi nhánh 1',
+      reasonType: 'PERIODIC',
+      status: 'COMPLETED',
+      createdByName: 'Nhân viên kho',
+      createdAt: '2026-12-07T15:26:15Z',
+      completedAt: '2026-12-07T15:26:15Z',
+      note: null,
+      lineCount: 1,
+      totalSystemQty: 60,
+      totalActualQty: 57,
+      totalVarianceQty: -3,
+      totalVarianceValue: -60000,
+      discrepancyLines: 1,
+      lines: [
+        {
+          id: 'ln-1',
+          productId: 'prod-1',
+          branchStockId: 'bs-1',
+          sku: 'NL-002',
+          productName: 'Sữa đặc',
+          unit: 'hộp',
+          batchCode: '20270306',
+          expiryDate: '2027-03-06',
+          hasBatches: true,
+          unitCost: 20000,
+          systemQty: 60,
+          actualQty: 57,
+          varianceQty: -3,
+          note: null,
+        },
+      ],
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/employee/stocktakes/st-1']}>
+        <Routes>
+          <Route
+            path="/employee/stocktakes/:id"
+            element={<StocktakeDetailPage defaultRole="employee" />}
+          />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('KK-20261207-001')).toBeInTheDocument();
+    });
+    expect(screen.queryByRole('columnheader', { name: /Giá vốn/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: /Giá trị lệch/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Giá trị chênh lệch:/i)).not.toBeInTheDocument();
+    expect(screen.queryByText('20.000 đ')).not.toBeInTheDocument();
+  });
+});

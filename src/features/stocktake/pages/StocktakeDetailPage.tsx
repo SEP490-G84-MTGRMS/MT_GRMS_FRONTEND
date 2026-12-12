@@ -12,6 +12,7 @@ import {
   BarChart3,
 } from 'lucide-react';
 import { AdminToast, type ToastState } from '../../admin/components';
+import { useBranchScope } from '../../../hooks/useBranchScope';
 import { stocktakeApi } from '../api/stocktakeApi';
 import { getStocktakeReasonMeta } from '../utils/stocktakeReasonTypes';
 import type { StocktakeDetail } from '../types/stocktake.types';
@@ -33,7 +34,9 @@ export const StocktakeDetailPage: FC<{ defaultRole?: 'store_owner' | 'employee' 
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const location = useLocation();
-  const basePath = defaultRole === 'employee' ? '/employee/stocktakes' : '/store-owner/stocktakes';
+  const { isEmployee } = useBranchScope(defaultRole);
+  const showCost = !isEmployee;
+  const basePath = isEmployee ? '/employee/stocktakes' : '/store-owner/stocktakes';
 
   const [detail, setDetail] = useState<StocktakeDetail | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -128,7 +131,7 @@ export const StocktakeDetailPage: FC<{ defaultRole?: 'store_owner' | 'employee' 
   const isDraft = detail.status === 'DRAFT';
   const reasonMeta = getStocktakeReasonMeta(detail.reasonType);
   const isCustomerReturn = detail.reasonType === 'CUSTOMER_RETURN';
-  const isOwnerView = defaultRole === 'store_owner';
+  const isOwnerView = !isEmployee;
   const canComplete = isDraft && (!isCustomerReturn || isOwnerView);
 
   const steps = [
@@ -443,24 +446,26 @@ export const StocktakeDetailPage: FC<{ defaultRole?: 'store_owner' | 'employee' 
                 : fmt(detail.totalVarianceQty)}
             </b>
           </div>
-          <div style={{ marginTop: 4, display: 'flex', justifyContent: 'space-between', fontSize: 12.5 }}>
-            <span style={{ color: '#475569' }}>Giá trị chênh lệch:</span>
-            <b
-              style={{
-                fontFamily: "'JetBrains Mono', Consolas, monospace",
-                color:
-                  detail.totalVarianceValue < 0
-                    ? '#ff3b30'
-                    : detail.totalVarianceValue > 0
-                      ? '#0066ff'
-                      : '#0f172a',
-              }}
-            >
-              {detail.totalVarianceValue > 0
-                ? `+${fmtMoney(detail.totalVarianceValue)} đ`
-                : `${fmtMoney(detail.totalVarianceValue)} đ`}
-            </b>
-          </div>
+          {showCost && (
+            <div style={{ marginTop: 4, display: 'flex', justifyContent: 'space-between', fontSize: 12.5 }}>
+              <span style={{ color: '#475569' }}>Giá trị chênh lệch:</span>
+              <b
+                style={{
+                  fontFamily: "'JetBrains Mono', Consolas, monospace",
+                  color:
+                    detail.totalVarianceValue < 0
+                      ? '#ff3b30'
+                      : detail.totalVarianceValue > 0
+                        ? '#0066ff'
+                        : '#0f172a',
+                }}
+              >
+                {detail.totalVarianceValue > 0
+                  ? `+${fmtMoney(detail.totalVarianceValue)} đ`
+                  : `${fmtMoney(detail.totalVarianceValue)} đ`}
+              </b>
+            </div>
+          )}
         </div>
       </div>
 
@@ -491,11 +496,11 @@ export const StocktakeDetailPage: FC<{ defaultRole?: 'store_owner' | 'employee' 
                 <th style={{ padding: '9px 10px', textAlign: 'center', width: 42 }}>#</th>
                 <th style={{ padding: '9px 10px', textAlign: 'left' }}>Sản phẩm / SKU</th>
                 <th style={{ padding: '9px 10px', textAlign: 'left' }}>Mã lô / HSD</th>
-                <th style={{ padding: '9px 10px', textAlign: 'right' }}>Giá vốn</th>
+                {showCost && <th style={{ padding: '9px 10px', textAlign: 'right' }}>Giá vốn</th>}
                 <th style={{ padding: '9px 10px', textAlign: 'right' }}>Tồn hệ thống</th>
                 <th style={{ padding: '9px 10px', textAlign: 'right' }}>Tồn thực tế</th>
                 <th style={{ padding: '9px 10px', textAlign: 'right' }}>Chênh lệch</th>
-                <th style={{ padding: '9px 10px', textAlign: 'right' }}>Giá trị lệch</th>
+                {showCost && <th style={{ padding: '9px 10px', textAlign: 'right' }}>Giá trị lệch</th>}
                 <th style={{ padding: '9px 10px', textAlign: 'left' }}>Ghi chú</th>
               </tr>
             </thead>
@@ -541,17 +546,19 @@ export const StocktakeDetailPage: FC<{ defaultRole?: 'store_owner' | 'employee' 
                         HSD: {fmtDate(line.expiryDate)}
                       </div>
                     </td>
-                    <td
-                      style={{
-                        padding: '9px 10px',
-                        textAlign: 'right',
-                        fontFamily: "'JetBrains Mono', Consolas, monospace",
-                        fontVariantNumeric: 'tabular-nums',
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      {fmtMoney(line.unitCost)} đ
-                    </td>
+                    {showCost && (
+                      <td
+                        style={{
+                          padding: '9px 10px',
+                          textAlign: 'right',
+                          fontFamily: "'JetBrains Mono', Consolas, monospace",
+                          fontVariantNumeric: 'tabular-nums',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {fmtMoney(line.unitCost)} đ
+                      </td>
+                    )}
                     <td
                       style={{
                         padding: '9px 10px',
@@ -592,26 +599,28 @@ export const StocktakeDetailPage: FC<{ defaultRole?: 'store_owner' | 'employee' 
                     >
                       {line.varianceQty > 0 ? `+${fmt(line.varianceQty)}` : fmt(line.varianceQty)}
                     </td>
-                    <td
-                      style={{
-                        padding: '9px 10px',
-                        textAlign: 'right',
-                        fontWeight: 700,
-                        fontFamily: "'JetBrains Mono', Consolas, monospace",
-                        fontVariantNumeric: 'tabular-nums',
-                        whiteSpace: 'nowrap',
-                        color:
-                          varianceValue < 0
-                            ? '#ff3b30'
-                            : varianceValue > 0
-                              ? '#0066ff'
-                              : '#64748b',
-                      }}
-                    >
-                      {varianceValue > 0
-                        ? `+${fmtMoney(varianceValue)} đ`
-                        : `${fmtMoney(varianceValue)} đ`}
-                    </td>
+                    {showCost && (
+                      <td
+                        style={{
+                          padding: '9px 10px',
+                          textAlign: 'right',
+                          fontWeight: 700,
+                          fontFamily: "'JetBrains Mono', Consolas, monospace",
+                          fontVariantNumeric: 'tabular-nums',
+                          whiteSpace: 'nowrap',
+                          color:
+                            varianceValue < 0
+                              ? '#ff3b30'
+                              : varianceValue > 0
+                                ? '#0066ff'
+                                : '#64748b',
+                        }}
+                      >
+                        {varianceValue > 0
+                          ? `+${fmtMoney(varianceValue)} đ`
+                          : `${fmtMoney(varianceValue)} đ`}
+                      </td>
+                    )}
                     <td style={{ padding: '9px 10px', color: '#475569' }}>
                       {line.note || '—'}
                     </td>
