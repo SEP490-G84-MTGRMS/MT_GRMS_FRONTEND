@@ -10,6 +10,7 @@ interface Props {
   totalCount: number;
   pageIndex: number;
   pageSize: number;
+  showCostColumns?: boolean;
   onPageChange: (page: number) => void;
   onPageSizeChange: (size: number) => void;
   onRowClick?: (item: InventoryItem) => void;
@@ -52,7 +53,7 @@ const getSortValue = (item: InventoryItem, field: SortField): string | number =>
   return item.status;
 };
 
-const COL_WIDTHS: CSSProperties[] = [
+const COL_WIDTHS_FULL: CSSProperties[] = [
   { width: '3.5%' },
   { width: '12.5%' },
   { width: '26%' },
@@ -64,9 +65,19 @@ const COL_WIDTHS: CSSProperties[] = [
   { width: '9%' },
 ];
 
-const tableColGroup = (
+const COL_WIDTHS_NO_COST: CSSProperties[] = [
+  { width: '4%' },
+  { width: '16%' },
+  { width: '38%' },
+  { width: '8%' },
+  { width: '12%' },
+  { width: '10%' },
+  { width: '12%' },
+];
+
+const renderTableColGroup = (showCostColumns: boolean) => (
   <colgroup>
-    {COL_WIDTHS.map((style, i) => (
+    {(showCostColumns ? COL_WIDTHS_FULL : COL_WIDTHS_NO_COST).map((style, i) => (
       <col key={i} style={style} />
     ))}
   </colgroup>
@@ -106,6 +117,7 @@ export const InventoryTable: FC<Props> = ({
   totalCount,
   pageIndex,
   pageSize,
+  showCostColumns = true,
   onPageChange,
   onPageSizeChange,
   onRowClick,
@@ -114,6 +126,7 @@ export const InventoryTable: FC<Props> = ({
   const [sortDir, setSortDir] = useState<SortDirection>('asc');
 
   const handleSort = (field: SortField) => {
+    if (!showCostColumns && field === 'totalValue') return;
     if (sortField === field) {
       if (sortDir === 'asc') {
         setSortDir('desc');
@@ -128,7 +141,7 @@ export const InventoryTable: FC<Props> = ({
   };
 
   const sortedItems = useMemo(() => {
-    if (!sortField) return items;
+    if (!sortField || (!showCostColumns && sortField === 'totalValue')) return items;
     return [...items].sort((a, b) => {
       const valA = getSortValue(a, sortField);
       const valB = getSortValue(b, sortField);
@@ -136,7 +149,7 @@ export const InventoryTable: FC<Props> = ({
       if (valA > valB) return sortDir === 'asc' ? 1 : -1;
       return 0;
     });
-  }, [items, sortField, sortDir]);
+  }, [items, sortField, sortDir, showCostColumns]);
 
   const startItem = totalCount === 0 ? 0 : (pageIndex - 1) * pageSize + 1;
 
@@ -219,7 +232,7 @@ export const InventoryTable: FC<Props> = ({
         style={{ paddingRight: hasScrollY ? 6 : 0 }}
       >
         <table className="so-list-table" style={tableStyle}>
-          {tableColGroup}
+          {renderTableColGroup(showCostColumns)}
           <thead>
             <tr>
               <th style={{ ...thBaseStyle, textAlign: 'center' }}>#</th>
@@ -228,8 +241,8 @@ export const InventoryTable: FC<Props> = ({
               <th style={{ ...thBaseStyle, textAlign: 'center' }} title="Đơn vị cơ bản">ĐVT</th>
               {renderSortTh('available', 'Khả dụng', 'center')}
               {renderSortTh('expiredQty', 'Hết hạn', 'center')}
-              <th style={{ ...thBaseStyle, textAlign: 'right' }}>Giá vốn</th>
-              {renderSortTh('totalValue', 'Giá trị', 'right')}
+              {showCostColumns && <th style={{ ...thBaseStyle, textAlign: 'right' }}>Giá vốn</th>}
+              {showCostColumns && renderSortTh('totalValue', 'Giá trị', 'right')}
               {renderSortTh('status', 'Trạng thái', 'center')}
             </tr>
           </thead>
@@ -248,7 +261,7 @@ export const InventoryTable: FC<Props> = ({
       >
         {sortedItems.length > 0 ? (
           <table className="so-list-table" style={tableStyle}>
-            {tableColGroup}
+            {renderTableColGroup(showCostColumns)}
             <tbody>
               {sortedItems.map((item, idx) => {
                 const badge = statusBadge(item.status);
@@ -311,29 +324,33 @@ export const InventoryTable: FC<Props> = ({
                     >
                       {fmt(item.expiredQty ?? 0)}
                     </td>
-                    <td
-                      style={{
-                        ...tdBase,
-                        textAlign: 'right',
-                        fontVariantNumeric: 'tabular-nums',
-                        maxWidth: 0,
-                      }}
-                      title={`${fmtMoneyFull(item.avgCost)} đ`}
-                    >
-                      {fmtMoneyCell(item.avgCost)}
-                    </td>
-                    <td
-                      style={{
-                        ...tdBase,
-                        textAlign: 'right',
-                        fontWeight: 600,
-                        fontVariantNumeric: 'tabular-nums',
-                        maxWidth: 0,
-                      }}
-                      title={`${fmtMoneyFull(item.totalValue)} đ`}
-                    >
-                      {fmtMoneyCell(item.totalValue)}
-                    </td>
+                    {showCostColumns && (
+                      <td
+                        style={{
+                          ...tdBase,
+                          textAlign: 'right',
+                          fontVariantNumeric: 'tabular-nums',
+                          maxWidth: 0,
+                        }}
+                        title={`${fmtMoneyFull(item.avgCost)} đ`}
+                      >
+                        {fmtMoneyCell(item.avgCost)}
+                      </td>
+                    )}
+                    {showCostColumns && (
+                      <td
+                        style={{
+                          ...tdBase,
+                          textAlign: 'right',
+                          fontWeight: 600,
+                          fontVariantNumeric: 'tabular-nums',
+                          maxWidth: 0,
+                        }}
+                        title={`${fmtMoneyFull(item.totalValue)} đ`}
+                      >
+                        {fmtMoneyCell(item.totalValue)}
+                      </td>
+                    )}
                     <td style={{ ...tdBase, textAlign: 'center' }}>
                       <span
                         style={{

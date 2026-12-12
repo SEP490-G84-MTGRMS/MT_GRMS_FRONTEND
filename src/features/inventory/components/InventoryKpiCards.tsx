@@ -3,11 +3,12 @@ import type { InventoryKpiSummary } from '../types/inventory.types';
 
 interface Props {
   summary: InventoryKpiSummary;
+  showCost?: boolean;
 }
 
 const fmt = (n: number) => new Intl.NumberFormat('vi-VN').format(n);
 
-export const InventoryKpiCards: FC<Props> = ({ summary }) => {
+export const InventoryKpiCards: FC<Props> = ({ summary, showCost = true }) => {
   const cards = [
     {
       title: 'Tổng SKU',
@@ -17,14 +18,18 @@ export const InventoryKpiCards: FC<Props> = ({ summary }) => {
       bg: '#ffffff',
       color: '#0f172a',
     },
-    {
-      title: 'Giá trị tồn kho',
-      value: `${fmt(summary.totalValue)} đ`,
-      sub: 'Theo giá vốn bình quân',
-      border: '#e2e8f0',
-      bg: '#ffffff',
-      color: '#0f172a',
-    },
+    ...(showCost
+      ? [
+          {
+            title: 'Giá trị tồn kho',
+            value: `${fmt(summary.totalValue)} đ`,
+            sub: 'Theo giá vốn bình quân',
+            border: '#e2e8f0',
+            bg: '#ffffff',
+            color: '#0f172a',
+          },
+        ]
+      : []),
     {
       title: 'Đang nhập (On-order)',
       value: `${fmt(summary.onOrderUnits)} DVN`,
