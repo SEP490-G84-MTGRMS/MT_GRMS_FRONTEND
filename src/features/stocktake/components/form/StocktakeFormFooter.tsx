@@ -5,6 +5,7 @@ interface StocktakeFormFooterProps {
   notes: string;
   isSaving?: boolean;
   disabled?: boolean;
+  showCost?: boolean;
   totalLinesCount?: number;
   totalVarianceValue?: number;
   onNotesChange: (val: string) => void;
@@ -19,6 +20,7 @@ export const StocktakeFormFooter: FC<StocktakeFormFooterProps> = ({
   notes,
   isSaving = false,
   disabled = false,
+  showCost = true,
   totalLinesCount = 0,
   totalVarianceValue = 0,
   onNotesChange,
@@ -100,42 +102,44 @@ export const StocktakeFormFooter: FC<StocktakeFormFooterProps> = ({
           gap: 12,
         }}
       >
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'baseline',
-            justifyContent: 'space-between',
-            paddingBottom: 10,
-            borderBottom: '1px solid #f1f5f9',
-          }}
-        >
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <span style={{ fontSize: 13, fontWeight: 700, color: '#0f172a' }}>
-              Tổng giá trị chênh lệch
-            </span>
-            <span style={{ fontSize: 11.5, color: '#64748b' }}>
-              {totalLinesCount} mặt hàng
-            </span>
-          </div>
-          <span
+        {showCost && (
+          <div
             style={{
-              fontFamily: "'JetBrains Mono', Consolas, monospace",
-              fontSize: 18,
-              fontWeight: 800,
-              color:
-                totalVarianceValue < 0
-                  ? '#dc2626'
-                  : totalVarianceValue > 0
-                    ? '#0066ff'
-                    : '#0f766e',
-              whiteSpace: 'nowrap',
+              display: 'flex',
+              alignItems: 'baseline',
+              justifyContent: 'space-between',
+              paddingBottom: 10,
+              borderBottom: '1px solid #f1f5f9',
             }}
           >
-            {totalVarianceValue > 0
-              ? `+${formatCurrency(totalVarianceValue)} đ`
-              : `${formatCurrency(totalVarianceValue)} đ`}
-          </span>
-        </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <span style={{ fontSize: 13, fontWeight: 700, color: '#0f172a' }}>
+                Tổng giá trị chênh lệch
+              </span>
+              <span style={{ fontSize: 11.5, color: '#64748b' }}>
+                {totalLinesCount} mặt hàng
+              </span>
+            </div>
+            <span
+              style={{
+                fontFamily: "'JetBrains Mono', Consolas, monospace",
+                fontSize: 18,
+                fontWeight: 800,
+                color:
+                  totalVarianceValue < 0
+                    ? '#dc2626'
+                    : totalVarianceValue > 0
+                      ? '#0066ff'
+                      : '#0f766e',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {totalVarianceValue > 0
+                ? `+${formatCurrency(totalVarianceValue)} đ`
+                : `${formatCurrency(totalVarianceValue)} đ`}
+            </span>
+          </div>
+        )}
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <button
