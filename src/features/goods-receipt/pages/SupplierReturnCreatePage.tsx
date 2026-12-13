@@ -18,7 +18,9 @@ import {
 import {
   classifyBatchExpiry,
   computeReturnLineAmount,
+  formatMoneyInput,
   formatVnd,
+  parseMoneyInput,
   roundQty3,
 } from '../lib/grnDisplayUtils';
 import { branchApi } from '../../purchase-order/api/branchApi';
@@ -1341,15 +1343,12 @@ export const SupplierReturnCreatePage: FC<{ defaultRole?: UserRole }> = ({
                       type="text"
                       inputMode="numeric"
                       disabled={isSaving}
-                      value={String(effectiveRefundAmount)}
+                      value={formatMoneyInput(effectiveRefundAmount)}
                       aria-label="Số tiền NCC hoàn ngay"
                       placeholder="0"
                       onChange={(e) => {
                         resetIdempotencyKey();
-                        const cleaned = e.target.value
-                          .replace(/\D/g, '')
-                          .replace(/^0+(?=\d)/, '');
-                        const raw = cleaned === '' ? 0 : Number(cleaned);
+                        const raw = parseMoneyInput(e.target.value);
                         const clamped = totalReturnAmount > 0 ? Math.min(totalReturnAmount, raw) : 0;
                         setRefundAmount(clamped);
                       }}

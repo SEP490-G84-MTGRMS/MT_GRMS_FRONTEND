@@ -39,6 +39,10 @@ const fieldColStyle: CSSProperties = {
 const inputStyle: CSSProperties = {
   width: '100%',
   height: 38,
+  minHeight: 38,
+  flex: 'none',
+  padding: '0 12px',
+  borderRadius: 8,
   fontSize: 13.5,
   boxSizing: 'border-box',
 };
