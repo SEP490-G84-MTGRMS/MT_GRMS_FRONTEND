@@ -13,7 +13,6 @@ const DEFAULT_LOYALTY_CONFIG: LoyaltySystemConfig = {
   redemptionRatePoints: 1,
   redemptionRateAmount: 1000,
   minRedemptionPoints: 20,
-  pointsExpiryMonths: 0,
   maxRedemptionPercent: 50,
   allowPointsWithPromotions: true,
 };
@@ -71,7 +70,6 @@ export const LoyaltyConfigPage: FC = () => {
           redemptionRatePoints: data.redemptionRatePoints,
           redemptionRateAmount: data.redemptionRateAmount,
           minRedemptionPoints: data.minRedemptionPoints,
-          pointsExpiryMonths: data.pointsExpiryMonths ?? prev.pointsExpiryMonths ?? 12,
           maxRedemptionPercent: data.maxRedemptionPercent ?? prev.maxRedemptionPercent ?? 50,
           allowPointsWithPromotions: data.allowPointsWithPromotions,
         }));
@@ -115,7 +113,6 @@ export const LoyaltyConfigPage: FC = () => {
         redemptionRatePoints: config.redemptionRatePoints,
         redemptionRateAmount: config.redemptionRateAmount,
         minRedemptionPoints: config.minRedemptionPoints,
-        pointsExpiryMonths: config.pointsExpiryMonths,
         maxRedemptionPercent: config.maxRedemptionPercent ?? 50,
         allowPointsWithPromotions: config.allowPointsWithPromotions,
       });

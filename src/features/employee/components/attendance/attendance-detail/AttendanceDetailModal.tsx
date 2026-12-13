@@ -395,6 +395,7 @@ const StaffAttendanceDetailView: React.FC<StaffAttendanceDetailViewProps> = ({
   /** Tải chi tiết lịch làm việc từ `GET /api/schedules/{id}` mỗi khi đổi bản ghi */
   useEffect(() => {
     let isMounted = true;
+    /** Gọi API lấy chi tiết ca làm việc theo mã lịch và cập nhật state hiển thị */
     const fetchDetail = async () => {
       if (!record.id) {
         setIsLoading(false);
@@ -796,6 +797,7 @@ const OwnerAttendanceDetailContent: React.FC<OwnerAttendanceDetailContentProps> 
   /** Effect 1: Tải danh sách ca mẫu đang hoạt động của chi nhánh và khớp ca hiện tại */
   useEffect(() => {
     let isMounted = true;
+    /** Gọi API lấy danh sách ca mẫu đang hoạt động của chi nhánh và chọn ca khớp bản ghi */
     const fetchBranchShifts = async () => {
       setIsLoadingShifts(true);
       try {
@@ -842,6 +844,7 @@ const OwnerAttendanceDetailContent: React.FC<OwnerAttendanceDetailContentProps> 
   /** Effect 2: Tải chi tiết lịch làm việc từ `GET /api/schedules/{id}` để đồng bộ giờ vào/ra và ghi chú chính xác */
   useEffect(() => {
     let isMounted = true;
+    /** Gọi API đồng bộ chi tiết lịch làm việc (giờ vào/ra thực tế, trạng thái và ghi chú) */
     const fetchSchedule = async () => {
       if (!record.id) return;
       try {
@@ -904,7 +907,7 @@ const OwnerAttendanceDetailContent: React.FC<OwnerAttendanceDetailContentProps> 
       checkInMethodRaw === 'MANUAL_PAID_LEAVE' ||
       checkInMethodRaw === 'MANUAL_UNPAID_LEAVE' ||
       record.status !== 'not_checked' ||
-      ['inprogress', 'completed', 'cancelled', 'onleave'].includes(statusRaw)
+      ['inprogress', 'completed', 'cancelled'].includes(statusRaw)
     );
   }, [scheduleDetail, record]);
 

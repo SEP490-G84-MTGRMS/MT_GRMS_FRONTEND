@@ -229,7 +229,7 @@ const isSameCartUnit = (item: CartItem, unitId?: string, unitName?: string): boo
 };
 
 /** Sinh ID duy nhất cho từng dòng trong giỏ hàng (theo sản phẩm, lô và ĐVT). */
-export const buildCartLineId = (
+const buildCartLineId = (
   productId: string,
   batchId: string | undefined,
   unitId: string | undefined,

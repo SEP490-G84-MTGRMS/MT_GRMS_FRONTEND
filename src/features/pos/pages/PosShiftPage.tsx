@@ -381,6 +381,26 @@ export const PosShiftPage: FC = () => {
                 const diff = s.discrepancy ?? 0;
                 const timingMatch = s.notes?.match(/\[GIẢI TRÌNH GIỜ CHỐT CA:\s*([^\]]+)\]/i)?.[1]?.trim();
 
+                let timingBadgeLabel = 'Giải trình';
+                if (timingMatch?.toUpperCase().includes('SỚM')) {
+                  timingBadgeLabel = 'Chốt sớm';
+                } else if (timingMatch?.toUpperCase().includes('MUỘN')) {
+                  timingBadgeLabel = 'Chốt muộn';
+                }
+
+                let diffCellClass = 'shift-minus';
+                let diffCellText = formatVnd(diff);
+                if (unclosed) {
+                  diffCellClass = 'shift-muted';
+                  diffCellText = '—';
+                } else if (diff === 0) {
+                  diffCellClass = 'shift-muted';
+                  diffCellText = '0 đ';
+                } else if (diff > 0) {
+                  diffCellClass = 'shift-plus';
+                  diffCellText = `+${formatVnd(diff)}`;
+                }
+
                 return (
                   <tr key={s.id}>
                     <td>
@@ -392,7 +412,7 @@ export const PosShiftPage: FC = () => {
                       {s.closedAtUtc ? formatShiftDate(s.closedAtUtc) : <span className="shift-primary">Đang mở</span>}
                       {timingMatch && (
                         <span className={`shift-sub ${timingMatch.toUpperCase().includes('MUỘN') ? 'shift-sub--danger' : 'shift-sub--warn'}`} title={timingMatch}>
-                          {timingMatch.toUpperCase().includes('SỚM') ? 'Chốt sớm' : timingMatch.toUpperCase().includes('MUỘN') ? 'Chốt muộn' : 'Giải trình'}
+                          {timingBadgeLabel}
                         </span>
                       )}
                     </td>
@@ -414,10 +434,7 @@ export const PosShiftPage: FC = () => {
                     <td className="shift-num">{formatVnd(s.expectedCash)}</td>
                     <td className="shift-num" style={{ fontWeight: 700 }}>{s.actualCashCounted != null ? formatVnd(s.actualCashCounted) : '—'}</td>
                     <td className="shift-num">
-                      {unclosed ? <span className="shift-muted">—</span>
-                        : diff === 0 ? <span className="shift-muted">0 đ</span>
-                          : diff > 0 ? <span className="shift-plus">+{formatVnd(diff)}</span>
-                            : <span className="shift-minus">{formatVnd(diff)}</span>}
+                      <span className={diffCellClass}>{diffCellText}</span>
                     </td>
                     <td style={{ textAlign: 'center' }}><span className={`shift-pill shift-pill--${status.tone}`}>{status.label}</span></td>
                     <td className="so-list-td--actions" style={{ textAlign: 'center' }}>

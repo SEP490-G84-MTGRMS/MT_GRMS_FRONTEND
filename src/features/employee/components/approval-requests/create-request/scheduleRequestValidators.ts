@@ -194,10 +194,6 @@ export function getOptionDisabledReason(params: {
     return 'Ca làm việc đã bị hủy';
   }
 
-  if (selectedSchedule.status === 'OnLeave') {
-    return 'Ca đang ở trạng thái nghỉ phép';
-  }
-
   if (optType === ScheduleRequestType.CheckInIncident) {
     if (approvedRequests.some((r) => r.requestType === ScheduleRequestType.CheckInIncident)) {
       return 'Yêu cầu Vào ca đã được duyệt';

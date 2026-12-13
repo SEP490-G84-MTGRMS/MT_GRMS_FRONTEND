@@ -193,24 +193,36 @@ export const ReturnExchangeModal: FC<ReturnExchangeModalProps> = ({
 
   // Bù trừ đổi/trả: hàng quà tặng hoàn 0đ; netAmount = tổng hàng mới - tổng hàng trả (> 0 thu thêm, < 0 hoàn tiền/trừ nợ).
   // Với đơn có ghi nợ (CREDIT/DEBT/MIXED): trừ tối đa phần nợ gốc của đơn trước, phần dư vượt nợ hoàn bằng tiền mặt từ két.
-  const totalReturnAmount = indexedReturnItems.reduce((sum, { item, lineKey }) => {
-    const qty = returnQtys[lineKey] || 0;
-    const refundableUnit = item.isGift ? 0 : (item.actualPrice ?? item.unitPrice);
-    return sum + qty * refundableUnit;
-  }, 0);
+  const getLineRefund = (item: InvoiceItemDTO, lineKey: string): number => {
+    const price = item.isGift ? 0 : (item.actualPrice ?? item.unitPrice);
+    const allocations = item.stockAllocations || [];
+    if (allocations.length === 0) return (returnQtys[lineKey] || 0) * price;
+    const rate = resolveItemConversionRate(allocations, item.quantity, item.conversionRate);
+    const baseQty = allocations.reduce((sum, allocation) => {
+      const qty = returnLotQtys[`${lineKey}:${allocation.branchStockId}`] || 0;
+      const remainingBase = allocation.quantityBase - allocation.returnedBase;
+      return sum + (qty > 0 && qty === roundQty3(remainingBase / rate) ? remainingBase : qty * rate);
+    }, 0);
+    return baseQty * price / rate;
+  };
+  const totalReturnAmount = indexedReturnItems.reduce(
+    (sum, { item, lineKey }) => sum + getLineRefund(item, lineKey), 0
+  );
   const totalNewAmount = newItems.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
   const netAmount = totalNewAmount - totalReturnAmount;
   const refundAmount = Math.max(0, -netAmount);
+  // Công thức bù trừ khi trả hàng cho đơn ghi nợ / kết hợp:
+  // ưu tiên trừ trực tiếp vào phần công nợ chưa trả (orderDebtCap), chỉ phần hoàn vượt nợ (cashRefundOverflow) mới chi tiền mặt từ Két sắt/Két ca.
   const isCreditReturn =
     invoice.paymentMethod === 'CREDIT' ||
     invoice.paymentMethod === 'DEBT' ||
     (invoice.debtAmount || 0) > 0;
-  const orderDebtCap =
-    (invoice.debtAmount || 0) > 0
-      ? Math.max(0, invoice.debtAmount || 0)
-      : isCreditReturn && !(invoice.finalPaidAmount > 0)
-        ? refundAmount
-        : 0;
+  let orderDebtCap = 0;
+  if ((invoice.debtAmount || 0) > 0) {
+    orderDebtCap = Math.max(0, invoice.debtAmount || 0);
+  } else if (isCreditReturn && !(invoice.finalPaidAmount > 0)) {
+    orderDebtCap = refundAmount;
+  }
   const plannedDebtOffset = isCreditReturn ? Math.min(refundAmount, orderDebtCap) : 0;
   const cashRefundOverflow = Math.max(0, refundAmount - plannedDebtOffset);
   const isSafeFundSource = (cashFundSource ?? (isStoreOwner ? 'SAFE' : 'SHIFT')) === 'SAFE';
@@ -222,6 +234,15 @@ export const ReturnExchangeModal: FC<ReturnExchangeModalProps> = ({
     bankAccounts.find((b) => b.id === selectedBankAccountId) ?? bankAccounts[0] ?? null;
   const isBankMissingForVietQr =
     isVietQrExtraSelected && Boolean(invoice.branchId) && !isLoadingBankAccounts && !effectiveSelectedBank;
+
+  let confirmButtonTitle: string | undefined;
+  if (isDrawerCashInsufficient) {
+    confirmButtonTitle = isSafeFundSource
+      ? 'Tiền trong két sắt chi nhánh không đủ để hoàn tiền'
+      : 'Tiền két quầy không đủ để hoàn tiền';
+  } else if (isBankMissingForVietQr) {
+    confirmButtonTitle = 'Chưa có tài khoản ngân hàng nhận VietQR';
+  }
   const exchangeQrTransferContent = `DOI TRA ${invoice.invoiceId}`;
   const exchangeQrUrl =
     isVietQrExtraSelected && effectiveSelectedBank
@@ -367,7 +388,14 @@ export const ReturnExchangeModal: FC<ReturnExchangeModalProps> = ({
       if (allocs.length > 0) {
         return allocs.flatMap((a) => {
           const lotQty = returnLotQtys[`${lineKey}:${a.branchStockId}`] || 0;
-          return lotQty > 0 ? [{ ...baseItem, quantity: lotQty, batchId: a.branchStockId }] : [];
+          const rate = resolveItemConversionRate(allocs, orig.quantity, orig.conversionRate);
+          const maxLotQty = roundQty3((a.quantityBase - a.returnedBase) / rate);
+          return lotQty > 0 ? [{
+            ...baseItem,
+            quantity: lotQty,
+            batchId: a.branchStockId,
+            returnEntireBatch: lotQty === maxLotQty,
+          }] : [];
         });
       }
       return [{ ...baseItem, quantity: qty, batchId: orig.batchId || undefined }];
@@ -649,7 +677,7 @@ export const ReturnExchangeModal: FC<ReturnExchangeModalProps> = ({
                           </select>
                         </td>
                         <td className={`ret-ex-right ret-ex-nowrap ${currentQty > 0 ? 'ret-ex-refund-active' : 'ret-ex-refund-zero'} ${item.isGift ? 'is-gift' : ''}`}>
-                          {item.isGift ? '0 đ' : `${(currentQty * refundableUnit).toLocaleString('vi-VN')} đ`}
+                          {item.isGift ? '0 đ' : `${getLineRefund(item, lineKey).toLocaleString('vi-VN')} đ`}
                         </td>
                       </tr>
                     );
@@ -923,15 +951,7 @@ export const ReturnExchangeModal: FC<ReturnExchangeModalProps> = ({
               className="ret-ex-btn-confirm"
               onClick={handleSubmit}
               disabled={isConfirmDisabled}
-              title={
-                isDrawerCashInsufficient
-                  ? isSafeFundSource
-                    ? 'Tiền trong két sắt chi nhánh không đủ để hoàn tiền'
-                    : 'Tiền két quầy không đủ để hoàn tiền'
-                  : isBankMissingForVietQr
-                    ? 'Chưa có tài khoản ngân hàng nhận VietQR'
-                    : undefined
-              }
+              title={confirmButtonTitle}
             >
               {isSubmitting ? 'Đang xử lý...' : 'Xác Nhận Đổi / Trả Hàng'}
             </button>

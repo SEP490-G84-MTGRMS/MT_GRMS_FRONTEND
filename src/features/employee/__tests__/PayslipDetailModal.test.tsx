@@ -40,7 +40,7 @@ describe('PayslipDetailModal — Base salary breakdown modal', () => {
       {
         id: 's4',
         workDate: '2026-11-07',
-        status: 'Scheduled',
+        status: 'Published',
         checkInTime: null,
         actualWorkHours: 0,
       },

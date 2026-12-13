@@ -141,7 +141,7 @@ export const CashMovementModal: FC<Props> = ({
     try {
       await posShiftApi.addCashMovement(shift.id, {
         movementType: movementType === 'IN' ? 1 : 2,
-        category: category as 1 | 2 | 3 | 4,
+        category: category as 1 | 2 | 3,
         amount,
         reason: reason.trim(),
         createdByName: user?.fullName || 'Thu ngân',
@@ -173,6 +173,19 @@ export const CashMovementModal: FC<Props> = ({
       alert(err.response?.data?.message || 'Không thể hủy yêu cầu');
     }
   };
+
+  let submitBgColor = '#0f766e';
+  let submitLabel = 'Xác Nhận Xuất Quỹ';
+  if (isExceedThreshold) {
+    submitBgColor = '#ea580c';
+    submitLabel = 'Gửi Yêu Cầu Phê Duyệt';
+  } else if (movementType === 'IN') {
+    submitBgColor = '#059669';
+    submitLabel = 'Xác Nhận Nạp Két';
+  }
+  if (isLoading) {
+    submitLabel = 'Đang xử lý...';
+  }
 
   return (
     <div className="pos-modal-overlay" onClick={onClose}>
@@ -389,20 +402,14 @@ export const CashMovementModal: FC<Props> = ({
                 style={{
                   padding: '8px 18px',
                   borderRadius: 6,
-                  backgroundColor: isExceedThreshold ? '#ea580c' : movementType === 'IN' ? '#059669' : '#0f766e',
+                  backgroundColor: submitBgColor,
                   color: '#ffffff',
                   border: 'none',
                   fontWeight: 600,
                   cursor: isLoading ? 'not-allowed' : 'pointer',
                 }}
               >
-                {isLoading
-                  ? 'Đang xử lý...'
-                  : isExceedThreshold
-                    ? 'Gửi Yêu Cầu Phê Duyệt'
-                    : movementType === 'IN'
-                      ? 'Xác Nhận Nạp Két'
-                      : 'Xác Nhận Xuất Quỹ'}
+                {submitLabel}
               </button>
             </div>
           </form>

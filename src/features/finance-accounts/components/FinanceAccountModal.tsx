@@ -123,21 +123,26 @@ export const FinanceAccountModal: FC<FinanceAccountModalProps> = ({
         (!editingItem && !manualAccountVerified));
   const isSafeDuplicateDisabled = Boolean(existingActiveSafeForBranch);
 
-  const title = editingItem
-    ? isIdentityLocked
-      ? 'Đổi tên nhận diện'
-      : isBankForm
-      ? 'Sửa tài khoản ngân hàng'
-      : 'Sửa két quỹ'
-    : isBankForm
-    ? 'Thêm tài khoản ngân hàng'
-    : 'Thêm két quỹ';
+  let title = isBankForm ? 'Thêm tài khoản ngân hàng' : 'Thêm két quỹ';
+  if (editingItem) {
+    if (isIdentityLocked) {
+      title = 'Đổi tên nhận diện';
+    } else {
+      title = isBankForm ? 'Sửa tài khoản ngân hàng' : 'Sửa két quỹ';
+    }
+  }
 
-  const submitLabel = editingItem
-    ? 'Lưu thay đổi'
-    : isBankForm
-    ? 'Lưu tài khoản'
-    : 'Lưu két quỹ';
+  let submitLabel = isBankForm ? 'Lưu tài khoản' : 'Lưu két quỹ';
+  if (editingItem) {
+    submitLabel = 'Lưu thay đổi';
+  }
+
+  let namePlaceholder = `VD: Két quầy ${branchTills.length + 1}`;
+  if (isBankForm) {
+    namePlaceholder = 'VD: Vietcombank chi nhánh chính';
+  } else if (form.accountType === 'Safe') {
+    namePlaceholder = 'VD: Két sắt chi nhánh';
+  }
 
   return (
     <AccountModalShell title={title} onClose={onClose}>
@@ -155,13 +160,7 @@ export const FinanceAccountModal: FC<FinanceAccountModalProps> = ({
             <input
               required
               maxLength={150}
-              placeholder={
-                isBankForm
-                  ? 'VD: Vietcombank chi nhánh chính'
-                  : form.accountType === 'Safe'
-                  ? 'VD: Két sắt chi nhánh'
-                  : `VD: Két quầy ${branchTills.length + 1}`
-              }
+              placeholder={namePlaceholder}
               value={form.accountName}
               onChange={(e) => onChangeForm({ ...form, accountName: e.target.value })}
             />

@@ -87,7 +87,7 @@ const editingAssignment: ScheduleAssignment = {
   workDate: '2026-11-23',
   branchId: 'br-1',
   branchName: 'Chi nhánh Trung tâm',
-  status: 'Scheduled',
+  status: 'Published',
 };
 
 describe('AddScheduleModal', () => {

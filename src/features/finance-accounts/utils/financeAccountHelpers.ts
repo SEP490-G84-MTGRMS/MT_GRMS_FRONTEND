@@ -43,7 +43,6 @@ interface HttpErrorShape {
   response?: {
     data?: {
       message?: string;
-      errorCode?: string;
     };
   };
 }

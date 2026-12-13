@@ -48,11 +48,12 @@ export const AccountRow: FC<AccountRowProps> = ({
     : '';
 
   const isStatusDisabled = item.canToggleStatus === false;
-  const statusTooltip = isStatusDisabled
-    ? item.toggleStatusBlockedReason || 'Không thể thay đổi trạng thái mục này.'
-    : !item.isActive && isSafe
-      ? 'Chuyển sang Đang hoạt động sẽ tự tắt két sắt đang dùng của chi nhánh'
-      : 'Đổi trạng thái hoạt động';
+  let statusTooltip = 'Đổi trạng thái hoạt động';
+  if (isStatusDisabled) {
+    statusTooltip = item.toggleStatusBlockedReason || 'Không thể thay đổi trạng thái mục này.';
+  } else if (!item.isActive && isSafe) {
+    statusTooltip = 'Chuyển sang Đang hoạt động sẽ tự tắt két sắt đang dùng của chi nhánh';
+  }
 
   return (
     <tr className={!item.isActive ? 'fa-tr--inactive' : undefined}>

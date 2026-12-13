@@ -3,13 +3,10 @@ import type { ScheduleApprovalStatus } from './scheduleApprovalTypes';
 
 /** Trạng thái vòng đời của một ca làm việc được phân công */
 export const ScheduleStatus = {
-  Draft: 'Draft',
-  Scheduled: 'Scheduled',
   Published: 'Published',
   InProgress: 'InProgress',
   Completed: 'Completed',
   Cancelled: 'Cancelled',
-  OnLeave: 'OnLeave',
 } as const;
 export type ScheduleStatus = (typeof ScheduleStatus)[keyof typeof ScheduleStatus];
 

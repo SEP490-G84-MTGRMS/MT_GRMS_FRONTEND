@@ -157,13 +157,14 @@ export const PosPaymentPanel: FC<Props> = ({
   const totalDiscount = orderDiscountAmount + couponDiscountAmount;
   const subTotalBeforePoints = Math.max(0, totalItemAmount - totalDiscount);
 
-  const pointsDeduction = isPointsBlockedByPromo
-    ? 0
-    : externalPointsDeduction !== undefined
-    ? externalPointsDeduction
-    : usePoints && customer
-    ? Math.min(customer.loyaltyPoints * 1000, subTotalBeforePoints)
-    : 0;
+  let pointsDeduction = 0;
+  if (!isPointsBlockedByPromo) {
+    if (externalPointsDeduction !== undefined) {
+      pointsDeduction = externalPointsDeduction;
+    } else if (usePoints && customer) {
+      pointsDeduction = Math.min(customer.loyaltyPoints * 1000, subTotalBeforePoints);
+    }
+  }
 
   const finalAmount = Math.max(0, subTotalBeforePoints - pointsDeduction);
   const changeAmount = Math.max(0, cashTendered - finalAmount);
@@ -317,6 +318,15 @@ export const PosPaymentPanel: FC<Props> = ({
   };
 
   const quickCashOptions = buildQuickCashOptions(finalAmount);
+
+  let checkoutButtonLabel = 'THANH TOÁN';
+  if (isCheckoutDisabled && disabledReason) {
+    checkoutButtonLabel = disabledReason;
+  } else if (paymentMethod === 'debt') {
+    checkoutButtonLabel = 'GHI NỢ';
+  } else if (paymentMethod === 'mixed' && splitBank > 0) {
+    checkoutButtonLabel = 'THANH TOÁN & TẠO QR';
+  }
 
   return (
     <div className="pos-kv-pay-panel">
@@ -829,13 +839,7 @@ export const PosPaymentPanel: FC<Props> = ({
           onSubmitCheckout();
         }}
       >
-        {isCheckoutDisabled && disabledReason
-          ? disabledReason
-          : paymentMethod === 'debt'
-          ? 'GHI NỢ'
-          : paymentMethod === 'mixed' && splitBank > 0
-          ? 'THANH TOÁN & TẠO QR'
-          : 'THANH TOÁN'}
+        {checkoutButtonLabel}
       </button>
     </div>
   );
