@@ -11,7 +11,12 @@ import {
   X,
 } from 'lucide-react';
 import type { GrnItemDetail } from '../../types/grn.types';
-import { classifyBatchExpiry, parseQtyInput } from '../../lib/grnDisplayUtils';
+import {
+  classifyBatchExpiry,
+  formatMoneyInput,
+  parseMoneyInput,
+  parseQtyInput,
+} from '../../lib/grnDisplayUtils';
 import {
   getSelectableProductUnits,
   type GrnProductUnitChoice,
@@ -859,18 +864,14 @@ export const GrnProductEntryTable: FC<GrnProductEntryTableProps> = ({
                           type="text"
                           inputMode="numeric"
                           disabled={readOnly}
-                          value={String(row.unitPrice ?? 0)}
+                          value={formatMoneyInput(row.unitPrice ?? 0)}
                           aria-label={`${isReturnMode ? 'Giá trả' : 'Đơn giá'} ${row.productName}`}
                           onChange={(e) => {
-                            const cleaned = e.target.value
-                              .replace(/\D/g, '')
-                              .replace(/^0+(?=\d)/, '');
-                            const val = cleaned === '' ? 0 : Number(cleaned);
-                            onItemChange(row.id, 'unitPrice', val);
+                            onItemChange(row.id, 'unitPrice', parseMoneyInput(e.target.value));
                           }}
                           style={{
                             width: '100%',
-                            maxWidth: 96,
+                            maxWidth: 112,
                             height: 28,
                             padding: '0 8px',
                             textAlign: 'right',
@@ -895,18 +896,14 @@ export const GrnProductEntryTable: FC<GrnProductEntryTableProps> = ({
                             type="text"
                             inputMode="numeric"
                             disabled={readOnly}
-                            value={String(row.discountAmount ?? 0)}
+                            value={formatMoneyInput(row.discountAmount ?? 0)}
                             aria-label={`Giảm giá ${row.productName}`}
                             onChange={(e) => {
-                              const cleaned = e.target.value
-                                .replace(/\D/g, '')
-                                .replace(/^0+(?=\d)/, '');
-                              const val = cleaned === '' ? 0 : Number(cleaned);
-                              onItemChange(row.id, 'discountAmount', val);
+                              onItemChange(row.id, 'discountAmount', parseMoneyInput(e.target.value));
                             }}
                             style={{
                               width: '100%',
-                              maxWidth: 96,
+                              maxWidth: 112,
                               height: 28,
                               padding: '0 8px',
                               textAlign: 'right',

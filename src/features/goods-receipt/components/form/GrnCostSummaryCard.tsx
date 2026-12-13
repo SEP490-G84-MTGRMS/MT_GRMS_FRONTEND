@@ -1,6 +1,7 @@
 import type { FC } from 'react';
 import { Calculator, FileText, Percent, ReceiptText } from 'lucide-react';
 import type { GrnCostSummary } from '../../types/grn.types';
+import { formatMoneyInput, parseMoneyInput } from '../../lib/grnDisplayUtils';
 
 interface GrnCostSummaryCardProps {
   notes: string;
@@ -143,12 +144,11 @@ export const GrnCostSummaryCard: FC<GrnCostSummaryCardProps> = ({
               <span>Chiết khấu từ NCC:</span>
             </div>
             <input
-              type="number"
-              min={0}
-              step={5000}
+              type="text"
+              inputMode="numeric"
               disabled={readOnly}
-              value={costs.discountAmount}
-              onChange={(e) => onDiscountChange(Math.max(0, parseFloat(e.target.value) || 0))}
+              value={formatMoneyInput(costs.discountAmount)}
+              onChange={(e) => onDiscountChange(parseMoneyInput(e.target.value))}
               style={{
                 width: 120,
                 height: 28,
@@ -158,6 +158,7 @@ export const GrnCostSummaryCard: FC<GrnCostSummaryCardProps> = ({
                 border: '1px solid #cbd5e1',
                 fontWeight: 600,
                 fontSize: 12,
+                fontFamily: "'JetBrains Mono', Consolas, monospace",
                 color: readOnly ? '#64748b' : '#dc2626',
                 backgroundColor: readOnly ? '#f1f5f9' : '#ffffff',
                 cursor: readOnly ? 'not-allowed' : 'text',
