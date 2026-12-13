@@ -244,6 +244,7 @@ export const ApplyLockModal: FC<ApplyLockModalProps> = ({
               </div>
               <textarea
                 id={reasonInputId}
+                className={isReasonTooShort ? 'admin-modal-textarea-error' : undefined}
                 value={reason}
                 disabled={isSubmitting}
                 onChange={(e) => {

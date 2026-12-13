@@ -234,6 +234,7 @@ export const ExtendGraceModal: FC<ExtendGraceModalProps> = ({
               </div>
               <textarea
                 id={reasonInputId}
+                className={isReasonTooShort ? 'admin-modal-textarea-error' : undefined}
                 minLength={MIN_REASON_LENGTH}
                 maxLength={500}
                 value={reason}
