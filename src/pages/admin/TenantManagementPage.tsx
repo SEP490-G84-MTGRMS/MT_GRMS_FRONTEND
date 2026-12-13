@@ -59,19 +59,27 @@ export const TenantManagementPage: FC = () => {
   const [isGraceOpen, setIsGraceOpen] = useState(false);
   const [isLockOpen, setIsLockOpen] = useState(false);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [unlockingTenantId, setUnlockingTenantId] = useState<string | null>(null);
 
   const [toast, setToast] = useState<ToastState | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const requestIdRef = useRef(0);
+
+  const getApiErrorMessage = (err: unknown, fallback: string): string => {
+    const data = (err as { response?: { data?: { message?: string; detail?: string; title?: string } } })
+      ?.response?.data;
+    return data?.message || data?.detail || data?.title || fallback;
+  };
 
   const showToast = (message: string, type: ToastState['type'] = 'success') => {
     if (toastTimerRef.current) {
       clearTimeout(toastTimerRef.current);
     }
     setToast({ id: Date.now().toString(), message, type });
+    const durationMs = type === 'success' ? 3000 : 4500;
     toastTimerRef.current = setTimeout(() => {
       setToast(null);
-    }, 2800);
+    }, durationMs);
   };
 
   // Tải danh sách gói dịch vụ 1 lần để nạp vào dropdown lọc và modal cấp gói
@@ -178,6 +186,8 @@ export const TenantManagementPage: FC = () => {
   };
 
   const handleUnlock = async (tenant: Tenant) => {
+    if (unlockingTenantId === tenant.id) return;
+    setUnlockingTenantId(tenant.id);
     try {
       const res = await tenantApi.unlock(tenant.id);
       if (res.success) {
@@ -187,8 +197,9 @@ export const TenantManagementPage: FC = () => {
         showToast(res.message || 'Không thể mở khóa gian hàng', 'warning');
       }
     } catch (err: unknown) {
-      const errorMsg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
-      showToast(errorMsg || 'Lỗi khi mở khóa gian hàng', 'warning');
+      showToast(getApiErrorMessage(err, 'Lỗi khi mở khóa gian hàng'), 'warning');
+    } finally {
+      setUnlockingTenantId((prev) => (prev === tenant.id ? null : prev));
     }
   };
 
@@ -202,7 +213,7 @@ export const TenantManagementPage: FC = () => {
     days: number,
     reason: string,
     planCode?: string,
-  ) => {
+  ): Promise<string | null> => {
     try {
       const res = await tenantApi.extendGrace(tenant.id, {
         additionalDays: days,
@@ -217,16 +228,24 @@ export const TenantManagementPage: FC = () => {
           showToast(`Đã gia hạn thêm ${days} ngày cho ${tenant.name}.`, 'success');
         }
         void fetchTenants(appliedFilter);
-      } else {
-        showToast(res.message || 'Không thể gia hạn', 'warning');
+        return null;
       }
+
+      const message = res.message || 'Không thể cấp gói / gia hạn.';
+      showToast(message, 'warning');
+      return message;
     } catch (err: unknown) {
-      const errorMsg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
-      showToast(errorMsg || 'Lỗi khi cấp gói / gia hạn', 'warning');
+      const message = getApiErrorMessage(err, 'Lỗi khi cấp gói / gia hạn.');
+      showToast(message, 'warning');
+      return message;
     }
   };
 
-  const handleApplyLockSubmit = async (tenant: Tenant, lockType: LockType, reason: string) => {
+  const handleApplyLockSubmit = async (
+    tenant: Tenant,
+    lockType: LockType,
+    reason: string,
+  ): Promise<string | null> => {
     try {
       const res = await tenantApi.lock(tenant.id, {
         lockType: lockType.toUpperCase() as 'SOFT' | 'HARD',
@@ -237,12 +256,16 @@ export const TenantManagementPage: FC = () => {
         const lockLabel = lockType === 'hard' ? 'Khóa cứng' : 'Khóa mềm';
         showToast(`Đã áp dụng ${lockLabel} cho ${tenant.name}.`, 'warning');
         void fetchTenants(appliedFilter);
-      } else {
-        showToast(res.message || 'Không thể áp dụng khóa gian hàng', 'warning');
+        return null;
       }
+
+      const message = res.message || 'Không thể áp dụng khóa gian hàng.';
+      showToast(message, 'warning');
+      return message;
     } catch (err: unknown) {
-      const errorMsg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
-      showToast(errorMsg || 'Lỗi khi áp dụng khóa gian hàng', 'warning');
+      const message = getApiErrorMessage(err, 'Lỗi khi áp dụng khóa gian hàng.');
+      showToast(message, 'warning');
+      return message;
     }
   };
 
@@ -318,6 +341,7 @@ export const TenantManagementPage: FC = () => {
           currentPage={appliedFilter.page}
           pageSize={appliedFilter.pageSize}
           totalItems={totalItems}
+          unlockingTenantId={unlockingTenantId}
           onPageChange={handlePageChange}
           onPageSizeChange={handlePageSizeChange}
           onDetail={handleDetail}

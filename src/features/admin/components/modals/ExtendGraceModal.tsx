@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import type { FC, FormEvent } from 'react';
+import { X } from 'lucide-react';
 import type { Tenant } from '../../types/admin.types';
 import { SelectDropdown, type SelectDropdownOption } from '../../../../components/common/SelectDropdown';
 
@@ -8,8 +9,15 @@ interface ExtendGraceModalProps {
   isOpen: boolean;
   planOptions: SelectDropdownOption[];
   onClose: () => void;
-  onSubmit: (tenant: Tenant, days: number, reason: string, planCode?: string) => void;
+  onSubmit: (
+    tenant: Tenant,
+    days: number,
+    reason: string,
+    planCode?: string,
+  ) => Promise<string | null> | string | null | void;
 }
+
+const MIN_REASON_LENGTH = 10;
 
 const DURATION_OPTIONS: SelectDropdownOption[] = [
   { value: '7', label: '+7 ngày' },
@@ -30,10 +38,39 @@ export const ExtendGraceModal: FC<ExtendGraceModalProps> = ({
   const [selectedPlanCode, setSelectedPlanCode] = useState<string>('');
   const [days, setDays] = useState<string>('30');
   const [reason, setReason] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const reasonInputId = useId();
+  const titleId = useId();
+
+  useEffect(() => {
+    if (isOpen) {
+      setSelectedPlanCode('');
+      setDays('30');
+      setReason('');
+      setSubmitError(null);
+      setIsSubmitting(false);
+    }
+  }, [isOpen, tenant?.id]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !isSubmitting) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, isSubmitting, onClose]);
 
   if (!isOpen || !tenant) return null;
 
-  const isReasonValid = reason.trim().length >= 10;
+  const trimmedReasonLength = reason.trim().length;
+  const isReasonValid = trimmedReasonLength >= MIN_REASON_LENGTH;
+  const isReasonTooShort = trimmedReasonLength > 0 && !isReasonValid;
+  const remainingChars = Math.max(0, MIN_REASON_LENGTH - trimmedReasonLength);
+  const canSubmit = isReasonValid && !isSubmitting;
 
   const allPlanOptions: SelectDropdownOption[] = [
     { value: '', label: 'Giữ nguyên gói hiện tại (chỉ gia hạn ân hạn)' },
@@ -41,34 +78,107 @@ export const ExtendGraceModal: FC<ExtendGraceModalProps> = ({
   ];
 
   const handleClose = () => {
+    if (isSubmitting) return;
     setSelectedPlanCode('');
     setDays('30');
     setReason('');
+    setSubmitError(null);
     onClose();
   };
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!isReasonValid) return;
+    if (!canSubmit) return;
 
-    const planCodeToSend = selectedPlanCode ? selectedPlanCode : undefined;
-    onSubmit(tenant, Number(days), reason.trim(), planCodeToSend);
-    handleClose();
+    setIsSubmitting(true);
+    setSubmitError(null);
+
+    try {
+      const planCodeToSend = selectedPlanCode ? selectedPlanCode : undefined;
+      const errorMessage = await onSubmit(tenant, Number(days), reason.trim(), planCodeToSend);
+      if (errorMessage) {
+        setSubmitError(errorMessage);
+        return;
+      }
+      setSelectedPlanCode('');
+      setDays('30');
+      setReason('');
+      setSubmitError(null);
+      onClose();
+    } catch (err: unknown) {
+      const fallback = err instanceof Error ? err.message : 'Không thể cấp gói / gia hạn. Vui lòng thử lại.';
+      setSubmitError(fallback);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
-    <div className="admin-modal-backdrop" onClick={handleClose} role="dialog" aria-modal="true">
+    <div
+      className="admin-modal-backdrop"
+      onClick={handleClose}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: 16,
+        backgroundColor: 'rgba(15, 23, 42, 0.45)',
+      }}
+    >
       <div
         className="admin-modal-box"
         onClick={(e) => e.stopPropagation()}
-        style={{ maxWidth: 480, borderRadius: 14, overflow: 'visible' }}
+        style={{
+          width: '100%',
+          maxWidth: 480,
+          borderRadius: 14,
+          border: '1px solid #E2E8F0',
+          backgroundColor: '#FFFFFF',
+          overflow: 'hidden',
+        }}
       >
-        <form onSubmit={handleSubmit}>
-          <div className="admin-modal-body" style={{ padding: '20px 22px', gap: 14 }}>
-            <div style={{ fontSize: 13.5, color: '#334155' }}>
-              Khách hàng: <b>{tenant.name}</b> ({tenant.subdomain})
+        <div
+          style={{
+            padding: '16px 20px',
+            borderBottom: '1px solid #F1F5F9',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+          }}
+        >
+          <div>
+            <h2 id={titleId} style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#0F172A' }}>
+              Cấp gói / Gia hạn
+            </h2>
+            <div style={{ marginTop: 3, fontSize: 12.5, color: '#64748B' }}>
+              {tenant.name} ({tenant.subdomain})
             </div>
+          </div>
+          <button
+            type="button"
+            onClick={handleClose}
+            disabled={isSubmitting}
+            aria-label="Đóng cửa sổ"
+            style={{
+              background: 'transparent',
+              border: 'none',
+              color: '#94A3B8',
+              cursor: isSubmitting ? 'not-allowed' : 'pointer',
+              padding: 4,
+              display: 'flex',
+              alignItems: 'center',
+            }}
+          >
+            <X size={18} />
+          </button>
+        </div>
 
+        <form onSubmit={(e) => void handleSubmit(e)}>
+          <div style={{ padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               <label style={{ fontSize: 13, fontWeight: 700, color: '#0F172A' }}>
                 Loại gói cấp
@@ -77,7 +187,10 @@ export const ExtendGraceModal: FC<ExtendGraceModalProps> = ({
                 ariaLabel="Chọn loại gói cấp"
                 value={selectedPlanCode}
                 options={allPlanOptions}
-                onChange={setSelectedPlanCode}
+                onChange={(val) => {
+                  setSelectedPlanCode(val);
+                  if (submitError) setSubmitError(null);
+                }}
                 fullWidth
                 portal
                 triggerStyle={{ height: 40, borderRadius: 8 }}
@@ -92,7 +205,10 @@ export const ExtendGraceModal: FC<ExtendGraceModalProps> = ({
                 ariaLabel="Chọn thời gian gia hạn"
                 value={days}
                 options={DURATION_OPTIONS}
-                onChange={setDays}
+                onChange={(val) => {
+                  setDays(val);
+                  if (submitError) setSubmitError(null);
+                }}
                 fullWidth
                 portal
                 triggerStyle={{ height: 40, borderRadius: 8 }}
@@ -100,62 +216,113 @@ export const ExtendGraceModal: FC<ExtendGraceModalProps> = ({
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <label style={{ fontSize: 13, fontWeight: 700, color: '#0F172A' }}>
-                Lý do <span style={{ color: '#DC2626' }}>*</span>
-              </label>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <label htmlFor={reasonInputId} style={{ fontSize: 13, fontWeight: 700, color: '#0F172A' }}>
+                  Lý do <span style={{ color: '#DC2626' }}>*</span>
+                </label>
+                <span
+                  style={{
+                    fontSize: 11.5,
+                    fontWeight: 600,
+                    color: isReasonValid ? '#0F766E' : isReasonTooShort ? '#DC2626' : '#64748B',
+                  }}
+                >
+                  {isReasonValid
+                    ? `${trimmedReasonLength} ký tự (hợp lệ)`
+                    : `${trimmedReasonLength}/${MIN_REASON_LENGTH} ký tự tối thiểu`}
+                </span>
+              </div>
               <textarea
-                minLength={10}
+                id={reasonInputId}
+                className={isReasonTooShort ? 'admin-modal-textarea-error' : undefined}
+                minLength={MIN_REASON_LENGTH}
                 maxLength={500}
                 value={reason}
-                onChange={(e) => setReason(e.target.value)}
+                disabled={isSubmitting}
+                onChange={(e) => {
+                  setReason(e.target.value);
+                  if (submitError) setSubmitError(null);
+                }}
                 placeholder="Nhập lý do cấp gói / gia hạn (ít nhất 10 ký tự)"
                 required
                 rows={3}
                 style={{
+                  width: '100%',
                   padding: '10px 12px',
                   borderRadius: 8,
-                  border: '1px solid #CBD5E1',
+                  border: isReasonTooShort ? '1px solid #DC2626' : '1px solid #CBD5E1',
                   fontFamily: 'inherit',
                   fontSize: 13,
                   outline: 'none',
                   resize: 'vertical',
+                  boxSizing: 'border-box',
                 }}
               />
+              {isReasonTooShort && (
+                <span style={{ fontSize: 12, color: '#DC2626', fontWeight: 500 }}>
+                  Cần nhập thêm {remainingChars} ký tự nữa (tối thiểu {MIN_REASON_LENGTH} ký tự) để bật nút Lưu.
+                </span>
+              )}
             </div>
+
+            {submitError && (
+              <div
+                role="alert"
+                style={{
+                  padding: '10px 12px',
+                  borderRadius: 8,
+                  backgroundColor: '#FEF2F2',
+                  border: '1px solid #FECACA',
+                  color: '#B91C1C',
+                  fontSize: 12.5,
+                  fontWeight: 500,
+                }}
+              >
+                {submitError}
+              </div>
+            )}
           </div>
 
           <div
-            className="admin-modal-footer"
             style={{
-              padding: '14px 22px',
+              padding: '14px 20px',
               borderTop: '1px solid #F1F5F9',
+              backgroundColor: '#FFFFFF',
               display: 'flex',
-              justifyContent: 'flex-end',
-              gap: 10,
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 12,
             }}
           >
-            <button
-              type="button"
-              className="admin-btn admin-btn-secondary admin-btn-square"
-              onClick={handleClose}
-              style={{ borderRadius: 8, padding: '8px 18px' }}
-            >
-              Hủy bỏ
-            </button>
-            <button
-              disabled={!isReasonValid}
-              type="submit"
-              className="admin-btn admin-btn-primary admin-btn-square"
-              style={{
-                borderRadius: 8,
-                padding: '8px 20px',
-                backgroundColor: isReasonValid ? '#0F766E' : '#E2E8F0',
-                borderColor: isReasonValid ? '#0F766E' : '#E2E8F0',
-                color: isReasonValid ? '#FFFFFF' : '#94A3B8',
-              }}
-            >
-              Lưu Gia Hạn
-            </button>
+            <span style={{ fontSize: 11.5, color: isReasonTooShort ? '#DC2626' : '#64748B' }}>
+              {!isReasonValid ? `Nhập tối thiểu ${MIN_REASON_LENGTH} ký tự lý do để lưu.` : ''}
+            </span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
+              <button
+                type="button"
+                className="admin-btn admin-btn-secondary admin-btn-square"
+                onClick={handleClose}
+                disabled={isSubmitting}
+                style={{ borderRadius: 8, padding: '8px 18px' }}
+              >
+                Hủy bỏ
+              </button>
+              <button
+                disabled={!canSubmit}
+                type="submit"
+                className="admin-btn admin-btn-primary admin-btn-square"
+                style={{
+                  borderRadius: 8,
+                  padding: '8px 20px',
+                  backgroundColor: canSubmit ? '#0F766E' : '#E2E8F0',
+                  borderColor: canSubmit ? '#0F766E' : '#E2E8F0',
+                  color: canSubmit ? '#FFFFFF' : '#94A3B8',
+                  cursor: canSubmit ? 'pointer' : 'not-allowed',
+                }}
+              >
+                {isSubmitting ? 'Đang lưu...' : 'Lưu Gia Hạn'}
+              </button>
+            </div>
           </div>
         </form>
       </div>

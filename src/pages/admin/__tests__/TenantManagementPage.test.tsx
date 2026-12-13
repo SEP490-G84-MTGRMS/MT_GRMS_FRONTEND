@@ -14,6 +14,8 @@ vi.mock('../../../features/admin/api', async (importOriginal) => {
       ...actual.tenantApi,
       getTenants: vi.fn(),
       extendGrace: vi.fn(),
+      lock: vi.fn(),
+      unlock: vi.fn(),
     },
     planApi: {
       ...actual.planApi,
@@ -152,6 +154,92 @@ describe('TenantManagementPage', () => {
         reason: 'Cấp gói Pro hỗ trợ khách hàng mới',
         planCode: 'PRO',
       });
+    });
+  });
+
+  it('shows red short-reason warning for < 10 chars and keeps ExtendGraceModal open on API error', async () => {
+    vi.mocked(tenantApi.extendGrace).mockResolvedValue({
+      success: false,
+      data: false,
+      message: 'Không tìm thấy gói dịch vụ.',
+    });
+
+    render(
+      <MemoryRouter>
+        <TenantManagementPage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Tạp Hóa Một')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Cấp gói hoặc gia hạn cho Tạp Hóa Một/i }));
+
+    expect(screen.getByRole('heading', { name: 'Cấp gói / Gia hạn' })).toBeInTheDocument();
+    expect(screen.getByText('0/10 ký tự tối thiểu')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByPlaceholderText(/Nhập lý do cấp gói/i), {
+      target: { value: 'asddddd' },
+    });
+
+    expect(screen.getByText('7/10 ký tự tối thiểu')).toBeInTheDocument();
+    expect(screen.getByText(/Cần nhập thêm 3 ký tự nữa/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Lưu Gia Hạn' })).toBeDisabled();
+
+    fireEvent.change(screen.getByPlaceholderText(/Nhập lý do cấp gói/i), {
+      target: { value: 'Gia hạn hỗ trợ khách hàng' },
+    });
+
+    expect(screen.getByRole('button', { name: 'Lưu Gia Hạn' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu Gia Hạn' }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('Không tìm thấy gói dịch vụ.');
+    });
+    expect(screen.getByRole('heading', { name: 'Cấp gói / Gia hạn' })).toBeInTheDocument();
+  });
+
+  it('guides user through ApplyLockModal validation and submits when valid', async () => {
+    vi.mocked(tenantApi.lock).mockResolvedValue({ success: true, data: true });
+
+    render(
+      <MemoryRouter>
+        <TenantManagementPage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Tạp Hóa Một')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Khóa Tạp Hóa Một/i }));
+
+    expect(screen.getByRole('heading', { name: 'Khóa cửa hàng' })).toBeInTheDocument();
+    expect(screen.getByText('0/10 ký tự tối thiểu')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Lưu' })).toBeDisabled();
+
+    fireEvent.change(screen.getByPlaceholderText(/Nhập lý do khóa/i), {
+      target: { value: 'Vi phạm thanh toán nhiều kỳ liên tiếp' },
+    });
+
+    expect(screen.getByRole('button', { name: 'Lưu' })).toBeDisabled();
+    expect(screen.getByText(/tích xác nhận lệnh khóa/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('checkbox'));
+    expect(screen.getByRole('button', { name: 'Lưu' })).toBeEnabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu' }));
+
+    await waitFor(() => {
+      expect(tenantApi.lock).toHaveBeenCalledWith('t1', {
+        lockType: 'SOFT',
+        reason: 'Vi phạm thanh toán nhiều kỳ liên tiếp',
+      });
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByRole('heading', { name: 'Khóa cửa hàng' })).not.toBeInTheDocument();
     });
   });
 });
