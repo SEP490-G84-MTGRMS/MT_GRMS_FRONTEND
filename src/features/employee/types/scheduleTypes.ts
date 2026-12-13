@@ -3,7 +3,6 @@ import type { ScheduleApprovalStatus } from './scheduleApprovalTypes';
 
 /** Trạng thái vòng đời của một ca làm việc được phân công */
 export const ScheduleStatus = {
-  Draft: 'Draft',
   Published: 'Published',
   InProgress: 'InProgress',
   Completed: 'Completed',
