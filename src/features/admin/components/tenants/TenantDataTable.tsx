@@ -8,6 +8,7 @@ interface TenantDataTableProps {
   currentPage: number;
   pageSize: number;
   totalItems: number;
+  unlockingTenantId?: string | null;
   onPageChange: (page: number) => void;
   onPageSizeChange: (pageSize: number) => void;
   onDetail: (tenant: Tenant) => void;
@@ -36,6 +37,7 @@ export const TenantDataTable: FC<TenantDataTableProps> = ({
   currentPage,
   pageSize,
   totalItems,
+  unlockingTenantId = null,
   onPageChange,
   onPageSizeChange,
   onDetail,
@@ -142,6 +144,7 @@ export const TenantDataTable: FC<TenantDataTableProps> = ({
                             type="button"
                             className="admin-tenant-icon-btn"
                             onClick={() => onUnlock(t)}
+                            disabled={unlockingTenantId === t.id}
                             title="Mở khóa cửa hàng"
                             aria-label={`Mở khóa ${t.name}`}
                           >
