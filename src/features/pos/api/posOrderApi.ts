@@ -351,6 +351,7 @@ export interface CancelOrderRequest {
 
 export interface ReturnExchangeRequest {
   returnedItems: Array<{
+    returnEntireBatch?: boolean;
     productId: string;
     quantity: number;
     unitPrice: number;

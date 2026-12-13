@@ -24,7 +24,6 @@ export interface FinanceAccountItem {
   hasTransactions?: boolean;
   canEditIdentity?: boolean;
   canDelete?: boolean;
-  scope?: 'Branch' | 'Shared';
   canRename?: boolean;
   canToggleStatus?: boolean;
   toggleStatusBlockedReason?: string | null;
@@ -45,9 +44,7 @@ export interface SaveFinanceAccountPayload {
 
 /** Kết quả khởi tạo bù két quầy và két sắt mặc định cho chi nhánh. */
 export interface EnsureBranchFundsResult {
-  branchId: string;
   createdCount: number;
-  funds: FinanceAccountItem[];
 }
 
 /**

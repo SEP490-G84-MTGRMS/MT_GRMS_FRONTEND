@@ -84,6 +84,19 @@ export const ShiftDetailModal: FC<{
   const diff = shift.discrepancy ?? 0;
   const shiftNotes = (shift.notes || '').trim();
 
+  let diffClassName = 'shift-minus';
+  let diffLabel = `Thiếu ${formatVnd(diff)}`;
+  if (unclosed) {
+    diffClassName = 'shift-muted';
+    diffLabel = 'Đang mở';
+  } else if (diff === 0) {
+    diffClassName = 'shift-primary';
+    diffLabel = 'Khớp (0 đ)';
+  } else if (diff > 0) {
+    diffClassName = 'shift-plus';
+    diffLabel = `Thừa +${formatVnd(diff)}`;
+  }
+
   return (
     <div className="shift-modal-backdrop" onClick={onClose}>
       <div className="shift-modal" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
@@ -163,9 +176,7 @@ export const ShiftDetailModal: FC<{
                 </div>
                 <div className="shift-ledger-row shift-ledger-row--diff" style={{ marginTop: 'auto' }}>
                   <span>Chênh lệch đối soát</span>
-                  <span className={`shift-num ${unclosed ? 'shift-muted' : diff === 0 ? 'shift-primary' : diff > 0 ? 'shift-plus' : 'shift-minus'}`}>
-                    {unclosed ? 'Đang mở' : diff === 0 ? 'Khớp (0 đ)' : diff > 0 ? `Thừa +${formatVnd(diff)}` : `Thiếu ${formatVnd(diff)}`}
-                  </span>
+                  <span className={`shift-num ${diffClassName}`}>{diffLabel}</span>
                 </div>
               </div>
             </div>
@@ -188,12 +199,6 @@ export const ShiftDetailModal: FC<{
             </div>
           )}
 
-          {shift.discrepancyReason && (
-            <div className="shift-note shift-note--danger">
-              <b>Lý do giải trình chênh lệch</b>
-              {shift.discrepancyReason}
-            </div>
-          )}
           <div className="shift-note">
             <b>Ghi chú bàn giao / Ghi chú ca</b>
             {shiftNotes || <span className="shift-muted">Không có ghi chú phát sinh trong ca.</span>}
@@ -227,13 +232,20 @@ export const ShiftDetailModal: FC<{
                       const isIn = m.movementType === 1 || m.movementType === 'IN';
                       const rejected = m.status === 3 || m.status === 'Rejected';
                       const cancelled = m.status === 4 || m.status === 'Cancelled';
-                      const st = rejected ? 'Từ chối' : cancelled ? 'Đã hủy' : m.status === 2 || m.status === 'PendingApproval' ? 'Chờ duyệt' : 'Đã ghi nhận';
+                      let movementStatusLabel = 'Đã ghi nhận';
+                      if (rejected) {
+                        movementStatusLabel = 'Từ chối';
+                      } else if (cancelled) {
+                        movementStatusLabel = 'Đã hủy';
+                      } else if (m.status === 2 || m.status === 'PendingApproval') {
+                        movementStatusLabel = 'Chờ duyệt';
+                      }
                       return (
                         <tr key={m.id} style={{ opacity: rejected || cancelled ? 0.6 : 1 }}>
                           <td style={{ whiteSpace: 'nowrap' }}>{formatUtcToVnDate(m.occurredAtUtc)}</td>
                           <td className={isIn ? 'shift-plus' : 'shift-minus'} style={{ whiteSpace: 'nowrap' }}>{isIn ? 'Thu' : 'Chi'}</td>
                           <td className="shift-num" style={{ textDecoration: rejected || cancelled ? 'line-through' : 'none' }}>{formatVnd(m.amount)}</td>
-                          <td style={{ whiteSpace: 'nowrap' }}>{st}</td>
+                          <td style={{ whiteSpace: 'nowrap' }}>{movementStatusLabel}</td>
                           <td>
                             {m.reason}
                             {rejected && m.rejectionReason && (
@@ -383,6 +395,15 @@ export const ShiftHandoverModal: FC<{
       acknowledgeOpeningDiscrepancy: ackOpeningDiscrepancy,
     });
   };
+
+  let submitLabel = 'Xác nhận bàn giao';
+  if (busy) {
+    submitLabel = 'Đang gửi...';
+  } else if (decision === 3) {
+    submitLabel = 'Đánh dấu cần đối soát';
+  } else if (enableVerifiedOverride) {
+    submitLabel = 'Chốt số mới & Duyệt';
+  }
 
   return (
     <div className="shift-modal-backdrop" onClick={() => !busy && onClose()}>
@@ -586,13 +607,7 @@ export const ShiftHandoverModal: FC<{
             disabled={busy}
             onClick={() => void handleSubmit()}
           >
-            {busy
-              ? 'Đang gửi...'
-              : decision === 3
-                ? 'Đánh dấu cần đối soát'
-                : enableVerifiedOverride
-                  ? 'Chốt số mới & Duyệt'
-                  : 'Xác nhận bàn giao'}
+            {submitLabel}
           </button>
         </div>
       </div>

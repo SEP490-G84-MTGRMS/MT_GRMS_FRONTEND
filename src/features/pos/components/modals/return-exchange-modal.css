@@ -478,7 +478,7 @@
 .ret-ex-modal .ret-ex-lot-grid { display: grid; gap: 6px; }
 .ret-ex-modal .ret-ex-lot-row { display: flex; align-items: center; gap: 6px; font-size: 11.5px; }
 .ret-ex-modal .ret-ex-lot-row-info { flex: 1; color: #334155; }
-.ret-ex-modal .ret-ex-lot-qty-input { width: 54px; }
+.ret-ex-modal .ret-ex-lot-qty-input { width: 84px; flex-shrink: 0; }
 .ret-ex-modal .ret-ex-refund-active { font-weight: 600; color: #0f172a; }
 .ret-ex-modal .ret-ex-refund-zero { font-weight: 400; color: #94a3b8; }
 .ret-ex-modal .ret-ex-refund-active.is-gift, .ret-ex-modal .ret-ex-refund-zero.is-gift { color: #64748b; }

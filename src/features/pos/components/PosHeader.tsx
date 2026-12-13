@@ -240,6 +240,7 @@ export const PosHeader: FC<Props> = ({
     return null;
   };
 
+  /** Điều hướng danh sách gợi ý sản phẩm bằng phím mũi tên và chọn nhanh bằng Enter (ưu tiên khớp chính xác mã vạch/SKU). */
   const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'ArrowDown') {
       e.preventDefault();
@@ -290,6 +291,7 @@ export const PosHeader: FC<Props> = ({
     }
   };
 
+  /** Thực thi tìm kiếm/quét mã khi bấm nút kính lúp hoặc kích hoạt chọn sản phẩm khớp trực tiếp. */
   const triggerSearchAction = () => {
     const trimmed = searchQuery.trim();
     if (!trimmed) {

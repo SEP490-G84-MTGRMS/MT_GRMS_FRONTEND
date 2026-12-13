@@ -16,7 +16,7 @@ const NEW_MANUAL_BATCH_VALUE = '__NEW__';
 const cleanUnitName = (name: string) => name.replace(/\s*\([^)]*\)/g, '').trim() || name.trim();
 
 /** Định dạng ngày ISO (YYYY-MM-DD) sang định dạng dd/MM/yyyy của Việt Nam. */
-export const formatIsoDateVi = (value?: string): string => {
+const formatIsoDateVi = (value?: string): string => {
   if (!value) return '';
   const match = value.slice(0, 10).match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (match) return `${match[3]}/${match[2]}/${match[1]}`;
@@ -25,7 +25,7 @@ export const formatIsoDateVi = (value?: string): string => {
 };
 
 /** Lọc danh sách lô còn hạn (>= hôm nay theo giờ VN), loại trùng theo ngày HSD và sắp xếp FEFO tăng dần. */
-export const getValidBranchBatches = (
+const getValidBranchBatches = (
   batches?: PosInventoryBatchDto[],
   todayVn = getTodayVnIso()
 ): PosInventoryBatchDto[] => {
@@ -42,7 +42,7 @@ export const getValidBranchBatches = (
   return valid;
 };
 
-export interface CartStockViolation {
+interface CartStockViolation {
   requestedBase: number;
   availableBase: number;
   maxUnitsForLine: number;
@@ -264,6 +264,7 @@ const ManualProductQuickSearch: FC<{
     return entries;
   }, [catalogProducts, query]);
 
+  /** Tính toán vị trí và chiều mở (trên/dưới) của dropdown Portal theo khung nhìn hiện tại. */
   const updateMenuPosition = useCallback(() => {
     const el = wrapRef.current;
     if (!el) return;
@@ -316,6 +317,7 @@ const ManualProductQuickSearch: FC<{
     setIsOpen(false);
   };
 
+  /** Xử lý phím điều hướng dropdown và tự động khớp sản phẩm / tra cứu mã vạch khi nhấn Enter. */
   const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Escape') {
       setIsOpen(false);
