@@ -24,9 +24,12 @@ import {
   computeEffectiveReturnUnitPrice,
   computeReturnLineAmount,
   formatDateVi,
+  formatMoneyDecimal,
+  formatMoneyInput,
   formatQuantity,
   formatVnd,
   normalizeGrnStatus,
+  parseMoneyInput,
   parseQtyInput,
   roundQty3,
 } from '../lib/grnDisplayUtils';
@@ -963,15 +966,21 @@ export const GoodsReceiptReturnPage: FC<{ defaultRole?: UserRole }> = ({
                               value={
                                 priceDrafts[row.detailId] !== undefined
                                   ? priceDrafts[row.detailId]
-                                  : String(row.returnUnitPrice)
+                                  : formatMoneyDecimal(row.returnUnitPrice, 4)
                               }
                               aria-label={`Giá trả ${row.productName}`}
                               title="Số tiền NCC đồng ý bù trên 1 đơn vị trả (cho phép nhập 0 nếu không bù tiền)"
+                              onFocus={() =>
+                                setPriceDrafts((prev) => ({
+                                  ...prev,
+                                  [row.detailId]: String(row.returnUnitPrice ?? 0),
+                                }))
+                              }
                               onChange={(e) => handleReturnPriceChange(row.detailId, e.target.value)}
                               onBlur={() => clearDraft(setPriceDrafts, row.detailId)}
                               style={{
                                 width: '100%',
-                                maxWidth: 88,
+                                maxWidth: 104,
                                 height: 28,
                                 padding: '0 7px',
                                 textAlign: 'right',
@@ -1175,10 +1184,9 @@ export const GoodsReceiptReturnPage: FC<{ defaultRole?: UserRole }> = ({
                   type="text"
                   inputMode="numeric"
                   disabled={isSubmitting || totalReturnAmount === 0}
-                  value={String(effectiveRefundAmount)}
+                  value={formatMoneyInput(effectiveRefundAmount)}
                   onChange={(e) => {
-                    const cleaned = e.target.value.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
-                    const val = cleaned === '' ? 0 : Number(cleaned);
+                    const val = parseMoneyInput(e.target.value);
                     setRefundAmount(Math.min(totalReturnAmount, Math.max(0, val)));
                   }}
                   style={{

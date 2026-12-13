@@ -3,6 +3,7 @@ import type { UserRole } from '../../types/grn.types';
 import type { CashAccount } from '../../../cashbook/types/cashbook.types';
 import { GrnSupplierCombobox, type GrnSupplierOption } from './GrnSupplierCombobox';
 import { GrnDateTimePicker } from './GrnDateTimePicker';
+import { formatMoneyInput, parseMoneyInput } from '../../lib/grnDisplayUtils';
 
 export interface GrnBranchOption {
   id: string;
@@ -262,14 +263,11 @@ export const GrnFormHeaderCard: FC<GrnFormHeaderCardProps> = ({
               type="text"
               inputMode="numeric"
               disabled={readOnly}
-              value={String(discountAmount ?? 0)}
+              value={formatMoneyInput(discountAmount ?? 0)}
               aria-label="Giảm giá toàn phiếu"
               placeholder="0"
               onChange={(e) => {
-                const cleaned = e.target.value
-                  .replace(/\D/g, '')
-                  .replace(/^0+(?=\d)/, '');
-                const raw = cleaned === '' ? 0 : Number(cleaned);
+                const raw = parseMoneyInput(e.target.value);
                 const clamped = subTotal > 0 ? Math.min(subTotal, raw) : 0;
                 onDiscountAmountChange(clamped);
               }}
@@ -307,14 +305,11 @@ export const GrnFormHeaderCard: FC<GrnFormHeaderCardProps> = ({
                 type="text"
                 inputMode="numeric"
                 disabled={readOnly}
-                value={String(paidAmount ?? 0)}
+                value={formatMoneyInput(paidAmount ?? 0)}
                 aria-label="Tiền thanh toán ngay cho NCC"
                 placeholder="0"
                 onChange={(e) => {
-                  const cleaned = e.target.value
-                    .replace(/\D/g, '')
-                    .replace(/^0+(?=\d)/, '');
-                  const raw = cleaned === '' ? 0 : Number(cleaned);
+                  const raw = parseMoneyInput(e.target.value);
                   const clamped = grandTotal > 0 ? Math.min(grandTotal, raw) : 0;
                   onPaidAmountChange(clamped);
                 }}

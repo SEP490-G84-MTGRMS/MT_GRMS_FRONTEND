@@ -37,6 +37,22 @@ export interface GroupedDetailItemRow {
 export const formatVnd = (val: number | null | undefined): string =>
   new Intl.NumberFormat('vi-VN').format(Math.round(Number(val) || 0));
 
+/** Định dạng số tiền nguyên hiển thị trong ô input với dấu chấm phân tách hàng nghìn (vi-VN, VD: 358.621.923). */
+export const formatMoneyInput = (val: number | null | undefined): string =>
+  new Intl.NumberFormat('vi-VN').format(Math.max(0, Math.round(Number(val) || 0)));
+
+/** Định dạng số tiền có thể chứa phần thập phân (VD: 12.500 hoặc 11.333,3333) theo chuẩn vi-VN. */
+export const formatMoneyDecimal = (val: number | null | undefined, maxDecimals = 4): string =>
+  new Intl.NumberFormat('vi-VN', { maximumFractionDigits: maxDecimals }).format(
+    Math.max(0, Number(val) || 0)
+  );
+
+/** Chuyển chuỗi tiền đã format (VD: "358.621.923") về số nguyên không âm. */
+export const parseMoneyInput = (raw: string): number => {
+  const cleaned = raw.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+  return cleaned === '' ? 0 : Number(cleaned);
+};
+
 export const formatQuantity = (val: number | null | undefined): string =>
   new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 3 }).format(Number(val) || 0);
 
