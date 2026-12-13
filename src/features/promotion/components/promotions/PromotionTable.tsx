@@ -335,7 +335,22 @@ export const PromotionTable: FC<PromotionTableProps> = ({
                                     </tr>
                                   </thead>
                                   <tbody>
-                                    {item.tiers.map((tier) => (
+                                    {item.tiers.map((tier) => {
+                                      let tierDescription = `Trừ trực tiếp ${tier.discountValue.toLocaleString('vi-VN')} đ vào hóa đơn`;
+                                      if (item.type === 'BUY_X_GET_Y') {
+                                        const unitPart = tier.buyUnit ? `${tier.buyUnit} ` : '';
+                                        tierDescription = `Mua đủ ${tier.requiredQty || 1} ${unitPart}${tier.buyProductName || 'sản phẩm bất kỳ'} tặng ${tier.giftQty || 1} ${tier.giftUnit || ''} ${tier.giftProductName || 'quà tặng'}`;
+                                      } else {
+                                        if (tier.discountType === 'PERCENT') {
+                                          const capText = tier.maxDiscount ? ` (tối đa ${tier.maxDiscount.toLocaleString('vi-VN')} đ)` : '';
+                                          tierDescription = `Giảm ${tier.discountValue}% tổng tiền hàng${capText}`;
+                                        }
+                                        if (tier.giftProductName) {
+                                          tierDescription += ` kèm quà tặng ${tier.giftProductName}`;
+                                        }
+                                      }
+
+                                      return (
                                       <tr key={tier.id}>
                                         <td className="promo-tabular">
                                           {item.type === 'PRODUCT_DISCOUNT'
@@ -390,18 +405,10 @@ export const PromotionTable: FC<PromotionTableProps> = ({
                                             ? `${tier.maxDiscount.toLocaleString('vi-VN')} đ`
                                             : 'Không giới hạn'}
                                         </td>
-                                        <td className="promo-cell-sub">
-                                          {item.type === 'BUY_X_GET_Y'
-                                            ? `Mua đủ ${tier.requiredQty || 1} ${tier.buyUnit ? `${tier.buyUnit} ` : ''}${tier.buyProductName || 'sản phẩm bất kỳ'} tặng ${tier.giftQty || 1} ${tier.giftUnit || ''} ${tier.giftProductName || 'quà tặng'}`
-                                            : tier.discountType === 'PERCENT'
-                                              ? `Giảm ${tier.discountValue}% tổng tiền hàng${tier.maxDiscount ? ` (tối đa ${tier.maxDiscount.toLocaleString('vi-VN')} đ)` : ''}`
-                                              : `Trừ trực tiếp ${tier.discountValue.toLocaleString('vi-VN')} đ vào hóa đơn`}
-                                          {item.type !== 'BUY_X_GET_Y' &&
-                                            tier.giftProductName &&
-                                            ` kèm quà tặng ${tier.giftProductName}`}
-                                        </td>
+                                        <td className="promo-cell-sub">{tierDescription}</td>
                                       </tr>
-                                    ))}
+                                      );
+                                    })}
                                   </tbody>
                                 </table>
                               </div>

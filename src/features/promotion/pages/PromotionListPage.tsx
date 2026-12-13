@@ -167,21 +167,20 @@ export const PromotionListPage: FC = () => {
       }
     }
 
-    const tiers = parsedTiers && parsedTiers.length > 0
-      ? parsedTiers
-      : fallbackTiers.length > 0
-        ? fallbackTiers
-        : [
-          {
-            id: `tier-1`,
-            tierLevel: 1,
-            minOrderValue: dto.minOrderValue,
-            discountType: (dto.discountValue <= 100 ? 'PERCENT' : 'FIXED_AMOUNT') as 'PERCENT' | 'FIXED_AMOUNT',
-            discountValue: dto.discountValue,
-            maxDiscount: dto.maxDiscountAmount,
-            giftUnit: 'Cái',
-          },
-        ];
+    let tiers = parsedTiers && parsedTiers.length > 0 ? parsedTiers : fallbackTiers;
+    if (tiers.length === 0) {
+      tiers = [
+        {
+          id: 'tier-1',
+          tierLevel: 1,
+          minOrderValue: dto.minOrderValue,
+          discountType: (dto.discountValue <= 100 ? 'PERCENT' : 'FIXED_AMOUNT') as 'PERCENT' | 'FIXED_AMOUNT',
+          discountValue: dto.discountValue,
+          maxDiscount: dto.maxDiscountAmount,
+          giftUnit: 'Cái',
+        },
+      ];
+    }
 
     const start = toLocalDateInput(dto.startDate);
     const end = toLocalDateInput(dto.endDate);

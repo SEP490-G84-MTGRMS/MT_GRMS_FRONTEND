@@ -76,6 +76,7 @@ export function FinanceAccountsSettingsPage() {
     toastTimerRef.current = setTimeout(() => setToast(null), type === 'error' ? 4200 : 3200);
   };
 
+  /** Tải song song danh sách tài khoản/két quỹ và danh sách chi nhánh của cửa hàng. */
   const load = useCallback(async () => {
     setLoading(true);
     setError('');

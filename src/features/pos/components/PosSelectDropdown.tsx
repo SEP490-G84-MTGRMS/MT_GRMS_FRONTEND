@@ -3,7 +3,7 @@ import type { FC, ReactNode, CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, Check, Search, Plus } from 'lucide-react';
 
-export interface PosSelectOption {
+interface PosSelectOption {
   value: string;
   label: string;
 }

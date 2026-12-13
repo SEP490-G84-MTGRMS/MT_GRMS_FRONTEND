@@ -1,5 +1,5 @@
 export type CashMovementType = 'IN' | 'OUT' | 1 | 2;
-export type CashMovementCategory = 'EXPENSE' | 'CASH_DRAW' | 'CASH_DEPOSIT' | 'DEBT_COLLECT' | 1 | 2 | 3 | 4;
+export type CashMovementCategory = 'EXPENSE' | 'CASH_DRAW' | 'CASH_DEPOSIT' | 'RETURN_REFUND' | 1 | 2 | 3 | 6;
 export type CashMovementStatus = 'Recorded' | 'PendingApproval' | 'Rejected' | 'Cancelled' | 1 | 2 | 3 | 4;
 export type HandoverStatus = 'PENDING' | 'CONFIRMED' | 'DISPUTED' | 1 | 2 | 3;
 export type ShiftState = 'Open' | 'Closed' | 'Closing' | 'ForceClosed' | 1 | 2 | 3 | 4;
@@ -18,15 +18,6 @@ export interface ShiftParticipantDto {
   fullName?: string | null;
   joinedAtUtc: string;
   lastActiveAtUtc: string;
-}
-
-export interface ShiftCloseConfirmationDto {
-  id: string;
-  shiftId: string;
-  userId: string;
-  userName?: string | null;
-  confirmedCountedCash: number;
-  confirmedAtUtc: string;
 }
 
 export interface ShiftCashMovementDto {
@@ -56,7 +47,6 @@ export interface ShiftDetailResponse {
   shiftCode: string;
   shiftName: string;
   cashierUserId: string;
-  receiverUserId?: string | null;
   prevShiftId?: string | null;
   openedAtUtc: string;
   closedAtUtc?: string | null;
@@ -78,21 +68,17 @@ export interface ShiftDetailResponse {
   handoverStatus: HandoverStatus;
   status: ShiftState;
   notes?: string | null;
-  discrepancyReason?: string | null;
   openedScheduleId?: string | null;
   closedScheduleId?: string | null;
   cashMovements: ShiftCashMovementDto[];
-  closingStartedByUserId?: string | null;
-  closingStartedAtUtc?: string | null;
   closedByUserId?: string | null;
   forceCloseReason?: string | null;
   participants?: ShiftParticipantDto[];
-  closeConfirmations?: ShiftCloseConfirmationDto[];
 }
 
 export interface CashMovementRequest {
   movementType: 1 | 2; // 1 = IN, 2 = OUT
-  category: 1 | 2 | 3 | 4; // 1 = EXPENSE, 2 = CASH_DRAW, 3 = CASH_DEPOSIT, 4 = DEBT_COLLECT
+  category: 1 | 2 | 3; // 1 = EXPENSE, 2 = CASH_DRAW, 3 = CASH_DEPOSIT
   amount: number;
   reason: string;
   createdByName?: string | null;
