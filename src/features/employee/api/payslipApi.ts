@@ -281,11 +281,9 @@ export const payslipApi = {
       params.employeeId = filter.employeeId.trim();
     }
     if (filter.status && filter.status !== 'ALL') {
-      // Enum BE: 1 = Unpaid, 2 = Partial, 3 = Paid
+      // Enum BE: 1 = Unpaid, 3 = Paid
       if (filter.status === 'UNPAID' || filter.status === PayslipStatus.Unpaid || filter.status === 1) {
         params.status = 1;
-      } else if (filter.status === PayslipStatus.Partial || filter.status === 2) {
-        params.status = 2;
       } else if (filter.status === 'PAID' || filter.status === PayslipStatus.Paid || filter.status === 3) {
         params.status = 3;
       }

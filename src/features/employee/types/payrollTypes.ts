@@ -13,9 +13,8 @@ export type PayrollSalaryType = (typeof PayrollSalaryType)[keyof typeof PayrollS
 
 /** Trạng thái thanh toán của phiếu lương */
 export const PayslipStatus = {
-  Unpaid: 'Unpaid',   // Chưa thanh toán
-  Partial: 'Partial', // Thanh toán một phần
-  Paid: 'Paid',       // Đã thanh toán đủ
+  Unpaid: 'Unpaid', // Chưa thanh toán
+  Paid: 'Paid',     // Đã thanh toán đủ
 } as const;
 export type PayslipStatus = (typeof PayslipStatus)[keyof typeof PayslipStatus];
 

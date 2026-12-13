@@ -79,12 +79,10 @@ export const isLeaveSchedule = (s: {
   checkInMethod?: string | null;
   isLeave?: boolean | null;
 }): boolean => {
-  const statusLower = (s.status || '').toLowerCase();
   const approvalUpper = (s.approvalType || '').toUpperCase();
   const methodUpper = (s.checkInMethod || '').toUpperCase();
   return (
     Boolean(s.isLeave) ||
-    statusLower === 'onleave' ||
     approvalUpper === 'PAID_LEAVE' ||
     approvalUpper === 'UNPAID_LEAVE' ||
     methodUpper === 'MANUAL_PAID_LEAVE' ||

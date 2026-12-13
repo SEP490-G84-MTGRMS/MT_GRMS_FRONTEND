@@ -89,6 +89,7 @@ export const EmployeeCloseWorkShiftModal: FC<EmployeeCloseWorkShiftModalProps> =
       setNotes('');
     }
 
+    /** Tải số liệu tổng hợp bàn giao 4 khối mới nhất của ca đang mở để đồng bộ tiền kỳ vọng & trạng thái phiếu thu/chi chờ duyệt */
     const loadSummary = async () => {
       setIsLoadingSummary(true);
       try {

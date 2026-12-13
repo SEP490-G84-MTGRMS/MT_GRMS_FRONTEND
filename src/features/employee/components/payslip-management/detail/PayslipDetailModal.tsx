@@ -764,7 +764,6 @@ export const PayslipDetailModal: React.FC<PayslipDetailModalProps> = ({
 
     const attendedSchedules = schedules.filter((s) => {
       const isLeaveShift =
-        s.status === 'OnLeave' ||
         s.status === 'Cancelled' ||
         s.approvalType === 'PAID_LEAVE' ||
         s.approvalType === 'UNPAID_LEAVE';
@@ -938,7 +937,6 @@ export const PayslipDetailModal: React.FC<PayslipDetailModalProps> = ({
     const otRows = schedules
       .filter((s) => {
         const isLeave =
-          s.status === 'OnLeave' ||
           s.approvalType === 'PAID_LEAVE' ||
           s.approvalType === 'UNPAID_LEAVE';
         return (
