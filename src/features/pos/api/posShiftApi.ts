@@ -45,9 +45,13 @@ export const posShiftApi = {
   /**
    * Thêm phiếu thu/chi trong ca (Nạp tiền, Chi vặt, Rút két nộp chủ...) (Yêu cầu Idempotency-Key)
    */
-  async addCashMovement(shiftId: string, request: CashMovementRequest): Promise<ShiftCashMovementDto> {
+  async addCashMovement(
+    shiftId: string,
+    request: CashMovementRequest,
+    idempotencyKey?: string
+  ): Promise<ShiftCashMovementDto> {
     const res = await httpClient.post(`/pos/shifts/${shiftId}/cash-movements`, request, {
-      headers: { 'Idempotency-Key': generateUuidV7() },
+      headers: { 'Idempotency-Key': idempotencyKey || generateUuidV7() },
     });
     return res.data?.data || res.data;
   },

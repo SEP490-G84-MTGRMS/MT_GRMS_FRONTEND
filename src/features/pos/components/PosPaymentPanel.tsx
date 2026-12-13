@@ -52,6 +52,7 @@ interface Props {
   isLoadingBankAccounts?: boolean;
   onSubmitCheckout: () => void;
   customerSearchList: Customer[];
+  isSubmitting?: boolean;
   isCheckoutDisabled?: boolean;
   disabledReason?: string;
   disabledTooltip?: string;
@@ -111,6 +112,7 @@ export const PosPaymentPanel: FC<Props> = ({
   isLoadingBankAccounts = false,
   onSubmitCheckout,
   customerSearchList,
+  isSubmitting = false,
   isCheckoutDisabled = false,
   disabledReason,
   disabledTooltip,
@@ -318,9 +320,12 @@ export const PosPaymentPanel: FC<Props> = ({
   };
 
   const quickCashOptions = buildQuickCashOptions(finalAmount);
+  const effectiveCheckoutDisabled = isCheckoutDisabled || isSubmitting;
 
   let checkoutButtonLabel = 'THANH TOÁN';
-  if (isCheckoutDisabled && disabledReason) {
+  if (isSubmitting) {
+    checkoutButtonLabel = 'ĐANG XỬ LÝ...';
+  } else if (isCheckoutDisabled && disabledReason) {
     checkoutButtonLabel = disabledReason;
   } else if (paymentMethod === 'debt') {
     checkoutButtonLabel = 'GHI NỢ';
@@ -831,11 +836,11 @@ export const PosPaymentPanel: FC<Props> = ({
       {/* 5. Nút THANH TOÁN cố định đáy */}
       <button
         type="button"
-        disabled={isCheckoutDisabled}
+        disabled={effectiveCheckoutDisabled}
         className={`pos-kv-checkout-btn ${paymentMethod === 'debt' ? 'is-debt' : ''}`}
         title={disabledTooltip || disabledReason}
         onClick={() => {
-          if (isCheckoutDisabled) return;
+          if (effectiveCheckoutDisabled) return;
           onSubmitCheckout();
         }}
       >

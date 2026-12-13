@@ -1,10 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import type { FC } from 'react';
 import { ArrowLeftRight, AlertTriangle, X } from 'lucide-react';
 import { posShiftApi } from '../../api/posShiftApi';
 import { MANUAL_CASH_MOVEMENT_CATEGORY } from '../../types/posShift.types';
 import type { ShiftDetailResponse, ShiftCashMovementDto } from '../../types/posShift.types';
 import { useAuthStore } from '../../../../stores/useAuthStore';
+import { generateUuidV7 } from '../../../../utils/uuid';
 
 type ManualCashMovementOption = {
   key: 'expense' | 'cashDraw' | 'cashDeposit';
@@ -78,9 +79,12 @@ export const CashMovementModal: FC<Props> = ({
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [movementsList, setMovementsList] = useState<ShiftCashMovementDto[]>(shift.cashMovements || []);
+  const isSubmittingRef = useRef(false);
+  const idempotencyRef = useRef<{ signature: string; key: string } | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
+    idempotencyRef.current = null;
 
     // Load cài đặt hạn mức duyệt chi (từng phiếu và tổng chi cả ca)
     posShiftApi.getCashMovementSettings().then((cfg) => {
@@ -122,6 +126,7 @@ export const CashMovementModal: FC<Props> = ({
   /** Kiểm tra số dư két, lý do và gửi yêu cầu tạo phiếu thu/chi két trong ca. */
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmittingRef.current || isLoading) return;
     if (!Number.isSafeInteger(amount) || amount <= 0) {
       setErrorMsg('Số tiền phải là số nguyên dương trong giới hạn hợp lệ.');
       return;
@@ -135,17 +140,24 @@ export const CashMovementModal: FC<Props> = ({
       return;
     }
 
+    isSubmittingRef.current = true;
     setIsLoading(true);
     setErrorMsg(null);
 
     try {
-      await posShiftApi.addCashMovement(shift.id, {
-        movementType: movementType === 'IN' ? 1 : 2,
+      const payload = {
+        movementType: (movementType === 'IN' ? 1 : 2) as 1 | 2,
         category: category as 1 | 2 | 3,
         amount,
         reason: reason.trim(),
         createdByName: user?.fullName || 'Thu ngân',
-      });
+      };
+      const signature = JSON.stringify({ shiftId: shift.id, payload });
+      if (idempotencyRef.current?.signature !== signature) {
+        idempotencyRef.current = { signature, key: generateUuidV7() };
+      }
+      await posShiftApi.addCashMovement(shift.id, payload, idempotencyRef.current.key);
+      idempotencyRef.current = null;
 
       onMovementAdded('created');
       setAmount(0);
@@ -157,6 +169,7 @@ export const CashMovementModal: FC<Props> = ({
     } catch (err: any) {
       setErrorMsg(err.response?.data?.message || err.message || 'Lỗi khi tạo phiếu thu chi');
     } finally {
+      isSubmittingRef.current = false;
       setIsLoading(false);
     }
   };

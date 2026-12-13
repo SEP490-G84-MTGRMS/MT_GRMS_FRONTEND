@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FC } from 'react';
 import { X, XCircle } from 'lucide-react';
 import type { InvoiceDTO } from '../../types/inventory.types';
@@ -35,9 +35,11 @@ export const CancelInvoiceModal: FC<CancelInvoiceModalProps> = ({
   const [note, setNote] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const isSubmittingRef = useRef(false);
 
   useEffect(() => {
     if (!invoice) return;
+    isSubmittingRef.current = false;
     setReason(
       invoice.status === 'PENDING_PAYMENT'
         ? 'Khách không chuyển khoản / hủy đơn chờ'
@@ -61,7 +63,7 @@ export const CancelInvoiceModal: FC<CancelInvoiceModalProps> = ({
 
   /** Kiểm tra quyền/đầu vào và gọi API hủy hóa đơn. */
   const handleConfirm = async () => {
-    if (isSubmitting) return;
+    if (isSubmittingRef.current || isSubmitting) return;
     setErrorMsg(null);
 
     const isPendingTransfer = invoice.status === 'PENDING_PAYMENT';
@@ -81,6 +83,7 @@ export const CancelInvoiceModal: FC<CancelInvoiceModalProps> = ({
     }
 
     try {
+      isSubmittingRef.current = true;
       setIsSubmitting(true);
       const cancelRes = await posOrderApi.cancelOrder(invoice.orderUuid || invoice.invoiceId, {
         reason,
@@ -109,6 +112,7 @@ export const CancelInvoiceModal: FC<CancelInvoiceModalProps> = ({
       setErrorMsg(msg);
       onError?.(msg, 'error');
     } finally {
+      isSubmittingRef.current = false;
       setIsSubmitting(false);
     }
   };

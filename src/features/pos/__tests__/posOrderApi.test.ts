@@ -77,6 +77,32 @@ describe('posOrderApi Integration Tests', () => {
       expect(result).toEqual(mockResponse);
     });
 
+    it('should forward caller-supplied Idempotency-Key unchanged for safe retries', async () => {
+      vi.mocked(httpClient.post).mockResolvedValueOnce({
+        data: { data: { id: 'ord-idem-1', orderCode: 'HD-IDEM-001' } },
+      } as never);
+
+      const fixedKey = '0193a8f0-1234-7abc-8def-111122223333';
+      await posOrderApi.createOrder(
+        {
+          branchId: 'branch-1',
+          paymentMethod: 'CASH',
+          items: [{ productId: 'p-1', productName: 'Nước suối', unitPrice: 10000, quantity: 1 }],
+        },
+        fixedKey
+      );
+
+      expect(httpClient.post).toHaveBeenCalledWith(
+        '/v1/pos/orders',
+        expect.any(Object),
+        expect.objectContaining({
+          headers: expect.objectContaining({
+            'Idempotency-Key': fixedKey,
+          }),
+        })
+      );
+    });
+
     it('should send a credit sale for the store owner', async () => {
       const mockResponse = {
         id: 'ord-credit-456',
