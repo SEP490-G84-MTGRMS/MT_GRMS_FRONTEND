@@ -78,7 +78,6 @@ export interface LoyaltySystemConfig {
   redemptionRatePoints: number;
   redemptionRateAmount: number;
   minRedemptionPoints: number;
-  pointsExpiryMonths: number;
   maxRedemptionPercent: number;
   allowPointsWithPromotions: boolean;
 }
