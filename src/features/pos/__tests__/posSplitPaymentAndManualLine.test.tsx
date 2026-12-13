@@ -101,6 +101,38 @@ describe('PosPaymentPanel — Split Payment & Clean Debt Ledger', () => {
     expect(screen.getByText('22.000 đ')).toBeInTheDocument();
   });
 
+  it('disables checkout button and blocks repeated clicks while isSubmitting is true', () => {
+    const onSubmitCheckout = vi.fn();
+
+    render(
+      <PosPaymentPanel
+        customer={sampleCustomer}
+        onSelectCustomer={vi.fn()}
+        onOpenAddCustomerModal={vi.fn()}
+        totalItemAmount={50000}
+        totalItemQuantity={1}
+        orderDiscountPercent={0}
+        couponCode=""
+        onCouponCodeChange={vi.fn()}
+        usePoints={false}
+        onToggleUsePoints={vi.fn()}
+        paymentMethod="cash"
+        onPaymentMethodChange={vi.fn()}
+        cashTendered={50000}
+        onCashTenderedChange={vi.fn()}
+        onSubmitCheckout={onSubmitCheckout}
+        customerSearchList={[sampleCustomer]}
+        isSubmitting={true}
+      />
+    );
+
+    const submitBtn = screen.getByRole('button', { name: 'ĐANG XỬ LÝ...' });
+    expect(submitBtn).toBeDisabled();
+    fireEvent.click(submitBtn);
+    fireEvent.click(submitBtn);
+    expect(onSubmitCheckout).not.toHaveBeenCalled();
+  });
+
   it('shows active bank account dropdown for VietQR and Mixed payments when bankAmount > 0', () => {
     const onSelectBankAccount = vi.fn();
     const bankOptions = [

@@ -108,10 +108,12 @@ export const ReturnExchangeModal: FC<ReturnExchangeModalProps> = ({
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isQrZoomed, setIsQrZoomed] = useState(false);
+  const isSubmittingRef = useRef(false);
 
   // Reset form & idempotency key khi mở modal với hóa đơn khác
   useEffect(() => {
     if (!isOpen || !invoice) return;
+    isSubmittingRef.current = false;
     idempotencyRef.current = null;
     setReturnQtys({});
     setReturnLotQtys({});
@@ -359,7 +361,7 @@ export const ReturnExchangeModal: FC<ReturnExchangeModalProps> = ({
 
   /** Validate biểu mẫu và gửi yêu cầu Đổi/Trả lên Backend kèm Idempotency-Key. */
   const handleSubmit = async () => {
-    if (isSubmitting) return;
+    if (isSubmittingRef.current || isSubmitting) return;
     setFormError(null);
 
     if (note.trim().length > 500) { setFormError('Ghi chú tối đa 500 ký tự.'); return; }
@@ -443,6 +445,7 @@ export const ReturnExchangeModal: FC<ReturnExchangeModalProps> = ({
     }
 
     try {
+      isSubmittingRef.current = true;
       setIsSubmitting(true);
       const targetOrderId = invoice.orderUuid || invoice.invoiceId;
       const payload = {
@@ -465,6 +468,7 @@ export const ReturnExchangeModal: FC<ReturnExchangeModalProps> = ({
     } catch (err: unknown) {
       setFormError(`Lỗi khi xử lý đổi/trả hàng: ${extractPosApiError(err, 'Không thể kết nối máy chủ')}`);
     } finally {
+      isSubmittingRef.current = false;
       setIsSubmitting(false);
     }
   };

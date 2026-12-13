@@ -48,6 +48,7 @@ import { promotionApi, type LoyaltyConfigDto, type CartGiftItemDto } from '../..
 import { employeeApi } from '../../employee/api/employeeApi';
 import { useAuthStore } from '../../../stores/useAuthStore';
 import { readSessionActiveBranch } from '../../../stores/useActiveBranchStore';
+import { generateUuidV7 } from '../../../utils/uuid';
 import '../pos.css';
 
 /** Tạo key lưu trữ localStorage tách biệt theo tenant và người dùng. */
@@ -350,7 +351,7 @@ export const computeNormalizedSplitPayments = (
   return { splits, cashTenderedForSplit: rawCash, bankAmount: rawBank, debtAmount: rawDebt };
 };
 
-/** Màn hình bán hàng POS: quản lý nhiều tab hóa đơn, giỏ hàng, khuyến mãi/voucher/điểm, thanh toán tiền mặt/VietQR/nợ và đồng bộ SignalR. */
+/** Màn hình bán hàng POS: quản lý nhiều tab hóa đơn, giỏ hàng, khuyến mãi/voucher/điểm và thanh toán tiền mặt/VietQR/nợ/kết hợp. */
 export const PosCheckoutPage: FC = () => {
   // ── 1. State & Ref ──────────────────────────────────────────────────────────
   const { user } = useAuthStore();
@@ -729,6 +730,10 @@ export const PosCheckoutPage: FC = () => {
   });
   const [receiptData, setReceiptData] = useState<ReceiptData | null>(null);
   const [isReceiptModalOpen, setIsReceiptModalOpen] = useState(false);
+  const [isCheckingOut, setIsCheckingOut] = useState(false);
+  // Khóa đồng bộ 0ms chặn bấm đúp nút THANH TOÁN + giữ Idempotency-Key ổn định theo đơn
+  const isCheckoutSubmittingRef = useRef(false);
+  const checkoutIdempotencyRef = useRef<{ signature: string; key: string } | null>(null);
 
   useEffect(() => {
     try {
@@ -2103,192 +2108,177 @@ export const PosCheckoutPage: FC = () => {
     return resolvedCart;
   };
 
+  /** Trả về Idempotency-Key ổn định cho cùng một lần chốt đơn (tránh sinh key mới khi bấm lặp hoặc retry). */
+  const resolveCheckoutIdempotencyKey = (payload: unknown): string => {
+    const signature = JSON.stringify({ tabId: currentTab.id, payload });
+    if (checkoutIdempotencyRef.current?.signature !== signature) {
+      checkoutIdempotencyRef.current = { signature, key: generateUuidV7() };
+    }
+    return checkoutIdempotencyRef.current.key;
+  };
+
   /** Kiểm tra cấu hình ngân hàng chi nhánh, tạo đơn giữ kho PendingPayment và mở modal mã VietQR động. */
   const handleStartVietQrPayment = async (qrAmountOverride?: number, methodOverride?: PaymentMethod) => {
+    if (isCheckoutSubmittingRef.current) return;
+    isCheckoutSubmittingRef.current = true;
+    setIsCheckingOut(true);
+
     const effectiveQrMethod: PaymentMethod = methodOverride ?? (currentTab.paymentMethod === 'mixed' ? 'mixed' : 'vietqr');
     const targetQrAmount = qrAmountOverride !== undefined ? qrAmountOverride : finalAmount;
-    if (!isStoreOwner && !currentShift) {
-      showToast('Quầy hiện chưa có ca làm việc nào đang mở. Vui lòng mở ca làm việc trước khi thanh toán!', 'warning');
-      setIsOpenShiftModalOpen(true);
-      return;
-    }
-    if (!isStoreOwner && !canSellInShift) {
-      showToast(cashierEligibility?.reason || 'Không đủ điều kiện bán hàng trong ca hiện tại.', 'error');
-      return;
-    }
-    if (!isStoreOwner && isShiftClosing) {
-      showToast('Ca bán hàng đang kiểm đếm chốt ca (Closing). Tạm thời khóa thanh toán.', 'warning');
-      return;
-    }
-    if (currentTab.cart.length === 0) {
-      showToast('Giỏ hàng đang trống! Vui lòng thêm sản phẩm trước khi tạo mã VietQR.', 'warning');
-      return;
-    }
-    const cartViolations = getCartStockViolations(currentTab.cart, effectiveHeldBonusByKey);
-    const firstViolation = Object.values(cartViolations)[0];
-    if (firstViolation) {
-      showToast(firstViolation.message, 'error');
-      return;
-    }
 
-    const manualValidationError = validateManualCartItems(currentTab.cart);
-    if (manualValidationError) {
-      showToast(manualValidationError, 'warning');
-      return;
-    }
-
-    // Kiểm tra cấu hình VietQR động của tài khoản đã chọn TRƯỚC khi tạo đơn PendingPayment (tránh sinh đơn rác & giữ tồn sai - DEF-SC19-002)
     try {
-      const qrData = await posOrderApi.getPublicQrConfig({
-        tenantId: user?.tenantId,
-        branchId: activeBranch.id,
-        financeAccountId: effectiveSelectedBankAccountId || undefined,
-      });
-      if (!qrData?.paymentAccountId || !qrData?.bankCode || !qrData?.bankAccountNumber || qrData?.isActive === false) {
-        showToast('Chi nhánh chưa có tài khoản VietQR đang hoạt động. Vui lòng liên hệ chủ cửa hàng.', 'error');
+      // Kiểm tra cấu hình VietQR động của tài khoản đã chọn TRƯỚC khi tạo đơn PendingPayment (tránh sinh đơn rác & giữ tồn sai - DEF-SC19-002)
+      try {
+        const qrData = await posOrderApi.getPublicQrConfig({
+          tenantId: user?.tenantId,
+          branchId: activeBranch.id,
+          financeAccountId: effectiveSelectedBankAccountId || undefined,
+        });
+        if (!qrData?.paymentAccountId || !qrData?.bankCode || !qrData?.bankAccountNumber || qrData?.isActive === false) {
+          showToast('Chi nhánh chưa có tài khoản VietQR đang hoạt động. Vui lòng liên hệ chủ cửa hàng.', 'error');
+          return;
+        }
+      } catch (cfgErr: unknown) {
+        showToast(
+          extractPosApiError(
+            cfgErr,
+            'Chi nhánh chưa cấu hình tài khoản nhận VietQR hợp lệ. Không tạo đơn chờ để tránh giữ tồn sai.'
+          ),
+          'error'
+        );
         return;
       }
-    } catch (cfgErr: unknown) {
-      showToast(
-        extractPosApiError(
-          cfgErr,
-          'Chi nhánh chưa cấu hình tài khoản nhận VietQR hợp lệ. Không tạo đơn chờ để tránh giữ tồn sai.'
-        ),
-        'error'
-      );
-      return;
-    }
 
-    // Kiểm tra đơn chờ thanh toán lưu trên tab (tránh tạo đơn trùng nếu khách đã chuyển tiền ở nền!)
-    let freshDiscountOverride:
-      | { voucherDiscount?: number; autoPromoDiscount?: number; appliedPromotionId?: string; appliedPromotionLabels?: string[] }
-      | undefined;
-    if (pendingPaymentOrder) {
-      const targetQrMethod: 'vietqr' | 'mixed' = effectiveQrMethod === 'mixed' ? 'mixed' : 'vietqr';
-      const existingQrMethod: 'vietqr' | 'mixed' =
-        pendingPaymentOrder.qrMethod ??
-        (String(pendingPaymentOrder.paymentMethod || '').toUpperCase() === 'MIXED' ? 'mixed' : 'vietqr');
-      const isPendingNotExpired = Boolean(pendingPaymentOrder.qrExpiresAtMs && pendingPaymentOrder.qrExpiresAtMs > Date.now());
-      const isSameBranch = !pendingPaymentOrder.branchId || pendingPaymentOrder.branchId === activeBranch.id;
-      const isSameShift = !pendingPaymentOrder.shiftId || pendingPaymentOrder.shiftId === (currentShift?.id ?? null);
-      const isSameBankAccount =
-        !effectiveSelectedBankAccountId || pendingPaymentOrder.financeAccountId === effectiveSelectedBankAccountId;
-      let isServerStillPending = false;
+      // Kiểm tra đơn chờ thanh toán lưu trên tab (tránh tạo đơn trùng nếu đơn đã thanh toán hoặc đang chờ)
+      let freshDiscountOverride:
+        | { voucherDiscount?: number; autoPromoDiscount?: number; appliedPromotionId?: string; appliedPromotionLabels?: string[] }
+        | undefined;
+      if (pendingPaymentOrder) {
+        const targetQrMethod: 'vietqr' | 'mixed' = effectiveQrMethod === 'mixed' ? 'mixed' : 'vietqr';
+        const existingQrMethod: 'vietqr' | 'mixed' =
+          pendingPaymentOrder.qrMethod ??
+          (String(pendingPaymentOrder.paymentMethod || '').toUpperCase() === 'MIXED' ? 'mixed' : 'vietqr');
+        const isPendingNotExpired = Boolean(pendingPaymentOrder.qrExpiresAtMs && pendingPaymentOrder.qrExpiresAtMs > Date.now());
+        const isSameBranch = !pendingPaymentOrder.branchId || pendingPaymentOrder.branchId === activeBranch.id;
+        const isSameShift = !pendingPaymentOrder.shiftId || pendingPaymentOrder.shiftId === (currentShift?.id ?? null);
+        const isSameBankAccount =
+          !effectiveSelectedBankAccountId || pendingPaymentOrder.financeAccountId === effectiveSelectedBankAccountId;
+        let isServerStillPending = false;
 
-      if (isSameBranch && isSameShift) {
-        try {
-          const statusData = await posOrderApi.checkOrderPaymentStatus(pendingPaymentOrder.orderCode);
-          if (statusData?.isPaid) {
-            const hasUnrefundedOverpayment =
-              Math.max(0, Number(statusData.overpaidAmount ?? 0)) > 0 && !statusData.overpaidRefunded;
-            if (hasUnrefundedOverpayment) {
-              setIsVietQrOpen(true);
-            } else {
-              await executeCompleteCheckout();
+        if (isSameBranch && isSameShift) {
+          try {
+            const statusData = await posOrderApi.checkOrderPaymentStatus(pendingPaymentOrder.orderCode);
+            if (statusData?.isPaid) {
+              await executeCompleteCheckout({ skipLock: true });
+              return;
             }
-            return;
+            const serverStatus = String(statusData?.status || '').toLowerCase();
+            isServerStillPending = isPendingNotExpired && serverStatus === 'pendingpayment';
+          } catch {
+            isServerStillPending = false;
           }
-          const serverStatus = String(statusData?.status || '').toLowerCase();
-          isServerStillPending = isPendingNotExpired && serverStatus === 'pendingpayment';
-        } catch {
-          isServerStillPending = false;
+        }
+
+        if (
+          isServerStillPending &&
+          isSameBankAccount &&
+          existingQrMethod === targetQrMethod &&
+          pendingPaymentOrder.finalAmount === finalAmount &&
+          (pendingPaymentOrder.qrAmount ?? pendingPaymentOrder.finalAmount) === targetQrAmount
+        ) {
+          setIsVietQrOpen(true);
+          return;
+        }
+
+        // Chỉ gọi hủy lên server nếu đơn cũ thật sự vẫn đang PendingPayment trên server (khác số tiền hoặc đổi TK nhận)
+        let cancelledOldPending = false;
+        if (isServerStillPending) {
+          try {
+            await posOrderApi.cancelOrder(pendingPaymentOrder.id, {
+              reason: 'Cập nhật lại giỏ hàng trước khi thanh toán QR',
+              userRole: user?.role,
+            });
+            cancelledOldPending = true;
+          } catch {
+            // ignore
+          }
+        }
+        setPendingPaymentOrder(null);
+
+        // Sau khi hủy đơn cũ (BE vừa hoàn voucher UNUSED & hoàn điểm), thẩm định lại ngay để đơn QR mới giữ đúng giảm giá
+        if (cancelledOldPending && currentTab.couponCode.trim() && isValidGuid(activeBranch.id)) {
+          try {
+            const freshEval = await promotionApi.evaluateCart({
+              items: evaluatableCartItemsRef.current,
+              subTotal: totalItemAmount,
+              couponCode: currentTab.couponCode.trim(),
+              branchId: activeBranch.id,
+              customerId: isValidGuid(currentTab.customer?.id) ? currentTab.customer?.id : undefined,
+            });
+            if (freshEval) {
+              const effVoucher = freshEval.voucherResult?.isValid
+                ? Math.max(0, Math.round(freshEval.voucherResult.discountAmount || 0))
+                : 0;
+              const effAuto = Math.max(0, Math.round((freshEval.totalDiscountAmount || 0) - effVoucher));
+              const promoLabels = (freshEval.appliedPromotions || []).filter((p) => !p.startsWith('Voucher ['));
+              setAppliedPromotionId(freshEval.appliedPromotionId || undefined);
+              setAppliedPromotions(promoLabels);
+              setAutoPromoDiscount(effAuto);
+              setVoucherDiscount(effVoucher);
+              setCouponStatusText(freshEval.voucherResult?.message || (effVoucher > 0 ? 'Mã hợp lệ' : ''));
+              freshDiscountOverride = {
+                voucherDiscount: effVoucher,
+                autoPromoDiscount: effAuto,
+                appliedPromotionId: freshEval.appliedPromotionId || undefined,
+                appliedPromotionLabels: promoLabels,
+              };
+            }
+          } catch {
+            // Giữ nguyên state hiện tại nếu re-evaluate tạm thời lỗi mạng
+          }
         }
       }
 
-      if (
-        isServerStillPending &&
-        isSameBankAccount &&
-        existingQrMethod === targetQrMethod &&
-        pendingPaymentOrder.finalAmount === finalAmount &&
-        (pendingPaymentOrder.qrAmount ?? pendingPaymentOrder.finalAmount) === targetQrAmount
-      ) {
+      try {
+        const resolvedCart = await resolveManualCartItemsBeforeCheckout(currentTab.cart);
+        const payload = buildCreateOrderPayload(true, effectiveQrMethod, resolvedCart, freshDiscountOverride);
+        const idempotencyKey = resolveCheckoutIdempotencyKey(payload);
+        const heldOrder = await posOrderApi.createOrder(payload, idempotencyKey);
+        checkoutIdempotencyRef.current = null;
+        const resolvedQrAmount =
+          effectiveQrMethod === 'mixed' ? targetQrAmount : (heldOrder.finalAmount ?? targetQrAmount);
+        setPendingPaymentOrder({
+          ...heldOrder,
+          qrAmount: resolvedQrAmount,
+          qrMethod: effectiveQrMethod === 'mixed' ? 'mixed' : 'vietqr',
+          qrExpiresAtMs: Date.now() + 5 * 60 * 1000,
+          shiftId: currentShift?.id ?? null,
+          branchId: activeBranch.id,
+          financeAccountId: effectiveSelectedBankAccountId || null,
+          customerPointsBeforeHold: currentTab.customer ? availableCustomerPoints : undefined,
+        });
         setIsVietQrOpen(true);
-        return;
-      }
-
-      // Chỉ gọi hủy lên server nếu đơn cũ thật sự vẫn đang PendingPayment trên server (khác số tiền hoặc đổi TK nhận)
-      let cancelledOldPending = false;
-      if (isServerStillPending) {
-        try {
-          await posOrderApi.cancelOrder(pendingPaymentOrder.id, {
-            reason: 'Cập nhật lại giỏ hàng trước khi thanh toán QR',
-            userRole: user?.role,
-          });
-          cancelledOldPending = true;
-        } catch {
-          // ignore
-        }
-      }
-      setPendingPaymentOrder(null);
-
-      // Sau khi hủy đơn cũ (BE vừa hoàn voucher UNUSED & hoàn điểm), thẩm định lại ngay để đơn QR mới giữ đúng giảm giá
-      if (cancelledOldPending && currentTab.couponCode.trim() && isValidGuid(activeBranch.id)) {
-        try {
-          const freshEval = await promotionApi.evaluateCart({
-            items: evaluatableCartItemsRef.current,
-            subTotal: totalItemAmount,
-            couponCode: currentTab.couponCode.trim(),
-            branchId: activeBranch.id,
-            customerId: isValidGuid(currentTab.customer?.id) ? currentTab.customer?.id : undefined,
-          });
-          if (freshEval) {
-            const effVoucher = freshEval.voucherResult?.isValid
-              ? Math.max(0, Math.round(freshEval.voucherResult.discountAmount || 0))
-              : 0;
-            const effAuto = Math.max(0, Math.round((freshEval.totalDiscountAmount || 0) - effVoucher));
-            const promoLabels = (freshEval.appliedPromotions || []).filter((p) => !p.startsWith('Voucher ['));
-            setAppliedPromotionId(freshEval.appliedPromotionId || undefined);
-            setAppliedPromotions(promoLabels);
-            setAutoPromoDiscount(effAuto);
-            setVoucherDiscount(effVoucher);
-            setCouponStatusText(freshEval.voucherResult?.message || (effVoucher > 0 ? 'Mã hợp lệ' : ''));
-            freshDiscountOverride = {
-              voucherDiscount: effVoucher,
-              autoPromoDiscount: effAuto,
-              appliedPromotionId: freshEval.appliedPromotionId || undefined,
-              appliedPromotionLabels: promoLabels,
-            };
-          }
-        } catch {
-          // Giữ nguyên state hiện tại nếu re-evaluate tạm thời lỗi mạng
-        }
-      }
-    }
-
-    try {
-      const resolvedCart = await resolveManualCartItemsBeforeCheckout(currentTab.cart);
-      const payload = buildCreateOrderPayload(true, effectiveQrMethod, resolvedCart, freshDiscountOverride);
-      const heldOrder = await posOrderApi.createOrder(payload);
-      const resolvedQrAmount =
-        effectiveQrMethod === 'mixed' ? targetQrAmount : (heldOrder.finalAmount ?? targetQrAmount);
-      setPendingPaymentOrder({
-        ...heldOrder,
-        qrAmount: resolvedQrAmount,
-        qrMethod: effectiveQrMethod === 'mixed' ? 'mixed' : 'vietqr',
-        qrExpiresAtMs: Date.now() + 5 * 60 * 1000,
-        shiftId: currentShift?.id ?? null,
-        branchId: activeBranch.id,
-        financeAccountId: effectiveSelectedBankAccountId || null,
-        customerPointsBeforeHold: currentTab.customer ? availableCustomerPoints : undefined,
-      });
-      setIsVietQrOpen(true);
-      refreshBranchProducts(activeBranch.id);
-      showToast(
-        effectiveQrMethod === 'mixed'
-          ? `Đã giữ hàng cho đơn ${heldOrder.orderCode} chờ xác nhận chuyển khoản ${resolvedQrAmount.toLocaleString('vi-VN')} đ!`
-          : `Đã giữ hàng cho đơn ${heldOrder.orderCode} chờ xác nhận thanh toán VietQR!`,
-        'info'
-      );
-    } catch (apiErr: unknown) {
-      const errMsg = extractPosApiError(apiErr, 'Lỗi hệ thống');
-      if (errMsg.toLowerCase().includes('tồn kho') || errMsg.toLowerCase().includes('hết hàng')) {
         refreshBranchProducts(activeBranch.id);
+        showToast(
+          effectiveQrMethod === 'mixed'
+            ? `Đã giữ hàng cho đơn ${heldOrder.orderCode} chờ xác nhận chuyển khoản ${resolvedQrAmount.toLocaleString('vi-VN')} đ!`
+            : `Đã giữ hàng cho đơn ${heldOrder.orderCode} chờ xác nhận thanh toán VietQR!`,
+          'info'
+        );
+      } catch (apiErr: unknown) {
+        const errMsg = extractPosApiError(apiErr, 'Lỗi hệ thống');
+        if (errMsg.toLowerCase().includes('tồn kho') || errMsg.toLowerCase().includes('hết hàng')) {
+          refreshBranchProducts(activeBranch.id);
+        }
+        showToast('Không thể giữ kho chờ thanh toán: ' + errMsg, 'error');
       }
-      showToast('Không thể giữ kho chờ thanh toán: ' + errMsg, 'error');
+    } finally {
+      isCheckoutSubmittingRef.current = false;
+      setIsCheckingOut(false);
     }
   };
 
-  /** Ẩn tạm modal VietQR (vẫn giữ đơn chờ chuyển khoản và nghe tiền về ngầm) để chuyển tab bán khách khác. */
+  /** Ẩn tạm modal VietQR (giữ nguyên trạng thái đơn chờ chuyển khoản) để chuyển tab bán khách khác. */
   const handleDismissVietQrModal = () => {
     setIsVietQrOpen(false);
     if (pendingPaymentOrder) {
@@ -2362,15 +2352,22 @@ export const PosCheckoutPage: FC = () => {
     }
   };
 
-  /** Thực thi chốt đơn hàng lên BE (tạo mới, xác nhận VietQR, thu thiếu tiền mặt hoặc ghi nhận thối tiền thừa) và mở in bill. */
+  /** Thực thi chốt đơn hàng lên BE (tạo mới hoặc xác nhận VietQR) kèm khóa chống gửi trùng và mở in bill. */
   const executeCompleteCheckout = async (
     options?: {
-      remainingSettlementMethod?: 'BANK' | 'CASH';
-      refundOverpayment?: boolean;
       /** Nếu true thì ném lại lỗi để caller (VD: VietQrModal) tự hiển thị lỗi và giữ nguyên modal. */
       rethrowError?: boolean;
+      /** Nếu true thì tái sử dụng khóa đang giữ bởi hàm gọi (VD: handleStartVietQrPayment). */
+      skipLock?: boolean;
     }
   ): Promise<boolean> => {
+    const acquiredLock = !options?.skipLock;
+    if (acquiredLock) {
+      if (isCheckoutSubmittingRef.current) return false;
+      isCheckoutSubmittingRef.current = true;
+      setIsCheckingOut(true);
+    }
+
     try {
       const isMixed = currentTab.paymentMethod === 'mixed';
       const isDebt = currentTab.paymentMethod === 'debt';
@@ -2380,16 +2377,7 @@ export const PosCheckoutPage: FC = () => {
       let backendOrder: Awaited<ReturnType<typeof posOrderApi.createOrder>>;
       if ((isBank || (isMixed && (splitSummary?.bankAmount ?? 0) > 0)) && pendingPaymentOrder) {
         try {
-          if (options?.refundOverpayment) {
-            backendOrder = await posOrderApi.refundOverpayment(pendingPaymentOrder.id);
-          } else {
-            backendOrder = await posOrderApi.confirmOrderPayment(
-              pendingPaymentOrder.id,
-              options?.remainingSettlementMethod
-                ? { remainingSettlementMethod: options.remainingSettlementMethod }
-                : undefined
-            );
-          }
+          backendOrder = await posOrderApi.confirmOrderPayment(pendingPaymentOrder.id);
           setPendingPaymentOrder(null);
         } catch (confirmErr: unknown) {
           const confirmStatus = (confirmErr as { response?: { status?: number } })?.response?.status;
@@ -2408,7 +2396,9 @@ export const PosCheckoutPage: FC = () => {
       } else {
         const resolvedCart = await resolveManualCartItemsBeforeCheckout(currentTab.cart);
         const payload = buildCreateOrderPayload(false, undefined, resolvedCart);
-        backendOrder = await posOrderApi.createOrder(payload);
+        const idempotencyKey = resolveCheckoutIdempotencyKey(payload);
+        backendOrder = await posOrderApi.createOrder(payload, idempotencyKey);
+        checkoutIdempotencyRef.current = null;
       }
 
       let addedDebt = 0;
@@ -2478,11 +2468,17 @@ export const PosCheckoutPage: FC = () => {
         showToast('Lỗi tạo đơn hàng: ' + errMsg, 'error');
       }
       return false;
+    } finally {
+      if (acquiredLock) {
+        isCheckoutSubmittingRef.current = false;
+        setIsCheckingOut(false);
+      }
     }
   };
 
   /** Kiểm tra điều kiện hợp lệ của ca, tồn kho, tiền mặt/nợ/kết hợp trước khi điều phối tạo QR hoặc chốt đơn ngay. */
   const handleCheckoutSubmit = () => {
+    if (isCheckoutSubmittingRef.current || isReceiptModalOpen) return;
     if (!isStoreOwner && !currentShift) {
       showToast('Quầy hiện chưa có ca làm việc nào đang mở. Vui lòng mở ca làm việc và kiểm đếm tiền đầu ca trước khi thanh toán đơn hàng!', 'warning');
       setIsOpenShiftModalOpen(true);
@@ -3103,6 +3099,7 @@ export const PosCheckoutPage: FC = () => {
 
   /** Đóng modal hóa đơn sau khi thanh toán xong và làm mới giỏ hàng cho đơn tiếp theo. */
   const handleCloseReceiptModal = () => {
+    checkoutIdempotencyRef.current = null;
     setIsReceiptModalOpen(false);
     setAppliedPromotionId(undefined);
     setAppliedPromotions([]);
@@ -3443,7 +3440,8 @@ export const PosCheckoutPage: FC = () => {
               isLoadingBankAccounts={isLoadingBankAccounts}
               onSubmitCheckout={handleCheckoutSubmit}
               customerSearchList={customers}
-              isCheckoutDisabled={Boolean(shiftBlockedReason)}
+              isSubmitting={isCheckingOut}
+              isCheckoutDisabled={Boolean(shiftBlockedReason) || isReceiptModalOpen}
               disabledReason={shiftBlockedReason}
               disabledTooltip={shiftBlockedTooltip}
             />
