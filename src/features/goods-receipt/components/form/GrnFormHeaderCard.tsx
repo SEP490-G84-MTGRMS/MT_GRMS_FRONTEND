@@ -105,7 +105,6 @@ export const GrnFormHeaderCard: FC<GrnFormHeaderCardProps> = ({
   isLoadingBankAccounts = false,
   bankAccountLoadError = null,
   role,
-  employeeBranchId = '',
   readOnly = false,
   onBranchChange,
   onSupplierSelect,
@@ -118,7 +117,7 @@ export const GrnFormHeaderCard: FC<GrnFormHeaderCardProps> = ({
   onCashbookAccountChange,
   onRetryLoadBankAccounts,
 }) => {
-  const isBranchLocked = readOnly || (role === 'employee' && Boolean(employeeBranchId));
+  const isBranchLocked = readOnly || role === 'employee';
   const debtAmount = Math.max(0, grandTotal - paidAmount);
   const showBankAccountSelector =
     paidAmount > 0 && paymentMethod === 'BANK_TRANSFER' && role !== 'employee';

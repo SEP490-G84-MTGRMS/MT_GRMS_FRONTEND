@@ -99,4 +99,10 @@ describe('GrnFormHeaderCard - Bank disbursement account selector', () => {
     rerender(<GrnFormHeaderCard {...baseProps} role="employee" />);
     expect(screen.queryByLabelText('Tài khoản ngân hàng chi')).toBeNull();
   });
+
+  it('locks the employee branch selector even without a branch query parameter', () => {
+    const { container } = render(<GrnFormHeaderCard {...baseProps} role="employee" employeeBranchId="" />);
+    const branchSelect = container.querySelector('select') as HTMLSelectElement;
+    expect(branchSelect.disabled).toBe(true);
+  });
 });

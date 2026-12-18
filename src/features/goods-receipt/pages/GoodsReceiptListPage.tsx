@@ -85,7 +85,7 @@ export const GoodsReceiptListPage: FC<{ defaultRole?: UserRole }> = ({
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const employeeBranchId = useMemo(() => {
-    if (lockedBranchId) return lockedBranchId;
+    if (isAuthEmployee) return lockedBranchId;
     if (!branchParam) return branches[0]?.id || '';
     const byId = branches.find((b) => b.id === branchParam);
     if (byId) return byId.id;
@@ -93,7 +93,7 @@ export const GoodsReceiptListPage: FC<{ defaultRole?: UserRole }> = ({
       (b) => b.label.toLowerCase().includes(branchParam.toLowerCase())
     );
     return byLabel?.id || branchParam;
-  }, [lockedBranchId, branchParam, branches]);
+  }, [isAuthEmployee, lockedBranchId, branchParam, branches]);
 
   const showToast = (message: string, type: ToastState['type'] = 'success') => {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
@@ -112,7 +112,7 @@ export const GoodsReceiptListPage: FC<{ defaultRole?: UserRole }> = ({
           supplierApi.getSuppliers({ status: 'Active', pageIndex: 1, pageSize: 100 }),
         ]);
         setBranches(
-          (branchRes.items ?? []).map((b) => ({
+          (branchRes.items ?? []).filter((b) => !isAuthEmployee || b.id === lockedBranchId).map((b) => ({
             id: b.id,
             label: `${b.code || ''} — ${b.name}`.trim(),
           }))

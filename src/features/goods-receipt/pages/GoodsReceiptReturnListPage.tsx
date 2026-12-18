@@ -50,7 +50,9 @@ export const GoodsReceiptReturnListPage: FC<{ defaultRole?: UserRole }> = ({
 }) => {
   const navigate = useNavigate();
   const { id: routeReturnId } = useParams<{ id?: string }>();
-  const { scopedBranchIdOrAll } = useBranchScope(defaultRole);
+  const { isEmployee, scopedBranchIdOrAll, lockedBranchId } = useBranchScope(defaultRole);
+  const portalPath = isEmployee ? '/employee' : '/store-owner';
+  const listPath = `${portalPath}/supplier-returns`;
 
   const [suppliers, setSuppliers] = useState<GrnFilterOption[]>([]);
   const [returns, setReturns] = useState<GoodsReceiptReturnDto[]>([]);
@@ -122,6 +124,7 @@ export const GoodsReceiptReturnListPage: FC<{ defaultRole?: UserRole }> = ({
       if (appliedFilters.branchId && appliedFilters.branchId !== 'ALL') {
         query.branchId = appliedFilters.branchId;
       }
+      if (isEmployee) query.branchId = lockedBranchId;
       if (appliedFilters.supplierId && appliedFilters.supplierId !== 'ALL') {
         query.supplierId = appliedFilters.supplierId;
       }
@@ -143,7 +146,7 @@ export const GoodsReceiptReturnListPage: FC<{ defaultRole?: UserRole }> = ({
     } finally {
       setIsLoading(false);
     }
-  }, [appliedFilters, showToast]);
+  }, [appliedFilters, isEmployee, lockedBranchId, showToast]);
 
   useEffect(() => {
     void fetchReturns();
@@ -278,12 +281,12 @@ export const GoodsReceiptReturnListPage: FC<{ defaultRole?: UserRole }> = ({
   const handleCloseDrawer = () => {
     setIsDrawerOpen(false);
     if (routeReturnId) {
-      navigate('/store-owner/supplier-returns', { replace: true });
+      navigate(listPath, { replace: true });
     }
   };
 
   const handleOpenGoodsReceipt = (goodsReceiptId: string) => {
-    navigate(`/store-owner/goods-receipts/${goodsReceiptId}`);
+    navigate(`${portalPath}/goods-receipts/${goodsReceiptId}`);
   };
 
   const tableColGroup = (
@@ -353,7 +356,7 @@ export const GoodsReceiptReturnListPage: FC<{ defaultRole?: UserRole }> = ({
         <div className="so-list-header-actions">
           <button
             type="button"
-            onClick={() => navigate('/store-owner/supplier-returns/create')}
+            onClick={() => navigate(`${listPath}/create`)}
             className="po-btn po-btn-primary"
             title="Lập phiếu trả hàng nhà cung cấp mới (chọn sản phẩm và lô cần trả)"
           >

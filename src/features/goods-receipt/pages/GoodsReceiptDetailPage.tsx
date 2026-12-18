@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import type { UserRole } from '../types/grn.types';
 import { goodsReceiptApi, type BackendGoodsReceiptDto } from '../api/goodsReceiptApi';
+import { useGoodsReceiptAccess } from '../hooks/useGoodsReceiptAccess';
 import {
   getGrnStatusBadgeMeta,
   groupReceiptLinesForDisplay,
@@ -29,9 +30,7 @@ export const GoodsReceiptDetailPage: FC<{ defaultRole?: UserRole }> = ({
   const { id } = useParams<{ id: string }>();
   const [searchParams] = useSearchParams();
 
-  const roleParam = searchParams.get('role') as UserRole | null;
-  const role: UserRole = roleParam || defaultRole;
-  const employeeBranchId = searchParams.get('branch') || '';
+  const { isStaff, role, employeeBranchId } = useGoodsReceiptAccess(defaultRole, searchParams);
 
   const basePath = role === 'employee' ? '/employee/goods-receipts' : '/store-owner/goods-receipts';
   const roleQuery =
@@ -276,7 +275,7 @@ export const GoodsReceiptDetailPage: FC<{ defaultRole?: UserRole }> = ({
           >
             {canonicalStatus === 'COMPLETED' && (
               <>
-                {Boolean(receipt.supplierId) && (
+                {!isStaff && Boolean(receipt.supplierId) && (
                   <button
                     type="button"
                     onClick={handleOpenReturn}
