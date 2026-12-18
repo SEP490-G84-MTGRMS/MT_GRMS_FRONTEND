@@ -378,6 +378,9 @@ export const PosCheckoutPage: FC = () => {
   const isShiftClosing =
     !isStoreOwner &&
     (currentShift?.status === 'Closing' || currentShift?.status === 3);
+  /** Chỉ Chủ cửa hàng hoặc nhân viên đang trong ca hợp lệ + đã mở ca Open mới được thêm nhanh hàng hóa. */
+  const canQuickAddProduct =
+    isStoreOwner || (Boolean(currentShift) && !isShiftClosing && canSellInShift);
   const [isOpenShiftModalOpen, setIsOpenShiftModalOpen] = useState(false);
   const [isCashMovementModalOpen, setIsCashMovementModalOpen] = useState(false);
   const [isCloseShiftModalOpen, setIsCloseShiftModalOpen] = useState(false);
@@ -581,6 +584,25 @@ export const PosCheckoutPage: FC = () => {
     toastTimerRef.current = setTimeout(() => {
       setToast(null);
     }, 4000);
+  };
+
+  /** Mở form thêm nhanh hàng hóa khi đủ điều kiện ca; chặn và báo lý do nếu nhân viên ngoài ca hoặc chưa mở ca. */
+  const openQuickAddProduct = (prefill: string, notFoundPrefix?: string) => {
+    if (!canQuickAddProduct) {
+      let reason = 'Vui lòng mở ca bán hàng trước khi thêm nhanh sản phẩm.';
+      if (isShiftClosing) {
+        reason = 'Ca đang kiểm đếm chốt ca.';
+      } else if (!canSellInShift) {
+        reason = cashierEligibility?.reason || 'Không đủ điều kiện thao tác trong ca hiện tại.';
+      }
+      showToast(notFoundPrefix ? `${notFoundPrefix}. ${reason}` : reason, 'warning');
+      return;
+    }
+
+    setQuickAddProductName(prefill);
+    if (notFoundPrefix) {
+      showToast(`${notFoundPrefix} — mở Thêm nhanh hàng hóa.`, 'info');
+    }
   };
 
   useEffect(() => () => {
@@ -1114,11 +1136,7 @@ export const PosCheckoutPage: FC = () => {
         }
       }
 
-      setQuickAddProductName(trimmedBarcode);
-      showToast(
-        `Chưa có mã "${trimmedBarcode}" tại ${activeBranch.name} — mở tạo nhanh sản phẩm.`,
-        'info'
-      );
+      openQuickAddProduct(trimmedBarcode, `Chưa có mã "${trimmedBarcode}" tại ${activeBranch.name}`);
     },
   });
 
@@ -1492,9 +1510,8 @@ export const PosCheckoutPage: FC = () => {
 
     const rawKeyword = searchQuery.trim();
     setSearchQuery('');
-    // Nếu mã vừa quét/nhập chưa có trong chi nhánh -> mở ngay form Thêm nhanh hàng hóa & tự gợi ý theo mã
-    showToast(`Mã hàng "${rawKeyword}" chưa có tại chi nhánh — mở Thêm nhanh hàng hóa.`, 'info');
-    setQuickAddProductName(rawKeyword);
+    // Nếu mã vừa quét/nhập chưa có trong chi nhánh -> mở form Thêm nhanh hàng hóa khi đủ điều kiện ca
+    openQuickAddProduct(rawKeyword, `Mã hàng "${rawKeyword}" chưa có tại chi nhánh`);
   };
 
   // Tải cấu hình tích điểm thành viên từ Backend
@@ -3198,7 +3215,7 @@ export const PosCheckoutPage: FC = () => {
           setInventoryLookupCartItemId(null);
           setIsInventoryLookupOpen(true);
         }}
-        onOpenAddProductModal={(prefill) => setQuickAddProductName(prefill ?? '')}
+        onOpenAddProductModal={canQuickAddProduct ? (prefill) => openQuickAddProduct(prefill ?? '') : undefined}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
         onBarcodeSubmit={handleBarcodeSubmit}
@@ -3483,7 +3500,7 @@ export const PosCheckoutPage: FC = () => {
 
       {/* 3. Các Modals Nghiệp Vụ */}
       <QuickAddProductModal
-        isOpen={quickAddProductName !== null}
+        isOpen={canQuickAddProduct && quickAddProductName !== null}
         branchId={activeBranch.id}
         initialName={quickAddProductName ?? ''}
         onClose={() => setQuickAddProductName(null)}
