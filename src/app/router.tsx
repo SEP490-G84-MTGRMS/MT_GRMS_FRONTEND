@@ -5,6 +5,7 @@ import { AuthLayout } from '../layouts/AuthLayout';
 import { HomePage } from '../pages/HomePage';
 import { StoreOwnerLayout } from '../layouts/StoreOwnerLayout';
 import { EmployeeLayout } from '../layouts/EmployeeLayout';
+import { StaffGoodsReceiptRedirect } from '../features/goods-receipt/components/StaffGoodsReceiptRedirect';
 import { AdminLayout } from '../layouts/AdminLayout';
 import { AdminDashboardPage } from '../pages/admin/AdminDashboardPage';
 import { StoreOwnerDashboardPage } from '../features/store-owner-dashboard/pages/StoreOwnerDashboardPage';
@@ -282,7 +283,7 @@ export const router = createBrowserRouter([
   // ─── STORE OWNER PORTAL (/store-owner) ───
   {
     path: '/store-owner',
-    element: <StoreOwnerLayout />,
+    element: <StaffGoodsReceiptRedirect><StoreOwnerLayout /></StaffGoodsReceiptRedirect>,
     children: [
       {
         index: true,
@@ -905,7 +906,35 @@ export const router = createBrowserRouter([
       },
       {
         path: 'goods-receipts',
-        element: <Navigate to="/employee/attendance" replace />,
+        element: <GoodsReceiptListPage defaultRole="employee" />,
+      },
+      {
+        path: 'goods-receipts/create',
+        element: <GoodsReceiptFormPage defaultRole="employee" />,
+      },
+      {
+        path: 'goods-receipts/:id/edit',
+        element: <GoodsReceiptFormPage defaultRole="employee" />,
+      },
+      {
+        path: 'goods-receipts/:id/confirm',
+        element: <GoodsReceiptFormPage defaultRole="employee" />,
+      },
+      {
+        path: 'goods-receipts/:id',
+        element: <GoodsReceiptDetailPage defaultRole="employee" />,
+      },
+      {
+        path: 'supplier-returns',
+        element: <GoodsReceiptReturnListPage defaultRole="employee" />,
+      },
+      {
+        path: 'supplier-returns/create',
+        element: <SupplierReturnCreatePage defaultRole="employee" />,
+      },
+      {
+        path: 'supplier-returns/:id',
+        element: <GoodsReceiptReturnListPage defaultRole="employee" />,
       },
     ],
   },
