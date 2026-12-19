@@ -27,6 +27,7 @@ import { branchApi } from '../../purchase-order/api/branchApi';
 import { supplierApi } from '../../supplier/api/supplierApi';
 import type { BatchStatus } from '../../batch/types/batch.types';
 import { useBranchScope } from '../../../hooks/useBranchScope';
+import { useGoodsReceiptAccess } from '../hooks/useGoodsReceiptAccess';
 import { GrnProductEntryTable } from '../components/form/GrnProductEntryTable';
 import {
   getSelectableProductUnits,
@@ -129,14 +130,12 @@ export const SupplierReturnCreatePage: FC<{ defaultRole?: UserRole }> = ({
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
-  const roleParam = searchParams.get('role') as UserRole | null;
-  const role: UserRole = roleParam || defaultRole;
-  const employeeBranchId = searchParams.get('branch') || '';
+  const { isStaff, role, employeeBranchId } = useGoodsReceiptAccess(defaultRole, searchParams);
   const { scopedBranchIdOrAll } = useBranchScope(role);
 
   const listPath =
     role === 'employee'
-      ? `/employee/goods-receipts?branch=${encodeURIComponent(employeeBranchId)}&role=employee`
+      ? '/employee/supplier-returns'
       : '/store-owner/supplier-returns';
 
   const [branches, setBranches] = useState<GrnBranchOption[]>([]);
@@ -191,10 +190,10 @@ export const SupplierReturnCreatePage: FC<{ defaultRole?: UserRole }> = ({
           id: b.id,
           label: `${b.code || ''} — ${b.name}`.trim(),
         }));
-        setBranches(branchOpts);
+        setBranches(isStaff ? branchOpts.filter((branch) => branch.id === employeeBranchId) : branchOpts);
         setBranchId((prev) => {
+          if (role === 'employee') return employeeBranchId;
           if (prev) return prev;
-          if (role === 'employee' && employeeBranchId) return employeeBranchId;
           if (scopedBranchIdOrAll !== 'ALL') return scopedBranchIdOrAll;
           return branchOpts[0]?.id || '';
         });
@@ -213,7 +212,7 @@ export const SupplierReturnCreatePage: FC<{ defaultRole?: UserRole }> = ({
       }
     };
     void loadInitial();
-  }, [employeeBranchId, role, scopedBranchIdOrAll, showToast]);
+  }, [isStaff, employeeBranchId, role, scopedBranchIdOrAll, showToast]);
 
   // Nạp đúng danh sách sản phẩm & lô đã từng nhập (COMPLETED) từ NCC đang chọn tại chi nhánh
   useEffect(() => {
@@ -698,7 +697,7 @@ export const SupplierReturnCreatePage: FC<{ defaultRole?: UserRole }> = ({
     () => suppliers.filter((s) => !s.branchId || s.branchId === branchId),
     [suppliers, branchId]
   );
-  const isBranchLocked = role === 'employee' && Boolean(employeeBranchId);
+  const isBranchLocked = role === 'employee';
 
   const validateAndBuildLines = (): CreateGoodsReceiptReturnLinePayload[] | null => {
     if (!branchId) {

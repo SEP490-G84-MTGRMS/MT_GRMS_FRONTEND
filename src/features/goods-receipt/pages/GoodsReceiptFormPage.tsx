@@ -11,6 +11,7 @@ import type {
   UserRole,
 } from '../types/grn.types';
 import { goodsReceiptApi, type BackendGoodsReceiptDto } from '../api/goodsReceiptApi';
+import { useGoodsReceiptAccess } from '../hooks/useGoodsReceiptAccess';
 import { classifyBatchExpiry, roundQty3 } from '../lib/grnDisplayUtils';
 import { branchApi } from '../../purchase-order/api/branchApi';
 import {
@@ -152,9 +153,7 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
   const { id } = useParams<{ id: string }>();
   const [searchParams] = useSearchParams();
 
-  const roleParam = searchParams.get('role') as UserRole | null;
-  const role: UserRole = roleParam || defaultRole;
-  const employeeBranchId = searchParams.get('branch') || '';
+  const { isStaff, role, employeeBranchId } = useGoodsReceiptAccess(defaultRole, searchParams);
 
   const isCreateMode = !id || id === 'create';
   const isConfirmMode = location.pathname.endsWith('/confirm');
@@ -327,7 +326,7 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
           id: b.id,
           label: `${b.code || ''} — ${b.name}`.trim(),
         }));
-        setBranches(options);
+        setBranches(isStaff ? options.filter((branch) => branch.id === employeeBranchId) : options);
         if (!branchId && options[0] && role !== 'employee') {
           setBranchId(options[0].id);
         }
@@ -1285,7 +1284,7 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
               onOpenCreateBatchModal={setCreateBatchTarget}
               onRemoveRow={handleRemoveRow}
               onSelectCatalogProduct={handleAddProduct}
-              onCreateNewProduct={() => setIsCreateProductOpen(true)}
+              onCreateNewProduct={isStaff ? undefined : () => setIsCreateProductOpen(true)}
             />
           </div>
 
@@ -1337,7 +1336,7 @@ export const GoodsReceiptFormPage: FC<{ defaultRole?: UserRole }> = ({
                 setSupplierId(sup.id);
                 setSupplierName(sup.name);
               }}
-              onOpenCreateSupplier={() => setIsCreateSupplierOpen(true)}
+              onOpenCreateSupplier={isStaff ? undefined : () => setIsCreateSupplierOpen(true)}
               onReceiptTimeChange={setReceiptTime}
               onInvoiceNoChange={setInvoiceNo}
               onDiscountAmountChange={setDiscountAmount}

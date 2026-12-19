@@ -14,6 +14,7 @@ import {
   ClipboardCheck,
   Boxes,
   ArrowLeftRight,
+  RotateCcw,
 } from 'lucide-react';
 import { useAuthStore } from '../../stores/useAuthStore';
 import {
@@ -206,6 +207,8 @@ export const AppTopNav: FC = () => {
   const isGoodsActive =
     location.pathname.startsWith('/employee/inventory') ||
     location.pathname.startsWith('/employee/stocktakes') ||
+    location.pathname.startsWith('/employee/goods-receipts') ||
+    location.pathname.startsWith('/employee/supplier-returns') ||
     location.pathname.startsWith('/employee/transfers');
 
   const isPosActive =
@@ -213,6 +216,16 @@ export const AppTopNav: FC = () => {
     location.pathname.startsWith('/employee/pos/');
 
   const goodsItems = [
+    {
+      label: 'Nhập hàng',
+      to: '/employee/goods-receipts',
+      icon: FilePlus,
+    },
+    {
+      label: 'Trả hàng nhà cung cấp',
+      to: '/employee/supplier-returns',
+      icon: RotateCcw,
+    },
     {
       label: 'Tồn kho cửa hàng',
       to: '/employee/inventory',
