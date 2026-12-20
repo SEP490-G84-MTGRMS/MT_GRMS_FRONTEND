@@ -24,6 +24,9 @@ export type {
 
 type ShiftConfigQueryParams = Record<string, string | number | boolean | string[]>;
 
+/**
+ * Client gọi các API quản lý cấu hình ca làm việc mẫu (tìm kiếm phân trang, tạo/sửa, bật/tắt trạng thái và xóa mềm).
+ */
 export const shiftConfigApi = {
   /**
    * Lấy danh sách cấu hình ca làm việc có phân trang, tìm kiếm và lọc
@@ -32,6 +35,7 @@ export const shiftConfigApi = {
   async getShiftConfigsPaged(
     filter?: ShiftConfigQueryFilter
   ): Promise<PagedResult<ShiftConfigResponse>> {
+    // Bước 1: Xây dựng bộ tham số truy vấn từ bộ lọc đầu vào
     const params: ShiftConfigQueryParams = {};
     if (filter) {
       if (filter.keyword) params.keyword = filter.keyword;
@@ -42,6 +46,7 @@ export const shiftConfigApi = {
       if (filter.pageSize) params.pageSize = filter.pageSize;
     }
 
+    // Bước 2: Gửi yêu cầu GET và trả về kết quả phân trang (hoặc danh sách rỗng nếu không thành công)
     const res = await httpClient.get<ApiResponse<PagedResult<ShiftConfigResponse>>>('/shift-configs', {
       params,
     });
@@ -60,6 +65,7 @@ export const shiftConfigApi = {
     branchId?: string,
     isActive?: boolean
   ): Promise<ShiftConfigResponse[]> {
+    // Bước 1: Chuẩn hóa tham số lọc theo chi nhánh và trạng thái hoạt động (tối đa 1.000 bản ghi)
     const params: ShiftConfigQueryParams = { page: 1, pageSize: 1000 };
     if (branchId) {
       params.branchId = branchId;
@@ -68,6 +74,7 @@ export const shiftConfigApi = {
       params.isActive = isActive;
     }
 
+    // Bước 2: Gọi API và chuẩn hóa cả hai dạng dữ liệu trả về (mảng trực tiếp hoặc PagedResult.items)
     const res = await httpClient.get<
       ApiResponse<PagedResult<ShiftConfigResponse> | ShiftConfigResponse[]>
     >('/shift-configs', {
@@ -90,6 +97,7 @@ export const shiftConfigApi = {
    * POST /api/shift-configs
    */
   async createShiftConfig(payload: CreateShiftConfigRequest): Promise<ShiftConfigResponse> {
+    // Bước 1: Gửi payload tạo mới cấu hình ca và kiểm tra cờ thành công từ API
     const res = await httpClient.post<ApiResponse<ShiftConfigResponse>>('/shift-configs', payload);
     if (res.data?.success && res.data.data) {
       return res.data.data;
@@ -105,6 +113,7 @@ export const shiftConfigApi = {
     id: string,
     payload: UpdateShiftConfigRequest
   ): Promise<ShiftConfigResponse> {
+    // Bước 1: Gửi payload cập nhật cấu hình ca theo ID và trả về bản ghi sau khi lưu
     const res = await httpClient.put<ApiResponse<ShiftConfigResponse>>(
       `/shift-configs/${id}`,
       payload
@@ -123,6 +132,7 @@ export const shiftConfigApi = {
     id: string,
     isActive: boolean
   ): Promise<ShiftConfigResponse> {
+    // Bước 1: Gửi yêu cầu PATCH đổi trạng thái hoạt động (isActive) của ca làm việc
     const body: UpdateShiftConfigStatusRequest = { isActive };
     const res = await httpClient.patch<ApiResponse<ShiftConfigResponse>>(
       `/shift-configs/${id}/status`,
@@ -139,6 +149,7 @@ export const shiftConfigApi = {
    * DELETE /api/shift-configs/{id}
    */
   async deleteShiftConfig(id: string): Promise<void> {
+    // Bước 1: Gửi yêu cầu DELETE xóa mềm ca và kiểm tra phản hồi lỗi (trừ HTTP 204 No Content)
     const res = await httpClient.delete<ApiResponse<object>>(`/shift-configs/${id}`);
     if (res.status !== 204 && res.data && res.data.success === false) {
       throw new Error(res.data.message || 'Không thể xóa ca làm việc.');

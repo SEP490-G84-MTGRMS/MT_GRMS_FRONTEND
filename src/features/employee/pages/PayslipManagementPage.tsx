@@ -63,6 +63,7 @@ const formatDate = (dateStr?: string) => {
   return cleanDate;
 };
 
+/** Trạng thái hiển thị modal thông báo kết quả thao tác bảng lương. */
 export interface PayslipNotificationState {
   isOpen: boolean;
   type: 'success' | 'error' | 'warning' | 'info';
@@ -70,6 +71,7 @@ export interface PayslipNotificationState {
   message: string | React.ReactNode;
 }
 
+/** Trạng thái hiển thị modal xác nhận thao tác quan trọng (như tính lại bảng lương). */
 export interface PayslipConfirmModalState {
   isOpen: boolean;
   title: string;
@@ -172,12 +174,14 @@ export const PayslipManagementPage: React.FC = () => {
 
   /** Tải danh sách phiếu lương phân trang theo kỳ tháng, chi nhánh và trạng thái lọc */
   const fetchPayslips = useCallback(async () => {
+    // Bước 1: Bật trạng thái tải, xóa lỗi cũ và xác định chi nhánh lọc cho Chủ cửa hàng
     setIsLoading(true);
     setErrorMessage(null);
     const branchIdParam =
       isOwnerOrAdmin && activeBranch && activeBranch.id !== 'ALL' ? activeBranch.id : undefined;
 
     try {
+      // Bước 2: Gọi API lấy danh sách phiếu lương theo bộ lọc hiện tại
       const paged = await payslipApi.getPayslipsPaged({
         periodMonth,
         branchId: branchIdParam,
@@ -186,6 +190,7 @@ export const PayslipManagementPage: React.FC = () => {
         pageSize: 500,
       });
 
+      // Bước 3: Ánh xạ DTO tóm tắt sang mô hình hiển thị chi tiết trên bảng
       setPayslips((paged.items || []).map(mapBackendSummaryToDetailedRecord));
     } catch (err: any) {
       setErrorMessage(extractErrorMessage(err, 'Lỗi khi tải danh sách phiếu lương từ máy chủ.'));
@@ -257,6 +262,7 @@ export const PayslipManagementPage: React.FC = () => {
    * (phiếu UNPAID sẽ tính lại, phiếu PAID được bảo lưu) và gọi `POST /api/payslips/recalculate`.
    */
   const handleRecalculateUnpaid = async () => {
+    // Bước 1: Đóng menu thao tác và kiểm tra định dạng kỳ tháng hợp lệ
     setShowActionDropdown(false);
 
     const [year, month] = periodMonth.split('-').map(Number);
@@ -269,6 +275,7 @@ export const PayslipManagementPage: React.FC = () => {
       return;
     }
 
+    // Bước 2: Tính khoảng ngày đầu - cuối tháng và tải danh sách ca làm việc để rà soát nhân viên có công
     const fromDate = `${year}-${String(month).padStart(2, '0')}-01`;
     const lastDay = new Date(year, month, 0).getDate();
     const toDate = `${year}-${String(month).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
@@ -283,6 +290,7 @@ export const PayslipManagementPage: React.FC = () => {
         pageSize: 1000,
       });
 
+      // Lọc các ca hợp lệ (không bị hủy, hoặc là ca nghỉ không lương được duyệt)
       const validSchedules = schedulesInMonth.filter(
         (s) =>
           (s.status || '').toLowerCase() !== 'cancelled' ||
@@ -299,6 +307,7 @@ export const PayslipManagementPage: React.FC = () => {
         return;
       }
 
+      // Bước 3: Thống kê số phiếu chưa chi trả và đã chi trả để hiển thị trong modal xác nhận
       const unpaidWithScheduleCount = payslips.filter(
         (p) => p.status === 'UNPAID' && employeeIdsWithSchedules.has(p.employeeId)
       ).length;
@@ -381,6 +390,7 @@ export const PayslipManagementPage: React.FC = () => {
           </div>
         ),
         onConfirm: async () => {
+          // Bước 4: Gọi API tính lại bảng lương cho các phiếu chưa thanh toán và tải lại dữ liệu
           setConfirmModal((prev) => ({ ...prev, isLoading: true }));
           setIsRecalculating(true);
           try {

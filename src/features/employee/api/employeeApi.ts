@@ -12,6 +12,9 @@ import {
   type EmployeeQueryFilterParams,
 } from '../lib/employeeMapper';
 
+/**
+ * Client gọi các API quản lý hồ sơ nhân viên, tài khoản Identity liên kết và danh sách chi nhánh.
+ */
 export const employeeApi = {
   /**
    * Lấy danh sách nhân viên có phân trang, tìm kiếm và lọc theo chi nhánh/trạng thái
@@ -23,6 +26,7 @@ export const employeeApi = {
     page: number;
     pageSize: number;
   }> {
+    // Bước 1: Chuẩn hóa tham số phân trang, từ khóa, chi nhánh và trạng thái lọc
     const params: Record<string, any> = {
       page: filter.page ?? 1,
       pageSize: filter.pageSize ?? 20,
@@ -42,6 +46,7 @@ export const employeeApi = {
       params.status = filter.status;
     }
 
+    // Bước 2: Gửi yêu cầu GET và ánh xạ danh sách DTO Backend sang model Employee của Frontend
     const res = await httpClient.get<ApiResponse<PagedResult<EmployeeBackendSummaryDto>>>('/employees', {
       params,
     });
@@ -70,6 +75,7 @@ export const employeeApi = {
    * Backend: GET /api/employees/{id}
    */
   async getEmployeeById(id: string): Promise<Employee> {
+    // Bước 1: Gọi API lấy chi tiết hồ sơ nhân viên và ánh xạ sang model Frontend
     const res = await httpClient.get<ApiResponse<EmployeeBackendDetailDto>>(`/employees/${id}`);
     if (res.data?.success && res.data.data) {
       return mapBackendDetailToEmployee(res.data.data);
@@ -82,6 +88,7 @@ export const employeeApi = {
    * Backend: POST /api/employees
    */
   async createEmployee(payload: CreateEmployeePayload): Promise<Employee> {
+    // Bước 1: Gửi payload tạo mới hồ sơ nhân viên và ánh xạ kết quả trả về
     const res = await httpClient.post<ApiResponse<EmployeeBackendDetailDto>>('/employees', payload);
     if (res.data?.success && res.data.data) {
       return mapBackendDetailToEmployee(res.data.data);
@@ -94,6 +101,7 @@ export const employeeApi = {
    * Backend: PUT /api/employees/{id}
    */
   async updateEmployee(id: string, payload: UpdateEmployeePayload): Promise<Employee> {
+    // Bước 1: Gửi payload cập nhật hồ sơ nhân viên theo ID và ánh xạ kết quả trả về
     const res = await httpClient.put<ApiResponse<EmployeeBackendDetailDto>>(`/employees/${id}`, payload);
     if (res.data?.success && res.data.data) {
       return mapBackendDetailToEmployee(res.data.data);
@@ -159,6 +167,7 @@ export const employeeApi = {
     status?: 'inactive';
     message?: string;
   }> {
+    // Bước 1: Gọi API xóa nhân viên và chuẩn hóa kết quả hành động (deleted / deactivated)
     const res = await httpClient.delete<
       ApiResponse<{ action?: 'deleted' | 'deactivated'; status?: 'inactive'; message?: string }>
     >(`/employees/${id}`);
@@ -177,6 +186,7 @@ export const employeeApi = {
    */
   async getBranches(): Promise<Branch[]> {
     try {
+      // Bước 1: Gọi API lấy tối đa 100 chi nhánh và chuẩn hóa về mảng { id, name }
       const res = await httpClient.get<any>('/branches', { params: { pageSize: 100 } });
       const raw = res.data?.data;
       const list = Array.isArray(raw) ? raw : (raw?.items || []);
@@ -187,7 +197,7 @@ export const employeeApi = {
         }));
       }
     } catch {
-      // ignore, fallback
+      // Bỏ qua lỗi mạng và trả mảng rỗng để UI tự xử lý fallback
     }
     return [];
   },

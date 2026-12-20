@@ -5,6 +5,7 @@ import type { WorkShiftHandoverSummaryDto } from '../../types/workShiftTypes';
 import { useAuthStore } from '../../../../stores/useAuthStore';
 import '../../css/components/WorkShiftModals.css';
 
+/** Props đầu vào cho modal đóng ca làm việc 2 bước (`EmployeeCloseWorkShiftModal`). */
 export interface EmployeeCloseWorkShiftModalProps {
   isOpen: boolean;
   shiftId: string;
@@ -91,10 +92,12 @@ export const EmployeeCloseWorkShiftModal: FC<EmployeeCloseWorkShiftModalProps> =
 
     /** Tải số liệu tổng hợp bàn giao 4 khối mới nhất của ca đang mở để đồng bộ tiền kỳ vọng & trạng thái phiếu thu/chi chờ duyệt */
     const loadSummary = async () => {
+      // Bước 1: Gọi API lấy phiếu tổng hợp bàn giao 4 khối mới nhất của ca
       setIsLoadingSummary(true);
       try {
         const latest = await employeeWorkShiftApi.getHandoverSummary(shiftId);
         if (cancelled || !latest) return;
+        // Bước 2: Cập nhật số liệu kỳ vọng, tiền mặt thực tế mặc định và tiền để lại két tương ứng
         setSummaryData(latest);
         const nextActual = Math.max(0, Math.round(Number(latest.expectedCash ?? 0)));
         setActualCash(nextActual);
@@ -162,6 +165,7 @@ export const EmployeeCloseWorkShiftModal: FC<EmployeeCloseWorkShiftModalProps> =
   const handleConfirmClose = async () => {
     setErrorMsg(null);
 
+    // Bước 1: Chặn đóng ca nếu vẫn còn phiếu chi đang chờ Chủ cửa hàng phê duyệt
     if (pendingCount > 0) {
       setErrorMsg(
         `Ca làm việc còn ${pendingCount} phiếu chi đang chờ Chủ cửa hàng duyệt. Vui lòng xử lý trước khi đóng ca.`
@@ -169,12 +173,14 @@ export const EmployeeCloseWorkShiftModal: FC<EmployeeCloseWorkShiftModalProps> =
       return;
     }
 
+    // Bước 2: Kiểm tra bắt buộc nhập ghi chú giải trình khi tiền chênh lệch đạt ngưỡng
     const trimmedNotes = notes.trim();
     if (requiresDiscrepancyNote && !trimmedNotes) {
       setErrorMsg('Chênh lệch tiền từ 1.000đ trở lên bắt buộc nhập Ghi chú giải trình.');
       return;
     }
 
+    // Bước 3: Gọi API chốt ca kèm phân bổ tiền để lại két / nộp két sắt và thông báo về component cha
     setIsSubmitting(true);
     try {
       const closedSummary = await employeeWorkShiftApi.closeWorkShift(shiftId, {

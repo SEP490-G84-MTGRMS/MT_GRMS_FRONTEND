@@ -46,6 +46,7 @@ import {
 } from './employeeFormValidators';
 import '../../../css/components/EmployeeFormModal.css';
 
+/** Props đầu vào của `EmployeeFormModal`. */
 interface EmployeeFormModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -128,6 +129,7 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
    */
   useEffect(() => {
     if (employee) {
+      // Bước 1: Nạp thông tin cá nhân, công việc, ngân hàng và cấu hình lương khi ở chế độ Sửa
       setFullName(employee.fullName || '');
       setEmployeeCode(employee.employeeCode || '');
       setPhone(employee.phone || '');
@@ -177,6 +179,7 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
         setEnableAllowance(empAllowances.length > 0);
       }
     } else {
+      // Bước 2: Khởi tạo giá trị mặc định cho toàn bộ trường khi ở chế độ Tạo mới
       setFullName('');
       setEmployeeCode('');
       setPhone('');
@@ -209,6 +212,7 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
       setAllowances([]);
       setEnableAllowance(false);
     }
+    // Bước 3: Reset trạng thái lỗi, cờ đang gửi và cờ validation inline
     setFormError(null);
     setIsSubmitting(false);
     setTouched({});
@@ -289,6 +293,7 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
    * Tải ảnh đại diện (giới hạn 5MB) và đọc DataURL để hiển thị xem trước ngay.
    */
   const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    // Bước 1: Kiểm tra tệp ảnh được chọn và giới hạn dung lượng tối đa 5MB
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -298,6 +303,7 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
     }
 
     try {
+      // Bước 2: Đọc tệp ảnh sang chuỗi DataURL để xem trước ngay trên giao diện
       setIsUploadingAvatar(true);
       setFormError(null);
       const localDataUrl = await readFileAsDataUrl(file);
@@ -305,6 +311,7 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
     } catch (err: any) {
       setFormError(err?.message || 'Không thể đọc ảnh đại diện. Vui lòng thử lại.');
     } finally {
+      // Bước 3: Tắt trạng thái tải và reset input file để cho phép chọn lại cùng một tệp
       setIsUploadingAvatar(false);
       if (avatarInputRef.current) {
         avatarInputRef.current.value = '';
@@ -384,6 +391,7 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
    * 4. Báo kết quả qua `onSave`; đóng modal hoặc giữ modal và reset các trường chính nếu `isAddNew = true`.
    */
   const handleSave = async (isAddNew: boolean = false) => {
+    // Bước 1: Đánh dấu đã submit và chặn gửi nếu ảnh đại diện vẫn đang được xử lý
     setHasSubmitted(true);
     setFormError(null);
 
@@ -392,6 +400,7 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
       return;
     }
 
+    // Bước 2: Kiểm tra toàn bộ lỗi validation của Tab Thông tin và tự động chuyển về Tab Thông tin nếu có lỗi
     const infoErrors: Array<string | null> = [
       fullNameError,
       phoneError,
@@ -412,6 +421,7 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
       return;
     }
 
+    // Bước 3: Kiểm tra toàn bộ lỗi validation của Tab Thiết lập lương và tự động chuyển sang Tab Lương nếu có lỗi
     const salaryErrors: Array<string | null> = [
       baseSalaryError,
       insuranceBaseSalaryError,
@@ -426,6 +436,7 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
       return;
     }
 
+    // Bước 4: Chuẩn hóa thông tin ngân hàng, chi nhánh, SĐT, CCCD và đóng gói payload gửi API
     const effectiveBankName = bankSelect === 'OTHER' ? customBankName.trim() : bankSelect;
 
     const targetBranchId = workingBranchId || (branches[0] ? branches[0].id : '');
@@ -486,6 +497,7 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
 
     setIsSubmitting(true);
     try {
+      // Bước 5: Gọi API cập nhật hoặc tạo mới hồ sơ; nếu tạo mới kèm username thì tự động cấp tài khoản Identity
       let savedEmp: Employee;
       let accountWarning: string | undefined;
       if (employee?.id) {
@@ -515,6 +527,7 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
         }
       }
 
+      // Bước 6: Trả kết quả về component cha; đóng modal hoặc reset các trường định danh nếu chọn Lưu & Thêm mới
       onSave(savedEmp, isAddNew, accountWarning);
       if (!isAddNew) {
         onClose();

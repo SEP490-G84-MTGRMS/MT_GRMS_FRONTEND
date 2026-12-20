@@ -28,6 +28,7 @@ const formatVND = (num?: number) => {
   return num.toLocaleString('vi-VN');
 };
 
+/** Trạng thái hiển thị modal thông báo kết quả thao tác trên trang Danh sách nhân viên. */
 export interface EmployeeNotificationState {
   isOpen: boolean;
   type?: 'success' | 'error' | 'warning' | 'info';
@@ -86,7 +87,7 @@ export const EmployeeListPage: React.FC = () => {
       setIsLoading(true);
       setErrorMessage(null);
 
-      // Chi nhánh được lấy từ StoreOwnerLayout (activeBranch)
+      // Bước 1: Xác định chi nhánh đang chọn từ StoreOwnerLayout (activeBranch) và gọi API phân trang
       const currentBranchId =
         activeBranch && activeBranch.id && activeBranch.id !== 'ALL'
           ? activeBranch.id
@@ -100,6 +101,7 @@ export const EmployeeListPage: React.FC = () => {
         pageSize: trimmedKeyword ? 1000 : pageSize,
       });
 
+      // Bước 2: Lọc tiếng Việt không dấu phía Client trên 5 trường nếu người dùng nhập từ khóa
       const filteredItems = trimmedKeyword
         ? res.items.filter((emp) =>
             matchesAnyVietnameseSearch(
@@ -109,6 +111,7 @@ export const EmployeeListPage: React.FC = () => {
           )
         : res.items;
 
+      // Bước 3: Cắt trang phía Client khi có từ khóa, ngược lại dùng trực tiếp dữ liệu phân trang từ Server
       // Thứ tự Active trước / CreatedAt giảm dần đã được sắp xếp từ SQL (EmployeeRepository.GetPagedListAsync)
       if (trimmedKeyword) {
         const startIdx = (page - 1) * pageSize;
@@ -161,9 +164,11 @@ export const EmployeeListPage: React.FC = () => {
    * đồng thời gọi `GET /api/employees/{id}` để nạp đầy đủ chi tiết (lương, phụ cấp, ngân hàng).
    */
   const handleEdit = async (emp: Employee) => {
+    // Bước 1: Mở modal ngay với dữ liệu tóm tắt từ bảng để tránh độ trễ giao diện
     setEditingEmployee(emp);
     setShowFormModal(true);
     try {
+      // Bước 2: Gọi API lấy đầy đủ chi tiết nhân viên (lương, phụ cấp, ngân hàng) để đồng bộ lại form
       const fullDetail = await employeeApi.getEmployeeById(emp.id);
       setEditingEmployee(fullDetail);
     } catch (err) {
@@ -177,17 +182,20 @@ export const EmployeeListPage: React.FC = () => {
    * và hiển thị thông báo thành công hoặc cảnh báo khi bước tự cấp tài khoản thất bại.
    */
   const handleSaveEmployee = (savedEmp: Employee, isAddNew: boolean = false, warning?: string) => {
+    // Bước 1: Tải lại danh sách nhân viên và đồng bộ modal chi tiết nếu đang mở đúng nhân viên này
     fetchEmployees();
 
     if (selectedDetailEmployee?.id === savedEmp.id) {
       setSelectedDetailEmployee(savedEmp);
     }
 
+    // Bước 2: Đóng modal form nếu không ở chế độ Lưu & Thêm mới
     if (!isAddNew) {
       setShowFormModal(false);
       setEditingEmployee(null);
     }
 
+    // Bước 3: Hiển thị thông báo cảnh báo (nếu lỗi cấp tài khoản) hoặc thông báo lưu thành công
     if (warning) {
       setNotification({
         isOpen: true,
@@ -223,10 +231,12 @@ export const EmployeeListPage: React.FC = () => {
    * và cập nhật tức thời UI (Backend tự đồng bộ khóa/mở tài khoản đăng nhập liên kết).
    */
   const handleToggleEmployeeStatus = async (employeeId: string) => {
+    // Bước 1: Tìm hồ sơ nhân viên hiện tại và xác định trạng thái đích
     const currentEmp = employees.find((e) => e.id === employeeId) || selectedDetailEmployee;
     if (!currentEmp) return;
     const newStatus: EmployeeStatus = currentEmp.status === 'active' ? 'inactive' : 'active';
     try {
+      // Bước 2: Gọi API cập nhật trạng thái và đồng bộ tức thời danh sách cùng modal chi tiết
       await employeeApi.updateEmployeeStatus(employeeId, newStatus);
       setEmployees((prev) =>
         prev.map((e) => (e.id === employeeId ? { ...e, status: newStatus } : e))
@@ -234,6 +244,7 @@ export const EmployeeListPage: React.FC = () => {
       if (selectedDetailEmployee?.id === employeeId) {
         setSelectedDetailEmployee({ ...selectedDetailEmployee, status: newStatus });
       }
+      // Bước 3: Hiển thị thông báo kết quả kèm ghi chú trạng thái khóa/mở tài khoản đăng nhập liên kết
       const lockAccountNote = currentEmp.userId
         ? newStatus === 'inactive'
           ? ' Tài khoản đăng nhập liên kết đã bị khóa.'
@@ -267,9 +278,11 @@ export const EmployeeListPage: React.FC = () => {
     setIsDeleting(true);
     const target = employeeToDelete;
     try {
+      // Bước 1: Gọi API xóa nhân viên và đóng modal xác nhận
       const result = await employeeApi.deleteEmployee(target.id);
       setEmployeeToDelete(null);
 
+      // Bước 2: Nếu Backend chuyển sang Đã nghỉ do đã phát sinh lịch sử công/lương, cập nhật trạng thái và báo cảnh báo
       if (result.action === 'deactivated') {
         setEmployees((prev) =>
           prev.map((e) => (e.id === target.id ? { ...e, status: 'inactive' } : e))
@@ -288,6 +301,7 @@ export const EmployeeListPage: React.FC = () => {
           itemCode: target.employeeCode,
         });
       } else {
+        // Bước 3: Nếu xóa thành công, loại bỏ khỏi danh sách hiển thị, tải lại trang và báo thành công
         setEmployees((prev) => prev.filter((e) => e.id !== target.id));
         setTotalItems((prev) => Math.max(0, prev - 1));
         if (selectedDetailEmployee?.id === target.id) {
@@ -303,6 +317,7 @@ export const EmployeeListPage: React.FC = () => {
         });
       }
     } catch (err: any) {
+      // Bước 4: Xử lý fallback nếu API trả mã lỗi EMPLOYEE_HAS_WORK_HISTORY hoặc lỗi hệ thống khác
       const errCode = err?.response?.data?.errorCode;
       if (errCode === 'EMPLOYEE_HAS_WORK_HISTORY') {
         setEmployeeToDelete(null);

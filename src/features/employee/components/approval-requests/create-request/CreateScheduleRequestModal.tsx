@@ -148,6 +148,7 @@ export const CreateScheduleRequestModal: React.FC<CreateScheduleRequestModalProp
   useEffect(() => {
     if (!isOpen) return;
 
+    // Bước 1: Đặt lại toàn bộ state biểu mẫu về giá trị mặc định mỗi lần mở modal
     setRequestType(initialType);
     setOvertimeMinutes(60);
     setReason('');
@@ -158,6 +159,7 @@ export const CreateScheduleRequestModal: React.FC<CreateScheduleRequestModalProp
     setErrorMessage(null);
     setCreatedNotification({ isOpen: false, requestTypeLabel: '', shiftInfo: '' });
 
+    // Bước 2: Nếu đang ở chế độ chỉnh sửa (editRequest), nạp lại dữ liệu phiếu cũ vào form
     if (editRequest) {
       setRequestType(editRequest.requestType);
       setOvertimeMinutes(editRequest.requestedOvertimeMinutes ?? 60);
@@ -191,6 +193,7 @@ export const CreateScheduleRequestModal: React.FC<CreateScheduleRequestModalProp
       return;
     }
 
+    // Bước 3: Chế độ tạo mới — gán trực tiếp ca truyền sẵn hoặc tự tải lịch cá nhân trong 3 tuần gần nhất
     if (schedule) {
       setSelectedSchedule(schedule);
       const currentHHmm = getCurrentHHmm();
@@ -323,16 +326,19 @@ export const CreateScheduleRequestModal: React.FC<CreateScheduleRequestModalProp
    * rồi chuyển sang DataURL để hiển thị ảnh xem trước và đính kèm khi gửi đơn.
    */
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    // Bước 1: Lấy danh sách tệp vừa chọn và reset giá trị input để cho phép chọn lại cùng tệp
     const files = Array.from(e.target.files || []);
     if (files.length === 0) return;
     e.target.value = '';
 
+    // Bước 2: Kiểm tra giới hạn số lượng, định dạng và dung lượng từng ảnh minh chứng
     const validationError = validateEvidenceFiles(files, evidenceImageUrls.length);
     if (validationError) {
       setUploadError(validationError);
       return;
     }
 
+    // Bước 3: Đọc song song các tệp ảnh sang DataURL và nối vào danh sách đính kèm
     try {
       setUploadingImage(true);
       setUploadError(null);
@@ -370,6 +376,7 @@ export const CreateScheduleRequestModal: React.FC<CreateScheduleRequestModalProp
     e.preventDefault();
     setReasonTouched(true);
 
+    // Bước 1: Kiểm tra toàn bộ điều kiện hợp lệ (ca chọn, xung đột loại đơn, ảnh đang tải, phút OT, lý do)
     if (!selectedSchedule) {
       showFormError('Vui lòng chọn ca làm việc.');
       return;
@@ -395,6 +402,7 @@ export const CreateScheduleRequestModal: React.FC<CreateScheduleRequestModalProp
       setSubmitting(true);
       setErrorMessage(null);
 
+      // Bước 2: Đóng gói payload và gọi API cập nhật (nếu sửa đơn Pending) hoặc tạo mới phiếu
       const payload = buildScheduleRequestPayload({
         requestType,
         reason,
@@ -409,6 +417,7 @@ export const CreateScheduleRequestModal: React.FC<CreateScheduleRequestModalProp
         ? await scheduleApprovalApi.updateRequest(editRequest.id, payload)
         : await scheduleApprovalApi.createRequest(selectedSchedule.id, payload);
 
+      // Bước 3: Kích hoạt callback làm mới danh sách và mở modal thông báo thành công
       onSuccess?.();
       const shiftName = savedRequest?.shiftName || selectedSchedule.shiftName || 'Ca làm việc';
       const workDateLabel = formatDateVn(savedRequest?.workDate || selectedSchedule.workDate);

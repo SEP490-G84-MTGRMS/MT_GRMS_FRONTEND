@@ -112,8 +112,10 @@ export const WorkSchedulePage: React.FC = () => {
   /** Tải song song danh sách nhân viên và cấu hình ca mẫu đang hoạt động theo chi nhánh */
   const fetchEmployeesAndShifts = useCallback(async () => {
     try {
+      // Bước 1: Xác định tham số chi nhánh đang chọn (bỏ qua nếu đang xem 'ALL')
       const branchParam = activeBranch && activeBranch.id !== 'ALL' ? activeBranch.id : undefined;
 
+      // Bước 2: Gọi song song API lấy nhân viên đang hoạt động và cấu hình ca mẫu đang kích hoạt
       const [empResult, shiftResult] = await Promise.allSettled([
         employeeApi.getEmployeesPaged({ branchId: branchParam, status: 'active', pageSize: 200 }),
         shiftConfigApi.getShiftConfigsPaged({
@@ -123,6 +125,7 @@ export const WorkSchedulePage: React.FC = () => {
         }),
       ]);
 
+      // Bước 3: Lọc nhân viên đang hoạt động và cập nhật state employees
       if (empResult.status === 'fulfilled' && (empResult.value as any)?.items) {
         const activeItems = ((empResult.value as any).items as Employee[]).filter(
           (e) => e.status === 'active'
@@ -132,6 +135,7 @@ export const WorkSchedulePage: React.FC = () => {
         setEmployees([]);
       }
 
+      // Bước 4: Ánh xạ DTO cấu hình ca sang WorkShiftDefinition kèm màu sắc và chi nhánh
       if (shiftResult.status === 'fulfilled' && shiftResult.value?.items) {
         const mapped: WorkShiftDefinition[] = shiftResult.value.items.map((c: ShiftConfigDto) => ({
           id: c.id,
@@ -166,8 +170,10 @@ export const WorkSchedulePage: React.FC = () => {
   const fetchSchedules = useCallback(async () => {
     setIsLoading(true);
     try {
+      // Bước 1: Chuẩn bị tham số chi nhánh và khoảng ngày của tuần đang xem
       const branchParam = activeBranch && activeBranch.id !== 'ALL' ? activeBranch.id : undefined;
 
+      // Bước 2: Gọi API lấy danh sách lịch phân ca trong tuần
       const data = await scheduleApi.getSchedules({
         fromDate: weekData.fromDateIso,
         toDate: weekData.toDateIso,
@@ -175,6 +181,7 @@ export const WorkSchedulePage: React.FC = () => {
         pageSize: 500,
       });
 
+      // Bước 3: Lọc lại theo chi nhánh hiện hành phía client để tránh lệch dữ liệu khi chuyển tab
       const filteredData =
         activeBranch && activeBranch.id !== 'ALL'
           ? data.filter((item) => item.branchId === activeBranch.id)
@@ -323,12 +330,14 @@ export const WorkSchedulePage: React.FC = () => {
 
   /** Chuẩn hóa khung giờ (hỗ trợ ca qua đêm), ánh xạ `shiftConfigId` và gọi `PUT /api/schedules/{id}` */
   const handleUpdateAssignment = async (updated: ScheduleAssignment) => {
+    // Bước 1: Tách và chuẩn hóa giờ bắt đầu/kết thúc sang định dạng HH:mm:ss
     const parts = (updated.shiftTime || '').split('-');
     const rawStart = parts[0]?.trim();
     const rawEnd = parts[1]?.trim();
     const startTime = rawStart ? (rawStart.length === 5 ? `${rawStart}:00` : rawStart) : undefined;
     const endTime = rawEnd ? (rawEnd.length === 5 ? `${rawEnd}:00` : rawEnd) : undefined;
 
+    // Bước 2: Đối chiếu ca mẫu tương ứng để lấy shiftConfigId và ngày làm việc chuẩn YYYY-MM-DD
     const matchingShift = shifts.find(
       (s) => s.id === updated.shiftId || s.name.toLowerCase() === updated.shiftName.toLowerCase()
     );
@@ -343,6 +352,7 @@ export const WorkSchedulePage: React.FC = () => {
     const rawWorkDate = updated.workDate || dayInfo?.dateIso;
     const workDate = rawWorkDate ? String(rawWorkDate).slice(0, 10) : undefined;
 
+    // Bước 3: Tính số giờ làm việc định mức và xác định ca có vắt qua đêm hay không
     let durationHours: number | undefined;
     let isCheckInNextDay: boolean | undefined;
     if (rawStart && rawEnd) {
@@ -360,6 +370,7 @@ export const WorkSchedulePage: React.FC = () => {
       }
     }
 
+    // Bước 4: Gửi yêu cầu cập nhật lịch làm việc lên backend và tải lại lưới lịch
     await scheduleApi.updateSchedule(updated.id, {
       employeeId: updated.employeeId,
       branchId: updated.branchId,
@@ -410,6 +421,7 @@ export const WorkSchedulePage: React.FC = () => {
     try {
       setIsLoading(true);
 
+      // Bước 1: Nhánh phạm vi 'entire' — tải toàn bộ ca của nhân viên, lọc ca đủ điều kiện và xóa hàng loạt
       if (scope === 'entire') {
         try {
           const rawList = await scheduleApi.getRawSchedules({
@@ -485,6 +497,7 @@ export const WorkSchedulePage: React.FC = () => {
         }
       }
 
+      // Bước 2: Kiểm tra điều kiện chặn xóa cho ca hiện tại khi chỉ xóa đơn lẻ ('single')
       if (isLeaveSchedule(target)) {
         if (!scope || scope === 'single') {
           setNotificationModal({
@@ -508,6 +521,7 @@ export const WorkSchedulePage: React.FC = () => {
         }
       }
 
+      // Bước 3: Xóa ca đích hiện tại nếu đủ điều kiện chưa phát sinh chấm công/nghỉ phép
       let deletedCount = 0;
       const failedMessages: string[] = [];
 
@@ -525,6 +539,7 @@ export const WorkSchedulePage: React.FC = () => {
         }
       }
 
+      // Bước 4: Nếu phạm vi là 'following' hoặc 'all', tìm và xóa các ca cùng thứ và cùng loại ca trong khoảng ngày
       if ((scope === 'following' || scope === 'all') && dateRange?.fromDate && dateRange?.toDate) {
         const schedulesInRange = await scheduleApi.getSchedules({
           employeeId: target.employeeId,
@@ -574,6 +589,7 @@ export const WorkSchedulePage: React.FC = () => {
         }
       }
 
+      // Bước 5: Tải lại lịch tuần và hiển thị thông báo tổng kết số ca xóa thành công / thất bại
       await fetchSchedules();
 
       if (deletedCount === 0 && failedMessages.length > 0) {
@@ -651,6 +667,7 @@ export const WorkSchedulePage: React.FC = () => {
 
   /** Gọi API cập nhật trạng thái `active` / `inactive` của nhân viên khi thao tác từ modal Chi tiết 360° */
   const handleToggleEmployeeStatus = async (employeeId: string) => {
+    // Bước 1: Tìm bản ghi nhân viên và xác định trạng thái mới cần chuyển đổi
     const targetEmployee = employees.find((e) => e.id === employeeId);
     if (!targetEmployee) {
       return;
@@ -658,6 +675,7 @@ export const WorkSchedulePage: React.FC = () => {
 
     const newStatus: EmployeeStatus = targetEmployee.status === 'active' ? 'inactive' : 'active';
     try {
+      // Bước 2: Gọi API cập nhật trạng thái và đồng bộ cục bộ state danh sách + modal chi tiết
       await employeeApi.updateEmployeeStatus(employeeId, newStatus);
       setEmployees((prev) =>
         prev.map((e) => {

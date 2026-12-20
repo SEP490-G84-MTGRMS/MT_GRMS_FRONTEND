@@ -93,6 +93,7 @@ export interface AddScheduleModalProps {
  */
 async function checkIsRepeatingSchedule(assignment: ScheduleAssignment): Promise<boolean> {
   try {
+    // Bước 1: Phân tích ngày gốc của ca từ workDate hoặc dateStr
     let baseDate: Date | null = null;
     if (assignment.workDate) {
       const d = new Date(assignment.workDate);
@@ -110,6 +111,7 @@ async function checkIsRepeatingSchedule(assignment: ScheduleAssignment): Promise
     }
     if (!baseDate) return false;
 
+    // Bước 2: Tính ngày +7 (tuần kế tiếp) và tra cứu lịch của nhân viên trong đúng ngày đó
     const nextWeekDate = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate() + 7);
     const dd = String(nextWeekDate.getDate()).padStart(2, '0');
     const mm = String(nextWeekDate.getMonth() + 1).padStart(2, '0');
@@ -122,6 +124,7 @@ async function checkIsRepeatingSchedule(assignment: ScheduleAssignment): Promise
       pageSize: 10,
     });
 
+    // Bước 3: Kiểm tra xem có ca nào trùng shiftId hoặc tên ca ở tuần sau hay không
     const targetShiftId = assignment.shiftId;
     const targetShiftName = assignment.shiftName?.toLowerCase().trim();
 
@@ -544,6 +547,7 @@ export const AddScheduleModal: React.FC<AddScheduleModalProps> = ({
    * để tự nạp sẵn các thứ lặp và ngày kết thúc của chuỗi ca hiện có (nếu đã tồn tại).
    */
   const handleToggleRepeating = (checked: boolean) => {
+    // Bước 1: Cập nhật cờ lặp lại; nếu tắt thì thu gọn về 1 ngày và xóa ngày kết thúc
     setIsRepeating(checked);
     if (!checked) {
       setSelectedDays([selectedDays[0] || defaultDayOfWeek || 'T2']);
@@ -551,6 +555,7 @@ export const AddScheduleModal: React.FC<AddScheduleModalProps> = ({
       return;
     }
 
+    // Bước 2: Khi bật lặp lại, gọi API getRecurringSeries để tự nạp sẵn các thứ lặp và ngày kết thúc
     const targetEmpId = currentEmp?.id || employeeId;
     if (!targetEmpId) return;
 
@@ -608,12 +613,14 @@ export const AddScheduleModal: React.FC<AddScheduleModalProps> = ({
   ) => {
     if (!currentEmp || !editingAssignment) return;
 
+    // Bước 1: Kiểm tra ngày kết thúc bắt buộc nếu đang bật chế độ lặp lại hàng tuần
     const endDateErr = validateRepeatEndDate(isRepeating, endDate, calculatedStartDate);
     if (endDateErr) {
       setSubmitError(endDateErr);
       return;
     }
 
+    // Bước 2: Chuẩn hóa khung giờ ca và kiểm tra xung đột với các ca hiện có trong tuần
     const shiftName = currentShift.name;
     const rawStartTime = currentShift.startTime || '08:00';
     const rawEndTime = currentShift.endTime || '17:00';
@@ -654,6 +661,7 @@ export const AddScheduleModal: React.FC<AddScheduleModalProps> = ({
       return;
     }
 
+    // Bước 3: Đóng gói bản ghi cập nhật và gọi syncRecurringSchedule (nếu lặp) hoặc onUpdate (ca đơn)
     const updatedItem: ScheduleAssignment = {
       ...editingAssignment,
       employeeId: currentEmp.id,
@@ -724,17 +732,20 @@ export const AddScheduleModal: React.FC<AddScheduleModalProps> = ({
   const submitCreateSchedule = async (currentShift: WorkShiftDefinition) => {
     if (!currentEmp) return;
 
+    // Bước 1: Kiểm tra ngày kết thúc bắt buộc khi bật chế độ lặp lại hàng tuần
     const endDateErr = validateRepeatEndDate(isRepeating, endDate, calculatedStartDate);
     if (endDateErr) {
       setSubmitError(endDateErr);
       return;
     }
 
+    // Bước 2: Gom danh sách nhân viên đích (nhân viên chính + các nhân viên áp dụng cùng)
     const targetEmpIds = [currentEmp.id];
     if (applyToOthers && selectedOtherEmpIds.length > 0) {
       targetEmpIds.push(...selectedOtherEmpIds);
     }
 
+    // Bước 3: Chuẩn hóa khung giờ và kiểm tra xung đột ca cho toàn bộ nhân viên đích
     const shiftName = currentShift.name;
     const rawStartTime = currentShift.startTime || '08:00';
     const rawEndTime = currentShift.endTime || '17:00';
@@ -771,6 +782,7 @@ export const AddScheduleModal: React.FC<AddScheduleModalProps> = ({
       return;
     }
 
+    // Bước 4: Đóng gói payload tạo lịch và gọi API createRecurringSchedule
     const targetBranchId = currentEmpBranchId || branches[0]?.id || '';
     if (!targetBranchId) {
       setSubmitError('Chi nhánh không được để trống.');
@@ -825,6 +837,7 @@ export const AddScheduleModal: React.FC<AddScheduleModalProps> = ({
     e.preventDefault();
     if (!currentEmp) return;
 
+    // Bước 1: Chặn phân ca vào ngày trước ngày bắt đầu làm việc của nhân viên
     if (currentEmp.startDate) {
       const empStartStr = currentEmp.startDate.slice(0, 10);
       if (calculatedStartDate && calculatedStartDate < empStartStr) {
@@ -835,6 +848,7 @@ export const AddScheduleModal: React.FC<AddScheduleModalProps> = ({
       }
     }
 
+    // Bước 2: Xác nhận ca mẫu đang chọn và chi nhánh hiển thị cuối cùng
     const currentShift = currentSelectedShift || activeShifts.find((s) => s.id === selectedShiftId);
     if (!currentShift) {
       setSubmitError('Vui lòng chọn một ca làm việc.');
@@ -848,6 +862,7 @@ export const AddScheduleModal: React.FC<AddScheduleModalProps> = ({
       branches[0]?.name ||
       'Chi nhánh trung tâm';
 
+    // Bước 3: Điều phối sang nhánh Cập nhật hoặc Tạo mới tùy chế độ modal
     if (isEditMode && editingAssignment) {
       await submitEditSchedule(currentShift, branchNameFinal);
     } else {
@@ -869,9 +884,11 @@ export const AddScheduleModal: React.FC<AddScheduleModalProps> = ({
       setIsSubmitting(true);
       setSubmitError(null);
 
+      // Bước 1: Ưu tiên ủy quyền xử lý xóa cho callback onDelete của trang cha nếu có
       if (onDelete) {
         await onDelete(editingAssignment.id, scope, dateRange);
       } else {
+        // Bước 2: Tự thực thi xóa trực tiếp theo phạm vi ('entire' hoặc 'single'/'following'/'all')
         if (scope === 'entire') {
           const rawList = await scheduleApi.getRawSchedules({
             employeeId: editingAssignment.employeeId,
@@ -922,6 +939,7 @@ export const AddScheduleModal: React.FC<AddScheduleModalProps> = ({
         }
       }
 
+      // Bước 3: Đóng popup phạm vi và modal chỉnh sửa sau khi hoàn tất
       setShowScopeModal(false);
       onClose();
     } catch (err: any) {

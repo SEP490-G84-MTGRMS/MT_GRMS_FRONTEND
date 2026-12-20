@@ -801,10 +801,12 @@ const OwnerAttendanceDetailContent: React.FC<OwnerAttendanceDetailContentProps> 
     const fetchBranchShifts = async () => {
       setIsLoadingShifts(true);
       try {
+        // Bước 1: Tải danh sách ca mẫu đang hoạt động của chi nhánh hiện tại
         const shiftList = await shiftConfigApi.getShiftConfigsByBranch(record.branchId, true);
         if (!isMounted) return;
         setAvailableShifts(shiftList);
 
+        // Bước 2: Đối chiếu ca khớp với bản ghi hiện tại và điền sẵn giờ vào/ra mặc định nếu chưa có
         const matched = shiftList.find(
           (s) =>
             s.id === record.shiftConfigId ||
@@ -848,10 +850,12 @@ const OwnerAttendanceDetailContent: React.FC<OwnerAttendanceDetailContentProps> 
     const fetchSchedule = async () => {
       if (!record.id) return;
       try {
+        // Bước 1: Lấy chi tiết ca làm việc mới nhất từ API theo mã lịch
         const schedule = await scheduleApi.getScheduleById(record.id);
         if (!isMounted) return;
         setScheduleDetail(schedule);
 
+        // Bước 2: Đồng bộ giờ vào/ra thực tế, chế độ chấm công, ghi chú và danh sách thưởng/phạt
         if (schedule.checkInTime) {
           setCheckInTime(extractHHmm(schedule.checkInTime));
           setHasCheckIn(true);
@@ -987,6 +991,7 @@ const OwnerAttendanceDetailContent: React.FC<OwnerAttendanceDetailContentProps> 
    * gửi `POST /api/schedules/{id}/attendance` (Đi làm / Nghỉ có lương / Nghỉ không lương) và đồng bộ trạng thái bảng.
    */
   const handleSave = async () => {
+    // Bước 1: Kiểm tra tính hợp lệ của dữ liệu giờ vào/ra và ghi chú theo chế độ chấm công
     const validationErr = validateManualAttendanceInputs(
       attendanceType,
       hasCheckIn,
@@ -1008,6 +1013,7 @@ const OwnerAttendanceDetailContent: React.FC<OwnerAttendanceDetailContentProps> 
 
     setIsSaving(true);
     try {
+      // Bước 2: Nếu quản lý đổi sang ca mẫu khác thì cập nhật thông tin ca trên lịch trước
       const selectedShiftObj = availableShifts.find((s) => s.id === selectedShiftId);
       if (selectedShiftObj && selectedShiftObj.id !== record.shiftConfigId && record.id) {
         const updatePayload: UpdateSchedulePayload = {
@@ -1027,6 +1033,7 @@ const OwnerAttendanceDetailContent: React.FC<OwnerAttendanceDetailContentProps> 
         });
       }
 
+      // Bước 3: Chuẩn hóa danh sách khoản thưởng/phạt và payload chấm công thủ công
       const attendanceTypeMap = {
         working: MANUAL_ATTENDANCE_TYPE.Working,
         paid_leave: MANUAL_ATTENDANCE_TYPE.PaidLeave,
@@ -1062,6 +1069,7 @@ const OwnerAttendanceDetailContent: React.FC<OwnerAttendanceDetailContentProps> 
         adjustments: sanitizedAdjustments,
       };
 
+      // Bước 4: Gửi API ghi nhận chấm công thủ công và cập nhật lại trạng thái hiển thị trên bảng
       let recordedResult: ScheduleResponse | null = null;
       if (record.id) {
         recordedResult = await scheduleApi.recordManualAttendance(record.id, manualPayload);
@@ -1092,6 +1100,7 @@ const OwnerAttendanceDetailContent: React.FC<OwnerAttendanceDetailContentProps> 
         }
       }
 
+      // Bước 5: Thông báo trang cha tải lại dữ liệu và mở modal xác nhận lưu thành công
       if (onSaved) onSaved();
 
       const typeLabel =
@@ -1145,6 +1154,7 @@ const OwnerAttendanceDetailContent: React.FC<OwnerAttendanceDetailContentProps> 
 
   /** Validate lý do hủy chấm công và gọi `POST /api/schedules/{id}/attendance/reset` */
   const handleConfirmResetAttendance = async () => {
+    // Bước 1: Validate độ dài / nội dung lý do hủy chấm công
     const err = validateResetAttendanceReason(resetReason);
     if (err) {
       setResetReasonError(err);
@@ -1155,6 +1165,7 @@ const OwnerAttendanceDetailContent: React.FC<OwnerAttendanceDetailContentProps> 
     setResetReasonError('');
     setIsResetting(true);
     try {
+      // Bước 2: Gọi API resetManualAttendance và đồng bộ lại thưởng/phạt + trạng thái bảng
       let resultMessage: React.ReactNode = (
         <span>
           Kết quả chấm công của nhân viên <b>{record.employeeName}</b> đã được đặt lại về trạng
@@ -1177,6 +1188,7 @@ const OwnerAttendanceDetailContent: React.FC<OwnerAttendanceDetailContentProps> 
       if (onUpdateStatus) onUpdateStatus(record.id, 'not_checked');
       if (onSaved) onSaved();
 
+      // Bước 3: Đóng hộp thoại xác nhận và hiển thị kết quả (cảnh báo nếu có bảng lương chưa thanh toán)
       setConfirmResetOpen(false);
       setNotification({
         isOpen: true,

@@ -12,15 +12,25 @@ interface NotificationBellProps {
 
 type NotificationFilter = 'all' | 'unread';
 
+/**
+ * Chuyển đổi chuỗi thời gian ISO từ Backend sang đối tượng Date UTC
+ * (tự động gắn hậu tố `Z` nếu chuỗi chưa có thông tin múi giờ).
+ */
 function parseUtcIsoDate(isoDate: string): Date {
   const trimmed = isoDate.trim();
   const hasTimezone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(trimmed);
   return new Date(hasTimezone ? trimmed : `${trimmed}Z`);
 }
 
+/**
+ * Định dạng thời gian tạo thông báo thành chuỗi tương đối tiếng Việt
+ * ("Vừa xong", "X phút trước", "X giờ trước" hoặc ngày tháng `vi-VN`).
+ */
 function formatRelativeTime(isoDate: string): string {
+  // Bước 1: Parse mốc thời gian UTC và kiểm tra tính hợp lệ
   const date = parseUtcIsoDate(isoDate);
   if (Number.isNaN(date.getTime())) return '';
+  // Bước 2: Quy đổi độ chênh lệch sang phút/giờ hoặc hiển thị ngày nếu quá 24 giờ
   const diffMin = Math.floor((Date.now() - date.getTime()) / 60000);
   if (diffMin < 1) return 'Vừa xong';
   if (diffMin < 60) return `${diffMin} phút trước`;
@@ -29,6 +39,11 @@ function formatRelativeTime(isoDate: string): string {
   return date.toLocaleDateString('vi-VN');
 }
 
+/**
+ * Component chuông thông báo trên thanh điều hướng:
+ * hiển thị badge số thông báo chưa đọc, dropdown lọc Tất cả/Chưa đọc,
+ * đánh dấu đã đọc từng mục hoặc toàn bộ và điều hướng tới màn hình liên quan.
+ */
 export const NotificationBell: FC<NotificationBellProps> = ({ badgeBorderColor = '#0F766E' }) => {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
@@ -36,6 +51,7 @@ export const NotificationBell: FC<NotificationBellProps> = ({ badgeBorderColor =
   const containerRef = useRef<HTMLDivElement | null>(null);
   const { items, unreadCount, loading, refresh, markAsRead, markAllAsRead } = useNotifications(true);
 
+  // Tự động đóng dropdown thông báo khi người dùng click ra ngoài vùng container
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
@@ -46,6 +62,9 @@ export const NotificationBell: FC<NotificationBellProps> = ({ badgeBorderColor =
     return () => document.removeEventListener('mousedown', handleOutside);
   }, []);
 
+  /**
+   * Bật/tắt dropdown thông báo và chủ động làm mới danh sách mỗi lần mở ra.
+   */
   const handleToggle = () => {
     const next = !open;
     setOpen(next);
@@ -54,10 +73,15 @@ export const NotificationBell: FC<NotificationBellProps> = ({ badgeBorderColor =
     }
   };
 
+  /**
+   * Xử lý khi người dùng bấm vào một thông báo: đánh dấu đã đọc, đóng dropdown và điều hướng tới route đích.
+   */
   const handleItemClick = async (item: NotificationItem) => {
+    // Bước 1: Nếu thông báo chưa đọc thì gọi markAsRead lạc quan (không chặn điều hướng)
     if (!item.isRead) {
       void markAsRead(item.id);
     }
+    // Bước 2: Đóng dropdown và điều hướng tới đường dẫn đích hợp lệ (nếu có)
     setOpen(false);
     const targetUrl = resolveNotificationItemUrl(item);
     if (targetUrl) {

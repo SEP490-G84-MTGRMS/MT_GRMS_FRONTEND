@@ -91,6 +91,7 @@ export const CreateUserModal: React.FC<CreateUserModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
 
+    // Bước 1: Nạp tên hiển thị và gợi ý tên đăng nhập từ tài khoản hiện có hoặc số điện thoại
     setDisplayName(employeeName || '');
 
     if (initialUsername && initialUsername.trim()) {
@@ -101,6 +102,7 @@ export const CreateUserModal: React.FC<CreateUserModalProps> = ({
       setUsername('');
     }
 
+    // Bước 2: Reset mật khẩu, trạng thái ẩn/hiện mật khẩu, thông báo và cờ validation
     setPassword('');
     setConfirmPassword('');
     setShowPassword(false);
@@ -132,6 +134,7 @@ export const CreateUserModal: React.FC<CreateUserModalProps> = ({
    * @returns `true` nếu toàn bộ dữ liệu hợp lệ, ngược lại `false`.
    */
   const validate = (): boolean => {
+    // Bước 1: Kiểm tra tuần tự 4 trường bắt buộc và dừng ngay tại lỗi đầu tiên
     if (displayNameError) {
       setErrorMessage(displayNameError);
       return false;
@@ -160,6 +163,7 @@ export const CreateUserModal: React.FC<CreateUserModalProps> = ({
    * @param e Sự kiện submit của thẻ `<form>`.
    */
   const handleSubmit = async (e: React.FormEvent) => {
+    // Bước 1: Chặn reload trang và kiểm tra hợp lệ toàn bộ dữ liệu biểu mẫu
     e.preventDefault();
     setHasSubmitted(true);
     if (!validate()) return;
@@ -168,10 +172,12 @@ export const CreateUserModal: React.FC<CreateUserModalProps> = ({
     setIsSubmitting(true);
 
     try {
+      // Bước 2: Chuẩn hóa tên đăng nhập (chữ thường), tên hiển thị và vai trò mặc định STAFF
       const trimmedUsername = username.trim().toLowerCase();
       const trimmedDisplayName = displayName.trim();
       const defaultRole = 'STAFF';
 
+      // Bước 3: Nếu nhân viên đã tồn tại và không hoãn lưu, gọi API cập nhật/cấp mới tài khoản trực tiếp
       if (employeeId && !deferSave) {
         let res: { userId: string; username: string; role: string };
 
@@ -212,6 +218,7 @@ export const CreateUserModal: React.FC<CreateUserModalProps> = ({
           onClose();
         }, 600);
       } else {
+        // Bước 4: Chế độ lưu tạm (nhân viên chưa tạo trong DB) — trả thông tin tài khoản về form cha
         setSuccessMessage(isUpdateMode ? 'Cập nhật tài khoản thành công!' : 'Cấp tài khoản thành công!');
         setTimeout(() => {
           onSuccess({
@@ -225,6 +232,7 @@ export const CreateUserModal: React.FC<CreateUserModalProps> = ({
         }, 400);
       }
     } catch (err: any) {
+      // Bước 5: Chuẩn hóa các mã lỗi nghiệp vụ (trùng username, đã cấp tài khoản, lỗi validation) để hiển thị
       console.error('Lỗi khi thao tác tài khoản Identity cho nhân viên:', err);
       const code = err?.response?.data?.errorCode;
       let msg = err?.response?.data?.message || err?.message || 'Thao tác tài khoản đăng nhập thất bại.';

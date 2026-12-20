@@ -118,6 +118,7 @@ export const ShiftConfigModal: React.FC<ShiftConfigModalProps> = ({
     if (!isOpen) return;
 
     if (shiftToEdit) {
+      // Bước 1: Nạp thông tin ca và danh sách chi nhánh áp dụng khi ở chế độ Chỉnh sửa
       setShiftCode(shiftToEdit.shiftCode || '');
       setShiftName(shiftToEdit.shiftName || '');
       setStartTime(formatTimeHHmm(shiftToEdit.startTime, '17:00'));
@@ -133,6 +134,7 @@ export const ShiftConfigModal: React.FC<ShiftConfigModalProps> = ({
         setSelectedBranchIds([]);
       }
     } else {
+      // Bước 2: Khởi tạo giá trị mặc định và chi nhánh áp dụng ban đầu khi ở chế độ Thêm mới
       setShiftCode('');
       setShiftName('');
       setStartTime('17:00');
@@ -148,6 +150,7 @@ export const ShiftConfigModal: React.FC<ShiftConfigModalProps> = ({
       }
     }
 
+    // Bước 3: Reset thông báo lỗi và trạng thái validation inline
     setErrorMessage(null);
     setTouched({});
     setHasSubmitted(false);
@@ -211,6 +214,7 @@ export const ShiftConfigModal: React.FC<ShiftConfigModalProps> = ({
    * `shiftConfigApi.createShiftConfig` hoặc `shiftConfigApi.updateShiftConfig`.
    */
   const handleSubmit = async (e: React.FormEvent) => {
+    // Bước 1: Chặn reload trang và kiểm tra lỗi validation đầu tiên trên 5 nhóm trường
     e.preventDefault();
     setHasSubmitted(true);
     setErrorMessage(null);
@@ -222,6 +226,7 @@ export const ShiftConfigModal: React.FC<ShiftConfigModalProps> = ({
     }
 
     try {
+      // Bước 2: Chuẩn hóa mã ca (in hoa), mô tả, khung giờ HH:mm:ss và đóng gói payload gửi API
       setSubmitting(true);
       const normalizedCode = shiftCode.trim() ? shiftCode.trim().toUpperCase() : undefined;
       const normalizedDesc = description.trim() ? description.trim() : undefined;
@@ -239,6 +244,7 @@ export const ShiftConfigModal: React.FC<ShiftConfigModalProps> = ({
         isActive,
       };
 
+      // Bước 3: Gọi API cập nhật hoặc tạo mới ca, báo kết quả về component cha và đóng modal
       const savedShift = shiftToEdit
         ? await shiftConfigApi.updateShiftConfig(
             shiftToEdit.id,

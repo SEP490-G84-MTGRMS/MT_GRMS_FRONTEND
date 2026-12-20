@@ -34,6 +34,7 @@ export type {
  * Trích xuất message lỗi từ ProblemDetails hoặc Axios Error
  */
 export function extractErrorMessage(error: any, fallbackMessage: string): string {
+  // Bước 1: Ưu tiên đọc nội dung lỗi từ payload response.data (ProblemDetails / Validation errors)
   if (error?.response?.data) {
     const data = error.response.data;
     if (typeof data === 'string') return data;
@@ -55,6 +56,7 @@ export function extractErrorMessage(error: any, fallbackMessage: string): string
     if (data.detail) return data.detail;
     if (data.title) return data.title;
   }
+  // Bước 2: Dự phòng message từ đối tượng Error hoặc chuỗi mặc định
   if (error?.message) return error.message;
   return fallbackMessage;
 }
@@ -172,6 +174,7 @@ export function groupPayslipAllowanceItems(payslip: {
   bonusItems: PayslipAllowanceItemDto[];
   penaltyItems: PayslipAllowanceItemDto[];
 } {
+  // Bước 1: Lấy nguồn danh sách từ mảng đã parse sẵn hoặc giải mã từ chuỗi JSON
   const source =
     payslip.allowances && payslip.allowances.length > 0
       ? payslip.allowances
@@ -181,6 +184,7 @@ export function groupPayslipAllowanceItems(payslip: {
   const bonusItems: PayslipAllowanceItemDto[] = [];
   const penaltyItems: PayslipAllowanceItemDto[] = [];
 
+  // Bước 2: Duyệt chuẩn hóa từng khoản mục và phân loại vào 3 nhóm Phụ cấp / Thưởng / Phạt
   for (const item of source) {
     const normalizedType = normalizeAllowanceType(item.type);
     const normalizedItem: PayslipAllowanceItemDto = {
@@ -257,12 +261,14 @@ export function mapBackendDetailToDetailedRecord(dto: PayslipResponse): PayslipD
   };
 }
 
+/** Đối tượng API client cho nghiệp vụ Quản lý Bảng tính lương, Phiếu lương, Tạm ứng và Chi trả. */
 export const payslipApi = {
   /**
    * Lấy danh sách phiếu lương có phân trang và bộ lọc (kỳ tháng, chi nhánh, trạng thái, từ khóa)
    * GET /api/payslips
    */
   async getPayslipsPaged(filter: PayslipQueryFilter = {}): Promise<PagedResult<PayslipSummaryDto>> {
+    // Bước 1: Dựng query params phân trang và chuẩn hóa các tiêu chí lọc gửi lên Backend
     const params: Record<string, any> = {
       page: filter.page ?? 1,
       pageSize: filter.pageSize ?? 50,
@@ -289,6 +295,7 @@ export const payslipApi = {
       }
     }
 
+    // Bước 2: Gọi API lấy danh sách phiếu lương phân trang và kiểm tra kết quả trả về
     const res = await httpClient.get<ApiResponse<PagedResult<PayslipSummaryDto>>>('/payslips', {
       params,
     });
@@ -319,6 +326,7 @@ export const payslipApi = {
    * POST /api/payslips/generate-batch
    */
   async generateMonthlyPayroll(data: GeneratePayrollBatchRequest): Promise<PayslipResponse[]> {
+    // Bước 1: Dựng payload khởi tạo bảng lương theo kỳ tháng, chi nhánh và hình thức lương
     const payload: Record<string, any> = {
       periodMonth: data.periodMonth,
     };
@@ -333,6 +341,7 @@ export const payslipApi = {
       payload.note = data.note;
     }
 
+    // Bước 2: Gửi yêu cầu khởi tạo hàng loạt và trả về danh sách phiếu lương vừa tạo
     const res = await httpClient.post<ApiResponse<PayslipResponse[]>>(
       '/payslips/generate-batch',
       payload
@@ -364,6 +373,7 @@ export const payslipApi = {
    * POST /api/payslips/recalculate
    */
   async recalculatePayroll(data: GeneratePayrollBatchRequest): Promise<PayslipResponse[]> {
+    // Bước 1: Dựng payload tính lại bảng lương cho kỳ tháng và phạm vi chi nhánh
     const payload: Record<string, any> = {
       periodMonth: data.periodMonth,
     };
@@ -378,6 +388,7 @@ export const payslipApi = {
       payload.note = data.note;
     }
 
+    // Bước 2: Gọi API tính lại các phiếu chưa thanh toán và trả về danh sách đã cập nhật
     const res = await httpClient.post<ApiResponse<PayslipResponse[]>>(
       '/payslips/recalculate',
       payload

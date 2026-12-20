@@ -112,12 +112,14 @@ export const isScheduleDeletable = (s: {
  * Chuyển đổi DTO `ScheduleResponse` từ Backend sang ViewModel `ScheduleAssignment` phục vụ hiển thị lịch.
  */
 export const mapScheduleResponseToAssignment = (s: ScheduleResponse): ScheduleAssignment => {
+  // Bước 1: Xác định thứ trong tuần và chuỗi ngày hiển thị dd/MM từ ngày làm việc
   const d = new Date(s.workDate);
   const dayOfWeek = DAY_KEYS[d.getDay()] || 'T2';
   const dd = String(d.getDate()).padStart(2, '0');
   const mm = String(d.getMonth() + 1).padStart(2, '0');
   const dateStr = `${dd}/${mm}`;
 
+  // Bước 2: Chuẩn hóa khung giờ dự kiến (HH:mm) và phân loại trạng thái nghỉ phép
   const startFormatted = (s.plannedStartTime || '00:00').substring(0, 5);
   const endFormatted = (s.plannedEndTime || '00:00').substring(0, 5);
   const approvalUpper = (s.approvalType || '').toUpperCase();
@@ -126,6 +128,7 @@ export const mapScheduleResponseToAssignment = (s: ScheduleResponse): ScheduleAs
     approvalUpper === 'PAID_LEAVE' ||
     (s.checkInMethod || '').toUpperCase() === 'MANUAL_PAID_LEAVE';
 
+  // Bước 3: Ánh xạ đầy đủ các trường sang ViewModel ScheduleAssignment
   return {
     id: s.id,
     employeeId: s.employeeId,
@@ -167,8 +170,10 @@ export const mapScheduleResponseToAssignment = (s: ScheduleResponse): ScheduleAs
  * Tạo đối tượng query params cho API tra cứu lịch làm việc từ bộ lọc `ScheduleQueryFilter`.
  */
 function buildScheduleFilterParams(filter: ScheduleQueryFilter): Record<string, string | number> {
+  // Bước 1: Khởi tạo object chứa các query params hợp lệ
   const params: Record<string, string | number> = {};
 
+  // Bước 2: Chỉ đính kèm các điều kiện lọc có giá trị (bỏ qua chi nhánh 'all' hoặc rỗng)
   if (filter.branchId && filter.branchId !== '' && filter.branchId !== 'all') {
     params.branchId = filter.branchId;
   }
@@ -197,15 +202,20 @@ function buildScheduleFilterParams(filter: ScheduleQueryFilter): Record<string, 
   return params;
 }
 
+/**
+ * Đối tượng tập hợp các phương thức gọi API cho module Lịch làm việc & Chấm công (`/api/schedules`).
+ */
 export const scheduleApi = {
   /**
    * Tra cứu danh sách lịch làm việc đầy đủ (bao gồm thông tin chấm công, check-in, check-out, đi muộn)
    * GET /api/schedules
    */
   async getRawSchedules(filter: ScheduleQueryFilter = {}): Promise<ScheduleResponse[]> {
+    // Bước 1: Chuẩn hóa tham số lọc và gửi yêu cầu GET /schedules
     const res = await httpClient.get<ApiResponse<ScheduleResponse[]>>('/schedules', {
       params: buildScheduleFilterParams(filter),
     });
+    // Bước 2: Trả về danh sách lịch thô nếu API phản hồi thành công, ngược lại trả mảng rỗng
     if (res.data?.success && Array.isArray(res.data.data)) {
       return res.data.data;
     }
@@ -245,10 +255,12 @@ export const scheduleApi = {
   async createRecurringSchedule(
     payload: CreateRecurringScheduleRequest
   ): Promise<ScheduleAssignment[]> {
+    // Bước 1: Gửi payload tạo lịch lặp lại tới POST /schedules/recurring
     const res = await httpClient.post<ApiResponse<ScheduleResponse[]>>(
       '/schedules/recurring',
       payload
     );
+    // Bước 2: Ánh xạ danh sách ca vừa tạo sang ScheduleAssignment hoặc ném lỗi nghiệp vụ
     if (res.data?.success && Array.isArray(res.data.data)) {
       return res.data.data.map(mapScheduleResponseToAssignment);
     }
@@ -272,7 +284,9 @@ export const scheduleApi = {
    * PUT /api/schedules/{id}
    */
   async updateSchedule(id: string, payload: UpdateScheduleRequest): Promise<ScheduleAssignment> {
+    // Bước 1: Gửi dữ liệu cập nhật ca tới PUT /schedules/{id}
     const res = await httpClient.put<ApiResponse<ScheduleResponse>>(`/schedules/${id}`, payload);
+    // Bước 2: Chuyển đổi kết quả sang ScheduleAssignment nếu thành công
     if (res.data?.success && res.data.data) {
       return mapScheduleResponseToAssignment(res.data.data);
     }
@@ -284,7 +298,9 @@ export const scheduleApi = {
    * DELETE /api/schedules/{id}
    */
   async deleteSchedule(id: string): Promise<boolean> {
+    // Bước 1: Gửi yêu cầu xóa ca tới DELETE /schedules/{id}
     const res = await httpClient.delete<ApiResponse<object>>(`/schedules/${id}`);
+    // Bước 2: Kiểm tra mã trạng thái 204 hoặc cờ success từ backend
     if (res.status !== 204 && res.data && res.data.success === false) {
       throw new Error(res.data.message || 'Không thể xóa ca làm việc.');
     }
@@ -299,10 +315,12 @@ export const scheduleApi = {
     id: string,
     payload: ManualAttendanceRequest
   ): Promise<ScheduleResponse> {
+    // Bước 1: Gửi thông tin chấm công thủ công và các khoản thưởng/phạt kèm theo
     const res = await httpClient.post<ApiResponse<ScheduleResponse>>(
       `/schedules/${id}/attendance`,
       payload
     );
+    // Bước 2: Trả về bản ghi lịch đã cập nhật hoặc ném lỗi nếu thất bại
     if (res.data?.success && res.data.data) {
       return res.data.data;
     }
@@ -317,10 +335,12 @@ export const scheduleApi = {
     id: string,
     payload: ResetAttendanceRequest = {}
   ): Promise<ResetAttendanceResponse> {
+    // Bước 1: Gửi yêu cầu reset chấm công kèm lý do (nếu có)
     const res = await httpClient.post<ApiResponse<ResetAttendanceResponse>>(
       `/schedules/${id}/attendance/reset`,
       payload
     );
+    // Bước 2: Trả về kết quả reset (bao gồm cảnh báo bảng lương chưa thanh toán nếu có)
     if (res.data?.success && res.data.data) {
       return res.data.data;
     }
@@ -363,10 +383,12 @@ export const scheduleApi = {
   async syncRecurringSchedule(
     payload: SyncRecurringScheduleRequest
   ): Promise<SyncRecurringScheduleResponse> {
+    // Bước 1: Gửi cấu hình chuỗi lặp mới tới PUT /schedules/recurring-sync
     const res = await httpClient.put<ApiResponse<SyncRecurringScheduleResponse>>(
       '/schedules/recurring-sync',
       payload
     );
+    // Bước 2: Trả về kết quả đồng bộ chuỗi ca hoặc ném lỗi nếu thất bại
     if (res.data?.success && res.data.data) {
       return res.data.data;
     }

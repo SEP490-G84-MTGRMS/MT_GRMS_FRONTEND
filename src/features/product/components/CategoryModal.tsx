@@ -11,6 +11,10 @@ interface CategoryModalProps {
   onDelete?: (id: string) => Promise<void> | void;
 }
 
+/**
+ * Modal tạo mới, chỉnh sửa và xóa nhóm hàng (Category),
+ * hỗ trợ kiểm tra hợp lệ phía client (độ dài, định dạng mã, trùng tên/mã) và ánh xạ lỗi từ Backend.
+ */
 export const CategoryModal: React.FC<CategoryModalProps> = ({
   isOpen,
   categoryToEdit,
@@ -29,6 +33,7 @@ export const CategoryModal: React.FC<CategoryModalProps> = ({
   const [serverCodeError, setServerCodeError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // Bước 1: Đồng bộ dữ liệu form và reset toàn bộ trạng thái lỗi mỗi khi mở modal hoặc đổi nhóm hàng cần sửa
   useEffect(() => {
     if (categoryToEdit) {
       setName(categoryToEdit.name || '');
@@ -55,6 +60,7 @@ export const CategoryModal: React.FC<CategoryModalProps> = ({
 
   if (!isOpen) return null;
 
+  // Kiểm tra hợp lệ thời gian thực cho tên, mã và mô tả nhóm hàng
   const trimmedName = name.trim();
   const isDuplicateName =
     trimmedName !== '' &&
@@ -96,6 +102,9 @@ export const CategoryModal: React.FC<CategoryModalProps> = ({
       ? 'Mô tả nhóm hàng không được vượt quá 500 ký tự.'
       : '';
 
+  /**
+   * Trích xuất errorCode và thông báo lỗi ưu tiên từ response API Backend (fallback về message mặc định).
+   */
   const extractApiError = (err: any, fallback: string) => {
     const apiData = err?.response?.data;
     const errorCode: string | undefined = apiData?.errorCode;
@@ -107,11 +116,16 @@ export const CategoryModal: React.FC<CategoryModalProps> = ({
     return { errorCode, message };
   };
 
+  /**
+   * Kiểm tra toàn bộ dữ liệu form trước khi gọi onSave để tạo mới hoặc cập nhật nhóm hàng.
+   */
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    // Bước 1: Đánh dấu đã chạm tất cả trường và xóa lỗi cũ từ server
     setTouched({ name: true, code: true, description: true });
     setServerNameError('');
     setServerCodeError('');
+    // Bước 2: Validate tên nhóm hàng (bắt buộc, tối đa 100 ký tự, không trùng)
     if (!trimmedName) {
       setErrorMsg('Vui lòng nhập tên nhóm hàng.');
       return;
@@ -125,6 +139,7 @@ export const CategoryModal: React.FC<CategoryModalProps> = ({
       return;
     }
 
+    // Bước 3: Validate mã nhóm hàng nếu người dùng tự nhập (tối đa 30 ký tự, ký tự hợp lệ, không trùng)
     if (code !== '') {
       if (trimmedCode.length > 30 || /\s/.test(code) || !/^[A-Z0-9_-]+$/.test(trimmedCode)) {
         setErrorMsg('Mã nhóm hàng chỉ gồm chữ cái không dấu, số, gạch ngang/dưới và tối đa 30 ký tự.');
@@ -136,12 +151,14 @@ export const CategoryModal: React.FC<CategoryModalProps> = ({
       }
     }
 
+    // Bước 4: Validate độ dài mô tả nhóm hàng
     const trimmedDesc = description.trim();
     if (trimmedDesc.length > 500) {
       setErrorMsg('Mô tả nhóm hàng không được vượt quá 500 ký tự.');
       return;
     }
 
+    // Bước 5: Gửi dữ liệu lên callback onSave và phân loại lỗi trùng mã/tên nếu Backend từ chối
     try {
       setIsSubmitting(true);
       setErrorMsg('');
@@ -170,14 +187,19 @@ export const CategoryModal: React.FC<CategoryModalProps> = ({
     }
   };
 
+  /**
+   * Xử lý xác nhận xóa nhóm hàng đang chỉnh sửa (chặn nếu vẫn còn sản phẩm thuộc nhóm).
+   */
   const handleDelete = async () => {
     if (!categoryToEdit || !onDelete) return;
+    // Bước 1: Kiểm tra điều kiện nhóm hàng không còn sản phẩm liên kết
     if (categoryToEdit.productCount > 0) {
       setErrorMsg(`Không thể xóa nhóm hàng "${categoryToEdit.name}" vì đang chứa ${categoryToEdit.productCount} sản phẩm.`);
       setShowDeleteConfirm(false);
       return;
     }
 
+    // Bước 2: Gọi callback onDelete và đóng modal khi thành công
     try {
       setIsSubmitting(true);
       setErrorMsg('');

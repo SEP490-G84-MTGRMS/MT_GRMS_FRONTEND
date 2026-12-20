@@ -135,11 +135,13 @@ export const AttendanceConfigModal: React.FC<AttendanceConfigModalProps> = ({
   const fetchBranchPolicy = useCallback(async (branchId: string) => {
     if (!branchId) return;
     try {
+      // Bước 1: Gọi API lấy cấu hình chính sách chấm công của chi nhánh đang chọn
       setIsLoading(true);
       setErrorMessage(null);
       const dto = await attendancePolicyApi.getByBranch(branchId);
       const mappedConfig = mapPolicyResponseToConfig(dto);
 
+      // Bước 2: Cập nhật dữ liệu cấu hình/bậc quy đổi vào state form và reset cờ validation
       setCurrentConfig(mappedConfig);
       setRules(mappedConfig.conversionRules);
       setTouched({});
@@ -308,6 +310,7 @@ export const AttendanceConfigModal: React.FC<AttendanceConfigModalProps> = ({
    * rồi gọi `POST /api/attendance-policies/copy` để đồng bộ sang các chi nhánh đã chọn.
    */
   const handleConfirmCopy = async () => {
+    // Bước 1: Kiểm tra hợp lệ danh sách chi nhánh đích và toàn bộ cấu hình của chi nhánh nguồn
     const targetErr = validateCopyPolicyTargets(selectedBranchId, targetBranchIds);
     if (targetErr) {
       setCopyFeedback({ type: 'error', message: targetErr });
@@ -324,10 +327,10 @@ export const AttendanceConfigModal: React.FC<AttendanceConfigModalProps> = ({
       setIsCopying(true);
       setCopyFeedback(null);
 
-      // 1. Lưu cấu hình hiện tại của chi nhánh nguồn trước khi sao chép
+      // Bước 2: Lưu cấu hình hiện tại của chi nhánh nguồn trước khi thực hiện sao chép
       await attendancePolicyApi.upsertPolicy(selectedBranchId, buildUpsertPayload());
 
-      // 2. Gọi API sao chép sang các chi nhánh đích
+      // Bước 3: Gọi API sao chép chính sách sang các chi nhánh đích và tự đóng sub-modal sau khi báo thành công
       const res = await attendancePolicyApi.copyPolicy({
         sourceBranchId: selectedBranchId,
         targetBranchIds,
@@ -358,6 +361,7 @@ export const AttendanceConfigModal: React.FC<AttendanceConfigModalProps> = ({
    * (`PUT /api/attendance-policies/branch/{branchId}`), sau đó gọi `onSaveSuccess` và đóng modal.
    */
   const handleSubmit = async (e: React.FormEvent) => {
+    // Bước 1: Chặn reload trang và kiểm tra hợp lệ toàn bộ thông số chính sách chấm công
     e.preventDefault();
     setHasSubmitted(true);
     setErrorMessage(null);
@@ -369,11 +373,13 @@ export const AttendanceConfigModal: React.FC<AttendanceConfigModalProps> = ({
     }
 
     try {
+      // Bước 2: Gửi yêu cầu upsert chính sách chấm công chi nhánh lên Backend
       setIsSubmitting(true);
       setErrorMessage(null);
 
       await attendancePolicyApi.upsertPolicy(selectedBranchId, buildUpsertPayload());
 
+      // Bước 3: Đóng gói cấu hình cuối cùng, thông báo cho component cha và đóng modal
       const finalCurrentConfig: AttendanceConfig = {
         ...currentConfig,
         conversionRules: rules,

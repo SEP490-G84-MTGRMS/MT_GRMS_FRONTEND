@@ -9,6 +9,7 @@ import type {
 import { useAuthStore } from '../../../../stores/useAuthStore';
 import '../../css/components/WorkShiftModals.css';
 
+/** Props đầu vào cho modal mở ca làm việc của nhân viên (`EmployeeOpenWorkShiftModal`). */
 export interface EmployeeOpenWorkShiftModalProps {
   isOpen: boolean;
   branchId: string;
@@ -63,9 +64,11 @@ export const EmployeeOpenWorkShiftModal: FC<EmployeeOpenWorkShiftModalProps> = (
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  // Khởi tạo tên ca, thời điểm bắt đầu và tải danh sách két quầy trống của chi nhánh khi mở modal
   useEffect(() => {
     if (!isOpen) return;
 
+    // Bước 1: Sinh tên ca mặc định theo lịch HR hoặc khung giờ hiện tại và reset form
     const now = new Date();
     const hour = now.getHours();
     const fallbackSession = hour < 12 ? 'Ca Sáng' : hour < 18 ? 'Ca Chiều' : 'Ca Tối';
@@ -87,6 +90,7 @@ export const EmployeeOpenWorkShiftModal: FC<EmployeeOpenWorkShiftModalProps> = (
       return;
     }
 
+    // Bước 2: Tải danh sách két quầy chi nhánh, tự chọn két trống ưu tiên và điền gợi ý tiền đầu ca
     let cancelled = false;
     setIsLoadingTills(true);
     employeeWorkShiftApi
@@ -185,6 +189,7 @@ export const EmployeeOpenWorkShiftModal: FC<EmployeeOpenWorkShiftModalProps> = (
     e.preventDefault();
     setErrorMsg(null);
 
+    // Bước 1: Kiểm tra điều kiện chi nhánh, két quầy còn trống và phạm vi tiền mặt đầu ca
     if (!branchId.trim()) {
       setErrorMsg('Chưa xác định được chi nhánh làm việc.');
       return;
@@ -201,6 +206,7 @@ export const EmployeeOpenWorkShiftModal: FC<EmployeeOpenWorkShiftModalProps> = (
       setErrorMsg('Tiền mặt đầu ca phải là số nguyên từ 0 đến 999.999.999.999đ.');
       return;
     }
+    // Bước 2: Bắt buộc nhập ghi chú giải trình khi tiền đầu ca chênh lệch từ ngưỡng cho phép trở lên
     if (requiresOpeningDiscrepancyNote && !notes.trim()) {
       const diffText =
         openingDiscrepancy > 0
@@ -216,6 +222,7 @@ export const EmployeeOpenWorkShiftModal: FC<EmployeeOpenWorkShiftModalProps> = (
       return;
     }
 
+    // Bước 3: Gửi yêu cầu mở ca lên Backend và trả phiếu tổng hợp ca về component cha
     setIsLoading(true);
     try {
       const openedSummary = await employeeWorkShiftApi.openWorkShift({

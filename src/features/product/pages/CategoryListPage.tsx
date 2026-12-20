@@ -15,8 +15,13 @@ import { TablePagination, NotificationModal } from '../../../components/common';
 import { AdminToast, type ToastState } from '../../admin/components';
 import '../product.css';
 
+/**
+ * Chuẩn hóa chuỗi tiếng Việt bằng cách bỏ dấu, chuyển chữ thường và cắt khoảng trắng hai đầu
+ * để phục vụ tìm kiếm không phân biệt dấu.
+ */
 const removeVietnameseTones = (str?: string | null): string => {
   if (!str) return '';
+  // Bước 1: Tách tổ hợp ký tự Unicode (NFD) và loại bỏ toàn bộ dấu thanh/dấu mũ
   return str
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
@@ -26,6 +31,11 @@ const removeVietnameseTones = (str?: string | null): string => {
     .trim();
 };
 
+/**
+ * Trang quản lý danh sách nhóm hàng (Category):
+ * hỗ trợ tìm kiếm không dấu, lọc theo trạng thái có sản phẩm, phân trang phía client,
+ * thêm/sửa/xóa đơn lẻ và xóa hàng loạt nhóm hàng trống.
+ */
 export const CategoryListPage: React.FC = () => {
   const [categories, setCategories] = useState<Category[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(false);
@@ -53,16 +63,23 @@ export const CategoryListPage: React.FC = () => {
     itemCode?: string;
   } | null>(null);
 
+  /**
+   * Hiển thị thông báo toast ngắn góc màn hình và tự động ẩn sau 3 giây.
+   */
   const showToast = (message: string, type: ToastState['type'] = 'success') => {
     setToast({ id: Date.now().toString(), message, type });
     setTimeout(() => setToast(null), 3000);
   };
 
-  // Load danh sách nhóm hàng từ Backend
+  /**
+   * Tải toàn bộ danh sách nhóm hàng từ Backend và ánh xạ về kiểu Category nội bộ.
+   */
   const fetchCategories = useCallback(async () => {
     setIsLoading(true);
     try {
+      // Bước 1: Gọi API lấy danh sách nhóm hàng phẳng từ Backend
       const catList = await categoryApi.getCategories();
+      // Bước 2: Chuẩn hóa trường code/description/productCount cho dữ liệu hiển thị bảng
       const mappedCategories: Category[] = catList.map((c) => ({
         id: c.id,
         code: c.code || c.categoryCode || '',
@@ -88,12 +105,17 @@ export const CategoryListPage: React.FC = () => {
     setPageIndex(1);
   }, [searchTerm, productStatusFilter]);
 
-  // Lọc danh sách nhóm hàng theo từ khóa (tên, mã, mô tả) và trạng thái sản phẩm
+  /**
+   * Lọc danh sách nhóm hàng theo từ khóa (hỗ trợ cả có dấu và không dấu trên tên, mã, mô tả)
+   * kết hợp bộ lọc trạng thái số lượng sản phẩm.
+   */
   const filteredCategories = useMemo(() => {
+    // Bước 1: Chuẩn hóa từ khóa tìm kiếm dạng bỏ dấu và dạng gốc viết thường
     const kw = removeVietnameseTones(searchTerm);
     const rawKw = searchTerm.trim().toLowerCase();
 
     return categories.filter((cat) => {
+      // Bước 2: Lọc theo trạng thái có sản phẩm / nhóm trống
       if (productStatusFilter === 'has_products' && (cat.productCount ?? 0) <= 0) {
         return false;
       }
@@ -103,6 +125,7 @@ export const CategoryListPage: React.FC = () => {
 
       if (!rawKw) return true;
 
+      // Bước 3: Đối chiếu từ khóa trên tên, mã và mô tả nhóm hàng
       const nameNorm = removeVietnameseTones(cat.name);
       const codeNorm = (cat.code || '').toLowerCase();
       const descNorm = removeVietnameseTones(cat.description);
@@ -117,19 +140,24 @@ export const CategoryListPage: React.FC = () => {
     });
   }, [categories, searchTerm, productStatusFilter]);
 
-  // Phân trang phía Client dựa trên dữ liệu đã lọc
+  /**
+   * Cắt lát danh sách đã lọc theo trang hiện tại (phân trang phía Client).
+   */
   const pagedCategories = useMemo(() => {
     const startIndex = (pageIndex - 1) * pageSize;
     return filteredCategories.slice(startIndex, startIndex + pageSize);
   }, [filteredCategories, pageIndex, pageSize]);
 
-  // Lưu tạo mới hoặc cập nhật nhóm hàng
+  /**
+   * Lưu tạo mới hoặc cập nhật thông tin nhóm hàng, sau đó hiển thị modal kết quả và tải lại danh sách.
+   */
   const handleSaveCategory = async (
     name: string,
     id?: string,
     code?: string,
     description?: string
   ) => {
+    // Bước 1: Phân nhánh gọi API cập nhật (nếu có id) hoặc tạo mới (nếu chưa có id)
     if (id) {
       const updated = await categoryApi.updateCategory(id, { name, code, description });
       setNotificationModal({
@@ -149,11 +177,15 @@ export const CategoryListPage: React.FC = () => {
         itemCode: created.code || created.categoryCode || code,
       });
     }
+    // Bước 2: Đồng bộ lại danh sách nhóm hàng mới nhất từ Backend
     await fetchCategories();
   };
 
-  // Xóa đơn lẻ nhóm hàng từ Modal hoặc nút trên bảng
+  /**
+   * Xóa đơn lẻ một nhóm hàng từ Modal hoặc nút thao tác trên bảng (chặn xóa nếu còn sản phẩm liên kết).
+   */
   const handleDeleteCategory = async (id: string) => {
+    // Bước 1: Kiểm tra ràng buộc không cho xóa nhóm hàng đang chứa sản phẩm
     const target = categories.find((c) => c.id === id);
     if (target && target.productCount > 0) {
       setNotificationModal({
@@ -166,6 +198,7 @@ export const CategoryListPage: React.FC = () => {
       return;
     }
 
+    // Bước 2: Gọi API xóa mềm, gỡ khỏi danh sách đang chọn và tải lại dữ liệu
     await categoryApi.deleteCategory(id);
     setSelectedCategoryIds((prev) => prev.filter((item) => item !== id));
     setNotificationModal({
@@ -178,10 +211,13 @@ export const CategoryListPage: React.FC = () => {
     await fetchCategories();
   };
 
-  // Xóa hàng loạt các nhóm hàng đã chọn (chỉ xóa các nhóm không có sản phẩm)
+  /**
+   * Xóa hàng loạt các nhóm hàng đang được tick chọn (chỉ thực hiện khi tất cả đều không có sản phẩm).
+   */
   const handleBulkDeleteCategories = async () => {
     if (selectedCategoryIds.length === 0) return;
 
+    // Bước 1: Kiểm tra xem trong các nhóm đã chọn có nhóm nào còn sản phẩm không
     const selectedItems = categories.filter((c) => selectedCategoryIds.includes(c.id));
     const nonEmptyItems = selectedItems.filter((c) => (c.productCount ?? 0) > 0);
 
@@ -195,6 +231,7 @@ export const CategoryListPage: React.FC = () => {
       return;
     }
 
+    // Bước 2: Lần lượt gọi API xóa từng nhóm hàng hợp lệ và làm mới danh sách
     try {
       setIsLoading(true);
       for (const id of selectedCategoryIds) {

@@ -143,6 +143,7 @@ const evaluateAttendanceThresholds = (
   checkOutTime?: string | null,
   policy?: AttendancePolicyDto
 ): { effectiveLateMinutes: number; effectiveEarlyLeaveMinutes: number } => {
+  // Bước 1: Nếu chi nhánh không có chính sách ngưỡng riêng thì dùng trực tiếp giá trị từ backend
   if (!policy) {
     return {
       effectiveLateMinutes: s.lateMinutes || 0,
@@ -150,11 +151,13 @@ const evaluateAttendanceThresholds = (
     };
   }
 
+  // Bước 2: Quy đổi giờ dự kiến và giờ chấm công thực tế sang số phút tính từ 00:00
   const plannedStartMins = parseMinutesFromHHmm(formatAttendanceTime(s.plannedStartTime));
   const plannedEndMins = parseMinutesFromHHmm(formatAttendanceTime(s.plannedEndTime));
   const checkInMins = parseMinutesFromHHmm(checkInTime);
   const checkOutMins = parseMinutesFromHHmm(checkOutTime);
 
+  // Bước 3: Áp dụng ngưỡng đi muộn và về sớm (có xử lý trường hợp ca vắt qua nửa đêm)
   let effectiveLateMinutes = 0;
   if (policy.enableLateThreshold) {
     if (checkInMins !== null && plannedStartMins !== null) {
@@ -185,6 +188,7 @@ const mapScheduleToAttendanceRecord = (
   s: ScheduleResponse,
   policyMap?: Map<string, AttendancePolicyDto>
 ): AttendanceRecord => {
+  // Bước 1: Tách thứ trong tuần, ngày hiển thị dd/MM và giờ check-in/check-out dạng HH:mm
   const d = new Date(s.workDate);
   const dayOfWeek = DAY_KEYS[d.getDay()] || 'T2';
   const dd = String(d.getDate()).padStart(2, '0');
@@ -194,6 +198,7 @@ const mapScheduleToAttendanceRecord = (
   const checkInTime = formatAttendanceTime(s.checkInTime);
   const checkOutTime = formatAttendanceTime(s.checkOutTime);
 
+  // Bước 2: Tra cứu chính sách chấm công của chi nhánh để tính phút đi muộn/về sớm thực tế
   const branchPolicy = s.branchId ? policyMap?.get(s.branchId) : undefined;
   const { effectiveLateMinutes, effectiveEarlyLeaveMinutes } = evaluateAttendanceThresholds(
     s,
@@ -202,6 +207,7 @@ const mapScheduleToAttendanceRecord = (
     branchPolicy
   );
 
+  // Bước 3: Phân loại trạng thái tổng quát (absent, missing, late, early, ontime, not_checked)
   const isPaidLeave =
     s.approvalType === 'PAID_LEAVE' || s.checkInMethod === 'MANUAL_PAID_LEAVE';
   const isUnpaidLeave =
@@ -236,6 +242,7 @@ const mapScheduleToAttendanceRecord = (
     }
   }
 
+  // Bước 4: Đóng gói đối tượng AttendanceRecord phục vụ hiển thị trên lưới chấm công
   const workDateIso = s.workDate ? s.workDate.substring(0, 10) : '';
 
   return {
@@ -319,6 +326,7 @@ function mergeShiftRows(
     });
   };
 
+  // Bước 1: Đưa các ca mẫu đang hoạt động thuộc chi nhánh vào danh sách dòng ca
   shiftConfigs.forEach((sc) => {
     if (branchParam) {
       const belongsToBranch =
@@ -336,6 +344,7 @@ function mergeShiftRows(
     });
   });
 
+  // Bước 2: Bổ sung các ca phát sinh từ lịch phân ca thực tế (nếu ca mẫu đã bị ẩn/xóa)
   rawSchedules.forEach((s) => {
     const key = s.shiftConfigId || s.shiftCode || s.shiftName;
     if (!key) return;
@@ -554,6 +563,7 @@ export const AttendancePage: React.FC = () => {
     setErrorMessage(null);
 
     try {
+      // Bước 1: Xác định tham số chi nhánh và gọi song song API cấu hình ca + lịch chấm công tuần
       const branchParam =
         !isEmployeeRole && activeBranch && activeBranch.id && activeBranch.id !== 'ALL'
           ? activeBranch.id
@@ -585,6 +595,7 @@ export const AttendancePage: React.FC = () => {
         schedulesPromise,
       ]);
 
+      // Bước 2: Với vai trò Nhân viên, đồng bộ thêm lịch hôm nay để bật nút gửi yêu cầu vào/ra ca nhanh
       if (isEmployeeRole) {
         const now = new Date();
         const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
@@ -602,12 +613,14 @@ export const AttendancePage: React.FC = () => {
         setTodayMySchedules([]);
       }
 
+      // Bước 3: Lọc theo chi nhánh đang chọn và gộp các dòng ca duy nhất trên bảng
       const rawSchedules = branchParam
         ? rawSchedulesData.filter((s) => s.branchId === branchParam)
         : rawSchedulesData;
 
       setShifts(mergeShiftRows(shiftRes.items || [], rawSchedules, branchParam));
 
+      // Bước 4: Tải chính sách ngưỡng chấm công theo từng chi nhánh và ánh xạ sang AttendanceRecord
       const branchIdsToFetch = Array.from(
         new Set([
           ...(branchParam ? [branchParam] : []),
@@ -767,11 +780,13 @@ export const AttendancePage: React.FC = () => {
     shiftIndex: number,
     isRightAligned: boolean
   ) => {
+    // Bước 1: Chặn lan truyền sự kiện và đóng menu nếu đang mở chính thẻ này
     e.stopPropagation();
     if (isMenuOpen) {
       closeContextMenu();
       return;
     }
+    // Bước 2: Tính toán hướng mở (lên/xuống, trái/phải) dựa theo vị trí thẻ so với khung nhìn
     const rect = e.currentTarget.getBoundingClientRect();
     const estimatedMenuHeight = isOwnerView ? 130 : 230;
     const isLastRow = shifts.length > 1 && shiftIndex === shifts.length - 1;

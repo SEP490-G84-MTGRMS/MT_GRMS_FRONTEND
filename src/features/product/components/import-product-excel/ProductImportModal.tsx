@@ -42,13 +42,19 @@ const ACTION_META = {
   MERGE_BATCH: { label: 'Gộp lô', cls: 'pim-badge--batch' },
 } as const;
 
+/**
+ * Xác định nhãn badge hiển thị cho từng dòng kết quả nhập Excel
+ * dựa trên loại hành động (CREATE/UPDATE/ERROR) và nội dung chi tiết từ Backend.
+ */
 function resolveImportRowBadge(action: 'CREATE' | 'UPDATE' | 'ERROR', message: string) {
+  // Bước 1: Ưu tiên trả về badge lỗi hoặc tạo mới
   if (action === 'ERROR') {
     return ACTION_META.ERROR;
   }
   if (action === 'CREATE') {
     return ACTION_META.CREATE;
   }
+  // Bước 2: Với dòng UPDATE, phân loại chi tiết hơn thành ĐVT quy đổi, bổ sung lô hoặc gộp lô
   if (message.startsWith('ĐVT quy đổi:')) {
     return ACTION_META.UNIT;
   }
@@ -61,6 +67,9 @@ function resolveImportRowBadge(action: 'CREATE' | 'UPDATE' | 'ERROR', message: s
   return ACTION_META.UPDATE;
 }
 
+/**
+ * Định dạng nhãn chi nhánh đang chọn trên Top bar để hiển thị trong header modal.
+ */
 function formatActiveBranchLabel(branch: ActiveBranchInfo): string {
   if (branch.id === 'ALL') {
     return '';
@@ -71,6 +80,10 @@ function formatActiveBranchLabel(branch: ActiveBranchInfo): string {
   return branch.name;
 }
 
+/**
+ * Kiểm tra điều kiện hợp lệ của file Excel trước khi gửi lên Backend xem trước:
+ * đã chọn chi nhánh cụ thể, đúng định dạng `.xlsx` và dung lượng không vượt quá 10MB.
+ */
 function validateSelectedExcelFile(file: File, branchId: string): string | null {
   if (!branchId) {
     return 'Vui lòng chọn chi nhánh trên thanh Top bar trước khi nhập Excel.';
@@ -84,6 +97,10 @@ function validateSelectedExcelFile(file: File, branchId: string): string | null 
   return null;
 }
 
+/**
+ * Modal nhập hàng hóa và tồn kho đầu kỳ từ file Excel (.xlsx):
+ * cho phép tải file mẫu, cấu hình tùy chọn xử lý trùng, xem trước kết quả từng dòng và xác nhận ghi dữ liệu.
+ */
 export const ProductImportModal: FC<ProductImportModalProps> = ({
   isOpen,
   onClose,
@@ -99,6 +116,7 @@ export const ProductImportModal: FC<ProductImportModalProps> = ({
 
   const activeBranchLabel = formatActiveBranchLabel(topbarBranch);
 
+  // Reset file đã chọn và kết quả xem trước khi người dùng đổi chi nhánh trên Top bar
   useEffect(() => {
     setSelectedFile(null);
     setImportResult(null);
@@ -112,6 +130,9 @@ export const ProductImportModal: FC<ProductImportModalProps> = ({
     return null;
   }
 
+  /**
+   * Đóng modal và đưa toàn bộ trạng thái file, kết quả xem trước và tùy chọn về mặc định.
+   */
   const handleClose = () => {
     if (isBusy) return;
     setSelectedFile(null);
@@ -121,6 +142,9 @@ export const ProductImportModal: FC<ProductImportModalProps> = ({
     onClose();
   };
 
+  /**
+   * Tải file Excel mẫu nhập hàng hóa đầu kỳ từ Backend.
+   */
   const handleDownloadTemplate = async () => {
     if (isBusy) return;
     setIsBusy(true);
@@ -134,17 +158,23 @@ export const ProductImportModal: FC<ProductImportModalProps> = ({
     }
   };
 
+  /**
+   * Xử lý khi người dùng chọn file Excel: kiểm tra hợp lệ và gửi lên Backend chạy chế độ xem trước (dry-run).
+   */
   const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    // Bước 1: Lấy file được chọn và reset input để có thể chọn lại cùng một file nếu cần
     const pickedFile = event.target.files?.[0];
     event.target.value = '';
     if (!pickedFile) return;
 
+    // Bước 2: Kiểm tra hợp lệ chi nhánh, phần mở rộng và kích thước file
     const validationError = validateSelectedExcelFile(pickedFile, scopedBranchId);
     if (validationError) {
       setErrorMessage(validationError);
       return;
     }
 
+    // Bước 3: Gọi API nhập ở chế độ xem trước (isPreview = true) để nhận bảng kết quả phân tích từng dòng
     setSelectedFile(pickedFile);
     setIsBusy(true);
     setErrorMessage('');
@@ -159,12 +189,17 @@ export const ProductImportModal: FC<ProductImportModalProps> = ({
     }
   };
 
+  /**
+   * Xác nhận ghi dữ liệu thật từ file Excel đã xem trước vào hệ thống.
+   */
   const handleConfirmImport = async () => {
     if (!selectedFile || !scopedBranchId || isBusy) return;
     setIsBusy(true);
     setErrorMessage('');
     try {
+      // Bước 1: Gọi API nhập ở chế độ ghi thật (isPreview = false)
       const committed = await productApi.importInitialInventory(selectedFile, scopedBranchId, false, options);
+      // Bước 2: Cập nhật bảng kết quả sau khi ghi và báo cho component cha làm mới danh sách
       setImportResult(committed);
       onImported(committed);
     } catch (err: any) {
@@ -174,6 +209,9 @@ export const ProductImportModal: FC<ProductImportModalProps> = ({
     }
   };
 
+  /**
+   * Quay lại màn hình cấu hình tùy chọn nhập từ màn hình xem trước.
+   */
   const handleBackToOptions = () => {
     setImportResult(null);
     setSelectedFile(null);
@@ -184,6 +222,9 @@ export const ProductImportModal: FC<ProductImportModalProps> = ({
     importResult && importResult.isPreview && importResult.applicableCount > 0 && !isBusy
   );
 
+  /**
+   * Render form cấu hình các tùy chọn xử lý trùng mã, trùng mã vạch, cập nhật mô tả và giá bán.
+   */
   const renderOptionsForm = () => (
     <div className="pim-options-list">
       <div className="pim-option-group">
@@ -297,6 +338,9 @@ export const ProductImportModal: FC<ProductImportModalProps> = ({
     </div>
   );
 
+  /**
+   * Render bảng tóm tắt và chi tiết từng dòng dữ liệu sau khi xem trước hoặc sau khi nhập thành công.
+   */
   const renderPreviewTable = (result: InitialImportResult) => (
     <div className="pim-preview-container">
       <div className="pim-summary-bar">
@@ -393,6 +437,9 @@ export const ProductImportModal: FC<ProductImportModalProps> = ({
     </div>
   );
 
+  /**
+   * Render nhóm nút hành động chính ở footer tùy theo bước hiện tại (chọn file hoặc xác nhận nhập).
+   */
   const renderFooterActions = () => {
     if (!importResult) {
       return (

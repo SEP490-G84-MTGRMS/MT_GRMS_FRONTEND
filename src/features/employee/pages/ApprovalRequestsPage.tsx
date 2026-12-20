@@ -35,11 +35,13 @@ import '../css/pages/ApprovalRequestsPage.css';
 
 /** Chuyển ngày làm việc của phiếu sang chuỗi `YYYY-MM-DD` khớp với ngày hiển thị trên bảng. */
 function toLocalDateIso(dateValue?: string | null): string {
+  // Bước 1: Kiểm tra giá trị rỗng và phân tích sang đối tượng Date cục bộ
   if (!dateValue) return '';
   const parsed = new Date(dateValue);
   if (Number.isNaN(parsed.getTime())) {
     return dateValue.slice(0, 10);
   }
+  // Bước 2: Ghép năm-tháng-ngày theo định dạng YYYY-MM-DD
   const year = parsed.getFullYear();
   const month = String(parsed.getMonth() + 1).padStart(2, '0');
   const day = String(parsed.getDate()).padStart(2, '0');
@@ -487,9 +489,11 @@ export const ApprovalRequestsPage: React.FC = () => {
       setIsLoading(true);
       setErrorMessage(null);
 
+      // Bước 1: Chuyển đổi bộ lọc loại đơn và trạng thái sang tham số API hợp lệ
       const typeParam = selectedType !== 'ALL' ? (selectedType as ScheduleRequestType) : undefined;
       const statusParam =
         selectedStatus !== 'ALL' ? (selectedStatus as ScheduleApprovalStatus) : undefined;
+      // Bước 2: Gọi API lấy danh sách phiếu yêu cầu và chuẩn hóa cấu trúc mảng trả về
       const res = await scheduleApprovalApi.getAllRequests(
         effectiveBranchId,
         typeParam,
@@ -517,6 +521,7 @@ export const ApprovalRequestsPage: React.FC = () => {
 
   const filteredRequests = useMemo(() => {
     return requests.filter((req) => {
+      // Bước 1: Lọc theo ngày làm việc cục bộ nếu người dùng đã chọn ngày
       if (selectedDate) {
         const reqDateIso = toLocalDateIso(req.workDate);
         if (reqDateIso !== selectedDate) {
@@ -524,6 +529,7 @@ export const ApprovalRequestsPage: React.FC = () => {
         }
       }
 
+      // Bước 2: Lọc theo từ khóa tìm kiếm tiếng Việt (tên, mã NV, lý do, tên ca, ngày làm)
       if (appliedSearch.trim()) {
         const formattedWorkDate = req.workDate
           ? new Date(req.workDate).toLocaleDateString('vi-VN')
@@ -538,6 +544,7 @@ export const ApprovalRequestsPage: React.FC = () => {
         }
       }
 
+      // Bước 3: Lọc bổ sung theo chi nhánh đang chọn trên thanh điều hướng
       if (activeBranch && activeBranch.id !== 'ALL') {
         if (req.branchId && req.branchId !== activeBranch.id) return false;
       }

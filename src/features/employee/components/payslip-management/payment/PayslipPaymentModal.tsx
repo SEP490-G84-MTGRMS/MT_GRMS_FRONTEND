@@ -100,8 +100,10 @@ export const PayslipPaymentModal: React.FC<PayslipPaymentModalProps> = ({
   const targetBranchId = payslip?.branchId;
   const currentPayable = payslip?.netSalary || 0;
 
+  // Effect khởi tạo lại form chi trả, nạp danh sách tài khoản sổ quỹ và thông tin ngân hàng nhân viên mỗi khi mở modal
   useEffect(() => {
     if (!isOpen) return;
+    // Bước 1: Reset state form về giá trị mặc định theo chế độ thanh toán hay tạm ứng
     setMethod(mode === 'advance' ? 'CASH' : 'VIETQR');
     setPaymentTime(getLocalDateTimeInputValue());
     setAmountInput(currentPayable > 0 ? Math.round(currentPayable).toLocaleString('en-US') : '');
@@ -111,6 +113,7 @@ export const PayslipPaymentModal: React.FC<PayslipPaymentModalProps> = ({
     setManualBankCode('');
     setShowPayConfirmModal(false);
 
+    // Bước 2: Tải danh sách tài khoản nguồn quỹ đang hoạt động của chi nhánh
     let cancelled = false;
     setIsLoadingAccounts(true);
     cashbookService
@@ -131,6 +134,7 @@ export const PayslipPaymentModal: React.FC<PayslipPaymentModalProps> = ({
         }
       });
 
+    // Bước 3: Tải song song hồ sơ nhân viên và chi tiết phiếu lương để bổ sung đầy đủ thông tin tài khoản VietQR
     if (payslip?.id) {
       setBankInfo({
         bankName: payslip.bankName,
@@ -230,6 +234,7 @@ export const PayslipPaymentModal: React.FC<PayslipPaymentModalProps> = ({
    */
   const executePayment = async () => {
     if (!payslip) return;
+    // Bước 1: Bật trạng thái gửi và rẽ nhánh gọi API tạm ứng hoặc thanh toán phiếu lương
     setIsSubmitting(true);
     setSubmitError(null);
 
@@ -256,6 +261,7 @@ export const PayslipPaymentModal: React.FC<PayslipPaymentModalProps> = ({
         }
       }
 
+      // Bước 2: Đóng modal xác nhận và thông báo kết quả thành công về trang cha
       setShowPayConfirmModal(false);
       if (onPaymentSuccess) {
         onPaymentSuccess(mode);
@@ -263,6 +269,7 @@ export const PayslipPaymentModal: React.FC<PayslipPaymentModalProps> = ({
         onClose();
       }
     } catch (err: any) {
+      // Bước 3: Đóng modal xác nhận và hiển thị thông báo lỗi từ Backend
       setShowPayConfirmModal(false);
       const msg = extractErrorMessage(
         err,
@@ -281,6 +288,7 @@ export const PayslipPaymentModal: React.FC<PayslipPaymentModalProps> = ({
    * nếu là tạm ứng thì gọi API ngay, ngược lại bật `ConfirmModal` cảnh báo khóa kỳ lương trước khi thanh toán.
    */
   const handleSubmit = async () => {
+    // Bước 1: Kiểm tra hợp lệ số tiền, thời gian lập phiếu và ghi chú
     const validationErr = validatePayslipPayment({
       isAdvanceMode,
       parsedAmount,
@@ -293,6 +301,7 @@ export const PayslipPaymentModal: React.FC<PayslipPaymentModalProps> = ({
       return;
     }
 
+    // Bước 2: Thực thi ngay nếu là tạm ứng, hoặc mở ConfirmModal cảnh báo khóa kỳ lương nếu là thanh toán
     if (isAdvanceMode) {
       await executePayment();
       return;

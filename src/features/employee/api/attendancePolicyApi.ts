@@ -24,12 +24,16 @@ export type {
   CopyAttendancePolicyResultDto,
 };
 
+/**
+ * Client gọi các API quản lý chính sách chấm công theo chi nhánh (tải cấu hình, lưu upsert và sao chép đa chi nhánh).
+ */
 export const attendancePolicyApi = {
   /**
    * Lấy cấu hình chính sách chấm công theo BranchId
    * GET /api/attendance-policies/branch/{branchId}
    */
   async getByBranch(branchId: string): Promise<AttendancePolicyResponse> {
+    // Bước 1: Gọi API lấy cấu hình chính sách chấm công theo mã chi nhánh
     const res = await httpClient.get<ApiResponse<AttendancePolicyResponse>>(
       `/attendance-policies/branch/${branchId}`
     );
@@ -47,6 +51,7 @@ export const attendancePolicyApi = {
     branchId: string,
     payload: UpsertAttendancePolicyRequest
   ): Promise<AttendancePolicyResponse> {
+    // Bước 1: Gửi yêu cầu PUT tạo mới hoặc cập nhật cấu hình chính sách chấm công của chi nhánh
     const res = await httpClient.put<ApiResponse<AttendancePolicyResponse>>(
       `/attendance-policies/branch/${branchId}`,
       payload
@@ -64,6 +69,7 @@ export const attendancePolicyApi = {
   async copyPolicy(
     payload: CopyAttendancePolicyRequest
   ): Promise<CopyAttendancePolicyResultDto> {
+    // Bước 1: Gửi yêu cầu POST sao chép chính sách từ chi nhánh nguồn sang các chi nhánh đích
     const res = await httpClient.post<ApiResponse<CopyAttendancePolicyResultDto>>(
       '/attendance-policies/copy',
       payload

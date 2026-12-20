@@ -247,8 +247,10 @@ export const ApprovalRequestsModal: React.FC<ApprovalRequestsModalProps> = ({
   /** Tải danh sách các phiếu yêu cầu đang ở trạng thái Pending theo chi nhánh */
   const fetchRequests = useCallback(async () => {
     try {
+      // Bước 1: Bật trạng thái tải và xóa thông báo lỗi cũ
       setIsLoading(true);
       setErrorMessage(null);
+      // Bước 2: Gọi API lấy các đơn đang chờ duyệt (Pending) theo chi nhánh
       const res = await scheduleApprovalApi.getPendingRequests(branchId);
       setRequests(res.items || []);
     } catch (err) {
@@ -302,6 +304,7 @@ export const ApprovalRequestsModal: React.FC<ApprovalRequestsModalProps> = ({
     if (!selectedRequest) return;
     setReviewError(null);
 
+    // Bước 1: Kiểm tra tính hợp lệ của ghi chú phản hồi và số phút OT được duyệt (nếu là đơn OT)
     const validationErr = validateReviewInput({
       isApprove: isApproveAction,
       requestType: selectedRequest.requestType,
@@ -315,6 +318,7 @@ export const ApprovalRequestsModal: React.FC<ApprovalRequestsModalProps> = ({
 
     try {
       setIsSubmitting(true);
+      // Bước 2: Đóng gói payload phê duyệt/từ chối và gửi tới API reviewRequest
       const payload: ReviewScheduleApprovalRequestDto = {
         isApproved: isApproveAction,
         reviewNote: reviewNote.trim(),
@@ -325,6 +329,7 @@ export const ApprovalRequestsModal: React.FC<ApprovalRequestsModalProps> = ({
       }
 
       await scheduleApprovalApi.reviewRequest(selectedRequest.id, payload);
+      // Bước 3: Đóng sub-modal xác nhận, đồng bộ lại danh sách hoặc đóng modal nếu đang xem 1 đơn lẻ
       setIsConfirmModalOpen(false);
       setSelectedRequest(null);
       setReviewError(null);
@@ -568,8 +573,10 @@ export const ScheduleRequestsHistoryModal: React.FC<ScheduleRequestsHistoryModal
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
     try {
+      // Bước 1: Gọi API hủy/xóa phiếu đang ở trạng thái Pending
       setDeleting(true);
       await scheduleApprovalApi.deleteRequest(deleteTarget.id);
+      // Bước 2: Đóng hộp thoại xác nhận, tải lại lịch sử ca và thông báo kết quả
       setDeleteTarget(null);
       fetchRequests();
       onChanged?.();

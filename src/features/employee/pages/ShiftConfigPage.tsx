@@ -36,6 +36,7 @@ import '../css/pages/ShiftConfigPage.css';
  */
 export type ShiftStatusFilter = 'all' | 'active' | 'inactive';
 
+/** Trạng thái hiển thị modal thông báo kết quả thao tác trên trang Cấu hình ca làm việc. */
 export interface ShiftNotificationState {
   isOpen: boolean;
   type?: 'success' | 'error' | 'warning' | 'info';
@@ -95,6 +96,7 @@ export const ShiftConfigPage: React.FC = () => {
       setIsLoading(true);
       setErrorMessage(null);
 
+      // Bước 1: Chuẩn hóa tham số trạng thái/chi nhánh và gọi song song API phân trang cùng danh sách đầy đủ của chi nhánh
       const statusParam =
         filterStatus === 'active' ? true : filterStatus === 'inactive' ? false : undefined;
       const branchIdParam = activeBranch && activeBranch.id !== 'ALL' ? activeBranch.id : undefined;
@@ -110,8 +112,10 @@ export const ShiftConfigPage: React.FC = () => {
         shiftConfigApi.getShiftConfigsByBranch(branchIdParam),
       ]);
 
+      // Bước 2: Lưu danh sách đầy đủ ca của chi nhánh để phục vụ kiểm tra trùng ca trong ShiftConfigModal
       setAllBranchShifts(fullBranchList);
 
+      // Bước 3: Nếu có từ khóa, lọc không dấu tiếng Việt và cắt trang phía Client; ngược lại dùng trực tiếp dữ liệu Server
       const rawItems = pagedResult.items || [];
       if (trimmedKeyword) {
         const matchedItems = rawItems.filter((s) =>
@@ -208,8 +212,10 @@ export const ShiftConfigPage: React.FC = () => {
   /** Bật/tắt trạng thái hoạt động (`isActive`) của ca mẫu qua `PATCH /api/shift-configs/{id}/status` */
   const handleToggleStatus = async (shift: ShiftConfigDto) => {
     try {
+      // Bước 1: Xác định trạng thái đích và gọi API cập nhật trạng thái hoạt động của ca
       const nextStatus = !shift.isActive;
       await shiftConfigApi.updateShiftConfigStatus(shift.id, nextStatus);
+      // Bước 2: Đồng bộ trạng thái mới lên bảng và hiển thị thông báo thành công
       setShifts((prev) =>
         prev.map((item) => (item.id === shift.id ? { ...item, isActive: nextStatus } : item))
       );
@@ -234,8 +240,10 @@ export const ShiftConfigPage: React.FC = () => {
     if (!deletingShift) return;
     const deletedName = deletingShift.shiftName;
     try {
+      // Bước 1: Gọi API xóa mềm cấu hình ca làm việc
       setIsDeleting(true);
       await shiftConfigApi.deleteShiftConfig(deletingShift.id);
+      // Bước 2: Đóng modal xác nhận, tải lại danh sách ca và thông báo xóa thành công
       setDeletingShift(null);
       await fetchShifts();
       setNotification({

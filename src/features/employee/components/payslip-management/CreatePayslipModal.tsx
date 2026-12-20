@@ -9,6 +9,7 @@ import { getVietnamCurrentMonthIso } from '../../lib/vietnamTime';
 import { NotificationModal } from '../../../../components/common';
 import '../../css/components/CreatePayslipModal.css';
 
+/** Props đầu vào cho modal khởi tạo bảng lương hàng loạt (`CreatePayslipModal`). */
 interface CreatePayslipModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -41,6 +42,7 @@ export const CreatePayslipModal: React.FC<CreatePayslipModalProps> = ({
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
+  // Đồng bộ kỳ tháng ban đầu và xóa thông báo lỗi/thành công mỗi khi mở lại modal
   useEffect(() => {
     if (initialPeriodMonth) {
       setPeriodMonth(initialPeriodMonth);
@@ -49,6 +51,7 @@ export const CreatePayslipModal: React.FC<CreatePayslipModalProps> = ({
     setSuccessMessage(null);
   }, [initialPeriodMonth, isOpen]);
 
+  // Tải số giờ công chuẩn theo chính sách chấm công của chi nhánh đang chọn
   useEffect(() => {
     if (!isOpen || isAttendanceConfigOpen) return;
     const targetBranchId = branchId !== 'ALL' ? branchId : branches[0]?.id;
@@ -80,6 +83,7 @@ export const CreatePayslipModal: React.FC<CreatePayslipModalProps> = ({
    */
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    // Bước 1: Kiểm tra hợp lệ định dạng kỳ tháng (yyyy-MM) và độ dài ghi chú
     if (!periodMonth || !/^\d{4}-(0[1-9]|1[0-2])$/.test(periodMonth.trim())) {
       setSubmitError('Kỳ tính lương phải có định dạng yyyy-MM (Ví dụ: 2026-11).');
       return;
@@ -92,6 +96,7 @@ export const CreatePayslipModal: React.FC<CreatePayslipModalProps> = ({
     setSubmitError(null);
 
     try {
+      // Bước 2: Tải danh sách ca làm việc trong tháng để xác minh có nhân viên phát sinh công hợp lệ
       const [year, month] = periodMonth.trim().split('-').map(Number);
       const fromDate = `${year}-${String(month).padStart(2, '0')}-01`;
       const lastDay = new Date(year, month, 0).getDate();
@@ -116,6 +121,7 @@ export const CreatePayslipModal: React.FC<CreatePayslipModalProps> = ({
         return;
       }
 
+      // Bước 3: Ánh xạ bộ lọc hình thức lương sang mã enum Backend và gọi API khởi tạo bảng lương hàng loạt
       let typeFilterNum: number | undefined = undefined;
       if (salaryTypeFilter === 'MONTHLY') typeFilterNum = 1;
       else if (salaryTypeFilter === 'HOURLY') typeFilterNum = 2;
@@ -128,6 +134,7 @@ export const CreatePayslipModal: React.FC<CreatePayslipModalProps> = ({
         note: batchNote.trim() || undefined,
       });
 
+      // Bước 4: Thông báo kết quả thành công về component cha hoặc hiển thị modal thông báo
       const bName =
         branchId === 'ALL'
           ? 'Tất cả chi nhánh'
