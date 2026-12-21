@@ -763,6 +763,7 @@ export const PayslipDetailModal: React.FC<PayslipDetailModalProps> = ({
         ? 'Theo ca làm việc'
         : 'Theo ngày công chuẩn';
 
+    // Đơn giá hiển thị trên cột 1: lương giờ/ca giữ nguyên BaseRate, lương tháng chia cho ngày công chuẩn
     const unitRate = isHourly
       ? baseRate
       : isShift
@@ -781,15 +782,18 @@ export const PayslipDetailModal: React.FC<PayslipDetailModalProps> = ({
       return s.status === 'Completed' || Boolean(s.checkInTime);
     });
 
-    // Bước 3: Tính số lượng chấm công thực tế và số công tính lương (cộng thêm nghỉ phép hưởng lương)
+    // Bước 3: Tính số lượng chấm công thực tế (cột 2) và số công tính lương có cộng nghỉ có lương (cột 3)
     const hasLoadedSchedules = schedules.length > 0;
+    // Đếm số ngày duy nhất có đi làm thực tế (tránh 1 ngày làm 2 ca bị đếm thành 2 ngày)
     const attendedDaysCount = new Set(
       attendedSchedules.map((s) => (s.workDate || '').slice(0, 10)).filter(Boolean)
     ).size;
+    // Cộng tổng giờ làm thực tế từ danh sách ca đã tải (làm tròn 2 chữ số thập phân)
     const attendedHoursSum =
       Math.round(attendedSchedules.reduce((sum, s) => sum + (s.actualWorkHours || 0), 0) * 100) /
       100;
 
+    // Số lượng chấm công hiển thị ở cột 2 (ưu tiên tính từ schedules đã tải, fallback về số tổng từ phiếu lương)
     const attendanceQty = isHourly
       ? hasLoadedSchedules
         ? attendedHoursSum
@@ -802,6 +806,7 @@ export const PayslipDetailModal: React.FC<PayslipDetailModalProps> = ({
           ? attendedDaysCount
           : payslip.workedDays || 0;
 
+    // Công/giờ/ca nền từ phiếu lương + cộng thêm ngày nghỉ có lương (lương giờ quy đổi ra giờ * standardDayHours)
     const basePaidQty = isHourly
       ? payslip.totalWorkHours || 0
       : isShift
@@ -950,6 +955,7 @@ export const PayslipDetailModal: React.FC<PayslipDetailModalProps> = ({
     // Bước 2: Lọc các ca hoàn thành có OT đã duyệt, áp trần tối đa 12h/ca và tính thành tiền từng ca
     const otRows = schedules
       .filter((s) => {
+        // Chỉ lấy ca đã Completed, không phải nghỉ phép, có overtimeMinutes > 0 và đã Approved
         const isLeave =
           s.approvalType === 'PAID_LEAVE' ||
           s.approvalType === 'UNPAID_LEAVE';
@@ -961,16 +967,20 @@ export const PayslipDetailModal: React.FC<PayslipDetailModalProps> = ({
         );
       })
       .map((s) => {
+        // Quy đổi số phút OT ra giờ (2 chữ số thập phân)
         const rawOtHours = Math.round(((s.overtimeMinutes || 0) / 60) * 100) / 100;
         const durationHours = s.durationHours || 0;
         const actualHours = s.actualWorkHours || 0;
+        // Tách giờ làm trong khung ca (inShiftHours) để không tính đè OT khi actualWorkHours đã gộp sẵn OT
         const actualIncludesOt =
           durationHours > 0 &&
           actualHours > durationHours &&
           Math.abs(actualHours - (durationHours + rawOtHours)) < 0.05;
         const inShiftHours = actualIncludesOt ? durationHours : actualHours;
+        // Áp trần tối đa 12h/ca (tương đồng với Backend PayslipService)
         const maxAllowedOt = Math.max(0, 12 - inShiftHours);
         const shiftOtHours = Math.min(maxAllowedOt, rawOtHours);
+        // Tính đơn giá/giờ, chọn hệ số ngày thường hay Chủ nhật và tính thành tiền của ca OT
         const hourlyRate = getHourlyRate(durationHours);
         const sunday = isSundayDate(s.workDate);
         const multiplier = sunday ? sundayMultiplier : weekdayMultiplier;
@@ -1104,7 +1114,7 @@ export const PayslipDetailModal: React.FC<PayslipDetailModalProps> = ({
     payslip: PayslipDetailedRecord,
     kind: 'allowance' | 'bonus' | 'penalty'
   ) => {
-    // Bước 1: Gom nhóm các khoản Phụ cấp / Thưởng / Phạt và tính tổng từng nhóm
+    // Bước 1: Tách mảng allowancesDetailJson thành 3 nhóm (Phụ cấp / Thưởng / Phạt) và lấy tổng tương ứng từ phiếu lương
     const { allowanceItems, bonusItems, penaltyItems } = groupPayslipAllowanceItems(payslip);
     const totalAllowance =
       payslip.totalAllowance ?? allowanceItems.reduce((sum, item) => sum + (item.amount || 0), 0);
@@ -1113,7 +1123,7 @@ export const PayslipDetailModal: React.FC<PayslipDetailModalProps> = ({
     const totalPenalty =
       payslip.totalPenalty ?? penaltyItems.reduce((sum, item) => sum + (item.amount || 0), 0);
 
-    // Bước 2: Chọn cấu hình tiêu đề, nhãn và danh sách hiển thị theo loại mục đang mở
+    // Bước 2: Chọn cấu hình tiêu đề, thông báo rỗng, danh sách dòng và class màu theo loại khoản mục người dùng vừa click
     const config =
       kind === 'bonus'
         ? {
